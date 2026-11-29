@@ -834,6 +834,129 @@ class Project {
   }
 
   /**
+   * Patch an already-persisted assistant message's final `usage` and
+   * `stop_reason` in place.
+   *
+   * `drainWriteQueue` runs on the next microtask, so the `content_block_stop`
+   * entry is frequently already written to JSONL before `message_delta` arrives
+   * (especially on Gemini and OpenAI, where input/cache usage only lands at
+   * stream end). Serializing on `drainChain` ensures any queued append lands
+   * first and no concurrent append can race with the positional tail splice.
+   */
+  async patchAssistantMessageByUuid(
+    targetUuid: UUID,
+    usage: Record<string, unknown>,
+    stopReason: string | null,
+    agentId?: AgentId,
+  ): Promise<void> {
+    if (this.shouldSkipPersistence()) return
+    return this.trackWrite(async () => {
+      const targetFile = agentId
+        ? getAgentTranscriptPath(agentId)
+        : this.sessionFile
+      if (!targetFile) return
+      const op = this.drainChain.then(async () => {
+        try {
+          await this.patchAssistantMessageFile(
+            targetFile,
+            targetUuid,
+            usage,
+            stopReason,
+          )
+        } catch {
+          // Silently ignore errors — file may not exist yet or entry has not
+          // been written (in which case the in-memory mutation covers it).
+        }
+      })
+      this.drainChain = op
+      await op
+    })
+  }
+
+  private async patchAssistantMessageFile(
+    filePath: string,
+    targetUuid: UUID,
+    usage: Record<string, unknown>,
+    stopReason: string | null,
+  ): Promise<void> {
+    const TAIL_SCAN_BYTES = 256 * 1024
+    const fh = await fsOpen(filePath, 'r+')
+    try {
+      const { size } = await fh.stat()
+      if (size === 0) return
+
+      const chunkLen = Math.min(size, TAIL_SCAN_BYTES)
+      const tailStart = size - chunkLen
+      const buf = Buffer.allocUnsafe(chunkLen)
+      const { bytesRead } = await fh.read(buf, 0, chunkLen, tailStart)
+      const tail = buf.subarray(0, bytesRead)
+
+      const needle = `"uuid":"${targetUuid}"`
+      const matchIdx = tail.lastIndexOf(needle)
+      if (matchIdx < 0) return
+
+      const prevNl = tail.lastIndexOf(0x0a, matchIdx)
+      if (prevNl < 0 && tailStart > 0) return
+      const lineStart = prevNl + 1
+      const nextNl = tail.indexOf(0x0a, matchIdx + needle.length)
+      const lineEnd = nextNl >= 0 ? nextNl + 1 : bytesRead
+
+      const rawLine = tail
+        .subarray(lineStart, nextNl >= 0 ? nextNl : bytesRead)
+        .toString('utf8')
+      const entry = jsonParse(rawLine) as {
+        type?: string
+        uuid?: string
+        message?: {
+          usage?: Record<string, unknown>
+          stop_reason?: string | null
+        }
+      }
+      if (
+        entry.type !== 'assistant' ||
+        entry.uuid !== targetUuid ||
+        !entry.message
+      ) {
+        return
+      }
+
+      const prevUsage = entry.message.usage
+      if (
+        entry.message.stop_reason === stopReason &&
+        prevUsage &&
+        prevUsage.input_tokens === usage.input_tokens &&
+        prevUsage.output_tokens === usage.output_tokens &&
+        prevUsage.cache_read_input_tokens === usage.cache_read_input_tokens &&
+        prevUsage.cache_creation_input_tokens ===
+          usage.cache_creation_input_tokens
+      ) {
+        return
+      }
+
+      entry.message.usage = usage
+      entry.message.stop_reason = stopReason
+      const updatedLine = Buffer.from(
+        jsonStringify(entry) + (nextNl >= 0 ? '\n' : ''),
+        'utf8',
+      )
+      const trailing = tail.subarray(lineEnd, bytesRead)
+      const combined =
+        trailing.length > 0
+          ? Buffer.concat([updatedLine, trailing])
+          : updatedLine
+
+      const absLineStart = tailStart + lineStart
+      await fh.write(combined, 0, combined.length, absLineStart)
+      const newFileSize = absLineStart + combined.length
+      if (newFileSize < size) {
+        await fh.truncate(newFileSize)
+      }
+    } finally {
+      await fh.close()
+    }
+  }
+
+  /**
    * True when test env / cleanupPeriodDays=0 / --no-session-persistence /
    * CLAUDE_CODE_SKIP_PROMPT_HISTORY should suppress all transcript writes.
    * Shared guard for appendEntry and materializeSessionFile so both skip
@@ -1358,6 +1481,24 @@ export async function recordQueueState(queueState: QueueStateMessage) {
  */
 export async function removeTranscriptMessage(targetUuid: UUID): Promise<void> {
   await getProject().removeMessageByUuid(targetUuid)
+}
+
+/**
+ * Patch an already-persisted assistant transcript record with final `usage`
+ * and `stop_reason` once `message_delta` arrives.
+ */
+export async function patchTranscriptAssistantUsage(
+  targetUuid: UUID,
+  usage: Record<string, unknown>,
+  stopReason: string | null,
+  agentId?: AgentId,
+): Promise<void> {
+  await getProject().patchAssistantMessageByUuid(
+    targetUuid,
+    usage,
+    stopReason,
+    agentId,
+  )
 }
 
 export async function recordFileHistorySnapshot(

@@ -73,6 +73,34 @@ function causesNear(atMs: number): string[] {
 
 // ── Summary computation ────────────────────────────────────────────────
 
+/**
+ * Filter a conversation transcript down to one model block's main-thread
+ * records while preserving compaction boundaries so `computePromptCacheSummary`
+ * resets its cache-drop baseline across compactions instead of counting them as
+ * misses. Matches against the qualified `modelId` tag first (the registry key
+ * `getModelUsageRows` records in `row.modelIds`), falling back to the wire
+ * `message.model` for pre-tag transcripts.
+ */
+export function filterMessagesForModelCache(
+  messages: Message[],
+  modelIds: readonly string[],
+): Message[] {
+  return messages.filter(m => {
+    if (
+      m.type === 'system' &&
+      (m.subtype === 'compact_boundary' ||
+        m.subtype === 'microcompact_boundary')
+    ) {
+      return true
+    }
+    if (m.type !== 'assistant' || m.isSidechain) return false
+    return (
+      (m.modelId !== undefined && modelIds.includes(m.modelId)) ||
+      modelIds.includes(m.message.model ?? '')
+    )
+  })
+}
+
 export function computePromptCacheSummary(
   messages: Message[],
   now: number = Date.now(),
@@ -98,8 +126,10 @@ export function computePromptCacheSummary(
         m.subtype === 'compact_boundary' ||
         m.subtype === 'microcompact_boundary'
       ) {
-        expectedRebuilds++
-        prevCacheRead = null
+        if (prevCacheRead !== null) {
+          expectedRebuilds++
+          prevCacheRead = null
+        }
       }
       continue
     }

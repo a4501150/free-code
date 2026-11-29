@@ -18,6 +18,7 @@ import {
 import type { Message } from 'src/types/message.js'
 import {
   computePromptCacheSummary,
+  filterMessagesForModelCache,
   formatPromptCacheLine,
 } from 'src/services/api/promptCacheStats.js'
 import { getSubscriptionType } from 'src/utils/auth.js'
@@ -178,13 +179,9 @@ function ModelUsageBlock({
       { decodeMs: 0, outputTokens: 0 },
     )
   // Cache stats for this block only: main-thread records from this block's
-  // models, so the line under the header describes exactly that block.
-  const blockMessages = messages.filter(
-    m =>
-      m.type === 'assistant' &&
-      row.modelIds.includes(m.message.model ?? '') &&
-      !m.isSidechain,
-  )
+  // models (plus compaction boundaries), so the line under the header describes
+  // exactly that block without turning compactions into false misses.
+  const blockMessages = filterMessagesForModelCache(messages, row.modelIds)
   const cacheSummary = computePromptCacheSummary(blockMessages)
   const cacheLine = cacheSummary
     ? formatPromptCacheLine(cacheSummary, Date.now(), 'Prompt cache')

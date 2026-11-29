@@ -260,6 +260,96 @@ describe('gemini stream: thought parts', () => {
     const stop = events.find(e => e.type === 'content_block_stop')
     expect(stop?.providerState).toBeUndefined()
   })
+
+  test('skips trailing empty text part with no thoughtSignature after functionCall', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  functionCall: { name: 'Bash', args: { command: 'ls' } },
+                  thoughtSignature: 'sig-fc',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        candidates: [
+          { content: { parts: [{ text: '' }] }, finishReason: 'STOP' },
+        ],
+        usageMetadata: {
+          promptTokenCount: 10000,
+          cachedContentTokenCount: 8000,
+          candidatesTokenCount: 40,
+        },
+      },
+    ])
+    const starts = events.filter(e => e.type === 'content_block_start')
+    expect(starts.map(e => (e.content_block as { type: string }).type)).toEqual(
+      ['tool_use'],
+    )
+    const delta = events.find(e => e.type === 'message_delta') as {
+      delta?: { stop_reason?: string }
+      usage?: {
+        input_tokens?: number
+        output_tokens?: number
+        cache_read_input_tokens?: number
+      }
+    }
+    expect(delta.delta?.stop_reason).toBe('tool_use')
+    expect(delta.usage).toMatchObject({
+      input_tokens: 2000,
+      output_tokens: 40,
+      cache_read_input_tokens: 8000,
+    })
+  })
+
+  test('does not clobber cachedContentTokenCount when a later chunk omits it', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [{ content: { parts: [{ text: 'hello' }] } }],
+        usageMetadata: {
+          promptTokenCount: 50000,
+          cachedContentTokenCount: 45000,
+          candidatesTokenCount: 10,
+        },
+      },
+      {
+        candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: {
+          promptTokenCount: 50000,
+          candidatesTokenCount: 25,
+        },
+      },
+    ])
+    const delta = events.find(e => e.type === 'message_delta') as {
+      usage?: {
+        input_tokens?: number
+        output_tokens?: number
+        cache_read_input_tokens?: number
+      }
+    }
+    expect(delta.usage).toMatchObject({
+      input_tokens: 5000,
+      output_tokens: 25,
+      cache_read_input_tokens: 45000,
+    })
+  })
+
+  test('preserves MAX_TOKENS finishReason as max_tokens stop_reason', async () => {
+    const events = await collectEvents([
+      textPart('partial output'),
+      { candidates: [{ finishReason: 'MAX_TOKENS' }] },
+    ])
+    const delta = events.find(e => e.type === 'message_delta') as {
+      delta?: { stop_reason?: string }
+    }
+    expect(delta.delta?.stop_reason).toBe('max_tokens')
+  })
 })
 
 describe('gemini outbound: thought-signature replay', () => {
@@ -617,6 +707,43 @@ describe('gemini countTokens', () => {
     } finally {
       globalThis.fetch = origFetch
       resetProviderRegistry()
+    }
+  })
+
+  test('builds documented Vertex hostnames for global, multi-region, and regional endpoints when baseUrl is unset', async () => {
+    const cases: Array<[string, string]> = [
+      ['global', 'https://aiplatform.googleapis.com/v1'],
+      ['us', 'https://aiplatform.us.rep.googleapis.com/v1'],
+      ['eu', 'https://aiplatform.eu.rep.googleapis.com/v1'],
+      ['us-central1', 'https://us-central1-aiplatform.googleapis.com/v1'],
+    ]
+    for (const [region, expectedBase] of cases) {
+      let capturedUrl = ''
+      const fetchOverride = (async (url: string | URL) => {
+        capturedUrl = String(url)
+        return sseResponse([{ candidates: [{ finishReason: 'STOP' }] }])
+      }) as unknown as typeof globalThis.fetch
+      const cfg = {
+        type: 'gemini',
+        models: [{ id: 'gemini-4-neon' }],
+        auth: {
+          active: 'bearer',
+          bearer: { token: 'test-token' },
+          gcp: { projectId: 'test-project', region },
+        },
+      } as unknown as ProviderConfig
+      const streaming = await geminiAdapter.createStream(
+        { providerName: 'google', config: cfg },
+        makeRequest({ model: 'gemini-4-neon' }),
+        new AbortController().signal,
+        fetchOverride,
+      )
+      for await (const _ of streaming.stream) {
+        // drain
+      }
+      expect(capturedUrl).toBe(
+        `${expectedBase}/projects/test-project/locations/${region}/publishers/google/models/gemini-4-neon:streamGenerateContent?alt=sse`,
+      )
     }
   })
 })

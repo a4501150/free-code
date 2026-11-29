@@ -487,6 +487,7 @@ async function* parseGeminiStream(
   let openBlockKind: 'text' | 'reasoning' | null = null
   let pendingSignature: string | undefined
   let hadToolCalls = false
+  let lastFinishReason: string | undefined
 
   const reader = response.body?.getReader()
   if (!reader) {
@@ -561,9 +562,13 @@ async function* parseGeminiStream(
             outputTokens = usageMetadata.candidatesTokenCount
           }
           if (usageMetadata.promptTokenCount !== undefined) {
-            const cached = usageMetadata.cachedContentTokenCount ?? 0
-            cacheReadInputTokens = cached
-            inputTokens = usageMetadata.promptTokenCount - cached
+            if (usageMetadata.cachedContentTokenCount !== undefined) {
+              cacheReadInputTokens = usageMetadata.cachedContentTokenCount
+            }
+            inputTokens = Math.max(
+              0,
+              usageMetadata.promptTokenCount - cacheReadInputTokens,
+            )
           }
         }
 
@@ -581,34 +586,39 @@ async function* parseGeminiStream(
         if (content?.parts) {
           for (const part of content.parts) {
             if (part.text !== undefined) {
-              // A signature can arrive on a part whose text is empty, so the
-              // part is processed for its signature either way.
-              const kind = part.thought ? 'reasoning' : 'text'
-              if (openBlockKind !== kind) {
-                const closeEvent = closeCurrentTextBlock()
-                if (closeEvent) yield closeEvent
-                yield {
-                  type: 'content_block_start',
-                  index: contentBlockIndex,
-                  content_block:
-                    kind === 'reasoning'
-                      ? { type: 'reasoning', text: '' }
-                      : { type: 'text', text: '' },
+              // Vertex AI's final chunk after functionCall routinely carries
+              // an empty text part with no thoughtSignature; skip it so we
+              // do not emit a bogus empty text block or replay `{ text: "" }`.
+              // A signature-only empty text part still enters so its signature
+              // is preserved.
+              if (part.text || part.thoughtSignature) {
+                const kind = part.thought ? 'reasoning' : 'text'
+                if (openBlockKind !== kind) {
+                  const closeEvent = closeCurrentTextBlock()
+                  if (closeEvent) yield closeEvent
+                  yield {
+                    type: 'content_block_start',
+                    index: contentBlockIndex,
+                    content_block:
+                      kind === 'reasoning'
+                        ? { type: 'reasoning', text: '' }
+                        : { type: 'text', text: '' },
+                  }
+                  openBlockKind = kind
                 }
-                openBlockKind = kind
-              }
-              if (part.text) {
-                yield {
-                  type: 'content_block_delta',
-                  index: contentBlockIndex,
-                  delta:
-                    kind === 'reasoning'
-                      ? { type: 'thinking_delta', thinking: part.text }
-                      : { type: 'text_delta', text: part.text },
+                if (part.text) {
+                  yield {
+                    type: 'content_block_delta',
+                    index: contentBlockIndex,
+                    delta:
+                      kind === 'reasoning'
+                        ? { type: 'thinking_delta', thinking: part.text }
+                        : { type: 'text_delta', text: part.text },
+                  }
                 }
-              }
-              if (part.thoughtSignature) {
-                pendingSignature = part.thoughtSignature
+                if (part.thoughtSignature) {
+                  pendingSignature = part.thoughtSignature
+                }
               }
             }
 
@@ -652,6 +662,7 @@ async function* parseGeminiStream(
         }
 
         if (finishReason) {
+          lastFinishReason = finishReason
           const closeEvent = closeCurrentTextBlock()
           if (closeEvent) yield closeEvent
 
@@ -685,7 +696,10 @@ async function* parseGeminiStream(
   yield {
     type: 'message_delta',
     delta: {
-      stop_reason: geminiFinishReasonToStopReason(undefined, hadToolCalls),
+      stop_reason: geminiFinishReasonToStopReason(
+        lastFinishReason,
+        hadToolCalls,
+      ),
       stop_sequence: null,
     },
     usage: {
@@ -781,14 +795,26 @@ function parseGeminiNonStreamingResponse(
     stop_reason: stopReason,
     stop_sequence: null,
     usage: {
-      input_tokens:
+      input_tokens: Math.max(
+        0,
         (usageMetadata?.promptTokenCount ?? 0) -
-        (usageMetadata?.cachedContentTokenCount ?? 0),
+          (usageMetadata?.cachedContentTokenCount ?? 0),
+      ),
       output_tokens: usageMetadata?.candidatesTokenCount ?? 0,
       cache_read_input_tokens: usageMetadata?.cachedContentTokenCount ?? 0,
       cache_creation_input_tokens: null,
     },
   }
+}
+
+function defaultVertexBaseUrl(region: string): string {
+  if (region === 'global') {
+    return 'https://aiplatform.googleapis.com/v1'
+  }
+  if (region === 'us' || region === 'eu') {
+    return `https://aiplatform.${region}.rep.googleapis.com/v1`
+  }
+  return `https://${region}-aiplatform.googleapis.com/v1`
 }
 
 // ── Adapter ────────────────────────────────────────────────────────
@@ -814,8 +840,7 @@ export const geminiAdapter: ProviderAdapter = {
 
     const region = config.auth?.gcp?.region || 'us-central1'
     const projectId = config.auth?.gcp?.projectId || authResult.projectId || ''
-    const baseUrl =
-      config.baseUrl || `https://${region}-aiplatform.googleapis.com/v1`
+    const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
     const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:streamGenerateContent?alt=sse`
 
     const geminiBody = domainRequestToGeminiBody(request)
@@ -863,8 +888,7 @@ export const geminiAdapter: ProviderAdapter = {
 
     const region = config.auth?.gcp?.region || 'us-central1'
     const projectId = config.auth?.gcp?.projectId || authResult.projectId || ''
-    const baseUrl =
-      config.baseUrl || `https://${region}-aiplatform.googleapis.com/v1`
+    const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
     const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:generateContent`
 
     const geminiBody = domainRequestToGeminiBody(request)
@@ -945,9 +969,7 @@ export const geminiAdapter: ProviderAdapter = {
       const region = resolved.config.auth?.gcp?.region || 'us-central1'
       const configProjectId =
         resolved.config.auth?.gcp?.projectId || access.projectId || ''
-      const baseUrl =
-        resolved.config.baseUrl ||
-        `https://${region}-aiplatform.googleapis.com/v1`
+      const baseUrl = resolved.config.baseUrl || defaultVertexBaseUrl(region)
       const apiModel = normalizeModelStringForAPI(model)
       const url = `${baseUrl.replace(/\/$/, '')}/projects/${configProjectId}/locations/${region}/publishers/google/models/${apiModel}:countTokens`
 

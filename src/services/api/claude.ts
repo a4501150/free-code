@@ -17,7 +17,7 @@ import type {
 } from './domain-transport.js'
 import { getAdapterForModel } from './adapters/index.js'
 import { resolveProviderForModel } from './adapters/resolve.js'
-import { randomUUID } from 'crypto'
+import { randomUUID, type UUID } from 'crypto'
 import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
 import { isToolExposedToModel } from '../toolCatalog/exposure.js'
 import { stripProviderPrefix } from 'src/utils/model/parseModelStringWithRegistry.js'
@@ -143,6 +143,7 @@ import {
   startSessionActivity,
   stopSessionActivity,
 } from '../../utils/sessionActivity.js'
+import { patchTranscriptAssistantUsage } from '../../utils/sessionStorage.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import {
   isBetaTracingEnabled,
@@ -1682,18 +1683,22 @@ async function* queryModel(
               // message_delta arrives after content_block_stop with the real
               // values.
               //
-              // IMPORTANT: Use direct property mutation, not object replacement.
-              // The transcript write queue holds a reference to message.message
-              // and serializes it lazily (100ms flush interval). Object
-              // replacement ({ ...lastMsg.message, usage }) would disconnect
-              // the queued reference; direct mutation ensures the transcript
-              // captures the final values.
+              // Direct property mutation covers callers that have not yet
+              // serialized `lastMsg` (in-memory state, queued writes); the
+              // transcript tail-patch covers records already flushed to JSONL
+              // by the microtask write drain before `message_delta` arrived.
               stopReason = part.delta.stop_reason ?? null
 
               const lastMsg = newMessages.at(-1)
               if (lastMsg) {
                 lastMsg.message.usage = usage
                 lastMsg.message.stop_reason = stopReason
+                void patchTranscriptAssistantUsage(
+                  lastMsg.uuid as UUID,
+                  usage as unknown as Record<string, unknown>,
+                  stopReason,
+                  options.agentId,
+                )
               }
 
               // Update cost

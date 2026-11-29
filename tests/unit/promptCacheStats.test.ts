@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   computePromptCacheSummary,
+  filterMessagesForModelCache,
   formatPromptCacheLine,
   resetPromptCacheStats,
 } from '../../src/services/api/promptCacheStats.js'
@@ -191,6 +192,60 @@ describe('computePromptCacheSummary', () => {
   test('returns null without any counted request', () => {
     useProvider('anthropic')
     expect(computePromptCacheSummary([], T0)).toBeNull()
+  })
+
+  test('filterMessagesForModelCache matches qualified modelId and keeps compaction boundaries', () => {
+    useProvider('gemini')
+    const otherModel = {
+      ...assistant(
+        {
+          input_tokens: 100,
+          output_tokens: 10,
+          cache_read_input_tokens: 50_000,
+        },
+        T0,
+      ),
+      modelId: 'other:model',
+      message: {
+        ...(assistant({ input_tokens: 0, output_tokens: 0 }, T0) as any)
+          .message,
+        model: 'model',
+        usage: {
+          input_tokens: 100,
+          output_tokens: 10,
+          cache_read_input_tokens: 50_000,
+        },
+      },
+    } as unknown as Message
+    const beforeSwitchCompact = compactBoundary(T0 + 1_000)
+    const m1 = assistant(
+      {
+        input_tokens: 2_000,
+        output_tokens: 50,
+        cache_read_input_tokens: 80_000,
+      },
+      T0 + 2_000,
+    )
+    const midModelCompact = compactBoundary(T0 + 3_000)
+    const m2 = assistant(
+      {
+        input_tokens: 2_000,
+        output_tokens: 50,
+        cache_read_input_tokens: 20_000,
+      },
+      T0 + 4_000,
+    )
+    // Usage.tsx passes qualified row.modelIds (e.g. ['p:test-model']) while
+    // message.model holds the bare backend string ('test-model').
+    const filtered = filterMessagesForModelCache(
+      [otherModel, beforeSwitchCompact, m1, midModelCompact, m2],
+      ['p:test-model'],
+    )
+    const s = computePromptCacheSummary(filtered, T0 + 5_000)!
+    expect(s.requests).toBe(2)
+    expect(s.misses).toBe(0)
+    // Only the compaction after this model had active requests counts as a rebuild.
+    expect(s.expectedRebuilds).toBe(1)
   })
 })
 

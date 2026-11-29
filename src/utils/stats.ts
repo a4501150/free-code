@@ -307,8 +307,10 @@ async function processSessionFiles(
           // Track model usage if available (skip synthetic messages)
           if (message.message?.usage) {
             const usage = message.message.usage
-            // Canonicalize model names to merge dated/versioned variants
-            const rawModel = message.message.model || 'unknown'
+            // Prefer qualified modelId so registry display-name lookup succeeds;
+            // fall back to wire model for pre-tag transcripts.
+            const rawModel =
+              message.modelId || message.message.model || 'unknown'
             const model = getPublicModelDisplayName(rawModel) || rawModel
 
             // Skip synthetic messages - they are internal and shouldn't appear in stats
