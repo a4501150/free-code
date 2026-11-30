@@ -15,7 +15,6 @@ import {
   clearInvokedSkillsForAgent,
   getSdkAgentProgressSummariesEnabled,
 } from '../../bootstrap/state.js'
-import { enhanceSystemPromptWithEnvDetails } from '../../constants/prompts.js'
 import { isCoordinatorMode } from '../../coordinator/coordinatorModeGate.js'
 import { startAgentSummarization } from '../../services/AgentSummary/agentSummary.js'
 import { clearDumpState } from '../../services/api/dumpPrompts.js'
@@ -77,6 +76,7 @@ import { backgroundHintToolJSX, PROGRESS_THRESHOLD_MS } from '../BashTool/UI.js'
 import { FILE_READ_TOOL_NAME } from '../FileReadTool/prompt.js'
 import { SEND_MESSAGE_TOOL_NAME } from '../SendMessageTool/constants.js'
 import { setAgentColor } from './agentColorManager.js'
+import { enhanceSystemPromptWithEnvDetails } from './agentPrompt.js'
 import {
   agentToolResultSchema,
   classifyHandoffIfNeeded,

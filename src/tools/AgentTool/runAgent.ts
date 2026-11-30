@@ -4,10 +4,6 @@ import uniqBy from 'lodash-es/uniqBy.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { getProjectRoot, getSessionId } from '../../bootstrap/state.js'
 import { getCommand, getSkillToolCommands, hasCommand } from '../../commands.js'
-import {
-  DEFAULT_AGENT_PROMPT,
-  enhanceSystemPromptWithEnvDetails,
-} from '../../constants/prompts.js'
 import type { QuerySource } from '../../constants/querySource.js'
 import { getSystemContext, getUserContext } from '../../context.js'
 import { query } from '../../query.js'
@@ -59,6 +55,10 @@ import {
   resolveFinishRunOwnedTasksGate,
   runNotEndedReminderText,
 } from './agentPark.js'
+import {
+  DEFAULT_AGENT_PROMPT,
+  enhanceSystemPromptWithEnvDetails,
+} from './agentPrompt.js'
 import {
   setAgentAbortController,
   setAgentParked,

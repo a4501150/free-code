@@ -1,6 +1,6 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { type as osType, version as osVersion, release as osRelease } from 'os'
 import { env } from '../utils/env.js'
+import { getShellInfoLine, getUnameSR } from '../utils/systemInfo.js'
 import { getIsGit } from '../utils/git.js'
 import { getCwd } from '../utils/cwd.js'
 import { getCurrentWorktreeSession } from '../utils/worktree.js'
@@ -155,36 +155,6 @@ export async function getSystemPrompt(
   ].filter(s => s !== null)
 }
 
-export async function computeEnvInfo(
-  modelId: string,
-  additionalWorkingDirectories?: string[],
-): Promise<string> {
-  const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
-
-  const displayName = getPublicModelDisplayName(modelId)
-  const modelDescription = displayName
-    ? `You are powered by the model named ${displayName}. The exact model ID is ${modelId}.`
-    : `You are powered by the model ${modelId}.`
-
-  const additionalDirsInfo =
-    additionalWorkingDirectories && additionalWorkingDirectories.length > 0
-      ? `Additional working directories: ${additionalWorkingDirectories.join(', ')}\n`
-      : ''
-
-  // No catalog facts here: they ride the `deferred_tools_delta` /
-  // `mcp_tools_delta` attachments (src/utils/attachments.ts), which
-  // re-arm after compaction.
-  return `Here is useful information about the environment you are running in:
-<env>
-Working directory: ${getCwd()}
-Is directory a git repo: ${isGit ? 'Yes' : 'No'}
-${additionalDirsInfo}Platform: ${env.platform}
-${getShellInfoLine()}
-OS Version: ${unameSR}
-</env>
-${modelDescription}`
-}
-
 export async function computeSimpleEnvInfo(
   modelId: string,
   additionalWorkingDirectories?: string[],
@@ -227,50 +197,6 @@ export async function computeSimpleEnvInfo(
     `You have been invoked in the following environment: `,
     ...prependBullets(envItems),
   ].join(`\n`)
-}
-
-function getShellInfoLine(): string {
-  const shell = process.env.SHELL || 'unknown'
-  const shellName = shell.includes('zsh')
-    ? 'zsh'
-    : shell.includes('bash')
-      ? 'bash'
-      : shell
-  if (env.platform === 'win32') {
-    return `Shell: ${shellName} (use Unix shell syntax, not Windows — for example, /dev/null not NUL, forward slashes in paths)`
-  }
-  return `Shell: ${shellName}`
-}
-
-export function getUnameSR(): string {
-  // os.type() and os.release() both wrap uname(3) on POSIX, producing output
-  // byte-identical to `uname -sr`: "Darwin 25.3.0", "Linux 6.6.4", etc.
-  // Windows has no uname(3); os.type() returns "Windows_NT" there, but
-  // os.version() gives the friendlier "Windows 11 Pro" (via GetVersionExW /
-  // RtlGetVersion) so use that instead. Feeds the OS Version line in the
-  // system prompt env section.
-  if (env.platform === 'win32') {
-    return `${osVersion()} ${osRelease()}`
-  }
-  return `${osType()} ${osRelease()}`
-}
-
-export const DEFAULT_AGENT_PROMPT = `You are an agent for Claude Code, Anthropic's official CLI for Claude. Use the tools available to complete the task from the user's message. Complete the task fully. Do not add features beyond the task, and do not leave the task partly done. When you complete the task, end your message with a concise report covering what was done and any key findings and no tool calls — that completes your run and the report is delivered to the caller, so it only needs the essentials. (The FinishRun tool is only for ending immediately while abandoning background tasks you own — you do not need it to finish.)`
-
-export async function enhanceSystemPromptWithEnvDetails(
-  existingSystemPrompt: string[],
-  model: string,
-  additionalWorkingDirectories?: string[],
-): Promise<string[]> {
-  const notes = `Notes:
-- IMPORTANT: You are in an agentic tool-use loop environment. A response without tool calls ends the loop and is your final answer. Always include tool calls if you have more work to do.
-- Agent runs always have their cwd reset between bash calls, as a result please only use absolute file paths.
-- In your final response, share file paths (always absolute, never relative) that are relevant to the task. Include code snippets only when the exact text matters (for example, a bug you found, a function signature the caller asked for) — do not recap code you merely read.`
-  // No git guidance appended here: it rides the git_instructions attachment,
-  // seeded turn-0 in runAgent.ts (a prompt append would duplicate the
-  // agent's own pipeline announce — see the MCP instructions note there).
-  const envInfo = await computeEnvInfo(model, additionalWorkingDirectories)
-  return [...existingSystemPrompt, notes, envInfo]
 }
 
 /**
