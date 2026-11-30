@@ -52,11 +52,7 @@ import {
 } from './UI.js'
 
 const inputSchema = z.strictObject({
-  file_path: z
-    .string()
-    .describe(
-      'The absolute path to the file to write (must be absolute, not relative)',
-    ),
+  file_path: z.string().describe('Must be absolute.'),
   content: z.string(),
 })
 type InputSchema = typeof inputSchema
@@ -199,8 +195,8 @@ export const FileWriteTool = buildTool({
     }
 
     // Ledger-based overwrite approval: the model may only overwrite a file
-    // whose whole current content it has been shown. Scratchpad files are
-    // exempt — session temp notes have no meaningful seen-claim.
+    // whose current content it has been shown, in whole or in part. Scratchpad
+    // files are exempt — session temp notes have no meaningful seen-claim.
     const approval: ApprovalResult = isScratchpadPath(fullFilePath)
       ? { ok: true, note: 'fresh' }
       : approveWrite({

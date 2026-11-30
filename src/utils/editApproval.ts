@@ -6,9 +6,9 @@
  *
  * Edit itself has no seen-ledger gate: an edit applies whenever it verifies
  * against current disk content, and the note only tells the model how much
- * of the file's current state its context can vouch for. Write keeps a real
- * gate — overwriting the UNSEEN rest of a file is a different risk — so
- * approveWrite still rejects on a missing/partial sighting.
+ * of the file's current state its context can vouch for. Write keeps a gate
+ * on the ledger itself — a file the model was never shown cannot be
+ * overwritten — but any sighting licenses it, and stale bytes still block.
  */
 
 import type { EditPlan, MatchSpan } from './editMatch.js'
@@ -43,8 +43,6 @@ export const FILE_NOT_READ_YET_MESSAGE =
   'File has not been read yet. Read it first before writing to it.'
 export const FILE_MODIFIED_SINCE_READ_MESSAGE =
   'File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.'
-export const FILE_PARTIALLY_READ_MESSAGE =
-  'File has only been partially read so far. Use the Read tool on the whole file (no offset/limit) before writing to it.'
 export const FILE_STALE_VIEW_MESSAGE =
   'The recorded view of this file was rebuilt from an earlier session and cannot be verified against its current bytes. Read it again with the Read tool before writing to it.'
 
@@ -140,8 +138,10 @@ export function wholeFileSeen(
 
 /**
  * Approve a Write (full overwrite) of an existing file: the model must have
- * seen the WHOLE file in its current state — a grep snippet or a head-full of
- * lines does not license replacing everything else unseen.
+ * been shown the file at all (any Read range, Edit, Bash read — any ledger
+ * sighting), and the bytes it saw must still be on disk. A partial sighting
+ * licenses the overwrite too; the note records that the unseen rest of the
+ * file is a blind replacement.
  */
 export function approveWrite(args: {
   state: FileState | undefined
@@ -150,29 +150,23 @@ export function approveWrite(args: {
 }): ApprovalResult {
   const { state, fileExists, currentContent } = args
   if (!fileExists) return { ok: true, note: 'fresh' }
-  if (wholeFileSeen(state, currentContent)) return { ok: true, note: 'fresh' }
   if (isUnverifiedState(state)) {
     return { ok: false, message: FILE_STALE_VIEW_MESSAGE, errorCode: 4 }
   }
-  if (state && !state.isPartialView) {
-    // A whole-file sighting of content that is no longer on disk (the model
-    // saw the complete file; a linter or the user moved it afterwards). A
-    // whole claim is only an omitted seenRanges on verified content — a
-    // ranged Read captured a window, and covering every line of that window
-    // proves nothing about the rest of the file.
-    const wholeSighting =
-      state.seenRanges === undefined &&
-      (state.contentFirstLine === undefined || state.contentFirstLine === 1)
-    if (wholeSighting) {
-      return {
-        ok: false,
-        message: FILE_MODIFIED_SINCE_READ_MESSAGE,
-        errorCode: 3,
-      }
-    }
-    return { ok: false, message: FILE_PARTIALLY_READ_MESSAGE, errorCode: 2 }
+  if (!state) {
+    return { ok: false, message: FILE_NOT_READ_YET_MESSAGE, errorCode: 2 }
   }
-  return { ok: false, message: FILE_NOT_READ_YET_MESSAGE, errorCode: 2 }
+  if (state.content !== currentContent) {
+    return {
+      ok: false,
+      message: FILE_MODIFIED_SINCE_READ_MESSAGE,
+      errorCode: 3,
+    }
+  }
+  return {
+    ok: true,
+    note: wholeFileSeen(state, currentContent) ? 'fresh' : 'blind-placement',
+  }
 }
 
 /** Merge overlapping/adjacent ranges and sort by start. */

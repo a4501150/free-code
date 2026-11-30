@@ -4,10 +4,10 @@ export const FILE_WRITE_TOOL_NAME = 'Write'
 export const DESCRIPTION = 'Write a file to the local filesystem.'
 
 function getPreReadInstruction(): string {
-  // The whole-file channel list here must stay in sync with the allowlist in
-  // src/utils/fileSightings.ts: cat/nl snapshot the file, everything else
-  // (head/sed windows, grep/rg matches) records only a partial sighting.
-  return `\n- If this is an existing file, you MUST first have seen the file's whole current contents — with the ${FILE_READ_TOOL_NAME} tool, or a whole-file Bash read (cat or nl on the file; grep/rg/head/sed windows give only a partial view and do not count). This tool will fail if you did not see the file first.`
+  // The sighting-channel list here must stay in sync with the allowlist in
+  // src/utils/fileSightings.ts: cat/nl/head/sed -n/grep -n/rg -n all record
+  // sightings (whole-file or ranged); anything else records nothing.
+  return `\n- If this is an existing file, you MUST first have seen its current contents — via the ${FILE_READ_TOOL_NAME} tool (any range), an Edit, a previous Write, or a Bash read (cat, nl, head, sed -n, grep -n, rg -n). This tool fails if you never saw the file, and fails again if it changed on disk since — Read it again in that case.`
 }
 
 export function getWriteToolDescription(): string {

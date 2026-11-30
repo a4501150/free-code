@@ -218,15 +218,15 @@ describe('approveWrite', () => {
     expect(r.ok && r.note).toBe('fresh')
   })
 
-  test('a partial sighting does not license an overwrite', () => {
+  test('a partial sighting of stale content asks for a re-Read', () => {
     const r = approveWrite({
       state: state({ content: 'head', seenRanges: [{ start: 1, end: 1 }] }),
       fileExists: true,
       currentContent: FILE,
     })
-    // Partial content does not match disk and the sighting is partial →
-    // the model never saw the whole current file.
-    expect(!r.ok && r.errorCode).toBe(2)
+    // Partial content does not match disk → the bytes the model saw are
+    // gone, regardless of how much it saw.
+    expect(!r.ok && r.errorCode).toBe(3)
   })
 
   test('whole sighting of stale content asks for a re-Read', () => {
@@ -249,15 +249,13 @@ describe('approveWrite', () => {
     expect(!r.ok && r.message).toContain('not been read yet')
   })
 
-  test('a ranged sighting of current content asks for a whole-file Read', () => {
+  test('a ranged sighting of current content licenses the overwrite as blind-placement', () => {
     const r = approveWrite({
       state: state({ content: FILE, seenRanges: [{ start: 2, end: 2 }] }),
       fileExists: true,
       currentContent: FILE,
     })
-    expect(!r.ok && r.errorCode).toBe(2)
-    expect(!r.ok && r.message).toContain('partially read')
-    expect(!r.ok && r.message).toContain('Read tool')
+    expect(r.ok && r.note).toBe('blind-placement')
   })
 
   test('unverified (resume-rebuilt) entries never license an overwrite', () => {
