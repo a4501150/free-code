@@ -20,10 +20,7 @@ const PROMPT = `Send a push notification to the user's device/terminal — for t
 Delivery is not guaranteed — check the tool result (sent: true/false) before claiming the user was notified. Each notification interrupts the user — only use it when an interruption is warranted (e.g., a task they care about has finished, or input is needed and you cannot continue without it).`
 
 const inputSchema = z.strictObject({
-  title: z
-    .string()
-    .max(100)
-    .describe('Short notification title (max 100 chars).'),
+  title: z.string().max(100),
   body: z.string().max(500),
   priority: z.enum(['low', 'normal', 'high']).optional().default('normal'),
 })

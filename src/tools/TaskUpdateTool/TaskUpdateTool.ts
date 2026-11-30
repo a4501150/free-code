@@ -30,24 +30,14 @@ const inputSchema = (() => {
     activeForm: z
       .string()
       .optional()
-      .describe(
-        'Present continuous form shown in spinner when in_progress (e.g., "Running tests")',
-      ),
+      .describe('Spinner label while in_progress.'),
     status: TaskUpdateStatusSchema.optional(),
-    addBlocks: z
-      .array(z.string())
-      .optional()
-      .describe('Task IDs that this task blocks'),
-    addBlockedBy: z
-      .array(z.string())
-      .optional()
-      .describe('Task IDs that block this task'),
+    addBlocks: z.array(z.string()).optional(),
+    addBlockedBy: z.array(z.string()).optional(),
     metadata: z
       .record(z.string(), z.unknown())
       .optional()
-      .describe(
-        'Metadata keys to merge into the task. Set a key to null to delete it.',
-      ),
+      .describe('Set a key to null to delete it.'),
   })
 })()
 type InputSchema = typeof inputSchema

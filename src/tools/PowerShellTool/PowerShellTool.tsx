@@ -248,14 +248,9 @@ const isBackgroundTasksDisabled = !isBackgroundTasksEnabled()
 const fullInputSchema = z.strictObject({
   command: z.string(),
   timeout: semanticNumber(z.number().optional()).describe(
-    `Optional timeout in milliseconds. Max ${getMaxTimeoutMs()}; default ${getDefaultTimeoutMs()}.`,
+    `Timeout ms; max ${getMaxTimeoutMs()}, default ${getDefaultTimeoutMs()}.`,
   ),
-  description: z
-    .string()
-    .optional()
-    .describe(
-      'Short description of what the command does. Simple commands get a brief one (5-10 words).',
-    ),
+  description: z.string().optional().describe('Short label shown to the user.'),
   run_in_background: semanticBoolean(z.boolean().optional()),
 })
 

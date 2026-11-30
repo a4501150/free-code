@@ -15,7 +15,7 @@ import {
 import { renderDeleteResultMessage, renderDeleteToolUseMessage } from './UI.js'
 
 const inputSchema = z.strictObject({
-  id: z.string().describe('Job ID returned by CronCreate.'),
+  id: z.string(),
 })
 type InputSchema = typeof inputSchema
 

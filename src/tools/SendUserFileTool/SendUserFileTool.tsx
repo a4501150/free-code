@@ -21,13 +21,8 @@ import {
 } from './prompt.js'
 
 const inputSchema = z.strictObject({
-  path: z
-    .string()
-    .describe('Path to the file to send (absolute or relative to cwd).'),
-  description: z
-    .string()
-    .optional()
-    .describe('Optional description of the file and why it is being sent.'),
+  path: z.string().describe('Absolute or cwd-relative.'),
+  description: z.string().optional(),
 })
 type InputSchema = typeof inputSchema
 

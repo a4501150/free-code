@@ -130,9 +130,7 @@ function getAutoBackgroundMs(): number {
 }
 
 const baseInputSchema = z.object({
-  description: z
-    .string()
-    .describe('A short (3-5 word) description of the task'),
+  description: z.string().describe('3-5 words.'),
   prompt: z
     .string()
     .describe(
@@ -158,13 +156,13 @@ const fullInputSchema = (() => {
       .enum(['worktree', 'none'])
       .optional()
       .describe(
-        'Isolation mode. "worktree" runs the agent in a temporary git worktree — an isolated copy of the repo, cleaned up automatically if it makes no changes; otherwise the worktree path and branch are returned in the result. "none" runs in the current working directory and overrides an agent definition that sets isolation.',
+        '"worktree" runs the agent in a temporary git worktree (auto-cleaned if it makes no changes); "none" runs in the current directory and overrides an agent definition that sets isolation.',
       ),
     cwd: z
       .string()
       .optional()
       .describe(
-        'Absolute path to run the agent in. Mutually exclusive with isolation: "worktree".',
+        'Absolute path. Mutually exclusive with isolation: "worktree".',
       ),
   })
 })()

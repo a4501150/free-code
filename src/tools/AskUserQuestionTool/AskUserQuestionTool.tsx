@@ -23,46 +23,29 @@ import {
 } from './prompt.js'
 
 const questionOptionSchema = z.object({
-  label: z.string().describe('Option display text, 1-5 words.'),
-  description: z
-    .string()
-    .describe(
-      'What this option means or what happens if chosen, including trade-offs.',
-    ),
+  label: z.string().describe('1-5 words.'),
+  description: z.string(),
   preview: z
     .string()
     .optional()
-    .describe(
-      'Preview content rendered when this option is focused; see the tool description for the format.',
-    ),
+    .describe('Rendered when this option is focused.'),
 })
 
 const questionSchema = z.object({
-  question: z
-    .string()
-    .describe(
-      'The complete question, ending with a question mark (phrase it accordingly when multiSelect).',
-    ),
+  question: z.string().describe('Must end with a question mark.'),
   header: z
     .string()
-    .describe(
-      `Short chip/tag label, max ${ASK_USER_QUESTION_TOOL_CHIP_WIDTH} chars (e.g. "Auth method").`,
-    ),
+    .describe(`Max ${ASK_USER_QUESTION_TOOL_CHIP_WIDTH} chars.`),
   options: z
     .array(questionOptionSchema)
     .min(2)
     .max(4)
-    .describe(
-      "Choices (unless multiSelect). No 'Other' option — it is added automatically.",
-    ),
+    .describe("No 'Other' option — added automatically."),
   // Optional, not `.default(false)`: strict presentation makes every
   // property nullable, and `.default()` absorbs undefined but rejects the
   // `null` fill — the field would fail validation inside array items, which
   // the input stripper also cleans. Consumers treat absence as false.
-  multiSelect: z
-    .boolean()
-    .optional()
-    .describe('Set when the choices are not mutually exclusive.'),
+  multiSelect: z.boolean().optional(),
 })
 
 const annotationsSchema = (() => {

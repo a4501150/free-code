@@ -32,10 +32,7 @@ const persistentState: Record<string, unknown> = {}
 
 const inputSchema = z.object({
   code: z.string().min(1),
-  title: z
-    .string()
-    .optional()
-    .describe('Short label for what the script does, shown to the user.'),
+  title: z.string().optional().describe('Short label shown to the user.'),
 })
 type InputSchema = typeof inputSchema
 type Output = z.infer<typeof outputSchema>

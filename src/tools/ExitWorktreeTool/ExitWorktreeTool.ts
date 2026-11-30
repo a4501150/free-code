@@ -29,14 +29,12 @@ import { renderToolResultMessage, renderToolUseMessage } from './UI.js'
 const inputSchema = z.strictObject({
   action: z
     .enum(['keep', 'remove'])
-    .describe(
-      '"keep" leaves the worktree and branch on disk; "remove" deletes both.',
-    ),
+    .describe('"keep" leaves them on disk; "remove" deletes both.'),
   discard_changes: z
     .boolean()
     .optional()
     .describe(
-      'Required true when action is "remove" and the worktree has uncommitted files or unmerged commits. The tool will refuse and list them otherwise.',
+      'Required true to "remove" a worktree with uncommitted files or unmerged commits.',
     ),
 })
 type InputSchema = typeof inputSchema

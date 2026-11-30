@@ -179,9 +179,7 @@ async function executeForkedSkill(
 }
 
 export const inputSchema = z.object({
-  skill: z
-    .string()
-    .describe('The skill name. For example, "commit", "review-pr", or "pdf"'),
+  skill: z.string(),
   args: z.string().optional(),
 })
 type InputSchema = typeof inputSchema

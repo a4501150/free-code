@@ -31,7 +31,7 @@ const inputSchema = z.strictObject({
     })
     .optional()
     .describe(
-      'Optional name for the worktree. Each "/"-separated segment may contain only letters, digits, dots, underscores, and dashes; max 64 chars total. A random name is generated if not provided.',
+      'Random name if omitted. Each "/"-separated segment: letters/digits/dots/underscores/dashes; max 64 chars.',
     ),
 })
 type InputSchema = typeof inputSchema

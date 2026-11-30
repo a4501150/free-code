@@ -22,17 +22,13 @@ import {
 import { renderCreateResultMessage, renderCreateToolUseMessage } from './UI.js'
 
 const inputSchema = z.strictObject({
-  cron: z
-    .string()
-    .describe(
-      'Standard 5-field cron expression in local time: "M H DoM Mon DoW" (e.g. "*/5 * * * *" = every 5 minutes, "30 14 28 2 *" = Feb 28 at 2:30pm local once).',
-    ),
-  prompt: z.string().describe('The prompt to enqueue at each fire time.'),
+  cron: z.string().describe('5-field cron in local time, e.g. "*/5 * * * *".'),
+  prompt: z.string(),
   recurring: semanticBoolean(z.boolean().optional()).describe(
-    'true (default) = fire on every cron match until deleted. false = fire once at the next match, then auto-delete.',
+    'Default true; false fires once at the next match, then auto-deletes.',
   ),
   durable: semanticBoolean(z.boolean().optional()).describe(
-    'true = persist to disk and survive restarts; false (default) = this session only.',
+    'Default false; true persists to disk across restarts.',
   ),
 })
 type InputSchema = typeof inputSchema

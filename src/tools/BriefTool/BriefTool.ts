@@ -20,11 +20,9 @@ const inputSchema = z.strictObject({
   attachments: z
     .array(z.string())
     .optional()
-    .describe(
-      'Optional file paths (absolute or relative to cwd) to attach. Use for photos, screenshots, diffs, logs, or any file the user should see alongside your message.',
-    ),
+    .describe('File paths for the user to see, e.g. screenshots or logs.'),
   proactive: semanticBoolean(z.boolean()).describe(
-    "True when you're surfacing something the user hasn't asked for and needs to see now — task completion while they're away, a blocker you hit, an unsolicited status update. False when replying to something the user just said.",
+    'True when surfacing something unprompted; false when replying to the user.',
   ),
 })
 type InputSchema = typeof inputSchema

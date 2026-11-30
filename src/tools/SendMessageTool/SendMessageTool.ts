@@ -15,7 +15,7 @@ const inputSchema = z.object({
   to: z
     .string()
     .describe(
-      'Recipient: agent name or ID of a subagent you spawned, "parent" for the agent that spawned you (from a depth-1 agent that is the main session), or "session:<id>" for another live session.',
+      'Agent name/ID, "parent", or "session:<id>" for another live session.',
     ),
   message: z.string(),
 })

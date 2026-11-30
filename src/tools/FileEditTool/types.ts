@@ -10,7 +10,7 @@ import { semanticBoolean } from '../../utils/semanticBoolean.js'
 // parameters — disambiguation happens by extending old_string's context,
 // which keeps the call shape minimal for structured-output models.
 const editFields = {
-  file_path: z.string().describe('The absolute path to the file to modify'),
+  file_path: z.string().describe('Must be absolute.'),
   old_string: z
     .string()
     .optional()
@@ -21,11 +21,9 @@ const editFields = {
     .string()
     .optional()
     .describe(
-      'The text to replace it with (must be different from old_string). An empty string deletes the matched text.',
+      'Must differ from old_string. An empty string deletes the matched text.',
     ),
-  replace_all: semanticBoolean(z.boolean().optional()).describe(
-    'Replace all occurrences of old_string (default false).',
-  ),
+  replace_all: semanticBoolean(z.boolean().optional()),
 }
 
 const inputSchema = z.strictObject(editFields)

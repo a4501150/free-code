@@ -10,9 +10,7 @@ const inputSchema = z.strictObject({
   activeForm: z
     .string()
     .optional()
-    .describe(
-      'Present continuous form shown in spinner when in_progress (e.g., "Running tests")',
-    ),
+    .describe('Spinner label while in_progress.'),
   metadata: z.record(z.string(), z.unknown()).optional(),
 })
 type InputSchema = typeof inputSchema

@@ -26,17 +26,8 @@ import { MonitorPermissionRequest } from './MonitorPermissionRequest.js'
 
 const inputSchema = z.strictObject({
   command: z.string(),
-  description: z
-    .string()
-    .optional()
-    .describe(
-      'Short human-readable label for this monitor, e.g. "watch CI run 1234".',
-    ),
-  notify_interval: z
-    .string()
-    .describe(
-      'Maximum notification cadence: a positive number followed by s, m, or h (e.g. "90s", "5m", "1h").',
-    ),
+  description: z.string().optional().describe('Short label shown to the user.'),
+  notify_interval: z.string().describe('Positive number + s/m/h, e.g. "90s".'),
 })
 type InputSchema = typeof inputSchema
 

@@ -211,22 +211,18 @@ function detectSessionFileType(
 }
 
 const inputSchema = z.strictObject({
-  file_path: z.string().describe('The absolute path to the file to read'),
+  file_path: z.string().describe('Must be absolute.'),
   offset: semanticNumber(
     z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-  ).describe(
-    'Optional starting line number (1-based) for a partial text-file read.',
-  ),
+  ).describe('1-based.'),
   limit: semanticNumber(
     z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-  ).describe(
-    'Optional maximum number of lines to return for a partial text-file read.',
   ),
   pages: z
     .string()
     .optional()
     .describe(
-      `Page range for PDF files only (e.g., "1-5", "3", "10-20"). Do NOT provide this for non-PDF files. Maximum ${PDF_MAX_PAGES_PER_READ} pages per request.`,
+      `PDF files only: "1-5", "3", "10-20". Max ${PDF_MAX_PAGES_PER_READ} per request.`,
     ),
 })
 type InputSchema = typeof inputSchema

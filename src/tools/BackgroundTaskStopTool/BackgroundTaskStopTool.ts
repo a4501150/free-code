@@ -15,7 +15,7 @@ const inputSchema = z.strictObject({
 type InputSchema = typeof inputSchema
 
 const modelInputSchema = z.strictObject({
-  task_id: z.string().describe('The ID of the background task to stop'),
+  task_id: z.string(),
 })
 
 const outputSchema = z.object({
