@@ -21,8 +21,7 @@ export function escapeXmlAttr(s: string): string {
  * source text (escaped to `&amp;lt;`) round-trips instead of collapsing.
  */
 export function unescapeXml(s: string): string {
-  return s.replace(/&(?:lt|gt);/g, c => (c === '&lt;' ? '<' : '>')).replace(
-    /&amp;/g,
-    '&',
-  )
+  return s
+    .replace(/&(?:lt|gt);/g, c => (c === '&lt;' ? '<' : '>'))
+    .replace(/&amp;/g, '&')
 }
