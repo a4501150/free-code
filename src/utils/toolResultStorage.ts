@@ -165,7 +165,7 @@ export function buildLargeToolResultMessage(
 ): string {
   let message = `${PERSISTED_OUTPUT_TAG}\n`
   message += `Output too large (${formatFileSize(result.originalSize)}). Full output saved to: ${result.filepath}\n\n`
-  message += `Preview (first ${formatFileSize(PREVIEW_SIZE_BYTES)}):\n`
+  message += `Preview (head and tail; the middle is elided):\n`
   message += result.preview
   message += result.hasMore ? '\n...\n' : '\n'
   message += PERSISTED_OUTPUT_CLOSING_TAG
@@ -306,7 +306,11 @@ async function maybePersistLargeToolResult(
 }
 
 /**
- * Generate a preview of content, truncating at a newline boundary when possible.
+ * Generate a preview of content, keeping the head AND tail around an
+ * omission marker when it exceeds the cap. Errors and final state live at
+ * the end of a stream, context at the start — a head-only preview forced a
+ * read of the full file just to see a trailing failure. Both cuts prefer a
+ * newline boundary when one sits reasonably close.
  */
 export function generatePreview(
   content: string,
@@ -316,15 +320,27 @@ export function generatePreview(
     return { preview: content, hasMore: false }
   }
 
-  // Find the last newline within the limit to avoid cutting mid-line
-  const truncated = content.slice(0, maxBytes)
-  const lastNewline = truncated.lastIndexOf('\n')
+  const omitted = content.length - maxBytes
+  const marker = `\n[... ${omitted} characters omitted ...]\n`
+  const budget = maxBytes - marker.length
+  if (budget <= 0) {
+    return { preview: marker.trim(), hasMore: true }
+  }
 
-  // If we found a newline reasonably close to the limit, use it
-  // Otherwise fall back to the exact limit
-  const cutPoint = lastNewline > maxBytes * 0.5 ? lastNewline : maxBytes
+  const headBudget = Math.ceil(budget / 2)
+  const tailBudget = budget - headBudget
+  const headRaw = content.slice(0, headBudget)
+  const headNewline = headRaw.lastIndexOf('\n')
+  const head =
+    headNewline > headBudget * 0.5 ? headRaw.slice(0, headNewline) : headRaw
+  const tailRaw = content.slice(content.length - tailBudget)
+  const tailNewline = tailRaw.indexOf('\n')
+  const tail =
+    tailNewline !== -1 && tailNewline < tailBudget * 0.5
+      ? tailRaw.slice(tailNewline + 1)
+      : tailRaw
 
-  return { preview: content.slice(0, cutPoint), hasMore: true }
+  return { preview: head + marker + tail, hasMore: true }
 }
 
 /**

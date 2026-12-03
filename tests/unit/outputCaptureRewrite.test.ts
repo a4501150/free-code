@@ -261,7 +261,7 @@ describe('Bash result footer', () => {
     BashTool.mapToolResultToToolResultBlockParam(data as never, 'toolu_test')
       .content as string
 
-  test('successful foreground result ends with the exit/footer line', () => {
+  test('successful foreground result LEADS with the exit/path header', () => {
     const out = map({
       stdout: 'hello',
       stderr: '',
@@ -270,6 +270,9 @@ describe('Bash result footer', () => {
       exitCode: 0,
     })
     expect(out).toContain('[exit 0 · full output: /tmp/tasks/b1.output]')
+    expect(out.startsWith('[exit 0 · full output: /tmp/tasks/b1.output]')).toBe(
+      true,
+    )
   })
 
   test('non-zero exit gets the footer with no separate Exit-code line', () => {
@@ -299,9 +302,13 @@ describe('Bash result footer', () => {
       },
     })
     expect(out).toContain(
-      '[redirect dual-write: /tmp/model.log written as requested; the full stream is also captured below]',
+      '[redirect dual-write: /tmp/model.log written as requested; the full stream is also captured above]',
     )
     expect(out).toContain('[exit 0 · full output: /tmp/tasks/b3.output]')
+    // Header order: the escape hatch before the notice and the output.
+    expect(out.indexOf('[exit 0') < out.indexOf('[redirect dual-write')).toBe(
+      true,
+    )
   })
 
   test('passthrough redirects are reported as not captured', () => {
@@ -323,7 +330,7 @@ describe('Bash result footer', () => {
       '[redirects left as written: output went to err.log, not captured]',
     )
     expect(out).toContain(
-      '[redirect dual-write: out.log written as requested; the full stream is also captured below]',
+      '[redirect dual-write: out.log written as requested; the full stream is also captured above]',
     )
   })
 
@@ -337,7 +344,7 @@ describe('Bash result footer', () => {
       limiterStripped: true,
     })
     expect(out).toContain(
-      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file below]',
+      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file above]',
     )
     const listed = map({
       stdout: 'c\nd\n',
@@ -349,7 +356,7 @@ describe('Bash result footer', () => {
       limiterListCommand: true,
     })
     expect(listed).toContain(
-      '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file below]',
+      '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file above]',
     )
   })
 

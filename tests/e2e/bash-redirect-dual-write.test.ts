@@ -5,7 +5,7 @@
  * target must genuinely receive the write (an old harness bug rewrote the
  * target to the capture file instead — a `cat >> file <<'EOF'` append never
  * landed and a green test run hid it), while the tee passthrough keeps the
- * full stream in the capture file the footer names. Verified end-to-end via
+ * full stream in the capture file the header names. Verified end-to-end via
  * the request log's tool_result and the on-disk files.
  */
 
@@ -63,7 +63,7 @@ describe('Bash redirect dual-write', () => {
     // The model is told the target was written and where the full stream is.
     const result = getToolResultString(log)
     expect(result).toContain(
-      `[redirect dual-write: ${target} written as requested; the full stream is also captured below]`,
+      `[redirect dual-write: ${target} written as requested; the full stream is also captured above]`,
     )
     expect(result).toContain('[exit 0 · full output: ')
     // tee's passthrough is the inline stdout, same bytes the file received.
@@ -96,7 +96,7 @@ describe('Bash redirect dual-write', () => {
 
     const result = getToolResultString(log)
     expect(result).toContain(
-      `[redirect dual-write: ${target} written as requested; the full stream is also captured below]`,
+      `[redirect dual-write: ${target} written as requested; the full stream is also captured above]`,
     )
   })
 
@@ -128,10 +128,10 @@ describe('Bash redirect dual-write', () => {
     expect(result).toContain('row 100')
     expect(result).not.toContain('row 001')
     expect(result).toContain(
-      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file below]',
+      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file above]',
     )
 
-    // The complete stream — all 100 rows — stays in the footer path file.
+    // The complete stream — all 100 rows — stays in the header path file.
     const pathMatch = /\[exit 0 · full output: ([^\]]+)\]/.exec(result)
     expect(pathMatch).not.toBeNull()
     const full = await readFile(pathMatch![1], 'utf-8')
@@ -166,10 +166,10 @@ describe('Bash redirect dual-write', () => {
     expect(result).not.toContain('row 002')
     expect(result).not.toContain('row 010')
     expect(result).toContain(
-      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file below]',
+      '[trailing tail/head/grep applied to your inline result; the complete stream is in the file above]',
     )
 
-    // …while the complete stream — all 100 rows — stays in the footer file.
+    // …while the complete stream — all 100 rows — stays in the header file.
     const pathMatch = /\[exit 0 · full output: ([^\]]+)\]/.exec(result)
     expect(pathMatch).not.toBeNull()
     const full = await readFile(pathMatch![1], 'utf-8')
@@ -199,9 +199,9 @@ describe('Bash redirect dual-write', () => {
 
     // The window covered the COMBINED output: the header plus the final rows
     // are inside a 3-line window taken over everything, so only the last 3
-    // lines of the combined stream survive — and the footer says so.
+    // lines of the combined stream survive — and the header says so.
     expect(result).toContain(
-      '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file below]',
+      '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file above]',
     )
     const pathMatch = /\[exit 0 · full output: ([^\]]+)\]/.exec(result)
     expect(pathMatch).not.toBeNull()

@@ -531,9 +531,14 @@ export const PowerShellTool = buildTool({
       }
     }
 
-    // Footer: the invariant facts every foreground result states — the exit
-    // code and where the complete output lives. Matches BashTool.
-    let footer = ''
+    // Header: the invariant facts every foreground result LEADS with — the
+    // exit code and where the complete output lives. Matches BashTool.
+    let header = ''
+    if (!backgroundTaskId && exitCode !== undefined) {
+      header += outputPath
+        ? `[exit ${exitCode} · full output: ${outputPath}]`
+        : `[exit ${exitCode}]`
+    }
     if (redirectRewritten) {
       const teeTargets = redirectRewritten.targets
         .filter(t => t.mode === 'tee')
@@ -542,20 +547,17 @@ export const PowerShellTool = buildTool({
         .filter(t => t.mode === 'passthrough')
         .map(t => t.target)
       if (teeTargets.length > 0) {
-        footer += `[redirect dual-write: ${teeTargets.join(', ')} written as requested; the full stream is also captured below]\n`
+        header += `\n[redirect dual-write: ${teeTargets.join(', ')} written as requested; the full stream is also captured above]`
       }
       if (passthroughTargets.length > 0) {
-        footer += `[redirects left as written: output went to ${passthroughTargets.join(', ')}, not captured]\n`
+        header += `\n[redirects left as written: output went to ${passthroughTargets.join(', ')}, not captured]`
       }
-    }
-    if (!backgroundTaskId && exitCode !== undefined) {
-      footer += `[exit ${exitCode} · full output: ${outputPath}]`
     }
 
     return {
       tool_use_id: toolUseID,
       type: 'tool_result' as const,
-      content: [processedStdout, errorMessage, backgroundInfo, footer]
+      content: [header, processedStdout, errorMessage, backgroundInfo]
         .filter(Boolean)
         .join('\n'),
       is_error: interrupted,

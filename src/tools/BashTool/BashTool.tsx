@@ -340,7 +340,9 @@ const fullInputSchema = z.strictObject({
     `Timeout ms; max ${getMaxTimeoutMs()}, default ${getDefaultTimeoutMs()}.`,
   ),
   description: z.string().optional().describe('Short label shown to the user.'),
-  run_in_background: semanticBoolean(z.boolean().optional()),
+  run_in_background: semanticBoolean(z.boolean().optional()).describe(
+    'Run detached; the completion notification reports the exit status.',
+  ),
   _simulatedSedEdit: z
     .object({
       filePath: z.string(),
@@ -780,7 +782,7 @@ export const BashTool = buildTool({
 
     // For large output that was capped inline, build <persisted-output>
     // preview for the model. The UI never sees this — it uses data.stdout.
-    // The path itself rides the footer line below, for every command.
+    // The path itself rides the header line above, for every command.
     if (persistedOutputSize !== undefined) {
       const preview = generatePreview(processedStdout, PREVIEW_SIZE_BYTES)
       processedStdout = buildLargeToolResultMessage({
@@ -810,15 +812,24 @@ export const BashTool = buildTool({
       }
     }
 
-    // Footer: the invariant facts every foreground result states — the exit
-    // code and where the complete output lives. Backgrounded results already
+    // Header: the invariant facts every foreground result LEADS with — the
+    // exit code and where the complete output lives. The path comes before
+    // the inline output so a model whose own tail/head/grep window hid the
+    // answer still sees the escape hatch first. Backgrounded results already
     // name the same file in backgroundInfo; the completion notification
     // carries the exit code.
-    let footer = ''
+    let header = ''
+    if (!backgroundTaskId && exitCode !== undefined) {
+      header += outputPath
+        ? `[exit ${exitCode} · full output: ${outputPath}]`
+        : `[exit ${exitCode}]`
+    }
     if (limiterStripped) {
-      footer += limiterListCommand
-        ? '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file below]\n'
-        : '[trailing tail/head/grep applied to your inline result; the complete stream is in the file below]\n'
+      header += `\n${
+        limiterListCommand
+          ? '[trailing tail/head/grep applied to the COMBINED output of every command in your line — not only the last; the complete stream is in the file above]'
+          : '[trailing tail/head/grep applied to your inline result; the complete stream is in the file above]'
+      }`
     }
     if (redirectRewritten) {
       const teeTargets = redirectRewritten.targets
@@ -828,26 +839,27 @@ export const BashTool = buildTool({
         .filter(t => t.mode === 'passthrough')
         .map(t => t.target)
       if (teeTargets.length > 0) {
-        footer += `[redirect dual-write: ${teeTargets.join(', ')} written as requested; the full stream is also captured below]\n`
+        header += `\n[redirect dual-write: ${teeTargets.join(', ')} written as requested; the full stream is also captured above]`
       }
       if (passthroughTargets.length > 0) {
-        footer += `[redirects left as written: output went to ${passthroughTargets.join(', ')}, not captured]\n`
+        header += `\n[redirects left as written: output went to ${passthroughTargets.join(', ')}, not captured]`
       }
-    }
-    if (!backgroundTaskId && exitCode !== undefined) {
-      footer += `[exit ${exitCode} · full output: ${outputPath}]`
     }
 
     // Blocking-wait nudge: decided in call() (it needs live task state and
     // the transcript), rendered here — same text the TUI shows the user.
-    if (waitNudgeText) {
-      footer += `\n[wait] ${waitNudgeText}`
-    }
+    const waitNudge = waitNudgeText ? `[wait] ${waitNudgeText}` : ''
 
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: [processedStdout, errorMessage, backgroundInfo, footer]
+      content: [
+        header,
+        processedStdout,
+        errorMessage,
+        backgroundInfo,
+        waitNudge,
+      ]
         .filter(Boolean)
         .join('\n'),
       is_error: interrupted,
