@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Box, useInput } from '../ink.js'
+import { Box } from '../ink.js'
+import type { KeyboardEvent } from '../ink/events/keyboard-event.js'
 import { RawAnsi } from '../ink/components/RawAnsi.js'
 import { stringWidth } from '../ink/stringWidth.js'
 import { truncateToWidthNoEllipsis as truncateToWidth } from '../utils/truncate.js'
@@ -53,22 +54,29 @@ function labeledBorder(
 export function InteractiveBashProgress({ input }: Props): React.ReactNode {
   // The panel participates in the DOM focus system (tabIndex + autoFocus):
   // while the run is live it is the activeElement, so tree-dispatched
-  // keydowns land here and never reach the prompt container — which stays
-  // mounted and visible below the box, together with the rows after it.
-  // Keypress forwarding rides the legacy useInput channel because
-  // KeyboardEvent normalizes away the raw escape sequence the child's
-  // line discipline expects; the channel only fires for keys the tree did
-  // not consume and is gated on panel focus, so a dialog that steals
-  // focus can no longer type into the child.
+  // keydowns land here — the prompt container (still mounted and visible
+  // below the box, together with the rows after it) is never the dispatch
+  // target. handleKeyDown CONSUMES every forwarded key (stopPropagation),
+  // which suppresses the 'input' emitter entirely (App's
+  // processKeysInBatch) — without that, the prompt's useInput listeners
+  // and every useKeybinding context would also see each keystroke and
+  // type it into the input box below. Consumption also gates on focus
+  // structurally: when a dialog steals the activeElement, keydowns
+  // dispatch to the dialog and this handler goes quiet on its own.
   const [focused, setFocused] = useState(true)
 
-  useInput((textInput, key, event) => {
-    if (key.escape) return
-    if (key.ctrl && textInput === 'b') return
-    if (!focused) return
-    const sequence = event.keypress.sequence
+  function handleKeyDown(e: KeyboardEvent): void {
+    // App-level keys pass through unconsumed so their keybindings (which
+    // ride the 'input' emitter) still fire.
+    if (e.key === 'escape') return
+    if (e.ctrl && e.key === 'b') return
+    const sequence = e.keypress.sequence
     if (sequence) getSinglePtyHandle()?.write(sequence)
-  })
+    // Consume even with nothing to forward (no PTY / no sequence): the
+    // keypress was aimed at this panel, and letting it fall through
+    // would type into the prompt below.
+    e.stopPropagation()
+  }
 
   const { columns, rows } = useTerminalSize()
   const snapshot = useSyncExternalStore(
@@ -121,6 +129,7 @@ export function InteractiveBashProgress({ input }: Props): React.ReactNode {
       autoFocus
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
+      onKeyDown={handleKeyDown}
     >
       <RawAnsi lines={lines} width={cols + 2} />
     </Box>

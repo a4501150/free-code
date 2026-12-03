@@ -91,6 +91,19 @@ describe('KeyboardEvent consumption flag', () => {
     b.stopImmediatePropagation()
     expect(b.propagationStopped).toBe(true)
   })
+
+  test('carries the raw parsed key so handlers can forward the unmodified sequence', async () => {
+    const { KeyboardEvent } =
+      await import('../../src/ink/events/keyboard-event.js')
+    const parsed = key('b', { ctrl: true, sequence: '\x02' })
+    const e = new KeyboardEvent(parsed)
+    // `key` is normalized to browser semantics; `keypress` keeps the raw
+    // escape sequence a child PTY's line discipline expects.
+    expect(e.key).toBe('b')
+    expect(e.ctrl).toBe(true)
+    expect(e.keypress).toBe(parsed)
+    expect(e.keypress.sequence).toBe('\x02')
+  })
 })
 
 describe('FocusManager.defaultTarget', () => {

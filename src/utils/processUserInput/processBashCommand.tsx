@@ -95,8 +95,9 @@ export async function processBashCommand(
 
   // Just show initial UI. In interactive mode the panel holds the DOM
   // focus (tabIndex + autoFocus in InteractiveBashProgress), so tree-
-  // dispatched keydowns land there and never reach the prompt container —
-  // the prompt row and the UI after it stay painted.
+  // dispatched keydowns land there and are consumed by the panel's
+  // onKeyDown — the still-mounted prompt's useInput listeners never see
+  // them. The prompt row and the UI after it stay painted.
   setToolJSX({
     jsx: (
       <Progress

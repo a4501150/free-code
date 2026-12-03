@@ -67,8 +67,8 @@ describe('Bash interactive PTY', () => {
 
     // Wait for the panel to mount BEFORE matching the prompt: 'Pass:'
     // alone can match the command text in the pane from submit time, and
-    // keys typed before the panel's useInput mounts are lost. The boxed
-    // border is the panel's stable marker.
+    // keys typed before the panel's keydown handler is mounted are lost.
+    // The boxed border is the panel's stable marker.
     await session.waitForScreen(
       screen => screen.includes('╭') && screen.includes('Esc kill'),
       { description: 'interactive panel mounted', timeoutMs: 30_000 },
@@ -79,8 +79,13 @@ describe('Bash interactive PTY', () => {
       timeoutMs: 30_000,
     })
 
-    // Typed keys must go to the child, not the (hidden) input box.
+    // Typed keys must go to the child, not the still-mounted input box.
+    // read -s suppresses the child's echo, so any 'hunter2' on screen can
+    // only be the keystrokes leaking into the prompt below the panel —
+    // settle first so a regression has time to paint before we assert.
     await session.sendText('hunter2')
+    await new Promise(r => setTimeout(r, 400))
+    expect(await session.capturePane()).not.toContain('hunter2')
     await session.sendSpecialKey('Enter')
 
     await session.waitForScreen(screen => screen.includes('exit 0'), {

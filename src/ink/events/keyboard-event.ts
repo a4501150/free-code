@@ -16,10 +16,18 @@ export class KeyboardEvent extends TerminalEvent {
   readonly meta: boolean
   readonly superKey: boolean
   readonly fn: boolean
+  /**
+   * The raw parsed key, sequence included. `key` normalizes printable and
+   * special keys to browser semantics; a host forwarding keystrokes to a
+   * child PTY (InteractiveBashProgress) needs the unmodified escape
+   * sequence the child's line discipline expects.
+   */
+  readonly keypress: ParsedKey
 
   constructor(parsedKey: ParsedKey) {
     super('keydown', { bubbles: true, cancelable: true })
 
+    this.keypress = parsedKey
     this.key = keyFromParsed(parsedKey)
     this.ctrl = parsedKey.ctrl
     this.shift = parsedKey.shift
