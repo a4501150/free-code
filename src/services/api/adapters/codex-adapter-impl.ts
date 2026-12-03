@@ -391,7 +391,18 @@ function domainRequestToCodexBody(
   ) {
     reasoning.summary = outputConfig.reasoningSummary
   }
-  if (Object.keys(reasoning).length > 0) codexBody.reasoning = reasoning
+  if (Object.keys(reasoning).length > 0) {
+    codexBody.reasoning = reasoning
+    // Sequential-cutoff summary delivery is codex-rs's default-on
+    // ConcurrentReasoningSummaries feature, sent only when a summary is
+    // requested and only to OpenAI's own backend — third-party gateways may
+    // not know the field.
+    if (reasoning.summary && !config.baseUrl) {
+      codexBody.stream_options = {
+        reasoning_summary_delivery: 'sequential_cutoff',
+      }
+    }
+  }
 
   return codexBody
 }
@@ -1410,11 +1421,13 @@ export const codexAdapter: ProviderAdapter = {
       Accept: 'text/event-stream',
       Authorization: `Bearer ${currentToken}`,
       originator: 'pi',
-      // Dash form is the cache-affinity header the ChatGPT backend documents
-      // (codex-rs uses it); the underscore form is our original spelling and
-      // still honored, so both are sent.
+      // session-id is the cache-affinity header the ChatGPT backend documents;
+      // thread-id and x-client-request-id carry the thread identity the way
+      // codex-rs ships them (dash spelling only — the underscore session_id
+      // form is no longer sent).
       'session-id': sessionId,
-      session_id: sessionId,
+      'thread-id': sessionId,
+      'x-client-request-id': sessionId,
     }
     if (!auth.isProxied) {
       try {
@@ -1491,7 +1504,8 @@ export const codexAdapter: ProviderAdapter = {
       Authorization: `Bearer ${currentToken}`,
       originator: 'pi',
       'session-id': sessionId,
-      session_id: sessionId,
+      'thread-id': sessionId,
+      'x-client-request-id': sessionId,
     }
     if (!auth.isProxied) {
       try {
