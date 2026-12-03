@@ -45,7 +45,7 @@ import {
 } from '../../utils/fileHistory.js'
 import { recordBashReadSighting } from '../../utils/fileSightings.js'
 import { formatDuration, truncate } from '../../utils/format.js'
-import { getFsImplementation } from '../../utils/fsOperations.js'
+import { getFsImplementation, readFileRange } from '../../utils/fsOperations.js'
 import { expandPath } from '../../utils/path.js'
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
 import {
@@ -460,6 +460,12 @@ const outputSchema = z.object({
     .optional()
     .describe(
       'Set when the stripped trailing stage came from a command LIST (`a; b | tail -3`): the window/filter covered the COMBINED output of every command in the line, not only the last',
+    ),
+  uiFullStdout: z
+    .string()
+    .optional()
+    .describe(
+      'UI-only: the unfiltered capture, shown to the human when a trailing window was applied to the model inline view — what the model can access, the human sees',
     ),
   waitNudge: z
     .enum(WAIT_NUDGE_KINDS)
@@ -1078,6 +1084,24 @@ export const BashTool = buildTool({
       }
     }
 
+    // UI parity: the model's inline stdout is the window/filter it asked
+    // for; the human's pane shows the unfiltered capture instead (the same
+    // bounded read the no-stage delivery uses), so what the model can
+    // access, the human sees too.
+    let uiFullStdout: string | undefined
+    if (result.limiterStripped && result.outputFilePath && !isImage) {
+      try {
+        const full = await readFileRange(
+          result.outputFilePath,
+          0,
+          getMaxOutputLength(),
+        )
+        if (full) uiFullStdout = full.content
+      } catch {
+        // UI falls back to the filtered stdout
+      }
+    }
+
     // Record a content sighting when the command was a recognized single-file
     // read and we are showing the model its full text output. Capped inline
     // output, image outputs, and commands with redirects record nothing —
@@ -1116,6 +1140,7 @@ export const BashTool = buildTool({
       redirectRewritten: result.redirectRewritten,
       limiterStripped: result.limiterStripped,
       limiterListCommand: result.limiterListCommand,
+      uiFullStdout,
       waitNudge: waitNudgeDecision?.kind,
       waitNudgeText: waitNudgeDecision?.text,
     }

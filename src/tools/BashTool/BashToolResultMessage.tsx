@@ -47,6 +47,8 @@ export default function BashToolResultMessage({
     noOutputExpected,
     backgroundTaskId,
     waitNudgeText,
+    outputPath,
+    uiFullStdout,
   },
   verbose,
   timeoutMs,
@@ -64,9 +66,15 @@ export default function BashToolResultMessage({
     )
   }
 
+  // The model's inline stdout is the window/filter it asked for; show the
+  // human the unfiltered capture when call() fetched it.
+  const displayStdout = uiFullStdout ?? stdout
+
   return (
     <Box flexDirection="column">
-      {stdout !== '' ? <OutputLine content={stdout} verbose={verbose} /> : null}
+      {displayStdout !== '' ? (
+        <OutputLine content={displayStdout} verbose={verbose} />
+      ) : null}
       {stderr.trim() !== '' ? (
         <OutputLine content={stderr} verbose={verbose} isError />
       ) : null}
@@ -80,12 +88,22 @@ export default function BashToolResultMessage({
           <Text dimColor>{waitNudgeText}</Text>
         </MessageResponse>
       ) : null}
-      {waitNudgeText ? (
+      {outputPath && !backgroundTaskId ? (
+        // What the model was told in its header line, shown to the human
+        // too: the file holding the complete, unfiltered stream.
         <MessageResponse>
-          <Text dimColor>{waitNudgeText}</Text>
+          <Box flexDirection="column">
+            <Text dimColor>[full output: {outputPath}]</Text>
+            {uiFullStdout !== undefined ? (
+              <Text dimColor>
+                Showing the complete capture — the model's inline view had the
+                trailing tail/head/grep window applied.
+              </Text>
+            ) : null}
+          </Box>
         </MessageResponse>
       ) : null}
-      {stdout === '' && stderr.trim() === '' && !cwdResetWarning ? (
+      {displayStdout === '' && stderr.trim() === '' && !cwdResetWarning ? (
         backgroundTaskId ? (
           // The model's own nudge from the tool_result, shown verbatim so
           // the user sees exactly what the model was told (same contract

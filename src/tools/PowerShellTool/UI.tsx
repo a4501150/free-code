@@ -106,6 +106,7 @@ export function renderToolResultMessage(
     returnCodeInterpretation,
     isImage,
     backgroundTaskId,
+    outputPath,
   } = content
 
   if (isImage) {
@@ -121,6 +122,13 @@ export function renderToolResultMessage(
       {stdout !== '' ? <OutputLine content={stdout} verbose={verbose} /> : null}
       {stderr.trim() !== '' ? (
         <OutputLine content={stderr} verbose={verbose} isError />
+      ) : null}
+      {outputPath && !backgroundTaskId ? (
+        // What the model was told in its header line, shown to the human
+        // too: the file holding the complete, unfiltered stream.
+        <MessageResponse height={1}>
+          <Text dimColor>[full output: {outputPath}]</Text>
+        </MessageResponse>
       ) : null}
       {stdout === '' && stderr.trim() === '' ? (
         backgroundTaskId ? (
