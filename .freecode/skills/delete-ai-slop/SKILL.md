@@ -28,9 +28,11 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
 
 ## Procedure
 
-1. Inventory scope. Comments: tracked `.ts`/`.tsx` under `src/ tests/
-scripts/` (plus the scope the user passes), excluding generated files —
-   headers matching `DO NOT EDIT` or `@generated`, and git-ignored bundles.
+1. Inventory scope. Comments: tracked comment-bearing source files in the
+repo's own source dirs (plus the scope the user passes) — derive the file
+   types and dirs from the repo layout rather than hardcoding extensions.
+   Exclude generated files: headers matching `DO NOT EDIT` or `@generated`,
+   and git-ignored bundles.
    Docs: `AGENTS.md`, `README.md`, package-local READMEs, and skill
    `SKILL.md` files. Record the pre-count with the counter from
    `tests/unit/commentRatchet.test.ts`.
