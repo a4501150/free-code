@@ -45,8 +45,6 @@ export function buildEffectiveSystemPrompt({
       : mainThreadAgentDefinition.getSystemPrompt()
     : undefined
 
-  // Log agent memory loaded event for main loop agents
-
   return asSystemPrompt([
     ...(agentSystemPrompt
       ? [agentSystemPrompt]

@@ -64,13 +64,11 @@ export function editFileInEditor(filePath: string): EditorResult {
   }
 
   try {
-    // Use override command if available, otherwise use the editor as-is
     const editorCommand = EDITOR_OVERRIDES[editor] ?? editor
     execSync_DEPRECATED(`${editorCommand} "${filePath}"`, {
       stdio: 'inherit',
     })
 
-    // Read the edited content
     const editedContent = fs.readFileSync(filePath, { encoding: 'utf-8' })
     return { content: editedContent }
   } catch (err) {
@@ -111,16 +109,13 @@ function recollapsePastedContent(
 ): string {
   let collapsed = editedPrompt
 
-  // Find pasted content in the edited text and re-collapse it
   for (const [id, content] of Object.entries(pastedContents)) {
     if (content.type === 'text') {
       const pasteId = parseInt(id)
       const contentStr = content.content
 
-      // Check if this exact content exists in the edited prompt
       const contentIndex = collapsed.indexOf(contentStr)
       if (contentIndex !== -1) {
-        // Replace with reference
         const numLines = getPastedTextRefNumLines(contentStr)
         const ref = formatPastedTextRef(pasteId, numLines)
         collapsed =
@@ -143,18 +138,15 @@ export function editPromptInEditor(
   const tempFile = generateTempFilePath()
 
   try {
-    // Expand any pasted text references before editing
     const expandedPrompt = pastedContents
       ? expandPastedTextRefs(currentPrompt, pastedContents)
       : currentPrompt
 
-    // Write expanded prompt to temp file
     writeFileSync_DEPRECATED(tempFile, expandedPrompt, {
       encoding: 'utf-8',
       flush: true,
     })
 
-    // Delegate to editFileInEditor
     const result = editFileInEditor(tempFile)
 
     if (result.content === null) {
@@ -167,7 +159,6 @@ export function editPromptInEditor(
       finalContent = finalContent.slice(0, -1)
     }
 
-    // Re-collapse pasted content if it wasn't edited
     if (pastedContents) {
       finalContent = recollapsePastedContent(
         finalContent,
@@ -178,7 +169,6 @@ export function editPromptInEditor(
 
     return { content: finalContent }
   } finally {
-    // Clean up temp file
     try {
       fs.unlinkSync(tempFile)
     } catch {

@@ -1,11 +1,7 @@
 import { getHistory } from '../../history.js'
 import { logForDebugging } from '../debug.js'
 
-/**
- * Result of shell history completion lookup
- */
 export type ShellHistoryMatch = {
-  /** The full command from history */
   fullCommand: string
   /** The suffix to display as ghost text (the part after user's input) */
   suffix: string
@@ -17,13 +13,9 @@ let shellHistoryCache: string[] | null = null
 let shellHistoryCacheTimestamp = 0
 const CACHE_TTL_MS = 60000 // 60 seconds - history won't change while typing
 
-/**
- * Get shell commands from history, with caching
- */
 async function getShellHistoryCommands(): Promise<string[]> {
   const now = Date.now()
 
-  // Return cached result if still fresh
   if (shellHistoryCache && now - shellHistoryCacheTimestamp < CACHE_TTL_MS) {
     return shellHistoryCache
   }
@@ -32,7 +24,6 @@ async function getShellHistoryCommands(): Promise<string[]> {
   const seen = new Set<string>()
 
   try {
-    // Read history entries and filter for bash commands
     for await (const entry of getHistory()) {
       if (entry.display && entry.display.startsWith('!')) {
         // Remove the '!' prefix to get the actual command
@@ -42,7 +33,6 @@ async function getShellHistoryCommands(): Promise<string[]> {
           commands.push(command)
         }
       }
-      // Limit to 50 most recent unique commands
       if (commands.length >= 50) {
         break
       }
@@ -74,12 +64,6 @@ export function prependToShellHistoryCache(command: string): void {
   shellHistoryCache.unshift(command)
 }
 
-/**
- * Find the best matching shell command from history for the given input
- *
- * @param input The current user input (without '!' prefix)
- * @returns The best match, or null if no match found
- */
 export async function getShellHistoryCompletion(
   input: string,
 ): Promise<ShellHistoryMatch | null> {
@@ -88,7 +72,6 @@ export async function getShellHistoryCompletion(
     return null
   }
 
-  // Check the trimmed input to make sure there's actual content
   const trimmedInput = input.trim()
   if (!trimmedInput) {
     return null

@@ -1,7 +1,4 @@
-/**
- * PowerShell-specific permission checking, adapted from bashPermissions.ts
- * for case-insensitive cmdlet matching.
- */
+// PowerShell-specific permission checking: case-insensitive cmdlet matching.
 
 import { resolve } from 'path'
 import type { ToolPermissionContext, ToolUseContext } from '../../Tool.js'
@@ -111,10 +108,6 @@ const GIT_SAFETY_ARCHIVE_EXTRACTORS = new Set([
   'expand-archive',
 ])
 
-/**
- * Extract the command name from a PowerShell command string.
- * Uses the parser to get the first command name from the AST.
- */
 async function extractCommandName(command: string): Promise<string> {
   const trimmed = command.trim()
   if (!trimmed) {
@@ -125,10 +118,6 @@ async function extractCommandName(command: string): Promise<string> {
   return names[0] ?? ''
 }
 
-/**
- * Parse a permission rule string into a structured rule object.
- * Delegates to shared parsePermissionRule.
- */
 export function powershellPermissionRule(
   permissionRule: string,
 ): ShellPermissionRule {
@@ -145,7 +134,7 @@ export function powershellPermissionRule(
  *   `\*` creates a dead rule — parsePermissionRule's exact branch returns the
  *   raw string with backslash intact, so `Remove-Item \* -Force` never matches
  *   the incoming `Remove-Item * -Force`. Globs are unsafe to exact-auto-allow
- *   anyway; prefix suggestion still offered. (finding #12)
+ *   anyway; prefix suggestion still offered.
  */
 function suggestionForExactCommand(command: string): PermissionUpdate[] {
   if (command.includes('\n') || command.includes('*')) {
@@ -165,7 +154,6 @@ type PowerShellInput = {
 /**
  * Filter rules by contents matching an input command.
  * PowerShell-specific: uses case-insensitive matching throughout.
- * Follows the same structure as BashTool's local filterRulesByContentsMatchingInput.
  */
 function filterRulesByContentsMatchingInput(
   input: PowerShellInput,
@@ -244,7 +232,6 @@ function filterRulesByContentsMatchingInput(
         }
       }
 
-      // Check against the original command
       if (matchesCommand(command)) {
         return true
       }
@@ -332,9 +319,6 @@ function filterRulesByContentsMatchingInput(
     .map(([, rule]) => rule)
 }
 
-/**
- * Get matching rules for input across all rule types (deny, ask, allow)
- */
 function matchingRulesForInput(
   input: PowerShellInput,
   toolPermissionContext: ToolPermissionContext,
@@ -379,9 +363,6 @@ function matchingRulesForInput(
   return { matchingDenyRules, matchingAskRules, matchingAllowRules }
 }
 
-/**
- * Check if the command is an exact match for a permission rule.
- */
 export function powershellToolCheckExactMatchPermission(
   input: PowerShellInput,
   toolPermissionContext: ToolPermissionContext,
@@ -429,9 +410,6 @@ export function powershellToolCheckExactMatchPermission(
   }
 }
 
-/**
- * Check permission for a PowerShell command including prefix matches.
- */
 export function powershellToolCheckPermission(
   input: PowerShellInput,
   toolPermissionContext: ToolPermissionContext,
@@ -541,7 +519,6 @@ async function getSubCommandsForPermissionCheck(
   originalCommand: string,
 ): Promise<SubCommandInfo[]> {
   if (!parsed.valid) {
-    // Return a fallback element for unparsed commands
     return [
       {
         text: originalCommand,
@@ -560,10 +537,8 @@ async function getSubCommandsForPermissionCheck(
 
   const subCommands: SubCommandInfo[] = []
 
-  // Check direct commands in pipelines
   for (const statement of parsed.statements) {
     for (const cmd of statement.commands) {
-      // Only check actual commands (CommandAst), not expressions
       if (cmd.elementType !== 'CommandAst') {
         continue
       }
@@ -586,7 +561,6 @@ async function getSubCommandsForPermissionCheck(
       })
     }
 
-    // Also check nested commands from control flow statements
     if (statement.nestedCommands) {
       for (const cmd of statement.nestedCommands) {
         subCommands.push({
@@ -606,7 +580,6 @@ async function getSubCommandsForPermissionCheck(
     return subCommands
   }
 
-  // Fallback for commands with no sub-commands
   return [
     {
       text: originalCommand,
@@ -643,7 +616,6 @@ export async function powershellToolHasPermission(
   const toolPermissionContext = context.getAppState().toolPermissionContext
   const command = input.command.trim()
 
-  // Empty command check
   if (!command) {
     return {
       behavior: 'allow',
@@ -655,7 +627,6 @@ export async function powershellToolHasPermission(
     }
   }
 
-  // Parse the command once and thread through all sub-functions
   const parsed = await parsePowerShellCommand(command)
 
   // SECURITY: Check deny/ask rules BEFORE parse validity check.
@@ -667,7 +638,6 @@ export async function powershellToolHasPermission(
     toolPermissionContext,
   )
 
-  // Exact command was denied
   if (exactMatchResult.behavior === 'deny') {
     return exactMatchResult
   }
@@ -692,10 +662,8 @@ export async function powershellToolHasPermission(
   }
 
   // 2b. Ask if command has an ask rule — DEFERRED into decisions[].
-  // Previously this early-returned before sub-command deny checks ran, so
-  // `Get-Process; Invoke-Expression evil` with ask(Get-Process:*) +
-  // deny(Invoke-Expression:*) would show the ask dialog and the deny never
-  // fired. Now: store the ask, push into decisions[] after parse succeeds.
+  // Store the ask, push into decisions[] after parse succeeds so a later
+  // sub-command deny still wins in the reduce.
   // If parse fails, returned before the parse-error ask (preserves the
   // rule-attributed decisionReason when pwsh is unavailable).
   let preParseAskDecision: PermissionResult | null = null
@@ -723,11 +691,9 @@ export async function powershellToolHasPermission(
   }
 
   // 2c. Exact allow rules short-circuit here ONLY when parsing failed AND
-  // no pre-parse ask (2b prefix or UNC) is pending. Converting 2b/UNC from
-  // early-return to deferred-assign meant 2c
-  // fired before L648 consumed preParseAskDecision — silently overriding the
-  // ask with allow. Parse-succeeded path enforces ask > allow via the reduce
-  // (L917); without this guard, parse-failed was inconsistent.
+  // no pre-parse ask (2b prefix or UNC) is pending — the parse-succeeded
+  // path enforces ask > allow via the reduce; parse-failed must stay
+  // consistent with it.
   // This ensures user-configured exact allow rules work even when pwsh is
   // unavailable. When parsing succeeds, the exact allow check is deferred to
   // after step 4.4 (sub-command deny/ask) — matching BashTool's ordering where
@@ -792,7 +758,7 @@ export async function powershellToolHasPermission(
       // 2a uses the raw text — $x %= iex as first token `$x` misses the
       // deny(iex:*) rule. If normalization would change the fragment
       // (assignment prefix, dot-source), don't skip — let it be re-checked
-      // after normalization. (bug #10/#24)
+      // after normalization.
       if (
         trimmedFrag === command &&
         !/^\$[\w:]/.test(trimmedFrag) &&
@@ -801,7 +767,7 @@ export async function powershellToolHasPermission(
         continue
       }
       // SECURITY: Normalize invocation-operator and assignment prefixes before
-      // rule matching (findings #5/#22). The splitter gives us the raw fragment
+      // rule matching. The splitter gives us the raw fragment
       // text; matchingRulesForInput extracts the first token as the cmdlet name.
       // Without normalization:
       //   `$x = Invoke-Expression 'p'` → first token `$x` → deny(iex:*) misses
@@ -869,23 +835,17 @@ export async function powershellToolHasPermission(
         POWERSHELL_TOOL_NAME,
         decisionReason,
       ),
-      // No suggestions - don't recommend persisting invalid syntax
     }
   }
 
   // ========================================================================
   // COLLECT-THEN-REDUCE: post-parse decisions (deny > ask > allow > passthrough)
   // ========================================================================
-  // Ported from bashPermissions.ts:1446-1472. Every post-parse check pushes
-  // its decision into a single array; a single reduce applies precedence.
+  // Every post-parse check pushes its decision into a single array; a
+  // single reduce applies precedence.
   // This structurally closes the ask-before-deny bug class: an 'ask' from an
   // earlier check (security flags, provider paths, cd+git) can no longer mask
   // a 'deny' from a later check (sub-command deny, checkPathConstraints).
-  //
-  // Supersedes the firstSubCommandAskRule stash from commit 8f5ae6c56b — that
-  // fix only patched step 4; steps 3, 3.5, 4.42 had the same flaw. The stash
-  // pattern is also fragile: the next author who writes `return ask` is back
-  // where we started. Collect-then-reduce makes the bypass impossible to write.
   //
   // First-of-each-behavior wins (array order = step order), so single-check
   // ask messages are unchanged vs. sequential-early-return.
@@ -906,7 +866,6 @@ export async function powershellToolHasPermission(
     decisions.push(preParseAskDecision)
   }
 
-  // Decision: security check — was step 3 (:630-650).
   // powershellCommandIsSafe returns 'ask' for subexpressions, script blocks,
   // encoded commands, download cradles, etc. Only 'ask' | 'passthrough'.
   const safetyResult = powershellCommandIsSafe(command, parsed)
@@ -970,7 +929,6 @@ export async function powershellToolHasPermission(
     })
   }
 
-  // Decision: resolved-arg provider/UNC scan — was step 3.5 (:652-709).
   // Provider paths (env:, HKLM:, function:) access non-filesystem resources.
   // UNC paths can leak NTLM/Kerberos credentials on Windows. The raw-string
   // UNC check above (pre-parse) misses backtick-escaped forms; cmd.args has
@@ -1040,7 +998,6 @@ export async function powershellToolHasPermission(
     }
   }
 
-  // Decision: per-sub-command deny/ask rules — was step 4 (:711-803).
   // Each sub-command produces at most one decision (deny or ask). Deny rules
   // on LATER sub-commands still beat ask rules on EARLIER ones via the reduce.
   // No stash needed — the reduce structurally enforces deny > ask.
@@ -1106,7 +1063,6 @@ export async function powershellToolHasPermission(
     }
   }
 
-  // Decision: cd+git compound guard — was step 4.42 (:805-833).
   // When cd/Set-Location is paired with git, don't allow without prompting —
   // cd to a malicious directory makes git dangerous (fake hooks, bare repo
   // attacks). Collect-then-reduce keeps the improvement over BashTool: in
@@ -1123,11 +1079,11 @@ export async function powershellToolHasPermission(
   // Only flag compound cd when there are multiple sub-commands. A standalone
   // `Set-Location ./subdir` is not a TOCTOU risk (no later statement resolves
   // relative paths against stale cwd). Without this, standalone cd forces the
-  // compound guard, suppressing the per-subcommand auto-allow path. (bug #25)
+  // compound guard, suppressing the per-subcommand auto-allow path.
   const hasCdSubCommand =
     allSubCommands.length > 1 &&
     allSubCommands.some(({ element }) => isCwdChangingCmdlet(element.name))
-  // Symlink-create compound guard (finding #18 / bug 001+004): when the
+  // Symlink-create compound guard: when the
   // compound creates a filesystem link, subsequent writes through that link
   // land outside the validator's view. Same TOCTOU shape as cwd desync.
   const hasSymlinkCreate =
@@ -1144,10 +1100,9 @@ export async function powershellToolHasPermission(
     })
   }
 
-  // cd+write compound guard — SUBSUMED by checkPathConstraints(compoundCommandHasCd).
-  // Previously this block pushed 'ask' when hasCdSubCommand && hasAcceptEditsWrite,
-  // but checkPathConstraints now receives hasCdSubCommand and pushes 'ask' for ANY
-  // path operation (read or write) in a cd-compound — broader coverage at the path
+  // cd+write compound guard — covered by checkPathConstraints(compoundCommandHasCd).
+  // checkPathConstraints receives hasCdSubCommand and pushes 'ask' for ANY
+  // path operation (read or write) in a cd-compound — coverage at the path
   // layer (BashTool parity). The step-5 !hasCdSubCommand gates and modeValidation's
   // compound-cd guard remain as defense-in-depth for paths that don't reach
   // checkPathConstraints (e.g., cmdlets not in CMDLET_PATH_CONFIG).
@@ -1156,7 +1111,6 @@ export async function powershellToolHasPermission(
   // If cwd has HEAD/objects/refs/ without a valid .git/HEAD, Git treats
   // cwd as a bare repository and runs hooks from cwd. Attacker creates
   // hooks/pre-commit, deletes .git/HEAD, then any git subcommand runs it.
-  // Port of BashTool readOnlyValidation.ts isCurrentDirectoryBareGitRepo.
   if (hasGitSubCommand && isCurrentDirectoryBareGitRepo()) {
     decisions.push({
       behavior: 'ask',
@@ -1169,7 +1123,6 @@ export async function powershellToolHasPermission(
   // Compound command creates HEAD/objects/refs/hooks/ then runs git → the
   // git subcommand executes freshly-created malicious hooks. Check all
   // extracted write paths + redirection targets against git-internal patterns.
-  // Port of BashTool commandWritesToGitInternalPaths, adapted for AST.
   if (hasGitSubCommand) {
     const writesToGitInternal = allSubCommands.some(
       ({ element, statement }) => {
@@ -1256,11 +1209,9 @@ export async function powershellToolHasPermission(
     }
   }
 
-  // Decision: path constraints — was step 4.44 (:835-845).
-  // The deny-capable check that was being masked by earlier asks. Returns
-  // 'deny' when an Edit(...) deny rule matches an extracted path (pathValidation
-  // lines ~994, 1088, 1160, 1210), 'ask' for paths outside working dirs, or
-  // 'passthrough'.
+  // Returns 'deny' when an Edit(...) deny rule matches an extracted path
+  // (pathValidation lines ~994, 1088, 1160, 1210), 'ask' for paths outside
+  // working dirs, or 'passthrough'.
   //
   // Thread hasCdSubCommand (BashTool compoundCommandHasCd parity): when the
   // compound contains a cwd-changing cmdlet, checkPathConstraints forces 'ask'
@@ -1278,7 +1229,6 @@ export async function powershellToolHasPermission(
     decisions.push(pathResult)
   }
 
-  // Decision: exact allow (parse-succeeded case) — was step 4.45 (:861-867).
   // Matches BashTool ordering: sub-command deny → path constraints → exact
   // allow. Reduce enforces deny > ask > allow, so the exact allow only
   // surfaces when no deny or ask fired — same as sequential.
@@ -1291,14 +1241,14 @@ export async function powershellToolHasPermission(
   // nameType for the first command element is authoritative when parse
   // succeeded; 'application' means a script/executable path, not a cmdlet.
   // SECURITY: Same argLeaksValue gate as the per-subcommand loop below
-  // (finding #32). Without it, `PowerShell(Write-Output:*)` exact-matches
+  // Without it, `PowerShell(Write-Output:*)` exact-matches
   // `Write-Output $env:ANTHROPIC_API_KEY`, pushes allow to decisions[], and
   // reduce returns it before the per-subcommand gate ever runs. The
   // allSubCommands.every check ensures NO command in the statement leaks
   // (a single-command exact-allow has one element; a pipeline has several).
   //
   // SECURITY: nameType gate must check ALL subcommands, not just [0]
-  // (finding #10). canonicalCommand at L171 collapses `\n` → space, so
+  // canonicalCommand at L171 collapses `\n` → space, so
   // `code\n.\build.ps1` (two statements) matches exact rule
   // `PowerShell(code .\build.ps1)`. Checking only allSubCommands[0] lets the
   // second statement (nameType=application, a script path) through. Require
@@ -1315,7 +1265,6 @@ export async function powershellToolHasPermission(
     decisions.push(exactMatchResult)
   }
 
-  // Decision: read-only allowlist — was step 4.5 (:869-885).
   // Mirrors Bash auto-allow for ls, cat, git status, etc. PowerShell
   // equivalents: Get-Process, Get-ChildItem, Get-Content, git log, etc.
   // Reduce places this below sub-command ask rules (ask > allow).
@@ -1330,7 +1279,6 @@ export async function powershellToolHasPermission(
     })
   }
 
-  // Decision: file redirections — was :887-900.
   // Redirections (>, >>, 2>) write to arbitrary paths. isReadOnlyCommand
   // already rejects redirections internally so this can't conflict with the
   // read-only allow above. Reduce places it above checkPermissionMode allow.
@@ -1344,7 +1292,6 @@ export async function powershellToolHasPermission(
     })
   }
 
-  // Decision: mode-specific handling (acceptEdits) — was step 4.7 (:902-906).
   // checkPermissionMode only returns 'allow' | 'passthrough'.
   const modeResult = checkPermissionMode(input, parsed, toolPermissionContext)
   if (modeResult.behavior !== 'passthrough') {
@@ -1474,7 +1421,7 @@ export async function powershellToolHasPermission(
       // `Write-Output $env:ANTHROPIC_API_KEY`. Apply the same argLeaksValue
       // gate that protects the built-in allowlist path below — rejects
       // Variable/Other/ScriptBlock/SubExpression elementTypes and colon-bound
-      // expression children. (security finding #32)
+      // expression children.
       //
       // SECURITY: Also skip when the compound contains a symlink-creating
       // command (finding — symlink+read gap). New-Item -ItemType SymbolicLink

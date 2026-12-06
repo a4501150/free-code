@@ -9,7 +9,6 @@ import type { IDESelection, SelectionData } from '../types/ide.js'
 import { getConnectedIdeClient } from '../utils/ide.js'
 export type { IDESelection, SelectionData }
 
-// Define the selection changed notification params schema
 const SelectionChangedParamsSchema = z.object({
   selection: z
     .object({
@@ -40,7 +39,6 @@ export function useIdeSelection(
   const currentIDERef = useRef<ConnectedMCPServer | null>(null)
 
   useEffect(() => {
-    // Find the IDE client from the MCP clients list
     const ideClient = getConnectedIdeClient(mcpClients)
 
     // If the IDE client changed, we need to re-register handlers.
@@ -49,7 +47,6 @@ export function useIdeSelection(
     if (currentIDERef.current !== (ideClient ?? null)) {
       handlersRegistered.current = false
       currentIDERef.current = ideClient || null
-      // Reset the selection when the IDE client changes.
       onSelect({
         lineCount: 0,
         lineStart: undefined,
@@ -63,7 +60,6 @@ export function useIdeSelection(
       return
     }
 
-    // Handler function for selection changes
     const selectionChangeHandler = (data: SelectionData) => {
       if (data.selection?.start && data.selection?.end) {
         const { start, end } = data.selection
@@ -84,7 +80,6 @@ export function useIdeSelection(
       }
     }
 
-    // Register notification handler for selection_changed events
     ideClient.client.setNotificationHandler(
       'selection_changed',
       { params: SelectionChangedParamsSchema },
@@ -94,13 +89,11 @@ export function useIdeSelection(
         }
 
         try {
-          // Process selection data - validate it has required properties
           if (
             selectionData.selection &&
             selectionData.selection.start &&
             selectionData.selection.end
           ) {
-            // Handle selection changes
             selectionChangeHandler(selectionData as SelectionData)
           } else if (selectionData.text !== undefined) {
             // Handle empty selection (when text is empty string)
@@ -116,7 +109,6 @@ export function useIdeSelection(
       },
     )
 
-    // Mark that we've registered handlers
     handlersRegistered.current = true
 
     // No cleanup needed as MCP clients manage their own lifecycle

@@ -66,7 +66,6 @@ export function ConsoleOAuthFlow({
 
   const textInputColumns = useTerminalSize().columns - PASTE_HERE_MSG.length - 1
 
-  // Retry logic
   useEffect(() => {
     if (oauthStatus.state === 'about_to_retry') {
       const timer = setTimeout(setOAuthStatus, 1000, oauthStatus.nextState)
@@ -146,7 +145,6 @@ export function ConsoleOAuthFlow({
         return
       }
 
-      // Track which path the user is taking (manual code entry)
       oauthService.handleManualAuthCodeInput({
         authorizationCode,
         state,
@@ -266,7 +264,6 @@ export function ConsoleOAuthFlow({
     }
   }, [mode, oauthStatus, loginWithClaudeAi, onDone])
 
-  // Cleanup OAuth service when component unmounts
   useEffect(() => {
     return () => {
       oauthService.cleanup()

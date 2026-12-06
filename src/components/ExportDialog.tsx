@@ -35,7 +35,6 @@ export function ExportDialog({
   const [showFilenameInput, setShowFilenameInput] = useState(false)
   const { columns } = useTerminalSize()
 
-  // Handle going back from filename input to option selection
   const handleGoBack = useCallback(() => {
     setShowFilenameInput(false)
     setSelectedOption(null)
@@ -43,7 +42,6 @@ export function ExportDialog({
 
   const handleSelectOption = async (value: string): Promise<void> => {
     if (value === 'clipboard') {
-      // Copy to clipboard immediately
       const raw = await setClipboard(content)
       if (raw) process.stdout.write(raw)
       onDone({ success: true, message: 'Conversation copied to clipboard' })
@@ -99,7 +97,6 @@ export function ExportDialog({
     },
   ]
 
-  // Custom input guide that changes based on dialog state
   function renderInputGuide(exitState: ExitState): React.ReactNode {
     if (showFilenameInput) {
       return (

@@ -97,7 +97,6 @@ export function PowerShellPermissionRequest(
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command])
 
   const onEditablePrefixChange = useCallback((value: string) => {
@@ -135,7 +134,6 @@ export function PowerShellPermissionRequest(
     ],
   )
 
-  // Toggle permission debug info with keybinding
   const handleToggleDebug = useCallback(() => {
     setShowPermissionDebug(prev => !prev)
   }, [])
@@ -192,7 +190,6 @@ export function PowerShellPermissionRequest(
       case 'no': {
         const trimmedFeedback = rejectFeedback.trim()
 
-        // Process rejection (with or without feedback)
         handleReject(trimmedFeedback || undefined)
         break
       }

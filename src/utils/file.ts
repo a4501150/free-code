@@ -220,8 +220,7 @@ export async function suggestPathUnderCwd(
   try {
     const resolvedDir = await realpath(dirname(requestedPath))
     resolvedPath = join(resolvedDir, basename(requestedPath))
-  } catch {
-  }
+  } catch {}
 
   // Only check if the requested path is under cwd's parent but not under cwd itself.
   // When cwdParent is the root directory (e.g., '/'), use it directly as the prefix

@@ -24,11 +24,8 @@ const INSTALL_COUNTS_CACHE_VERSION = 1
 const INSTALL_COUNTS_CACHE_FILENAME = 'install-counts-cache.json'
 const INSTALL_COUNTS_URL =
   'https://raw.githubusercontent.com/anthropics/claude-plugins-official/refs/heads/stats/stats/plugin-installs.json'
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours in milliseconds
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 
-/**
- * Structure of the install counts cache file
- */
 type InstallCountsCache = {
   version: number
   fetchedAt: string // ISO timestamp
@@ -38,9 +35,6 @@ type InstallCountsCache = {
   }>
 }
 
-/**
- * Expected structure of the GitHub stats response
- */
 type GitHubStatsResponse = {
   plugins: Array<{
     plugin: string
@@ -48,9 +42,6 @@ type GitHubStatsResponse = {
   }>
 }
 
-/**
- * Get the path to the install counts cache file
- */
 function getInstallCountsCachePath(): string {
   return join(getPluginsDirectory(), INSTALL_COUNTS_CACHE_FILENAME)
 }
@@ -66,7 +57,6 @@ async function loadInstallCountsCache(): Promise<InstallCountsCache | null> {
     const content = await readFile(cachePath, { encoding: 'utf-8' })
     const parsed = jsonParse(content) as unknown
 
-    // Validate basic structure
     if (
       typeof parsed !== 'object' ||
       parsed === null ||
@@ -84,7 +74,6 @@ async function loadInstallCountsCache(): Promise<InstallCountsCache | null> {
       counts: unknown
     }
 
-    // Validate version
     if (cache.version !== INSTALL_COUNTS_CACHE_VERSION) {
       logForDebugging(
         `Install counts cache version mismatch (got ${cache.version}, expected ${INSTALL_COUNTS_CACHE_VERSION})`,
@@ -92,20 +81,17 @@ async function loadInstallCountsCache(): Promise<InstallCountsCache | null> {
       return null
     }
 
-    // Validate fetchedAt and counts
     if (typeof cache.fetchedAt !== 'string' || !Array.isArray(cache.counts)) {
       logForDebugging('Install counts cache has invalid structure')
       return null
     }
 
-    // Validate fetchedAt is a valid date
     const fetchedAt = new Date(cache.fetchedAt).getTime()
     if (Number.isNaN(fetchedAt)) {
       logForDebugging('Install counts cache has invalid fetchedAt timestamp')
       return null
     }
 
-    // Validate count entries have required fields
     const validCounts = cache.counts.every(
       (entry): entry is { plugin: string; unique_installs: number } =>
         typeof entry === 'object' &&
@@ -118,14 +104,12 @@ async function loadInstallCountsCache(): Promise<InstallCountsCache | null> {
       return null
     }
 
-    // Check if cache is stale (>24 hours old)
     const now = Date.now()
     if (now - fetchedAt > CACHE_TTL_MS) {
       logForDebugging('Install counts cache is stale (>24h old)')
       return null
     }
 
-    // Return validated cache
     return {
       version: cache.version as number,
       fetchedAt: cache.fetchedAt,
@@ -153,34 +137,25 @@ async function saveInstallCountsCache(
   const tempPath = `${cachePath}.${randomBytes(8).toString('hex')}.tmp`
 
   try {
-    // Ensure the plugins directory exists
     const pluginsDir = getPluginsDirectory()
     await getFsImplementation().mkdir(pluginsDir)
 
-    // Write to temp file
     const content = jsonStringify(cache, null, 2)
     await writeFile(tempPath, content, {
       encoding: 'utf-8',
       mode: 0o600,
     })
 
-    // Atomic rename
     await rename(tempPath, cachePath)
     logForDebugging('Install counts cache saved successfully')
   } catch (error) {
     logError(error)
-    // Clean up temp file if it exists
     try {
       await unlink(tempPath)
-    } catch {
-      // Ignore cleanup errors
-    }
+    } catch {}
   }
 }
 
-/**
- * Fetch install counts from GitHub stats repository
- */
 async function fetchInstallCountsFromGitHub(): Promise<
   Array<{ plugin: string; unique_installs: number }>
 > {
@@ -223,7 +198,6 @@ async function fetchInstallCountsFromGitHub(): Promise<
  * @returns Map of plugin ID (name@marketplace) to install count, or null if unavailable
  */
 export async function getInstallCounts(): Promise<Map<string, number> | null> {
-  // Try to load from cache first
   const cache = await loadInstallCountsCache()
   if (cache) {
     logForDebugging('Using cached install counts')
@@ -235,11 +209,9 @@ export async function getInstallCounts(): Promise<Map<string, number> | null> {
     return map
   }
 
-  // Cache miss or stale - fetch from GitHub
   try {
     const counts = await fetchInstallCountsFromGitHub()
 
-    // Save to cache
     const newCache: InstallCountsCache = {
       version: INSTALL_COUNTS_CACHE_VERSION,
       fetchedAt: new Date().toISOString(),
@@ -247,14 +219,12 @@ export async function getInstallCounts(): Promise<Map<string, number> | null> {
     }
     await saveInstallCountsCache(newCache)
 
-    // Convert to Map
     const map = new Map<string, number>()
     for (const entry of counts) {
       map.set(entry.plugin, entry.unique_installs)
     }
     return map
   } catch (error) {
-    // Log error and return null so UI can hide counts
     logError(error)
     logForDebugging(`Failed to fetch install counts: ${errorMessage(error)}`)
     return null
@@ -277,7 +247,6 @@ export function formatInstallCount(count: number): string {
 
   if (count < 1000000) {
     const k = count / 1000
-    // Use toFixed(1) but remove trailing .0
     const formatted = k.toFixed(1)
     return formatted.endsWith('.0')
       ? `${formatted.slice(0, -2)}K`

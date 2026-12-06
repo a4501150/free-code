@@ -100,7 +100,6 @@ function formatContextAsMarkdownTable(data: ContextData): string {
   output += `**Tokens:** ${formatTokens(totalTokens)} / ${formatTokens(rawMaxTokens)} (${percentage}%)\n`
   output += '\n'
 
-  // Main categories table
   const visibleCategories = categories.filter(
     cat =>
       cat.tokens > 0 &&
@@ -219,7 +218,6 @@ function formatContextAsMarkdownTable(data: ContextData): string {
     }
   }
 
-  // System tools
   if (systemTools && systemTools.length > 0) {
     output += `### System Tools\n\n`
     output += `| Tool | Tokens |\n`
@@ -230,7 +228,6 @@ function formatContextAsMarkdownTable(data: ContextData): string {
     output += `\n`
   }
 
-  // Agents
   if (agents.length > 0) {
     output += `### Agents\n\n`
     output += `| Agent Type | Source | Tokens |\n`
@@ -264,7 +261,6 @@ function formatContextAsMarkdownTable(data: ContextData): string {
     output += `\n`
   }
 
-  // Memory files
   if (memoryFiles.length > 0) {
     output += `### Memory Files\n\n`
     output += `| Type | Path | Tokens |\n`
@@ -275,7 +271,6 @@ function formatContextAsMarkdownTable(data: ContextData): string {
     output += `\n`
   }
 
-  // Skills
   if (skills && skills.tokens > 0 && skills.skillFrontmatter.length > 0) {
     output += `### Skills\n\n`
     output += `| Skill | Source | Tokens |\n`

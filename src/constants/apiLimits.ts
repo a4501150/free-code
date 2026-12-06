@@ -10,10 +10,6 @@
  * Future: See issue #13240 for dynamic limits fetching from server.
  */
 
-// =============================================================================
-// IMAGE LIMITS
-// =============================================================================
-
 /**
  * Maximum base64-encoded image size (API enforced).
  * The API rejects images where the base64 string length exceeds this value.
@@ -41,10 +37,6 @@ export const IMAGE_TARGET_RAW_SIZE = (API_IMAGE_MAX_BASE64_SIZE * 3) / 4 // 3.75
  */
 export const IMAGE_MAX_WIDTH = 2000
 export const IMAGE_MAX_HEIGHT = 2000
-
-// =============================================================================
-// PDF LIMITS
-// =============================================================================
 
 /**
  * Maximum raw PDF file size that fits within the API request limit after encoding.
@@ -81,10 +73,6 @@ export const PDF_MAX_PAGES_PER_READ = 20
  * instead of being inlined into context.
  */
 export const PDF_AT_MENTION_INLINE_THRESHOLD = 10
-
-// =============================================================================
-// MEDIA LIMITS
-// =============================================================================
 
 /**
  * Maximum number of media items (images + PDFs) allowed per API request.

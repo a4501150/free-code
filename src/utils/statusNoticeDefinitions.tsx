@@ -29,7 +29,6 @@ import {
 import { isJetBrainsPluginInstalledCachedSync } from './jetbrains.js'
 import { getInitialSettings } from './settings/settings.js'
 
-// Types
 export type StatusNoticeType = 'warning' | 'info'
 
 export type StatusNoticeContext = {
@@ -44,7 +43,6 @@ export type StatusNoticeDefinition = {
   render: (context: StatusNoticeContext) => React.ReactNode
 }
 
-// Individual notice definitions
 const largeMemoryFilesNotice: StatusNoticeDefinition = {
   id: 'large-memory-files',
   type: 'warning',
@@ -220,7 +218,6 @@ const jetbrainsPluginNotice: StatusNoticeDefinition = {
     if (!isSupportedJetBrainsTerminal()) {
       return false
     }
-    // Don't show if auto-install is disabled
     const shouldAutoInstall =
       getInitialSettings().autoInstallIdeExtension ?? true
     if (!shouldAutoInstall) {
@@ -246,7 +243,6 @@ const jetbrainsPluginNotice: StatusNoticeDefinition = {
   },
 }
 
-// All notice definitions
 export const statusNoticeDefinitions: StatusNoticeDefinition[] = [
   largeMemoryFilesNotice,
   largeAgentDescriptionsNotice,
@@ -256,7 +252,6 @@ export const statusNoticeDefinitions: StatusNoticeDefinition[] = [
   jetbrainsPluginNotice,
 ]
 
-// Helper functions for external use
 export function getActiveNotices(
   context: StatusNoticeContext,
 ): StatusNoticeDefinition[] {

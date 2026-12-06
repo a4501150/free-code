@@ -10,7 +10,6 @@ interface InstallAppStepProps {
 }
 
 export function InstallAppStep({ repoUrl, onSubmit }: InstallAppStepProps) {
-  // Enter to submit
   useKeybinding('confirm:yes', onSubmit, { context: 'Confirmation' })
 
   return (

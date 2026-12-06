@@ -58,9 +58,8 @@ function addOptional(
 }
 
 /**
- * Used by context-window fill calculations. Equivalent to today's
- * getInputTokensUsed() — inputTokens + cacheReadTokens + cacheWriteTokens,
- * treating undefined cache fields as 0 for summation purposes.
+ * Used by context-window fill calculations: inputTokens + cacheReadTokens +
+ * cacheWriteTokens, treating undefined cache fields as 0.
  */
 export function totalInputTokens(u: NormalizedUsage): number {
   return u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0)

@@ -20,9 +20,8 @@ type SystemDirectoriesOptions = {
 }
 
 /**
- * Get cross-platform system directories
- * Handles differences between Windows, macOS, Linux, and WSL
- * @param options Optional overrides for testing (env, homedir, platform)
+ * Cross-platform system directories, handling Windows, macOS, Linux
+ * and WSL differences.
  */
 export function getSystemDirectories(
   options?: SystemDirectoriesOptions,

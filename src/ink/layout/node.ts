@@ -91,13 +91,11 @@ export type LayoutMeasureMode =
   (typeof LayoutMeasureMode)[keyof typeof LayoutMeasureMode]
 
 export type LayoutNode = {
-  // Tree
   insertChild(child: LayoutNode, index: number): void
   removeChild(child: LayoutNode): void
   getChildCount(): number
   getParent(): LayoutNode | null
 
-  // Layout computation
   calculateLayout(width?: number, height?: number): void
   setMeasureFunc(fn: LayoutMeasureFunc): void
   unsetMeasureFunc(): void
@@ -108,7 +106,6 @@ export type LayoutNode = {
   // a freed pointer (the TS yoga port has no use-after-free).
   clearLayoutCacheRecursive(): void
 
-  // Layout reading (post-layout)
   getComputedLeft(): number
   getComputedTop(): number
   getComputedWidth(): number
@@ -116,7 +113,6 @@ export type LayoutNode = {
   getComputedBorder(edge: LayoutEdge): number
   getComputedPadding(edge: LayoutEdge): number
 
-  // Style setters
   setWidth(value: number): void
   setWidthPercent(value: number): void
   setWidthAuto(): void
@@ -151,7 +147,6 @@ export type LayoutNode = {
   setBorder(edge: LayoutEdge, value: number): void
   setGap(gutter: LayoutGutter, value: number): void
 
-  // Lifecycle
   free(): void
   freeRecursive(): void
 }

@@ -60,13 +60,6 @@ function validateCommandForMode(
  * This is the main entry point for mode-based permission logic.
  * Currently handles Accept Edits mode for filesystem commands,
  * but designed to be extended for other modes.
- *
- * @param input - The bash command input
- * @param toolPermissionContext - Context containing mode and permissions
- * @returns
- * - 'allow' if the current mode permits auto-approval
- * - 'ask' if the command needs approval in current mode
- * - 'passthrough' if no mode-specific handling applies
  */
 export function checkPermissionMode(
   input: z.infer<typeof BashTool.inputSchema>,
@@ -97,7 +90,6 @@ export function checkPermissionMode(
     }
   }
 
-  // Check each subcommand
   for (const cmd of parsed.commands) {
     const result = validateCommandForMode(cmd, toolPermissionContext)
 
@@ -107,7 +99,6 @@ export function checkPermissionMode(
     }
   }
 
-  // No mode-specific handling needed
   return {
     behavior: 'passthrough',
     message: 'No mode-specific validation required',

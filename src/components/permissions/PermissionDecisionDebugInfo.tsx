@@ -137,7 +137,6 @@ type Props = {
   toolName?: string // Filter unreachable rules to this tool
 }
 
-// Helper function to extract directories from permission updates
 function extractDirectories(updates: PermissionUpdate[] | undefined): string[] {
   if (!updates) return []
 
@@ -151,7 +150,6 @@ function extractDirectories(updates: PermissionUpdate[] | undefined): string[] {
   })
 }
 
-// Helper function to extract mode from permission updates
 function extractMode(
   updates: PermissionUpdate[] | undefined,
 ): PermissionMode | undefined {
@@ -182,7 +180,6 @@ function SuggestionDisplay({
   const directories = extractDirectories(suggestions)
   const mode = extractMode(suggestions)
 
-  // If nothing to display, show None
   if (rules.length === 0 && directories.length === 0 && !mode) {
     return (
       <Box flexDirection="row">
@@ -203,7 +200,6 @@ function SuggestionDisplay({
         <Text> </Text>
       </Box>
 
-      {/* Display rules */}
       {rules.length > 0 && (
         <Box flexDirection="row">
           <Box justifyContent="flex-end" minWidth={width}>
@@ -219,7 +215,6 @@ function SuggestionDisplay({
         </Box>
       )}
 
-      {/* Display directories */}
       {directories.length > 0 && (
         <Box flexDirection="row">
           <Box justifyContent="flex-end" minWidth={width}>
@@ -235,7 +230,6 @@ function SuggestionDisplay({
         </Box>
       )}
 
-      {/* Display mode change */}
       {mode && (
         <Box flexDirection="row">
           <Box justifyContent="flex-end" minWidth={width}>
@@ -260,7 +254,6 @@ export function PermissionDecisionDebugInfo({
   const unreachableRules = useMemo(() => {
     const all = detectUnreachableRules(toolPermissionContext)
 
-    // Get the suggested rules from the permission result
     const suggestedRules = extractRules(suggestions)
 
     // Filter to rules that match any of the suggested rules
@@ -275,7 +268,6 @@ export function PermissionDecisionDebugInfo({
       )
     }
 
-    // Fallback: filter by tool name if specified
     if (toolName) {
       return all.filter(u => u.rule.ruleValue.toolName === toolName)
     }

@@ -18,11 +18,9 @@ function buildNestedTree(errors: ValidationError[]): TreeNode {
       return
     }
 
-    // Try to enhance the path with meaningful values
     const pathParts = error.path.split('.')
     let modifiedPath = error.path
 
-    // If we have an invalid value, try to make the path more readable
     if (
       error.invalidValue !== null &&
       error.invalidValue !== undefined &&
@@ -36,9 +34,7 @@ function buildNestedTree(errors: ValidationError[]): TreeNode {
 
         const numericPart = parseInt(part, 10)
 
-        // If this is a numeric index and it's the last part where we have the invalid value
         if (!isNaN(numericPart) && i === pathParts.length - 1) {
-          // Format the value for display
           let displayValue: string
           if (typeof error.invalidValue === 'string') {
             displayValue = `"${error.invalidValue}"`
@@ -52,7 +48,6 @@ function buildNestedTree(errors: ValidationError[]): TreeNode {
 
           newPathParts.push(displayValue)
         } else {
-          // Keep other parts as-is
           newPathParts.push(part)
         }
       }
@@ -80,7 +75,6 @@ export function ValidationErrorsList({
     return null
   }
 
-  // Group errors by file
   const errorsByFile = errors.reduce<Record<string, ValidationError[]>>(
     (acc, error) => {
       const file = error.file || '(file not specified)'
@@ -93,7 +87,6 @@ export function ValidationErrorsList({
     {},
   )
 
-  // Sort files alphabetically
   const sortedFiles = Object.keys(errorsByFile).sort()
 
   return (
@@ -101,17 +94,14 @@ export function ValidationErrorsList({
       {sortedFiles.map(file => {
         const fileErrors = errorsByFile[file] || []
 
-        // Sort errors by path
         fileErrors.sort((a, b) => {
           if (!a.path && b.path) return -1
           if (a.path && !b.path) return 1
           return (a.path || '').localeCompare(b.path || '')
         })
 
-        // Build nested tree structure from error paths
         const errorTree = buildNestedTree(fileErrors)
 
-        // Collect unique suggestion+docLink pairs
         const suggestionPairs = new Map<
           string,
           { suggestion?: string; docLink?: string }
@@ -119,7 +109,6 @@ export function ValidationErrorsList({
 
         fileErrors.forEach(error => {
           if (error.suggestion || error.docLink) {
-            // Create a key from suggestion+docLink combination
             const key = `${error.suggestion || ''}|${error.docLink || ''}`
             if (!suggestionPairs.has(key)) {
               suggestionPairs.set(key, {
@@ -130,7 +119,6 @@ export function ValidationErrorsList({
           }
         })
 
-        // Render the tree
         const treeOutput = treeify(errorTree, {
           showValues: true,
           themeName,

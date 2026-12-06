@@ -47,9 +47,7 @@ export function updateHooksConfigSnapshot(): void {
 }
 
 /**
- * Get the current hooks configuration from snapshot
- * Falls back to settings if no snapshot exists
- * @returns The hooks configuration
+ * Falls back to settings if no snapshot exists.
  */
 export function getHooksConfigFromSnapshot(): HooksSettings | null {
   if (initialHooksConfig === null) {

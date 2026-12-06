@@ -382,7 +382,7 @@ export class StructuredIO {
           if (this.unexpectedResponseCallback) {
             await this.unexpectedResponseCallback(message)
           }
-          return undefined // Ignore responses for requests we don't know about
+          return undefined
         }
         this.trackResolvedToolUseId(request.request)
         this.pendingRequests.delete(message.response.request_id)
@@ -409,7 +409,6 @@ export class StructuredIO {
         } else {
           request.resolve({})
         }
-        // Propagate control responses when replay is enabled
         if (this.replayUserMessages) {
           return message
         }
@@ -537,7 +536,6 @@ export class StructuredIO {
           assistantMessage,
           toolUseID,
         ))
-      // If the tool is allowed or denied, return the result
       if (
         mainPermissionResult.behavior === 'allow' ||
         mainPermissionResult.behavior === 'deny'
@@ -555,12 +553,10 @@ export class StructuredIO {
       // AbortController used to cancel the structured request if a hook decides first
       const hookAbortController = new AbortController()
       const parentSignal = toolUseContext.abortController.signal
-      // Forward parent abort to our local controller
       const onParentAbort = () => hookAbortController.abort()
       parentSignal.addEventListener('abort', onParentAbort, { once: true })
 
       try {
-        // Start the hook evaluation (runs in background)
         const hookPromise = executePermissionRequestHooksForHost(
           tool.name,
           toolUseID,
@@ -569,7 +565,6 @@ export class StructuredIO {
           mainPermissionResult.suggestions,
         ).then(decision => ({ source: 'hook' as const, decision }))
 
-        // Start the structured permission prompt immediately (don't wait for hooks)
         const requestId = randomUUID()
         onPermissionPrompt?.(
           buildRequiresActionDetails(tool, input, toolUseID, requestId),
@@ -605,7 +600,6 @@ export class StructuredIO {
             hookAbortController.abort()
             return winner.decision
           }
-          // Hook passed through (no decision) — wait for the structured prompt
           const sdkResult = await sdkPromise
           return permissionPromptToolResultToPermissionDecision(
             sdkResult.result,
@@ -615,8 +609,6 @@ export class StructuredIO {
           )
         }
 
-        // Structured prompt responded first — use its result (hook still
-        // running in background but its result will be ignored)
         return permissionPromptToolResultToPermissionDecision(
           winner.result,
           tool,
@@ -707,9 +699,6 @@ export class StructuredIO {
     }
   }
 
-  /**
-   * Sends an MCP message to a structured host server and waits for the response
-   */
   async sendMcpMessage(
     serverName: string,
     message: JSONRPCMessage,
@@ -773,7 +762,6 @@ export async function executePermissionRequestHooksForHost(
       if (decision.behavior === 'allow') {
         const finalInput = decision.updatedInput || input
 
-        // Apply permission updates if provided by hook ("always allow")
         const permissionUpdates = decision.updatedPermissions ?? []
         if (permissionUpdates.length > 0) {
           persistPermissionUpdates(permissionUpdates)
@@ -782,7 +770,6 @@ export async function executePermissionRequestHooksForHost(
             currentAppState.toolPermissionContext,
             permissionUpdates,
           )
-          // Update permission context via setAppState
           toolUseContext.setAppState(prev => {
             if (prev.toolPermissionContext === updatedContext) return prev
             return { ...prev, toolPermissionContext: updatedContext }
@@ -799,7 +786,6 @@ export async function executePermissionRequestHooksForHost(
           },
         }
       } else {
-        // Hook denied the permission
         return {
           behavior: 'deny',
           message:

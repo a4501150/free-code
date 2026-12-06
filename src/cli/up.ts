@@ -132,6 +132,7 @@ export function extractClaudeUpBlocks(markdown: string): string[] {
       body.push(inner)
       i++
     }
+    i++
     const joined = body.join('\n').trim()
     if (joined) {
       blocks.push(joined)

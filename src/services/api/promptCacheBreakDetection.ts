@@ -1,5 +1,4 @@
 type SystemBlock = { text: string }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ToolSchema = Record<string, any>
 import { createPatch } from 'diff'
 import { mkdir, writeFile } from 'fs/promises'
@@ -260,7 +259,6 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
     const prev = previousStateBySource.get(key)
 
     if (!prev) {
-      // Evict oldest entries if map is at capacity
       while (previousStateBySource.size >= MAX_TRACKED_SOURCES) {
         const oldest = previousStateBySource.keys().next().value
         if (oldest !== undefined) previousStateBySource.delete(oldest)
@@ -513,7 +511,6 @@ export async function checkResponseForCacheBreak(
       ? Date.now() - new Date(lastAssistantMessage.timestamp).getTime()
       : null
 
-    // Skip the first call — no previous value to compare against
     if (prevCacheRead === null) return
 
     const changes = state.pendingChanges
@@ -539,8 +536,7 @@ export async function checkResponseForCacheBreak(
     })
 
     // Write diff file for ant debugging via --debug. The path is included in
-    // the summary log so ants can find it (DevBar UI removed — event data
-    // flows reliably to BQ for analytics).
+    // the summary log so ants can find it.
     let diffPath: string | undefined
     if (changes?.buildPrevDiffableContent) {
       diffPath = await writeCacheBreakDiff(

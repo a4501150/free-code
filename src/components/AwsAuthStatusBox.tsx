@@ -13,17 +13,14 @@ export function AwsAuthStatusBox(): React.ReactNode {
   )
 
   useEffect(() => {
-    // Subscribe to status updates
     const unsubscribe = AwsAuthStatusManager.getInstance().subscribe(setStatus)
     return unsubscribe
   }, [])
 
-  // Don't show anything if not authenticating and no error
   if (!status.isAuthenticating && !status.error && status.output.length === 0) {
     return null
   }
 
-  // Don't show if authentication succeeded (no error and not authenticating)
   if (!status.isAuthenticating && !status.error) {
     return null
   }

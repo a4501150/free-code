@@ -29,7 +29,6 @@ import type { TeamMemorySyncPushResult } from './types.js'
 
 const DEBOUNCE_MS = 2000 // Wait 2s after last change before pushing
 
-// ─── Watcher state ──────────────────────────────────────────
 let watcher: FSWatcher | null = null
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 let pushInProgress = false
@@ -67,7 +66,6 @@ export function isPermanentFailure(r: TeamMemorySyncPushResult): boolean {
   return false
 }
 
-// Sync state owned by the watcher — shared across all sync operations.
 let syncState: SyncState | null = null
 
 /**
@@ -312,15 +310,11 @@ export async function stopTeamMemoryWatcher(): Promise<void> {
     watcher.close()
     watcher = null
   }
-  // Await any in-flight push
   if (currentPushPromise) {
     try {
       await currentPushPromise
-    } catch {
-      // Ignore errors during shutdown
-    }
+    } catch {}
   }
-  // Flush pending changes that were debounced but not yet pushed
   if (hasPendingChanges && syncState && pushSuppressedReason === null) {
     try {
       await pushTeamMemory(syncState)

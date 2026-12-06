@@ -20,8 +20,6 @@ export const PASTE_THRESHOLD = 800
 function getClipboardCommands() {
   const platform = process.platform as SupportedPlatform
 
-  // Platform-specific temporary file paths
-  // Use CLAUDE_CODE_TMPDIR if set, otherwise fall back to platform defaults
   const baseTmpDir =
     process.env.CLAUDE_CODE_TMPDIR ||
     (platform === 'win32' ? process.env.TEMP || 'C:\\Temp' : '/tmp')
@@ -34,7 +32,6 @@ function getClipboardCommands() {
 
   const screenshotPath = tempPaths[platform] || tempPaths.linux
 
-  // Platform-specific clipboard commands
   const commands: Record<
     SupportedPlatform,
     {
@@ -96,7 +93,6 @@ export async function hasImageInClipboard(): Promise<boolean> {
 export async function getImageFromClipboard(): Promise<ImageWithDimensions | null> {
   const { commands, screenshotPath } = getClipboardCommands()
   try {
-    // Check if clipboard has image
     const checkResult = await execa(commands.checkImage, {
       shell: true,
       reject: false,
@@ -105,7 +101,6 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
       return null
     }
 
-    // Save the image
     const saveResult = await execa(commands.saveImage, {
       shell: true,
       reject: false,
@@ -114,7 +109,6 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
       return null
     }
 
-    // Read the image and convert to base64
     let imageBuffer = getFsImplementation().readFileBytesSync(screenshotPath)
 
     // BMP is not supported by the API — convert to PNG via Sharp.
@@ -136,7 +130,6 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
     )
     const base64Image = resized.buffer.toString('base64')
 
-    // Detect format from magic bytes
     const mediaType = detectImageFormatFromBase64(base64Image)
 
     // Cleanup (fire-and-forget, don't await)
@@ -156,7 +149,6 @@ export async function getImagePathFromClipboard(): Promise<string | null> {
   const { commands } = getClipboardCommands()
 
   try {
-    // Try to get text from clipboard
     const result = await execa(commands.getPath, {
       shell: true,
       reject: false,
@@ -223,7 +215,6 @@ function stripBackslashEscapes(path: string): string {
   // This handles cases like "name\ \(15\).png" -> "name (15).png"
   const withoutEscapes = withPlaceholder.replace(/\\(.)/g, '$1')
 
-  // Replace placeholders back to single backslashes
   return withoutEscapes.replace(new RegExp(placeholder, 'g'), '\\')
 }
 
@@ -262,7 +253,6 @@ export function asImageFilePath(text: string): string | null {
 export async function tryReadImageFromPath(
   text: string,
 ): Promise<(ImageWithDimensions & { path: string }) | null> {
-  // Strip terminal added spaces or quotes to dragged in paths
   const cleanedPath = asImageFilePath(text)
 
   if (!cleanedPath) {
@@ -315,7 +305,6 @@ export async function tryReadImageFromPath(
   }
 
   // Resize if needed to stay under 5MB API limit
-  // Extract extension from path for format hint
   const ext = extname(imagePath).slice(1).toLowerCase() || 'png'
   const resized = await maybeResizeAndDownsampleImageBuffer(
     imageBuffer,
@@ -324,7 +313,6 @@ export async function tryReadImageFromPath(
   )
   const base64Image = resized.buffer.toString('base64')
 
-  // Detect format from the actual file contents using magic bytes
   const mediaType = detectImageFormatFromBase64(base64Image)
   return {
     path: imagePath,

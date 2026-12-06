@@ -88,7 +88,6 @@ export function MCPStdioServerMenu({
 
   const menuOptions = []
 
-  // Only show "View tools" if server is not disabled and has tools
   if (server.client.type !== 'disabled' && serverToolsCount > 0) {
     menuOptions.push({
       label: 'View tools',
@@ -96,7 +95,6 @@ export function MCPStdioServerMenu({
     })
   }
 
-  // Only show reconnect option if the server is not disabled
   if (server.client.type !== 'disabled') {
     menuOptions.push({
       label: 'Reconnect',

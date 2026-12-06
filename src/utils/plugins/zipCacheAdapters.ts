@@ -1,13 +1,8 @@
 /**
- * Zip Cache Adapters
- *
- * I/O helpers for the plugin zip cache. These functions handle reading/writing
- * zip-cache-local metadata files, extracting ZIPs to session directories,
- * and creating ZIPs for newly installed plugins.
- *
- * The zip cache stores data on a mounted volume (e.g., Filestore) that persists
- * across ephemeral container lifetimes. The session cache is a local temp dir
- * for extracted plugins used during a single session.
+ * I/O helpers for the plugin zip cache. The zip cache stores data on a
+ * mounted volume (e.g., Filestore) that persists across ephemeral container
+ * lifetimes. The session cache is a local temp dir for extracted plugins
+ * used during a single session.
  */
 
 import { readFile } from 'fs/promises'
@@ -25,8 +20,6 @@ import {
   getPluginZipCachePath,
   getZipCacheKnownMarketplacesPath,
 } from './zipCache.js'
-
-// ── Metadata I/O ──
 
 /**
  * Read known_marketplaces.json from the zip cache.
@@ -50,9 +43,6 @@ export async function readZipCacheKnownMarketplaces(): Promise<KnownMarketplaces
   }
 }
 
-/**
- * Write known_marketplaces.json to the zip cache atomically.
- */
 export async function writeZipCacheKnownMarketplaces(
   data: KnownMarketplacesFile,
 ): Promise<void> {
@@ -62,9 +52,6 @@ export async function writeZipCacheKnownMarketplaces(
   )
 }
 
-/**
- * Save a marketplace JSON to the zip cache from its install location.
- */
 export async function saveMarketplaceJsonToZipCache(
   marketplaceName: string,
   installLocation: string,
@@ -89,7 +76,7 @@ async function readMarketplaceJsonContent(dir: string): Promise<string | null> {
   const candidates = [
     join(dir, '.claude-plugin', 'marketplace.json'),
     join(dir, 'marketplace.json'),
-    dir, // For URL sources, installLocation IS the marketplace JSON file
+    dir,
   ]
   for (const candidate of candidates) {
     try {
@@ -112,7 +99,6 @@ export async function syncMarketplacesToZipCache(): Promise<void> {
   // try-block that catches loadAllPlugins failures.
   const knownMarketplaces = await loadKnownMarketplacesConfigSafe()
 
-  // Save marketplace JSONs to zip cache
   for (const [name, entry] of Object.entries(knownMarketplaces)) {
     if (!entry.installLocation) continue
     try {

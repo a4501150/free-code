@@ -23,15 +23,12 @@ import { countCharInString } from '../utils/stringUtils.js'
 import { asSystemPrompt } from '../utils/systemPromptType.js'
 import { escapeXmlAttr as escapeHtml } from '../utils/xml.js'
 
-// Max output tokens for all insight analysis queries
 const INSIGHTS_MAX_TOKENS = 8192
 
-// Model for facet extraction and summarization — uses the default model
 function getAnalysisModel(): string {
   return getDefaultMainLoopModel()
 }
 
-// Model for narrative insights — uses the default model
 function getInsightsModel(): string {
   return getDefaultMainLoopModel()
 }
@@ -55,7 +52,6 @@ type SessionMeta = {
   output_tokens: number
   first_prompt: string
   summary?: string
-  // New stats
   user_interruptions: number
   user_response_times: number[]
   tool_errors: number
@@ -64,7 +60,6 @@ type SessionMeta = {
   uses_mcp: boolean
   uses_web_search: boolean
   uses_web_fetch: boolean
-  // Additional stats
   lines_added: number
   lines_removed: number
   files_modified: number
@@ -114,7 +109,6 @@ type AggregatedData = {
     summary: string
     goal?: string
   }>
-  // New aggregated stats
   total_interruptions: number
   total_tool_errors: number
   tool_error_categories: Record<string, number>
@@ -125,14 +119,12 @@ type AggregatedData = {
   sessions_using_mcp: number
   sessions_using_web_search: number
   sessions_using_web_fetch: number
-  // Additional stats from Python reference
   total_lines_added: number
   total_lines_removed: number
   total_files_modified: number
   days_active: number
   messages_per_day: number
   message_hours: number[] // Hour of day for each user message (for time of day chart)
-  // Multi-clauding stats (matching Python reference)
   multi_clauding: {
     overlap_events: number
     sessions_involved: number
@@ -165,7 +157,6 @@ const EXTENSION_TO_LANGUAGE: Record<string, string> = {
 
 // Label map for cleaning up category names (matching Python reference)
 const LABEL_MAP: Record<string, string> = {
-  // Goal categories
   debug_investigate: 'Debug/Investigate',
   implement_feature: 'Implement Feature',
   fix_bug: 'Fix Bug',
@@ -179,7 +170,6 @@ const LABEL_MAP: Record<string, string> = {
   write_docs: 'Write Docs',
   deploy_infra: 'Deploy/Infra',
   warmup_minimal: 'Cache Warmup',
-  // Success factors
   fast_accurate_search: 'Fast/Accurate Search',
   correct_code_edits: 'Correct Code Edits',
   good_explanations: 'Good Explanations',
@@ -187,7 +177,6 @@ const LABEL_MAP: Record<string, string> = {
   multi_file_changes: 'Multi-file Changes',
   handled_complexity: 'Multi-file Changes',
   good_debugging: 'Good Debugging',
-  // Friction types
   misunderstood_request: 'Misunderstood Request',
   wrong_approach: 'Wrong Approach',
   buggy_code: 'Buggy Code',
@@ -200,7 +189,6 @@ const LABEL_MAP: Record<string, string> = {
   tool_failed: 'Tool Failed',
   user_unclear: 'User Unclear',
   external_issue: 'External Issue',
-  // Satisfaction labels
   frustrated: 'Frustrated',
   dissatisfied: 'Dissatisfied',
   likely_satisfied: 'Likely Satisfied',
@@ -209,19 +197,16 @@ const LABEL_MAP: Record<string, string> = {
   unsure: 'Unsure',
   neutral: 'Neutral',
   delighted: 'Delighted',
-  // Session types
   single_task: 'Single Task',
   multi_task: 'Multi Task',
   iterative_refinement: 'Iterative Refinement',
   exploration: 'Exploration',
   quick_question: 'Quick Question',
-  // Outcomes
   fully_achieved: 'Fully Achieved',
   mostly_achieved: 'Mostly Achieved',
   partially_achieved: 'Partially Achieved',
   not_achieved: 'Not Achieved',
   unclear_from_transcript: 'Unclear',
-  // Helpfulness
   unhelpful: 'Unhelpful',
   slightly_helpful: 'Slightly Helpful',
   moderately_helpful: 'Moderately Helpful',
@@ -286,7 +271,6 @@ function extractToolStats(log: LogOption): {
   gitPushes: number
   inputTokens: number
   outputTokens: number
-  // New stats
   userInterruptions: number
   userResponseTimes: number[]
   toolErrors: number
@@ -309,14 +293,12 @@ function extractToolStats(log: LogOption): {
   let inputTokens = 0
   let outputTokens = 0
 
-  // New stats
   let userInterruptions = 0
   const userResponseTimes: number[] = []
   let toolErrors = 0
   const toolErrorCategories: Record<string, number> = {}
   let usesTaskAgent = false
 
-  // Additional stats
   let linesAdded = 0
   let linesRemoved = 0
   const filesModified = new Set<string>()
@@ -328,11 +310,9 @@ function extractToolStats(log: LogOption): {
   let lastAssistantTimestamp: string | null = null
 
   for (const msg of log.messages) {
-    // Get message timestamp for response time calculation
     const msgTimestamp = (msg as { timestamp?: string }).timestamp
 
     if (msg.type === 'assistant' && msg.message) {
-      // Track timestamp for response time calculation
       if (msgTimestamp) {
         lastAssistantTimestamp = msgTimestamp
       }
@@ -354,15 +334,12 @@ function extractToolStats(log: LogOption): {
             const toolName = block.name as string
             toolCounts[toolName] = (toolCounts[toolName] || 0) + 1
 
-            // Check for special tool usage
             if (
               toolName === AGENT_TOOL_NAME ||
               toolName === LEGACY_AGENT_TOOL_NAME
             )
               usesTaskAgent = true
             if (toolName.startsWith('mcp__')) usesMcp = true
-            // Legacy built-in names plus the MCP agent-browser replacements;
-            // old transcripts still contain the built-in names.
             if (
               toolName === 'WebSearch' ||
               toolName === 'mcp__agent-browser__web_search' ||
@@ -387,14 +364,12 @@ function extractToolStats(log: LogOption): {
                 if (lang) {
                   languages[lang] = (languages[lang] || 0) + 1
                 }
-                // Track files modified by Edit/Write tools
                 if (toolName === 'Edit' || toolName === 'Write') {
                   filesModified.add(filePath)
                 }
               }
 
               if (toolName === 'Edit') {
-                // Approximate the change size from the replacement strings.
                 const oldStr =
                   typeof input.old_string === 'string' ? input.old_string : ''
                 const newStr =
@@ -407,7 +382,6 @@ function extractToolStats(log: LogOption): {
                 }
               }
 
-              // Track lines from Write tool (all added)
               if (toolName === 'Write') {
                 const writeContent = (input.content as string) || ''
                 if (writeContent) {
@@ -424,12 +398,9 @@ function extractToolStats(log: LogOption): {
       }
     }
 
-    // Check user messages
     if (msg.type === 'user' && msg.message) {
       const content = msg.message.content
 
-      // Check if this is an actual human message (has text) vs just tool_result
-      // matching Python reference logic
       let isHumanMessage = false
       if (typeof content === 'string' && content.trim()) {
         isHumanMessage = true
@@ -442,41 +413,31 @@ function extractToolStats(log: LogOption): {
         }
       }
 
-      // Only track message hours and response times for actual human messages
       if (isHumanMessage) {
-        // Track message hour for time-of-day analysis and timestamp for multi-clauding
         if (msgTimestamp) {
           try {
             const msgDate = new Date(msgTimestamp)
             const hour = msgDate.getHours() // Local hour 0-23
             messageHours.push(hour)
-            // Collect timestamp for multi-clauding detection (matching Python)
             userMessageTimestamps.push(msgTimestamp)
-          } catch {
-            // Skip invalid timestamps
-          }
+          } catch {}
         }
 
-        // Calculate response time (time from last assistant message to this user message)
-        // Only count gaps > 2 seconds (real user think time, not tool results)
         if (lastAssistantTimestamp && msgTimestamp) {
           const assistantTime = new Date(lastAssistantTimestamp).getTime()
           const userTime = new Date(msgTimestamp).getTime()
           const responseTimeSec = (userTime - assistantTime) / 1000
-          // Only count reasonable response times (2s-1 hour) matching Python
           if (responseTimeSec > 2 && responseTimeSec < 3600) {
             userResponseTimes.push(responseTimeSec)
           }
         }
       }
 
-      // Process tool results (for error tracking)
       if (Array.isArray(content)) {
         for (const block of content) {
           if (block.type === 'tool_result' && 'content' in block) {
             const isError = (block as { is_error?: boolean }).is_error
 
-            // Count and categorize tool errors (matching Python reference logic)
             if (isError) {
               toolErrors++
               const resultContent = (block as { content?: string }).content
@@ -516,7 +477,6 @@ function extractToolStats(log: LogOption): {
         }
       }
 
-      // Check for interruptions (matching Python reference)
       if (typeof content === 'string') {
         if (content.includes('[Request interrupted by user')) {
           userInterruptions++
@@ -543,7 +503,6 @@ function extractToolStats(log: LogOption): {
     gitPushes,
     inputTokens,
     outputTokens,
-    // New stats
     userInterruptions,
     userResponseTimes,
     toolErrors,
@@ -552,7 +511,6 @@ function extractToolStats(log: LogOption): {
     usesMcp,
     usesWebSearch,
     usesWebFetch,
-    // Additional stats
     linesAdded,
     linesRemoved,
     filesModified,
@@ -580,8 +538,6 @@ function logToSessionMeta(log: LogOption): SessionMeta {
   let assistantMessageCount = 0
   for (const msg of log.messages) {
     if (msg.type === 'assistant') assistantMessageCount++
-    // Only count user messages that have actual text content (human messages)
-    // not just tool_result messages (matching Python reference)
     if (msg.type === 'user' && msg.message) {
       const content = msg.message.content
       let isHumanMessage = false
@@ -616,7 +572,6 @@ function logToSessionMeta(log: LogOption): SessionMeta {
     output_tokens: stats.outputTokens,
     first_prompt: log.firstPrompt || '',
     summary: log.summary,
-    // New stats
     user_interruptions: stats.userInterruptions,
     user_response_times: stats.userResponseTimes,
     tool_errors: stats.toolErrors,
@@ -625,7 +580,6 @@ function logToSessionMeta(log: LogOption): SessionMeta {
     uses_mcp: stats.usesMcp,
     uses_web_search: stats.usesWebSearch,
     uses_web_fetch: stats.usesWebFetch,
-    // Additional stats
     lines_added: stats.linesAdded,
     lines_removed: stats.linesRemoved,
     files_modified: stats.filesModified.size,
@@ -703,7 +657,6 @@ async function summarizeTranscriptChunk(chunk: string): Promise<string> {
     const text = extractTextContent(result.message.content)
     return text || chunk.slice(0, 2000)
   } catch {
-    // On error, just return truncated chunk
     return chunk.slice(0, 2000)
   }
 }
@@ -713,12 +666,10 @@ async function formatTranscriptWithSummarization(
 ): Promise<string> {
   const fullTranscript = formatTranscriptForFacets(log)
 
-  // If under 30k chars, use as-is
   if (fullTranscript.length <= 30000) {
     return fullTranscript
   }
 
-  // For long transcripts, split into chunks and summarize in parallel
   const CHUNK_SIZE = 25000
   const chunks: string[] = []
 
@@ -726,10 +677,8 @@ async function formatTranscriptWithSummarization(
     chunks.push(fullTranscript.slice(i, i + CHUNK_SIZE))
   }
 
-  // Summarize all chunks in parallel
   const summaries = await Promise.all(chunks.map(summarizeTranscriptChunk))
 
-  // Combine summaries with session header
   const meta = logToSessionMeta(log)
   const header = [
     `Session: ${meta.session_id.slice(0, 8)}`,
@@ -751,12 +700,9 @@ async function loadCachedFacets(
     const content = await readFile(facetPath, { encoding: 'utf-8' })
     const parsed: unknown = jsonParse(content)
     if (!isValidSessionFacets(parsed)) {
-      // Delete corrupted cache file so it gets re-extracted next run
       try {
         await unlink(facetPath)
-      } catch {
-        // Ignore deletion errors
-      }
+      } catch {}
       return null
     }
     return parsed
@@ -768,9 +714,7 @@ async function loadCachedFacets(
 async function saveFacets(facets: SessionFacets): Promise<void> {
   try {
     await mkdir(getFacetsDir(), { recursive: true })
-  } catch {
-    // Directory may already exist
-  }
+  } catch {}
   const facetPath = join(getFacetsDir(), `${facets.session_id}.json`)
   await writeFile(facetPath, jsonStringify(facets, null, 2), {
     encoding: 'utf-8',
@@ -793,9 +737,7 @@ async function loadCachedSessionMeta(
 async function saveSessionMeta(meta: SessionMeta): Promise<void> {
   try {
     await mkdir(getSessionMetaDir(), { recursive: true })
-  } catch {
-    // Directory may already exist
-  }
+  } catch {}
   const metaPath = join(getSessionMetaDir(), `${meta.session_id}.json`)
   await writeFile(metaPath, jsonStringify(meta, null, 2), {
     encoding: 'utf-8',
@@ -808,10 +750,8 @@ async function extractFacetsFromAPI(
   sessionId: string,
 ): Promise<SessionFacets | null> {
   try {
-    // Use summarization for long transcripts
     const transcript = await formatTranscriptWithSummarization(log)
 
-    // Build prompt asking for JSON directly (no tool use)
     const jsonPrompt = `${FACET_EXTRACTION_PROMPT}${transcript}
 
 RESPOND WITH ONLY A VALID JSON OBJECT matching this schema:
@@ -844,7 +784,6 @@ RESPOND WITH ONLY A VALID JSON OBJECT matching this schema:
 
     const text = extractTextContent(result.message.content)
 
-    // Parse JSON from response
     const jsonMatch = text.match(/\{[\s\S]*\}/)
     if (!jsonMatch) return null
 
@@ -858,11 +797,6 @@ RESPOND WITH ONLY A VALID JSON OBJECT matching this schema:
   }
 }
 
-/**
- * Detects multi-clauding (using multiple Claude sessions concurrently).
- * Uses a sliding window to find the pattern: session1 -> session2 -> session1
- * within a 30-minute window.
- */
 export function detectMultiClauding(
   sessions: Array<{
     session_id: string
@@ -892,14 +826,12 @@ export function detectMultiClauding(
   const multiClaudeSessionPairs = new Set<string>()
   const messagesDuringMulticlaude = new Set<string>()
 
-  // Sliding window: sessionLastIndex tracks the most recent index for each session
   let windowStart = 0
   const sessionLastIndex = new Map<string, number>()
 
   for (let i = 0; i < allSessionMessages.length; i++) {
     const msg = allSessionMessages[i]!
 
-    // Shrink window from the left
     while (
       windowStart < i &&
       msg.ts - allSessionMessages[windowStart]!.ts > OVERLAP_WINDOW_MS
@@ -911,7 +843,6 @@ export function detectMultiClauding(
       windowStart++
     }
 
-    // Check if this session appeared earlier in the window (pattern: s1 -> s2 -> s1)
     const prevIndex = sessionLastIndex.get(msg.sessionId)
     if (prevIndex !== undefined) {
       for (let j = prevIndex + 1; j < i; j++) {
@@ -971,7 +902,6 @@ function aggregateData(
     friction: {},
     success: {},
     session_summaries: [],
-    // New stats
     total_interruptions: 0,
     total_tool_errors: 0,
     tool_error_categories: {},
@@ -982,14 +912,12 @@ function aggregateData(
     sessions_using_mcp: 0,
     sessions_using_web_search: 0,
     sessions_using_web_fetch: 0,
-    // Additional stats
     total_lines_added: 0,
     total_lines_removed: 0,
     total_files_modified: 0,
     days_active: 0,
     messages_per_day: 0,
     message_hours: [],
-    // Multi-clauding stats (matching Python reference)
     multi_clauding: {
       overlap_events: 0,
       sessions_involved: 0,
@@ -1010,7 +938,6 @@ function aggregateData(
     result.git_commits += session.git_commits
     result.git_pushes += session.git_pushes
 
-    // New stats aggregation
     result.total_interruptions += session.user_interruptions
     result.total_tool_errors += session.tool_errors
     for (const [cat, count] of Object.entries(session.tool_error_categories)) {
@@ -1023,7 +950,6 @@ function aggregateData(
     if (session.uses_web_search) result.sessions_using_web_search++
     if (session.uses_web_fetch) result.sessions_using_web_fetch++
 
-    // Additional stats aggregation
     result.total_lines_added += session.lines_added
     result.total_lines_removed += session.lines_removed
     result.total_files_modified += session.files_modified
@@ -1044,7 +970,6 @@ function aggregateData(
 
     const sessionFacets = facets.get(session.session_id)
     if (sessionFacets) {
-      // Goal categories
       for (const [cat, count] of safeEntries(sessionFacets.goal_categories)) {
         if (count > 0) {
           result.goal_categories[cat] =
@@ -1052,7 +977,6 @@ function aggregateData(
         }
       }
 
-      // Outcomes
       result.outcomes[sessionFacets.outcome] =
         (result.outcomes[sessionFacets.outcome] || 0) + 1
 
@@ -1069,7 +993,6 @@ function aggregateData(
       result.helpfulness[sessionFacets.claude_helpfulness] =
         (result.helpfulness[sessionFacets.claude_helpfulness] || 0) + 1
 
-      // Session types
       result.session_types[sessionFacets.session_type] =
         (result.session_types[sessionFacets.session_type] || 0) + 1
 
@@ -1080,7 +1003,6 @@ function aggregateData(
         }
       }
 
-      // Success factors
       if (sessionFacets.primary_success !== 'none') {
         result.success[sessionFacets.primary_success] =
           (result.success[sessionFacets.primary_success] || 0) + 1
@@ -1101,7 +1023,6 @@ function aggregateData(
   result.date_range.start = dates[0]?.split('T')[0] || ''
   result.date_range.end = dates[dates.length - 1]?.split('T')[0] || ''
 
-  // Calculate response time stats
   result.user_response_times = allResponseTimes
   if (allResponseTimes.length > 0) {
     const sorted = [...allResponseTimes].sort((a, b) => a - b)
@@ -1110,7 +1031,6 @@ function aggregateData(
       allResponseTimes.reduce((a, b) => a + b, 0) / allResponseTimes.length
   }
 
-  // Calculate days active and messages per day
   const uniqueDays = new Set(dates.map(d => d.split('T')[0]))
   result.days_active = uniqueDays.size
   result.messages_per_day =
@@ -1118,7 +1038,6 @@ function aggregateData(
       ? Math.round((result.total_messages / result.days_active) * 10) / 10
       : 0
 
-  // Store message hours for time-of-day chart
   result.message_hours = allMessageHours
 
   result.multi_clauding = detectMultiClauding(sessions)
@@ -1136,7 +1055,6 @@ type InsightSection = {
   maxTokens: number
 }
 
-// Sections that run in parallel first
 const INSIGHT_SECTIONS: InsightSection[] = [
   {
     name: 'project_areas',
@@ -1363,7 +1281,6 @@ async function generateSectionInsight(
     const text = extractTextContent(result.message.content)
 
     if (text) {
-      // Parse JSON from response
       const jsonMatch = text.match(/\{[\s\S]*\}/)
       if (jsonMatch) {
         try {
@@ -1384,7 +1301,6 @@ async function generateParallelInsights(
   data: AggregatedData,
   facets: Map<string, SessionFacets>,
 ): Promise<InsightResults> {
-  // Build data context string
   const facetSummaries = Array.from(facets.values())
     .slice(0, 50)
     .map(f => `- ${f.brief_summary} (${f.outcome}, ${f.claude_helpfulness})`)
@@ -1435,14 +1351,12 @@ async function generateParallelInsights(
     '\n\nUSER INSTRUCTIONS TO CLAUDE:\n' +
     (userInstructions || 'None captured')
 
-  // Run sections in parallel first (excluding at_a_glance)
   const results = await Promise.all(
     INSIGHT_SECTIONS.map(section =>
       generateSectionInsight(section, fullContext),
     ),
   )
 
-  // Combine results
   const insights: InsightResults = {}
   for (const { name, result } of results) {
     if (result) {
@@ -1450,7 +1364,6 @@ async function generateParallelInsights(
     }
   }
 
-  // Build rich context from generated sections for At a Glance
   const projectAreasText =
     (
       insights.project_areas as {
@@ -1505,7 +1418,6 @@ async function generateParallelInsights(
       ?.map(o => `- ${o.title}: ${o.whats_possible}`)
       .join('\n') || ''
 
-  // Now generate "At a Glance" with access to other sections' outputs
   const atAGlancePrompt = `You're writing an "At a Glance" summary for a Claude Code usage insights report for Claude Code users. The goal is to help them understand their usage and improve how they can use Claude better, especially as models improve.
 
 Use this 4-part structure:
@@ -1568,13 +1480,11 @@ ${horizonText}`
   return insights
 }
 
-// Escape HTML but render **bold** as <strong>
 function escapeHtmlWithBold(text: string): string {
   const escaped = escapeHtml(text)
   return escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
 }
 
-// Fixed orderings for specific charts (matching Python reference)
 const SATISFACTION_ORDER = [
   'frustrated',
   'dissatisfied',
@@ -1601,12 +1511,10 @@ function generateBarChart(
   let entries: [string, number][]
 
   if (fixedOrder) {
-    // Use fixed order, only including items that exist in data
     entries = fixedOrder
       .filter(key => key in data && (data[key] ?? 0) > 0)
       .map(key => [key, data[key] ?? 0] as [string, number])
   } else {
-    // Sort by count descending
     entries = Object.entries(data)
       .sort((a, b) => b[1] - a[1])
       .slice(0, maxItems)
@@ -1618,7 +1526,6 @@ function generateBarChart(
   return entries
     .map(([label, count]) => {
       const pct = (count / maxVal) * 100
-      // Use LABEL_MAP if available, otherwise clean up underscores and title case
       const cleanLabel =
         LABEL_MAP[label] ||
         label.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
@@ -1634,7 +1541,6 @@ function generateBarChart(
 function generateResponseTimeHistogram(times: number[]): string {
   if (times.length === 0) return '<p class="empty">No response time data</p>'
 
-  // Create buckets (matching Python reference)
   const buckets: Record<string, number> = {
     '2-10s': 0,
     '10-30s': 0,
@@ -1673,7 +1579,6 @@ function generateResponseTimeHistogram(times: number[]): string {
 function generateTimeOfDayChart(messageHours: number[]): string {
   if (messageHours.length === 0) return '<p class="empty">No time data</p>'
 
-  // Group into time periods
   const periods = [
     { label: 'Morning (6-12)', range: [6, 7, 8, 9, 10, 11] },
     { label: 'Afternoon (12-18)', range: [12, 13, 14, 15, 16, 17] },
@@ -1733,7 +1638,6 @@ function generateHtmlReport(
       .join('\n')
   }
 
-  // Build At a Glance section (new 4-part format with links to sections)
   const atAGlance = insights.at_a_glance
   const atAGlanceHtml = atAGlance
     ? `
@@ -1749,7 +1653,6 @@ function generateHtmlReport(
     `
     : ''
 
-  // Build project areas section
   const projectAreas = insights.project_areas?.areas || []
   const projectAreasHtml =
     projectAreas.length > 0
@@ -1773,7 +1676,6 @@ function generateHtmlReport(
     `
       : ''
 
-  // Build interaction style section
   const interactionStyle = insights.interaction_style
   const interactionHtml = interactionStyle?.narrative
     ? `
@@ -1785,7 +1687,6 @@ function generateHtmlReport(
     `
     : ''
 
-  // Build what works section
   const whatWorks = insights.what_works
   const whatWorksHtml =
     whatWorks?.impressive_workflows && whatWorks.impressive_workflows.length > 0
@@ -1807,7 +1708,6 @@ function generateHtmlReport(
     `
       : ''
 
-  // Build friction section
   const frictionAnalysis = insights.friction_analysis
   const frictionHtml =
     frictionAnalysis?.categories && frictionAnalysis.categories.length > 0
@@ -1830,7 +1730,6 @@ function generateHtmlReport(
     `
       : ''
 
-  // Build suggestions section
   const suggestions = insights.suggestions
   const suggestionsHtml = suggestions
     ? `
@@ -1934,7 +1833,6 @@ function generateHtmlReport(
     `
     : ''
 
-  // Build On the Horizon section
   const horizonData = insights.on_the_horizon
   const horizonHtml =
     horizonData?.opportunities && horizonData.opportunities.length > 0
@@ -1960,7 +1858,6 @@ function generateHtmlReport(
 
   const teamFeedbackHtml = ''
 
-  // Build Fun Ending section
   const funEnding = insights.fun_ending
   const funEndingHtml = funEnding?.headline
     ? `
@@ -2358,11 +2255,6 @@ type LiteSessionInfo = {
   size: number
 }
 
-/**
- * Scans all project directories using filesystem metadata only (no JSONL parsing).
- * Returns a list of session file info sorted by mtime descending.
- * Yields to the event loop between project directories to keep the UI responsive.
- */
 async function scanAllSessions(): Promise<LiteSessionInfo[]> {
   const projectsDir = getProjectsDir()
 
@@ -2392,13 +2284,11 @@ async function scanAllSessions(): Promise<LiteSessionInfo[]> {
         size: fileInfo.size,
       })
     }
-    // Yield to event loop every 10 project directories
     if (i % 10 === 9) {
       await new Promise<void>(resolve => setImmediate(resolve))
     }
   }
 
-  // Sort by mtime descending (most recent first)
   allSessions.sort((a, b) => b.mtime - a.mtime)
   return allSessions
 }
@@ -2413,12 +2303,9 @@ export async function generateUsageReport(): Promise<{
   data: AggregatedData
   facets: Map<string, SessionFacets>
 }> {
-  // Phase 1: Lite scan — filesystem metadata only (no JSONL parsing)
   const allScannedSessions = await scanAllSessions()
   const totalSessionsScanned = allScannedSessions.length
 
-  // Phase 2: Load SessionMeta — use cache where available, parse only uncached
-  // Read cached metas in parallel batches to avoid blocking the event loop
   const META_BATCH_SIZE = 50
   const MAX_SESSIONS_TO_LOAD = 200
   let allMetas: SessionMeta[] = []
@@ -2441,10 +2328,8 @@ export async function generateUsageReport(): Promise<{
     }
   }
 
-  // Load full message data only for uncached sessions and compute SessionMeta
   const logsForFacets = new Map<string, LogOption>()
 
-  // Filter out /insights meta-sessions (facet extraction API calls get logged as sessions)
   const isMetaSession = (log: LogOption): boolean => {
     for (const msg of log.messages.slice(0, 5)) {
       if (msg.type === 'user' && msg.message) {
@@ -2462,7 +2347,6 @@ export async function generateUsageReport(): Promise<{
     return false
   }
 
-  // Load uncached sessions in batches to yield to event loop between batches
   const LOAD_BATCH_SIZE = 10
   for (let i = 0; i < uncachedSessions.length; i += LOAD_BATCH_SIZE) {
     const batch = uncachedSessions.slice(i, i + LOAD_BATCH_SIZE)
@@ -2475,7 +2359,6 @@ export async function generateUsageReport(): Promise<{
         }
       }),
     )
-    // Collect metas synchronously, then save them in parallel (independent writes)
     const metasToSave: SessionMeta[] = []
     for (const logs of batchResults) {
       for (const log of logs) {
@@ -2483,15 +2366,12 @@ export async function generateUsageReport(): Promise<{
         const meta = logToSessionMeta(log)
         allMetas.push(meta)
         metasToSave.push(meta)
-        // Keep the log around for potential facet extraction
         logsForFacets.set(meta.session_id, log)
       }
     }
     await Promise.all(metasToSave.map(meta => saveSessionMeta(meta)))
   }
 
-  // Deduplicate session branches (keep the one with most user messages per session_id)
-  // This prevents inflated totals when a session has multiple conversation branches
   const bestBySession = new Map<string, SessionMeta>()
   for (const meta of allMetas) {
     const existing = bestBySession.get(meta.session_id)
@@ -2504,7 +2384,6 @@ export async function generateUsageReport(): Promise<{
       bestBySession.set(meta.session_id, meta)
     }
   }
-  // Replace allMetas with deduplicated list and remove unused logs from logsForFacets
   const keptSessionIds = new Set(bestBySession.keys())
   allMetas = [...bestBySession.values()]
   for (const sessionId of logsForFacets.keys()) {
@@ -2513,27 +2392,20 @@ export async function generateUsageReport(): Promise<{
     }
   }
 
-  // Sort all metas by start_time descending (most recent first)
   allMetas.sort((a, b) => b.start_time.localeCompare(a.start_time))
 
-  // Pre-filter obviously minimal sessions to save API calls
-  // (matching Python's substantive filtering concept)
   const isSubstantiveSession = (meta: SessionMeta): boolean => {
-    // Skip sessions with very few user messages
     if (meta.user_message_count < 2) return false
-    // Skip very short sessions (< 1 minute)
     if (meta.duration_minutes < 1) return false
     return true
   }
 
   const substantiveMetas = allMetas.filter(isSubstantiveSession)
 
-  // Phase 3: Facet extraction — only for sessions without cached facets
   const facets = new Map<string, SessionFacets>()
   const toExtract: Array<{ log: LogOption; sessionId: string }> = []
   const MAX_FACET_EXTRACTIONS = 50
 
-  // Load cached facets for all substantive sessions in parallel
   const cachedFacetResults = await Promise.all(
     substantiveMetas.map(async meta => ({
       sessionId: meta.session_id,
@@ -2551,7 +2423,6 @@ export async function generateUsageReport(): Promise<{
     }
   }
 
-  // Extract facets for sessions that need them (50 concurrent)
   const CONCURRENCY = 50
   for (let i = 0; i < toExtract.length; i += CONCURRENCY) {
     const batch = toExtract.slice(i, i + CONCURRENCY)
@@ -2561,7 +2432,6 @@ export async function generateUsageReport(): Promise<{
         return { sessionId, newFacets }
       }),
     )
-    // Collect facets synchronously, save in parallel (independent writes)
     const facetsToSave: SessionFacets[] = []
     for (const { sessionId, newFacets } of results) {
       if (newFacets) {
@@ -2572,7 +2442,6 @@ export async function generateUsageReport(): Promise<{
     await Promise.all(facetsToSave.map(f => saveFacets(f)))
   }
 
-  // Filter out warmup/minimal sessions (matching Python's is_minimal)
   // A session is minimal if warmup_minimal is the ONLY goal category
   const isMinimalSession = (sessionId: string): boolean => {
     const sessionFacets = facets.get(sessionId)
@@ -2596,18 +2465,13 @@ export async function generateUsageReport(): Promise<{
   const aggregated = aggregateData(substantiveSessions, substantiveFacets)
   aggregated.total_sessions_scanned = totalSessionsScanned
 
-  // Generate parallel insights from Claude (6 sections)
   const insights = await generateParallelInsights(aggregated, facets)
 
-  // Generate HTML report
   const htmlReport = generateHtmlReport(aggregated, insights)
 
-  // Save reports
   try {
     await mkdir(getDataDir(), { recursive: true })
-  } catch {
-    // Directory may already exist
-  }
+  } catch {}
 
   const htmlPath = join(getDataDir(), 'report.html')
   await writeFile(htmlPath, htmlReport, {
@@ -2649,7 +2513,6 @@ const usageReport: Command = {
 
     const reportUrl = `file://${htmlPath}`
 
-    // Build header with stats
     const sessionLabel =
       data.total_sessions_scanned &&
       data.total_sessions_scanned > data.total_sessions
@@ -2662,7 +2525,6 @@ const usageReport: Command = {
       `${data.git_commits} commits`,
     ].join(' · ')
 
-    // Build markdown summary from insights
     const atAGlance = insights.at_a_glance
     const summaryText = atAGlance
       ? `## At a Glance
@@ -2686,7 +2548,6 @@ ${data.date_range.start} to ${data.date_range.end}
 
 Your full shareable insights report is ready: ${reportUrl}`
 
-    // Return prompt for Claude to respond to
     return [
       {
         type: 'text',

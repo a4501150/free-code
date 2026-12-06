@@ -19,7 +19,6 @@ export function isInClaudeFolder(filePath: string): boolean {
   const absolutePath = expandPath(filePath)
   const claudeFolderPath = expandPath(`${getOriginalCwd()}/.claude`)
 
-  // Check if the path is within the project's .claude folder
   const normalizedAbsolutePath = normalizeCaseForComparison(absolutePath)
   const normalizedClaudeFolderPath =
     normalizeCaseForComparison(claudeFolderPath)
@@ -87,7 +86,6 @@ export function getFilePermissionOptions({
   const options: PermissionOptionWithLabel[] = []
   const modeCycleShortcut = getShortcutDisplay('chat:cycleMode', 'Chat')
 
-  // When in input mode, show input field
   if (yesInputMode && onAcceptFeedbackChange) {
     options.push({
       type: 'input',
@@ -111,7 +109,6 @@ export function getFilePermissionOptions({
     toolPermissionContext,
   )
 
-  // Check if this is a .claude/ folder path (project or global)
   const inClaudeFolder = isInClaudeFolder(filePath)
   const inGlobalClaudeFolder = isInGlobalClaudeFolder(filePath)
 
@@ -128,11 +125,9 @@ export function getFilePermissionOptions({
       },
     })
   } else {
-    // Option 2: Allow all changes/reads during session
     let sessionLabel: ReactNode
 
     if (inAllowedPath) {
-      // Inside working directory
       if (operationType === 'read') {
         sessionLabel = 'Yes, during this session'
       } else {
@@ -144,7 +139,6 @@ export function getFilePermissionOptions({
         )
       }
     } else {
-      // Outside working directory - include directory name
       const dirPath = getDirectoryForPath(filePath)
       const dirName = basename(dirPath) || 'this directory'
 
@@ -172,7 +166,6 @@ export function getFilePermissionOptions({
     })
   }
 
-  // When in input mode, show input field for reject
   if (noInputMode && onRejectFeedbackChange) {
     options.push({
       type: 'input',
@@ -184,7 +177,6 @@ export function getFilePermissionOptions({
       option: { type: 'reject' },
     })
   } else {
-    // Not in input mode - simple option
     options.push({
       label: 'No',
       value: 'no',

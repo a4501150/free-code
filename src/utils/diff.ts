@@ -22,10 +22,8 @@ function unescapeFromDiff(s: string): string {
 }
 
 /**
- * Count lines added and removed in a patch and update the total
- * For new files, pass the content string as the second parameter
- * @param patch Array of diff hunks
- * @param newFileContent Optional content string for new files
+ * Count lines added and removed in a patch and update the total.
+ * For new files, pass the content string as the second parameter.
  */
 export function countLinesChanged(
   patch: StructuredPatchHunk[],
@@ -35,7 +33,6 @@ export function countLinesChanged(
   let numRemovals = 0
 
   if (patch.length === 0 && newFileContent) {
-    // For new files, count all lines as additions
     numAdditions = newFileContent.split(/\r?\n/).length
   } else {
     numAdditions = patch.reduce(

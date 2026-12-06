@@ -69,7 +69,6 @@ export function useTaskListWatcher({
 
     const tasks = await listTasks(taskListId)
 
-    // If we have a current task, check if it's been resolved
     if (currentTaskRef.current !== null) {
       const currentTask = tasks.find(t => t.id === currentTaskRef.current)
       if (!currentTask || currentTask.status === 'completed') {
@@ -78,12 +77,10 @@ export function useTaskListWatcher({
         )
         currentTaskRef.current = null
       } else {
-        // Still working on current task
         return
       }
     }
 
-    // Find an open task with no owner that isn't blocked
     const availableTask = findAvailableTask(tasks)
 
     if (!availableTask) {
@@ -94,7 +91,6 @@ export function useTaskListWatcher({
       `[TaskListWatcher] Found available task #${availableTask.id}: ${availableTask.subject}`,
     )
 
-    // Claim the task using the task list's agent ID
     const result = await claimTask(taskListId, availableTask.id, agentId)
 
     if (!result.success) {
@@ -106,7 +102,6 @@ export function useTaskListWatcher({
 
     currentTaskRef.current = availableTask.id
 
-    // Format the task as a prompt
     const prompt = formatTaskAsPrompt(availableTask)
 
     logForDebugging(
@@ -118,13 +113,10 @@ export function useTaskListWatcher({
       logForDebugging(
         `[TaskListWatcher] Failed to submit task #${availableTask.id}, releasing claim`,
       )
-      // Release the claim
       await updateTask(taskListId, availableTask.id, { owner: undefined })
       currentTaskRef.current = null
     }
   }
-
-  // -- Watcher setup
 
   // Schedules a check after DEBOUNCE_MS, collapsing rapid fs events.
   // Shared between the watcher callback and the idle-trigger effect below.
@@ -160,7 +152,6 @@ export function useTaskListWatcher({
       logForDebugging(`[TaskListWatcher] Failed to watch ${tasksDir}: ${error}`)
     }
 
-    // Initial check
     debouncedCheck()
 
     return () => {
@@ -202,14 +193,10 @@ function findAvailableTask(tasks: Task[]): Task | undefined {
   return tasks.find(task => {
     if (task.status !== 'pending') return false
     if (task.owner) return false
-    // Check all blockers are completed
     return task.blockedBy.every(id => !unresolvedTaskIds.has(id))
   })
 }
 
-/**
- * Format a task as a prompt for Claude to work on.
- */
 function formatTaskAsPrompt(task: Task): string {
   let prompt = `Complete all open tasks. Start with task #${task.id}: \n\n ${task.subject}`
 

@@ -46,7 +46,6 @@ export function execSyncWithDefaults_DEPRECATED(
   let options: ExecSyncOptions
 
   if (optionsOrAbortSignal === undefined) {
-    // No second argument - use defaults
     options = {}
   } else if (optionsOrAbortSignal instanceof AbortSignal) {
     // Old signature - second argument is AbortSignal

@@ -29,7 +29,6 @@ export async function getClaudeDesktopConfigPath(): Promise<string> {
     )
   }
 
-  // First, try using USERPROFILE environment variable if available
   const windowsHome = process.env.USERPROFILE
     ? process.env.USERPROFILE.replace(/\\/g, '/') // Convert Windows backslashes to forward slashes
     : null
@@ -39,24 +38,18 @@ export async function getClaudeDesktopConfigPath(): Promise<string> {
     const wslPath = windowsHome.replace(/^[A-Z]:/, '')
     const configPath = `/mnt/c${wslPath}/AppData/Roaming/Claude/claude_desktop_config.json`
 
-    // Check if the file exists
     try {
       await stat(configPath)
       return configPath
-    } catch {
-      // File doesn't exist, continue
-    }
+    } catch {}
   }
 
-  // Alternative approach - try to construct path based on typical Windows user location
   try {
-    // List the /mnt/c/Users directory to find potential user directories
     const usersDir = '/mnt/c/Users'
 
     try {
       const userDirs = await readdir(usersDir, { withFileTypes: true })
 
-      // Look for Claude Desktop config in each user directory
       for (const user of userDirs) {
         if (
           user.name === 'Public' ||
@@ -79,13 +72,9 @@ export async function getClaudeDesktopConfigPath(): Promise<string> {
         try {
           await stat(potentialConfigPath)
           return potentialConfigPath
-        } catch {
-          // File doesn't exist, continue
-        }
+        } catch {}
       }
-    } catch {
-      // usersDir doesn't exist or can't be read
-    }
+    } catch {}
   } catch (dirError) {
     logError(dirError)
   }

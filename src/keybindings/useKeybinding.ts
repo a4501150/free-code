@@ -38,7 +38,6 @@ export function useKeybinding(
   const { context = 'Global', isActive = true } = options
   const keybindingContext = useOptionalKeybindingContext()
 
-  // Register handler with the context for ChordInterceptor to invoke
   useEffect(() => {
     if (!keybindingContext || !isActive) return
     return keybindingContext.registerHandler({ action, context, handler })
@@ -46,7 +45,6 @@ export function useKeybinding(
 
   const handleInput = useCallback(
     (input: string, key: Key, event: InputEvent) => {
-      // If no keybinding context available, skip resolution
       if (!keybindingContext) return
 
       // Build context list: registered active contexts + this context + Global
@@ -63,7 +61,6 @@ export function useKeybinding(
 
       switch (result.type) {
         case 'match':
-          // Chord completed (if any) - clear pending state
           keybindingContext.setPendingChord(null)
           if (result.action === action) {
             if (handler() !== false) {
@@ -72,21 +69,17 @@ export function useKeybinding(
           }
           break
         case 'chord_started':
-          // User started a chord sequence - update pending state
           keybindingContext.setPendingChord(result.pending)
           event.stopImmediatePropagation()
           break
         case 'chord_cancelled':
-          // Chord was cancelled (escape or invalid key)
           keybindingContext.setPendingChord(null)
           break
         case 'unbound':
-          // Explicitly unbound - clear any pending chord
           keybindingContext.setPendingChord(null)
           event.stopImmediatePropagation()
           break
         case 'none':
-          // No match - let other handlers try
           break
       }
     },
@@ -124,7 +117,6 @@ export function useKeybindings(
   const { context = 'Global', isActive = true } = options
   const keybindingContext = useOptionalKeybindingContext()
 
-  // Register all handlers with the context for ChordInterceptor to invoke
   useEffect(() => {
     if (!keybindingContext || !isActive) return
 
@@ -144,7 +136,6 @@ export function useKeybindings(
 
   const handleInput = useCallback(
     (input: string, key: Key, event: InputEvent) => {
-      // If no keybinding context available, skip resolution
       if (!keybindingContext) return
 
       // Build context list: registered active contexts + this context + Global
@@ -161,7 +152,6 @@ export function useKeybindings(
 
       switch (result.type) {
         case 'match':
-          // Chord completed (if any) - clear pending state
           keybindingContext.setPendingChord(null)
           if (result.action in handlers) {
             const handler = handlers[result.action]
@@ -171,21 +161,17 @@ export function useKeybindings(
           }
           break
         case 'chord_started':
-          // User started a chord sequence - update pending state
           keybindingContext.setPendingChord(result.pending)
           event.stopImmediatePropagation()
           break
         case 'chord_cancelled':
-          // Chord was cancelled (escape or invalid key)
           keybindingContext.setPendingChord(null)
           break
         case 'unbound':
-          // Explicitly unbound - clear any pending chord
           keybindingContext.setPendingChord(null)
           event.stopImmediatePropagation()
           break
         case 'none':
-          // No match - let other handlers try
           break
       }
     },

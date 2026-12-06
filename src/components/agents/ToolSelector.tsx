@@ -71,10 +71,12 @@ function getToolBuckets(): ToolBuckets {
     },
     MCP: {
       name: 'MCP tools',
+      toolNames: new Set(),
       isMcp: true,
     },
     OTHER: {
       name: 'Other tools',
+      toolNames: new Set(),
     },
   }
 }
@@ -293,6 +295,7 @@ export function ToolSelector({
       navigableItems.push({
         id: 'mcp-servers-header',
         label: 'MCP Servers:',
+        action: () => {},
         isHeader: true,
       })
 

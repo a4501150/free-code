@@ -34,7 +34,6 @@ function ensureDir(dir: string): void {
 
 function dateFromMessage(msg: unknown): string | null {
   if (msg && typeof msg === 'object') {
-    // Try common message timestamp patterns
     const m = msg as Record<string, unknown>
     if (typeof m.timestamp === 'string') {
       return m.timestamp.slice(0, 10) // YYYY-MM-DD
@@ -127,7 +126,6 @@ export function flushOnDateChange(
     const dir = getTranscriptDir()
     ensureDir(dir)
 
-    // Group messages by date and write to respective files
     const byDate = new Map<string, unknown[]>()
     for (const msg of messages) {
       const msgDate = dateFromMessage(msg) ?? currentDate
@@ -139,7 +137,6 @@ export function flushOnDateChange(
       }
     }
 
-    // Write previous days' messages to their respective files
     for (const [dateKey, msgs] of byDate) {
       const filePath = join(dir, `${dateKey}.jsonl`)
       const lines: string[] = []

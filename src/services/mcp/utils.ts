@@ -29,13 +29,6 @@ import {
   type ServerResource,
 } from './types.js'
 
-/**
- * Filters tools by MCP server name
- *
- * @param tools Array of tools to filter
- * @param serverName Name of the MCP server
- * @returns Tools belonging to the specified server
- */
 export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {
   const prefix = `mcp__${normalizeNameForMCP(serverName)}__`
   return tools.filter(tool => tool.name?.startsWith(prefix))
@@ -80,12 +73,6 @@ export function filterMcpPromptsByServer(
   )
 }
 
-/**
- * Removes tools belonging to a specific MCP server
- * @param tools Array of tools
- * @param serverName Name of the MCP server to exclude
- * @returns Tools not belonging to the specified server
- */
 export function excludeToolsByServer(
   tools: Tool[],
   serverName: string,
@@ -94,12 +81,6 @@ export function excludeToolsByServer(
   return tools.filter(tool => !tool.name?.startsWith(prefix))
 }
 
-/**
- * Removes commands belonging to a specific MCP server
- * @param commands Array of commands
- * @param serverName Name of the MCP server to exclude
- * @returns Commands not belonging to the specified server
- */
 export function excludeCommandsByServer(
   commands: Command[],
   serverName: string,
@@ -107,12 +88,6 @@ export function excludeCommandsByServer(
   return commands.filter(c => !commandBelongsToServer(c, serverName))
 }
 
-/**
- * Removes resources belonging to a specific MCP server
- * @param resources Map of server resources
- * @param serverName Name of the MCP server to exclude
- * @returns Resources map without the specified server
- */
 export function excludeResourcesByServer(
   resources: Record<string, ServerResource[]>,
   serverName: string,
@@ -227,20 +202,10 @@ export function excludeStalePluginClients(
   }
 }
 
-/**
- * Checks if a tool belongs to any MCP server
- * @param tool The tool to check
- * @returns True if the tool is from an MCP server
- */
 export function isMcpTool(tool: Tool): boolean {
   return tool.name?.startsWith('mcp__') || tool.isMcp === true
 }
 
-/**
- * Describe the file path for a given MCP config scope.
- * @param scope The config scope ('user', 'project', 'local', or 'dynamic')
- * @returns A description of where the config is stored
- */
 export function describeMcpConfigFilePath(scope: ConfigScope): string {
   switch (scope) {
     case 'user':
@@ -382,11 +347,6 @@ export function getProjectMcpServerStatus(
   return 'pending'
 }
 
-/**
- * Get the scope/settings source for an MCP server from a tool name
- * @param toolName MCP tool name (format: mcp__serverName__toolName)
- * @returns ConfigScope or null if not an MCP tool or server not found
- */
 export function getMcpServerScopeFromToolName(
   toolName: string,
 ): ConfigScope | null {
@@ -394,13 +354,11 @@ export function getMcpServerScopeFromToolName(
     return null
   }
 
-  // Extract server name from tool name (format: mcp__serverName__toolName)
   const mcpInfo = mcpInfoFromString(toolName)
   if (!mcpInfo) {
     return null
   }
 
-  // Look up server config
   const serverConfig = getMcpConfigByName(mcpInfo.serverName)
 
   // Fallback: claude.ai servers have normalized names starting with "claude_ai_"
@@ -412,7 +370,6 @@ export function getMcpServerScopeFromToolName(
   return serverConfig?.scope ?? null
 }
 
-// Type guards for MCP server config types
 function isStdioConfig(
   config: McpServerConfig,
 ): config is McpStdioServerConfig {
@@ -436,14 +393,10 @@ function isWebSocketConfig(
 /**
  * Extracts MCP server definitions from agent frontmatter and groups them by server name.
  * This is used to show agent-specific MCP servers in the /mcp command.
- *
- * @param agents Array of agent definitions
- * @returns Array of AgentMcpServerInfo, grouped by server name with list of source agents
  */
 export function extractAgentMcpServers(
   agents: AgentDefinition[],
 ): AgentMcpServerInfo[] {
-  // Map: server name -> { config, sourceAgents }
   const serverMap = new Map<
     string,
     {
@@ -467,12 +420,10 @@ export function extractAgentMcpServers(
       const existing = serverMap.get(serverName)
 
       if (existing) {
-        // Add this agent as another source
         if (!existing.sourceAgents.includes(agent.agentType)) {
           existing.sourceAgents.push(agent.agentType)
         }
       } else {
-        // New server
         serverMap.set(serverName, {
           config: { ...serverConfig, name: serverName } as McpServerConfig & {
             name: string
@@ -487,8 +438,6 @@ export function extractAgentMcpServers(
   // Only include transport types supported by AgentMcpServerInfo
   const result: AgentMcpServerInfo[] = []
   for (const [name, { config, sourceAgents }] of serverMap) {
-    // Use type guards to properly narrow the discriminated union type
-    // Only include transport types that are supported by AgentMcpServerInfo
     if (isStdioConfig(config)) {
       result.push({
         name,

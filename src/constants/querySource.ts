@@ -43,7 +43,6 @@ export type QuerySource =
   | 'unknown'
   | 'agent_creation'
   | 'agent_summary'
-  // eslint-disable-next-line @typescript-eslint/ban-types
   | (string & {})
 
 export function isAgenticQuerySource(querySource: QuerySource): boolean {

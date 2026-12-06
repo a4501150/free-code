@@ -109,15 +109,10 @@ type ResumeResult = {
   fileHistorySnapshots?: FileHistorySnapshot[]
 }
 
-/**
- * Restore session state from log on resume.
- * Used by both SDK (print.ts) and interactive (REPL.tsx, main.tsx) resume paths.
- */
 export function restoreSessionStateFromLog(
   result: ResumeResult,
   setAppState: (f: (prev: AppState) => AppState) => void,
 ): void {
-  // Restore file history state
   if (result.fileHistorySnapshots && result.fileHistorySnapshots.length > 0) {
     fileHistoryRestoreStateFromLog(result.fileHistorySnapshots, newState => {
       setAppState(prev => ({ ...prev, fileHistory: newState }))
@@ -125,11 +120,6 @@ export function restoreSessionStateFromLog(
   }
 }
 
-/**
- * Compute standalone agent context (name/color) for session resume.
- * Used for computing initial state before render (per CLAUDE.md guidelines).
- * Returns undefined if no name/color is set on the session.
- */
 export function computeStandaloneAgentContext(
   agentName: string | undefined,
   agentColor: string | undefined,
@@ -163,12 +153,10 @@ export function restoreAgentFromSession(
   agentDefinition: AgentDefinition | undefined
   agentType: string | undefined
 } {
-  // If user already specified --agent on CLI, keep that definition
   if (currentAgentDefinition) {
     return { agentDefinition: currentAgentDefinition, agentType: undefined }
   }
 
-  // If session had no agent, clear any stale bootstrap state
   if (!agentSetting) {
     setMainThreadAgentType(undefined)
     return { agentDefinition: undefined, agentType: undefined }
@@ -187,7 +175,6 @@ export function restoreAgentFromSession(
 
   setMainThreadAgentType(resumedAgent.agentType)
 
-  // Apply agent's model if user didn't specify one
   if (
     !getMainLoopModelOverride() &&
     resumedAgent.model &&
@@ -199,9 +186,6 @@ export function restoreAgentFromSession(
   return { agentDefinition: resumedAgent, agentType: resumedAgent.agentType }
 }
 
-/**
- * Result of processing a resumed/continued conversation for rendering.
- */
 export type ProcessedResume = {
   messages: Message[]
   fileHistorySnapshots?: FileHistorySnapshot[]
@@ -212,17 +196,11 @@ export type ProcessedResume = {
   initialState: AppState
 }
 
-/**
- * Subset of the coordinator mode module API needed for session resume.
- */
 type CoordinatorModeApi = {
   matchSessionMode(mode?: string): string | undefined
   isCoordinatorMode(): boolean
 }
 
-/**
- * The loaded conversation data (return type of loadConversationForResume).
- */
 type ResumeLoadResult = {
   messages: Message[]
   fileHistorySnapshots?: FileHistorySnapshot[]
@@ -456,7 +434,6 @@ export async function processResumedConversation(
     initialState: AppState
   },
 ): Promise<ProcessedResume> {
-  // Match coordinator/normal mode to the resumed session
   let modeWarning: string | undefined
   modeWarning = context.modeApi?.matchSessionMode(result.mode)
   if (modeWarning) {
@@ -471,7 +448,6 @@ export async function processResumedConversation(
     ...(opts.transcriptPath ? { transcriptPath: opts.transcriptPath } : {}),
   })
 
-  // Restore agent setting from resumed session
   const { agentDefinition: restoredAgent, agentType: resumedAgentType } =
     restoreAgentFromSession(
       result.agentSetting,
@@ -479,10 +455,8 @@ export async function processResumedConversation(
       context.agentDefinitions,
     )
 
-  // Persist the current mode so future resumes know what mode this session was in
   saveMode(context.modeApi?.isCoordinatorMode() ? 'coordinator' : 'normal')
 
-  // Compute initial state before render (per CLAUDE.md guidelines)
   const standaloneAgentContext = computeStandaloneAgentContext(
     result.agentName,
     result.agentColor,

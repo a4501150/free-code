@@ -62,7 +62,6 @@ export function Settings({
 
   useExitOnCtrlCDWithKeybindings()
 
-  // Handle escape via keybinding - only when not in submenu
   const handleEscape = () => {
     // Don't handle escape when a submenu is showing (tabsHidden means submenu is open)
     // Let the submenu handle escape to return to the main menu

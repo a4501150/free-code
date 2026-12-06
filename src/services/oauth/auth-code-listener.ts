@@ -21,8 +21,8 @@ export class AuthCodeListener {
   private promiseResolver: ((authorizationCode: string) => void) | null = null
   private promiseRejecter: ((error: Error) => void) | null = null
   private expectedState: string | null = null // State parameter for CSRF protection
-  private pendingResponse: ServerResponse | null = null // Response object for final redirect
-  private callbackPath: string // Configurable callback path
+  private pendingResponse: ServerResponse | null = null
+  private callbackPath: string
 
   constructor(callbackPath: string = '/callback') {
     this.localServer = createServer()
@@ -32,7 +32,6 @@ export class AuthCodeListener {
   /**
    * Starts listening on an OS-assigned port and returns the port number.
    * This avoids race conditions by keeping the server open until it's used.
-   * @param port Optional specific port to use. If not provided, uses OS-assigned port.
    */
   async start(port?: number): Promise<number> {
     return new Promise((resolve, reject) => {
@@ -42,7 +41,6 @@ export class AuthCodeListener {
         )
       })
 
-      // Listen on specified port or 0 to let the OS assign an available port
       this.localServer.listen(port ?? 0, 'localhost', () => {
         const address = this.localServer.address() as AddressInfo
         this.port = address.port
@@ -71,31 +69,22 @@ export class AuthCodeListener {
     })
   }
 
-  /**
-   * Completes the OAuth flow by redirecting the user's browser to a success page.
-   * Different success pages are shown based on the granted scopes.
-   * @param scopes The OAuth scopes that were granted
-   * @param customHandler Optional custom handler to serve response instead of redirecting
-   */
   handleSuccessRedirect(
     scopes: string[],
     customHandler?: (res: ServerResponse, scopes: string[]) => void,
   ): void {
     if (!this.pendingResponse) return
 
-    // If custom handler provided, use it instead of default redirect
     if (customHandler) {
       customHandler(this.pendingResponse, scopes)
       this.pendingResponse = null
       return
     }
 
-    // Default behavior: Choose success page based on granted permissions
     const successUrl = shouldUseClaudeAIAuth(scopes)
       ? getOauthConfig().CLAUDEAI_SUCCESS_URL
       : getOauthConfig().CONSOLE_SUCCESS_URL
 
-    // Send browser to success page
     this.pendingResponse.writeHead(302, { Location: successUrl })
     this.pendingResponse.end()
     this.pendingResponse = null
@@ -198,7 +187,6 @@ export class AuthCodeListener {
     }
 
     if (this.localServer) {
-      // Remove all listeners to prevent memory leaks
       this.localServer.removeAllListeners()
       this.localServer.close()
     }

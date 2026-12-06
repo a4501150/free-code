@@ -244,7 +244,6 @@ export type Entry =
 
 export function sortLogs(logs: LogOption[]): LogOption[] {
   return logs.sort((a, b) => {
-    // Sort by modified date (newest first)
     const modifiedDiff = b.modified.getTime() - a.modified.getTime()
     if (modifiedDiff !== 0) {
       return modifiedDiff

@@ -30,9 +30,6 @@ export type Props = Except<Styles, 'textWrap'> & {
    * Set to -1 for programmatically focusable only.
    */
   tabIndex?: number
-  /**
-   * Focus this button when it mounts.
-   */
   autoFocus?: boolean
   /**
    * Render prop receiving the interactive state. Use this to

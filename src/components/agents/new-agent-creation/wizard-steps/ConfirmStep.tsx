@@ -54,7 +54,7 @@ export function ConfirmStep({
   const whenToUsePreview = truncateToWidth(agent.whenToUse, 240)
 
   const getToolsDisplay = (toolNames: string[] | undefined): string => {
-    // undefined means "all tools" per PR semantic
+    // undefined means "all tools"
     if (toolNames === undefined) return 'All tools'
     if (toolNames.length === 0) return 'None'
     if (toolNames.length === 1) return toolNames[0] || 'None'
@@ -62,7 +62,6 @@ export function ConfirmStep({
     return `${toolNames.slice(0, -1).join(', ')}, and ${toolNames[toolNames.length - 1]}`
   }
 
-  // Compute memory display outside JSX
   const memoryDisplayElement = isAutoMemoryEnabled() ? (
     <Text>
       <Text bold>Memory</Text>: {getMemoryScopeDisplay(agent.memory)}

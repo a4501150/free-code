@@ -1,5 +1,5 @@
 /**
- * Client-side secret scanner for team memory (PSR M22174).
+ * Client-side secret scanner for team memory.
  *
  * Scans content for credentials before upload so secrets never leave the
  * user's machine. Uses a curated subset of high-confidence rules from
@@ -36,7 +36,6 @@ export type SecretMatch = {
   label: string
 }
 
-// ─── Curated rules ──────────────────────────────────────────────
 // High-confidence patterns from gitleaks with distinctive prefixes.
 // Ordered roughly by likelihood of appearing in dev-team content.
 

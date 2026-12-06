@@ -46,15 +46,12 @@ export class OAuthService {
       skipBrowserOpen?: boolean
     },
   ): Promise<OAuthTokens> {
-    // Create OAuth callback listener and start it
     this.authCodeListener = new AuthCodeListener()
     this.port = await this.authCodeListener.start()
 
-    // Generate PKCE values and state
     const codeChallenge = crypto.generateCodeChallenge(this.codeVerifier)
     const state = crypto.generateState()
 
-    // Build auth URLs for both automatic and manual flows
     const opts = {
       codeChallenge,
       state,
@@ -68,7 +65,6 @@ export class OAuthService {
     const manualFlowUrl = client.buildAuthUrl({ ...opts, isManual: true })
     const automaticFlowUrl = client.buildAuthUrl({ ...opts, isManual: false })
 
-    // Wait for either automatic or manual auth code
     const authorizationCode = await this.waitForAuthorizationCode(
       state,
       async () => {
@@ -78,8 +74,8 @@ export class OAuthService {
           // is running); the manual one works from anywhere.
           await authURLHandler(manualFlowUrl, automaticFlowUrl)
         } else {
-          await authURLHandler(manualFlowUrl) // Show manual option to user
-          await openBrowser(automaticFlowUrl) // Try automatic flow
+          await authURLHandler(manualFlowUrl)
+          await openBrowser(automaticFlowUrl)
         }
       },
     )
@@ -88,7 +84,6 @@ export class OAuthService {
     const isAutomaticFlow = this.authCodeListener?.hasPendingResponse() ?? false
 
     try {
-      // Exchange authorization code for tokens
       const tokenResponse = await client.exchangeCodeForTokens(
         authorizationCode,
         state,
@@ -105,7 +100,6 @@ export class OAuthService {
         tokenResponse.access_token,
       )
 
-      // Handle success redirect for automatic flow
       if (isAutomaticFlow) {
         const scopes = client.parseScopes(tokenResponse.scope)
         this.authCodeListener?.handleSuccessRedirect(scopes)
@@ -124,7 +118,6 @@ export class OAuthService {
       }
       throw error
     } finally {
-      // Always cleanup
       this.authCodeListener?.close()
     }
   }
@@ -134,10 +127,8 @@ export class OAuthService {
     onReady: () => Promise<void>,
   ): Promise<string> {
     return new Promise((resolve, reject) => {
-      // Set up manual auth code resolver
       this.manualAuthCodeResolver = resolve
 
-      // Start automatic flow
       this.authCodeListener
         ?.waitForAuthorization(state, onReady)
         .then(authorizationCode => {
@@ -151,7 +142,6 @@ export class OAuthService {
     })
   }
 
-  // Handle manual flow callback when user pastes the auth code
   handleManualAuthCodeInput(params: {
     authorizationCode: string
     state: string
@@ -188,7 +178,6 @@ export class OAuthService {
     }
   }
 
-  // Clean up any resources (like the local server)
   cleanup(): void {
     this.authCodeListener?.close()
     this.manualAuthCodeResolver = null

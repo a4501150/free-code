@@ -366,7 +366,6 @@ const HYPERLINK_SHIFT = 2
 const HYPERLINK_MASK = 0x7fff // 15 bits
 const WIDTH_MASK = 3 // 2 bits
 
-// Pack styleId, hyperlinkId, and width into a single Int32
 function packWord1(
   styleId: number,
   hyperlinkId: number,
@@ -401,7 +400,6 @@ export type Screen = Size & {
   charPool: CharPool
   hyperlinkPool: HyperlinkPool
 
-  // Empty style ID for comparisons
   emptyStyleId: number
 
   /**
@@ -453,12 +451,9 @@ export function isEmptyCellAt(screen: Screen, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= screen.width || y >= screen.height) return true
   return isEmptyCellByIndex(screen, y * screen.width + x)
 }
-// Intern a hyperlink string and return its ID (0 = no hyperlink)
 function internHyperlink(screen: Screen, hyperlink: Hyperlink): number {
   return screen.hyperlinkPool.intern(hyperlink)
 }
-
-// ---
 
 export function createScreen(
   width: number,
@@ -467,11 +462,10 @@ export function createScreen(
   charPool: CharPool,
   hyperlinkPool: HyperlinkPool,
 ): Screen {
-  // Warn if dimensions are not valid integers (likely bad yoga layout output)
+  // Non-integer dimensions are likely bad yoga layout output
   warn.ifNotInteger(width, 'createScreen width')
   warn.ifNotInteger(height, 'createScreen height')
 
-  // Ensure width and height are valid integers to prevent crashes
   if (!Number.isInteger(width) || width < 0) {
     width = Math.max(0, Math.floor(width) || 0)
   }
@@ -515,11 +509,9 @@ export function resetScreen(
   width: number,
   height: number,
 ): void {
-  // Warn if dimensions are not valid integers
   warn.ifNotInteger(width, 'resetScreen width')
   warn.ifNotInteger(height, 'resetScreen height')
 
-  // Ensure width and height are valid integers to prevent crashes
   if (!Number.isInteger(width) || width < 0) {
     width = Math.max(0, Math.floor(width) || 0)
   }
@@ -540,18 +532,15 @@ export function resetScreen(
     screen.softWrap = new Int32Array(height)
   }
 
-  // Reset all cells — single fill call, no loop
   screen.cells64.fill(EMPTY_CELL_VALUE, 0, size)
   screen.noSelect.fill(0, 0, size)
   screen.softWrap.fill(0, 0, height)
 
-  // Update dimensions
   screen.width = width
   screen.height = height
 
   // Shared pools accumulate — no clearing needed. Unique char/hyperlink sets are bounded.
 
-  // Clear damage tracking
   screen.damage = undefined
 }
 
@@ -575,19 +564,15 @@ export function migrateScreenPools(
   const size = screen.width * screen.height
   const cells = screen.cells
 
-  // Re-intern chars and hyperlinks in a single pass, stride by 2
   for (let ci = 0; ci < size << 1; ci += 2) {
-    // Re-intern charId (word0)
     const oldCharId = cells[ci]!
     cells[ci] = charPool.intern(oldCharPool.get(oldCharId))
 
-    // Re-intern hyperlinkId (packed in word1)
     const word1 = cells[ci + 1]!
     const oldHyperlinkId = (word1 >>> HYPERLINK_SHIFT) & HYPERLINK_MASK
     if (oldHyperlinkId !== 0) {
       const oldStr = oldHyperlinkPool.get(oldHyperlinkId)
       const newHyperlinkId = hyperlinkPool.intern(oldStr)
-      // Repack word1 with new hyperlinkId, preserving styleId and width
       const styleId = word1 >>> STYLE_SHIFT
       const width = word1 & WIDTH_MASK
       cells[ci + 1] = packWord1(styleId, newHyperlinkId, width)
@@ -729,7 +714,6 @@ export function setCellAt(
       }
     }
   }
-  // Track cleared Wide position for damage expansion below
   let clearedWideX = -1
   if (
     prevWidth === CellWidth.SpacerTail &&
@@ -748,7 +732,6 @@ export function setCellAt(
     }
   }
 
-  // Pack cell data into cells array
   cells[ci] = internCharString(screen, cell.char)
   cells[ci + 1] = packWord1(
     cell.styleId,
@@ -779,7 +762,6 @@ export function setCellAt(
     screen.damage = { x: minX, y, width: x - minX + 1, height: 1 }
   }
 
-  // If this is a wide character, create a spacer in the next column
   if (cell.width === CellWidth.Wide) {
     const spacerX = x + 1
     if (spacerX < screen.width) {
@@ -905,7 +887,6 @@ export function blitRegion(
     const nsLen = (maxY - regionY) * src.width
     dstNoSel.set(srcNoSel.subarray(nsStart, nsStart + nsLen), nsStart)
   } else {
-    // Per-row copy for partial-width or mismatched-stride regions
     let srcRowCI = regionY * srcStride + (regionX << 1)
     let dstRowCI = regionY * dstStride + (regionX << 1)
     let srcRowNS = regionY * src.width + regionX
@@ -920,7 +901,6 @@ export function blitRegion(
     }
   }
 
-  // Compute damage once for the whole region
   const regionRect = {
     x: regionX,
     y: regionY,
@@ -990,7 +970,6 @@ export function clearRegion(
   // EMPTY_CELL_VALUE (0n) matches the zero-initialized state:
   // word0=EMPTY_CHAR_INDEX(0), word1=packWord1(0,0,0)=0
   if (startX === 0 && maxX === screenWidth) {
-    // Full-width: single fill, no boundary checks needed
     cells64.fill(
       EMPTY_CELL_VALUE,
       rowBase,
@@ -1044,7 +1023,6 @@ export function clearRegion(
     }
   }
 
-  // Update damage once for the whole region
   const regionRect = {
     x: damageMinX,
     y: startY,
@@ -1157,8 +1135,6 @@ export function filterOutHyperlinkStyles(styles: AnsiCode[]): AnsiCode[] {
       !style.code.startsWith(OSC8_PREFIX) || !OSC8_REGEX.test(style.code),
   )
 }
-
-// ---
 
 /**
  * Returns an array of all changes between two screens. Used by tests.

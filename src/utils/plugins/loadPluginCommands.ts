@@ -596,6 +596,7 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
               const commandName = `${plugin.name}:${name}`
               const file: PluginMarkdownFile = {
                 filePath: `<inline:${commandName}>`, // Virtual path for inline content
+                baseDir: plugin.path,
                 frontmatter: finalFrontmatter,
                 content: markdownContent,
               }
@@ -693,6 +694,8 @@ async function loadSkillsFromDirectory(
         sourceName,
         pluginManifest,
         pluginPath,
+        true,
+        { isSkillMode: true },
       )
 
       if (skill) {
@@ -769,6 +772,8 @@ async function loadSkillsFromDirectory(
           sourceName,
           pluginManifest,
           pluginPath,
+          true,
+          { isSkillMode: true },
         )
 
         if (skill) {

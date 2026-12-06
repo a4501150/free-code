@@ -202,12 +202,12 @@ export function applyTextStyles(text: string, styles: TextStyles): string {
   }
 
   if (styles.color) {
-    // Color is now always a raw color value (theme resolution happens at component layer)
+    // Color is always a raw color value (theme resolution happens at component layer)
     result = colorize(result, styles.color, 'foreground')
   }
 
   if (styles.backgroundColor) {
-    // backgroundColor is now always a raw color value
+    // backgroundColor is always a raw color value
     result = colorize(result, styles.backgroundColor, 'background')
   }
 

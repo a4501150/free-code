@@ -35,10 +35,8 @@ import {
   type PluginScope,
 } from './schemas.js'
 
-// Type alias for V2 plugins map
 type InstalledPluginsMapV2 = Record<string, PluginInstallationEntry[]>
 
-// Type for persistable scopes (excludes 'flag' which is session-only)
 export type PersistableScope = Exclude<PluginScope, never> // All scopes are persistable in the schema
 
 import { getOriginalCwd } from '../../bootstrap/state.js'
@@ -56,14 +54,8 @@ import {
 } from './pluginIdentifier.js'
 import { getPluginCachePath, getVersionedCachePath } from './pluginLoader.js'
 
-// Migration state to prevent running migration multiple times per session
 let migrationCompleted = false
 
-/**
- * Memoized cache of installed plugins data (V2 format)
- * Cleared by clearInstalledPluginsCache() when file is modified.
- * Prevents repeated filesystem reads within a single CLI session.
- */
 let installedPluginsCacheV2: InstalledPluginsFileV2 | null = null
 
 /**
@@ -73,17 +65,10 @@ let installedPluginsCacheV2: InstalledPluginsFileV2 | null = null
  */
 let inMemoryInstalledPlugins: InstalledPluginsFileV2 | null = null
 
-/**
- * Get the path to the installed_plugins.json file
- */
 export function getInstalledPluginsFilePath(): string {
   return join(getPluginsDirectory(), 'installed_plugins.json')
 }
 
-/**
- * Get the path to the legacy installed_plugins_v2.json file.
- * Used only during migration to consolidate into single file.
- */
 export function getInstalledPluginsV2FilePath(): string {
   return join(getPluginsDirectory(), 'installed_plugins_v2.json')
 }
@@ -103,16 +88,6 @@ export function clearInstalledPluginsCache(): void {
   logForDebugging('Cleared installed plugins cache')
 }
 
-/**
- * Migrate to single plugin file format.
- *
- * This consolidates the V1/V2 dual-file system into a single file:
- * 1. If installed_plugins_v2.json exists: copy to installed_plugins.json (version=2), delete V2 file
- * 2. If only installed_plugins.json exists with version=1: convert to version=2 in-place
- * 3. Clean up legacy non-versioned cache directories
- *
- * This migration runs once per session at startup.
- */
 export function migrateToSinglePluginFile(): void {
   if (migrationCompleted) {
     return
@@ -123,13 +98,11 @@ export function migrateToSinglePluginFile(): void {
   const v2FilePath = getInstalledPluginsV2FilePath()
 
   try {
-    // Case 1: Try renaming v2→main directly; ENOENT = v2 doesn't exist
     try {
       fs.renameSync(v2FilePath, mainFilePath)
       logForDebugging(
         `Renamed installed_plugins_v2.json to installed_plugins.json`,
       )
-      // Clean up legacy cache directories
       const v2Data = loadInstalledPluginsV2()
       cleanupLegacyCache(v2Data)
       migrationCompleted = true
@@ -138,13 +111,11 @@ export function migrateToSinglePluginFile(): void {
       if (!isENOENT(e)) throw e
     }
 
-    // Case 2: v2 absent — try reading main; ENOENT = neither exists (case 3)
     let mainContent: string
     try {
       mainContent = fs.readFileSync(mainFilePath, { encoding: 'utf-8' })
     } catch (e) {
       if (!isENOENT(e)) throw e
-      // Case 3: No file exists - nothing to migrate
       migrationCompleted = true
       return
     }
@@ -153,7 +124,6 @@ export function migrateToSinglePluginFile(): void {
     const version = typeof mainData?.version === 'number' ? mainData.version : 1
 
     if (version === 1) {
-      // Convert V1 to V2 format in-place
       const v1Data = InstalledPluginsFileSchemaV1.parse(mainData)
       const v2Data = migrateV1ToV2(v1Data)
 
@@ -165,10 +135,8 @@ export function migrateToSinglePluginFile(): void {
         `Converted installed_plugins.json from V1 to V2 format (${Object.keys(v1Data.plugins).length} plugins)`,
       )
 
-      // Clean up legacy cache directories
       cleanupLegacyCache(v2Data)
     }
-    // If version=2, already in correct format, no action needed
 
     migrationCompleted = true
   } catch (error) {
@@ -177,24 +145,14 @@ export function migrateToSinglePluginFile(): void {
       level: 'error',
     })
     logError(toError(error))
-    // Mark as completed to avoid retrying failed migration
     migrationCompleted = true
   }
 }
 
-/**
- * Clean up legacy non-versioned cache directories.
- *
- * Legacy cache structure: ~/.freecode/plugins/cache/{plugin-name}/
- * Versioned cache structure: ~/.freecode/plugins/cache/{marketplace}/{plugin}/{version}/
- *
- * This function removes legacy directories that are not referenced by any installation.
- */
 function cleanupLegacyCache(v2Data: InstalledPluginsFileV2): void {
   const fs = getFsImplementation()
   const cachePath = getPluginCachePath()
   try {
-    // Collect all install paths that are referenced
     const referencedPaths = new Set<string>()
     for (const installations of Object.values(v2Data.plugins)) {
       for (const entry of installations) {
@@ -202,7 +160,6 @@ function cleanupLegacyCache(v2Data: InstalledPluginsFileV2): void {
       }
     }
 
-    // List top-level directories in cache
     const entries = fs.readdirSync(cachePath)
 
     for (const dirent of entries) {
@@ -213,26 +170,19 @@ function cleanupLegacyCache(v2Data: InstalledPluginsFileV2): void {
       const entry = dirent.name
       const entryPath = join(cachePath, entry)
 
-      // Check if this is a versioned cache (marketplace dir with plugin/version subdirs)
-      // or a legacy cache (flat plugin directory)
       const subEntries = fs.readdirSync(entryPath)
       const hasVersionedStructure = subEntries.some(subDirent => {
         if (!subDirent.isDirectory()) return false
         const subPath = join(entryPath, subDirent.name)
-        // Check if subdir contains version directories (semver-like or hash)
         const versionEntries = fs.readdirSync(subPath)
         return versionEntries.some(vDirent => vDirent.isDirectory())
       })
 
       if (hasVersionedStructure) {
-        // This is a marketplace directory with versioned structure - skip
         continue
       }
 
-      // This is a legacy flat cache directory
-      // Check if it's referenced by any installation
       if (!referencedPaths.has(entryPath)) {
-        // Not referenced - safe to delete
         fs.rmSync(entryPath, { recursive: true, force: true })
         logForDebugging(`Cleaned up legacy cache directory: ${entry}`)
       }
@@ -271,10 +221,6 @@ function readInstalledPluginsFileRaw(): {
   return { version, data }
 }
 
-/**
- * Migrate V1 data to V2 format.
- * All V1 plugins are migrated to 'user' scope since V1 had no scope concept.
- */
 function migrateV1ToV2(v1Data: InstalledPluginsFileV1): InstalledPluginsFileV2 {
   const v2Plugins: InstalledPluginsMapV2 = {}
 
@@ -298,16 +244,7 @@ function migrateV1ToV2(v1Data: InstalledPluginsFileV1): InstalledPluginsFileV2 {
   return { version: 2, plugins: v2Plugins }
 }
 
-/**
- * Load installed plugins in V2 format.
- *
- * Reads from installed_plugins.json. If file has version=1,
- * converts to V2 format in memory.
- *
- * @returns V2 format data with array-per-plugin structure
- */
 export function loadInstalledPluginsV2(): InstalledPluginsFileV2 {
-  // Return cached V2 data if available
   if (installedPluginsCacheV2 !== null) {
     return installedPluginsCacheV2
   }
@@ -319,7 +256,6 @@ export function loadInstalledPluginsV2(): InstalledPluginsFileV2 {
 
     if (rawData) {
       if (rawData.version === 2) {
-        // V2 format - validate and return
         const validated = InstalledPluginsFileSchemaV2.parse(rawData.data)
         // Repair legacy-home installPaths left by the ~/.claude → ~/.freecode
         // config dir migration (see legacyHomePaths.ts). In-memory only: the
@@ -332,7 +268,6 @@ export function loadInstalledPluginsV2(): InstalledPluginsFileV2 {
         return validated
       }
 
-      // V1 format - convert to V2
       const v1Validated = InstalledPluginsFileSchemaV1.parse(rawData.data)
       const v2Data = migrateV1ToV2(v1Validated)
       installedPluginsCacheV2 = v2Data
@@ -342,7 +277,6 @@ export function loadInstalledPluginsV2(): InstalledPluginsFileV2 {
       return v2Data
     }
 
-    // File doesn't exist - return empty V2
     logForDebugging(
       `installed_plugins.json doesn't exist, returning empty V2 object`,
     )
@@ -361,10 +295,6 @@ export function loadInstalledPluginsV2(): InstalledPluginsFileV2 {
   }
 }
 
-/**
- * Save installed plugins in V2 format to installed_plugins.json.
- * This is the single source of truth after V1/V2 consolidation.
- */
 function saveInstalledPluginsV2(data: InstalledPluginsFileV2): void {
   const fs = getFsImplementation()
   const filePath = getInstalledPluginsFilePath()
@@ -378,7 +308,6 @@ function saveInstalledPluginsV2(data: InstalledPluginsFileV2): void {
       flush: true,
     })
 
-    // Update cache
     installedPluginsCacheV2 = data
 
     logForDebugging(
@@ -391,13 +320,6 @@ function saveInstalledPluginsV2(data: InstalledPluginsFileV2): void {
   }
 }
 
-/**
- * Remove a plugin installation entry from a specific scope.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
- * @param scope - Installation scope to remove
- * @param projectPath - Project path (for project/local scopes)
- */
 export function removePluginInstallation(
   pluginId: string,
   scope: PersistableScope,
@@ -414,7 +336,6 @@ export function removePluginInstallation(
     entry => !(entry.scope === scope && entry.projectPath === projectPath),
   )
 
-  // Remove plugin entirely if no installations left
   if (data.plugins[pluginId].length === 0) {
     delete data.plugins[pluginId]
   }
@@ -422,10 +343,6 @@ export function removePluginInstallation(
   saveInstalledPluginsV2(data)
   logForDebugging(`Removed installation for ${pluginId} at scope ${scope}`)
 }
-
-// =============================================================================
-// In-Memory vs Disk State Management (for non-in-place updates)
-// =============================================================================
 
 /**
  * Get the in-memory installed plugins (session state).
@@ -450,14 +367,12 @@ export function getInMemoryInstalledPlugins(): InstalledPluginsFileV2 {
  */
 export function loadInstalledPluginsFromDisk(): InstalledPluginsFileV2 {
   try {
-    // Read from main file
     const rawData = readInstalledPluginsFileRaw()
 
     if (rawData) {
       if (rawData.version === 2) {
         return InstalledPluginsFileSchemaV2.parse(rawData.data)
       }
-      // V1 format - convert to V2
       const v1Data = InstalledPluginsFileSchemaV1.parse(rawData.data)
       return migrateV1ToV2(v1Data)
     }
@@ -515,7 +430,6 @@ export function updateInstallationPathOnDisk(
 
     const filePath = getInstalledPluginsFilePath()
 
-    // Write to single file (V2 format with version=2)
     writeFileSync_DEPRECATED(filePath, jsonStringify(diskData, null, 2), {
       encoding: 'utf-8',
       flush: true,
@@ -532,7 +446,6 @@ export function updateInstallationPathOnDisk(
       `Cannot update ${pluginId} on disk: no installation for scope ${scope}`,
     )
   }
-  // Note: inMemoryInstalledPlugins is NOT updated
 }
 
 /**
@@ -544,7 +457,6 @@ export function updateInstallationPathOnDisk(
  * @returns Promise that resolves when initialization is complete
  */
 export async function initializeVersionedPlugins(): Promise<void> {
-  // Step 1: Migrate to single file format (consolidates V1/V2 files, cleans up legacy cache)
   migrateToSinglePluginFile()
 
   // Step 2: Sync enabledPlugins from freecode.json to installed_plugins.json
@@ -555,10 +467,6 @@ export async function initializeVersionedPlugins(): Promise<void> {
     logError(error)
   }
 
-  // Step 3: Initialize in-memory session state
-  // Calling getInMemoryInstalledPlugins triggers:
-  // 1. Loading from disk
-  // 2. Caching in inMemoryInstalledPlugins for session state
   const data = getInMemoryInstalledPlugins()
   logForDebugging(
     `Initialized versioned plugins system with ${Object.keys(data.plugins).length} plugins`,
@@ -567,9 +475,6 @@ export async function initializeVersionedPlugins(): Promise<void> {
 
 /**
  * Remove all plugin entries belonging to a specific marketplace from installed_plugins.json.
- *
- * Loads V2 data once, finds all plugin IDs matching the `@{marketplaceName}` suffix,
- * collects their install paths, removes the entries, and saves once.
  *
  * @param marketplaceName - The marketplace name (matched against `@{name}` suffix)
  * @returns orphanedPaths (for markPluginVersionOrphaned) and removedPluginIds
@@ -619,9 +524,7 @@ export function removeAllPluginsForMarketplace(marketplaceName: string): {
  * V2 installed_plugins.json may contain project-scoped entries from OTHER
  * projects (a single user-level file tracks all scopes). Callers asking
  * "is this plugin installed" almost always mean "installed in a way that's
- * active here" — not "installed anywhere on this machine". See #29608:
- * DiscoverPlugins.tsx was hiding plugins that were only installed in an
- * unrelated project.
+ * active here" — not "installed anywhere on this machine".
  *
  * - user scope: always relevant (global)
  * - project/local scopes: only if projectPath matches the current project
@@ -635,14 +538,6 @@ export function isInstallationRelevantToCurrentProject(
   return inst.scope === 'user' || inst.projectPath === getOriginalCwd()
 }
 
-/**
- * Check if a plugin is installed in a way relevant to the current project.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
- * @returns True if the plugin has a user-scoped installation, OR a
- *   project/local-scoped installation whose projectPath matches the current
- *   project. Returns false for plugins only installed in other projects.
- */
 export function isPluginInstalled(pluginId: string): boolean {
   const v2Data = loadInstalledPluginsV2()
   const installations = v2Data.plugins[pluginId]
@@ -666,12 +561,6 @@ export function isPluginInstalled(pluginId: string): boolean {
  * there's nothing the user can add. A project/local-scope install means the
  * user might still want to install at user scope to make it global.
  *
- * gh-29997 / gh-29240 / gh-29392: the browse UI was blocking on
- * isPluginInstalled() which returns true for project-scope installs,
- * preventing users from adding a user-scope entry for the same plugin.
- * The backend (installPluginOp → addInstalledPlugin) already supports
- * multiple scope entries per plugin — only the UI gate was wrong.
- *
  * @param pluginId - Plugin ID in "plugin@marketplace" format
  */
 export function isPluginGloballyInstalled(pluginId: string): boolean {
@@ -687,16 +576,6 @@ export function isPluginGloballyInstalled(pluginId: string): boolean {
   return getSettings_DEPRECATED().enabledPlugins?.[pluginId] !== undefined
 }
 
-/**
- * Add or update a plugin's installation metadata
- *
- * Implements double-write: updates both V1 and V2 files.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
- * @param metadata - Installation metadata
- * @param scope - Installation scope (defaults to 'user' for backward compatibility)
- * @param projectPath - Project path (for project/local scopes)
- */
 export function addInstalledPlugin(
   pluginId: string,
   metadata: InstalledPlugin,
@@ -714,10 +593,8 @@ export function addInstalledPlugin(
     ...(projectPath && { projectPath }),
   }
 
-  // Get or create array for this plugin (preserves other scope installations)
   const installations = v2Data.plugins[pluginId] || []
 
-  // Find existing entry for this scope+projectPath
   const existingIndex = installations.findIndex(
     entry => entry.scope === scope && entry.projectPath === projectPath,
   )
@@ -737,29 +614,13 @@ export function addInstalledPlugin(
   )
 }
 
-/**
- * Delete a plugin's cache directory
- * This physically removes the plugin files from disk
- *
- * @param installPath - Absolute path to the plugin's cache directory
- */
-/**
- * Export getGitCommitSha for use by pluginInstallationHelpers
- */
 export { getGitCommitSha }
 
-/**
- * Get the git commit SHA from a git repository directory
- * Returns undefined if not a git repo or if operation fails
- */
 async function getGitCommitSha(dirPath: string): Promise<string | undefined> {
   const sha = await getHeadForDir(dirPath)
   return sha ?? undefined
 }
 
-/**
- * Try to read version from plugin manifest
- */
 function getPluginVersionFromManifest(
   pluginCachePath: string,
   pluginId: string,
@@ -778,45 +639,22 @@ function getPluginVersionFromManifest(
 }
 
 /**
- * Sync installed_plugins.json with enabledPlugins from settings
- *
- * Checks the schema version and only updates if:
- * - File doesn't exist (version 0 → current)
- * - Schema version is outdated (old version → current)
- * - New plugins appear in enabledPlugins
- *
- * This version-based approach makes it easy to add new fields in the future:
- * 1. Increment CURRENT_SCHEMA_VERSION
- * 2. Add migration logic for the new version
- * 3. File is automatically updated on next startup
- *
- * For each plugin in enabledPlugins that's not in installed_plugins.json:
- * - Queries marketplace to get actual install path
- * - Extracts version from manifest if available
- * - Captures git commit SHA for git-based plugins
- *
  * Being present in enabledPlugins (whether true or false) indicates the plugin
  * has been installed. The enabled/disabled state remains in freecode.json.
  */
 export async function migrateFromEnabledPlugins(): Promise<void> {
-  // Use merged settings for shouldSkipSync check
   const settings = getSettings_DEPRECATED()
   const enabledPlugins = settings.enabledPlugins || {}
 
-  // No plugins in settings = nothing to sync
   if (Object.keys(enabledPlugins).length === 0) {
     return
   }
 
-  // Check if main file exists and has V2 format
   const rawFileData = readInstalledPluginsFileRaw()
   const fileExists = rawFileData !== null
   const isV2Format = fileExists && rawFileData?.version === 2
 
-  // If file exists with V2 format, check if we can skip the expensive migration
   if (isV2Format && rawFileData) {
-    // Check if all plugins from settings already exist
-    // (The expensive getPluginById/getGitCommitSha only runs for missing plugins)
     const existingData = InstalledPluginsFileSchemaV2.safeParse(
       rawFileData.data,
     )
@@ -868,7 +706,6 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
     const sourceEnabledPlugins = sourceSettings?.enabledPlugins || {}
 
     for (const pluginId of Object.keys(sourceEnabledPlugins)) {
-      // Skip non-standard plugin IDs
       if (!pluginId.includes('@')) continue
 
       // Settings.json is source of truth - always update scope
@@ -881,16 +718,13 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
     }
   }
 
-  // Step 2: Start with existing data (or start empty if no file exists)
   let v2Plugins: InstalledPluginsMapV2 = {}
 
   if (fileExists) {
-    // File exists - load existing data
     const existingData = loadInstalledPluginsV2()
     v2Plugins = { ...existingData.plugins }
   }
 
-  // Step 3: Update V2 scopes based on freecode.json (settings is source of truth)
   let updatedCount = 0
   let addedCount = 0
 
@@ -898,7 +732,6 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
     const existingInstallations = v2Plugins[pluginId]
 
     if (existingInstallations && existingInstallations.length > 0) {
-      // Plugin exists in V2 - update scope if different (settings is source of truth)
       const existingEntry = existingInstallations[0]
       if (
         existingEntry &&
@@ -918,7 +751,6 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
         )
       }
     } else {
-      // Plugin not in V2 - try to add it by looking up in marketplace
       const { name: pluginName, marketplace } = parsePluginIdentifier(pluginId)
 
       if (!pluginName || !marketplace) {
@@ -973,7 +805,6 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
 
           installPath = pluginCachePath
 
-          // Only read manifest if the .claude-plugin dir is present
           if (dirEntries.includes('.claude-plugin')) {
             version = getPluginVersionFromManifest(pluginCachePath, pluginId)
           }
@@ -1010,7 +841,6 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
     }
   }
 
-  // Step 4: Save to single file (V2 format)
   if (!fileExists || updatedCount > 0 || addedCount > 0) {
     const v2Data: InstalledPluginsFileV2 = { version: 2, plugins: v2Plugins }
     saveInstalledPluginsV2(v2Data)

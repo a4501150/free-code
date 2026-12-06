@@ -64,7 +64,6 @@ export function registerElicitationHandler(
   serverName: string,
   setAppState: (f: (prevState: AppState) => AppState) => void,
 ): void {
-  // Register the elicitation request handler.
   // Wrapped in try/catch because setRequestHandler throws if the client wasn't
   // created with elicitation capability declared.
   try {
@@ -77,7 +76,6 @@ export function registerElicitationHandler(
       const mode = getElicitationMode(request.params)
 
       try {
-        // Run elicitation hooks first - they can provide a response programmatically
         const hookResponse = await runElicitationHooks(
           serverName,
           request.params,
@@ -186,7 +184,6 @@ export function registerElicitationHandler(
       },
     )
   } catch {
-    // Client wasn't created with elicitation capability - nothing to register
     return
   }
 }
@@ -274,7 +271,6 @@ export async function runElicitationResultHooks(
         }
       : result
 
-    // Fire a notification for observability
     void executeNotificationHooks({
       message: `Elicitation response for server "${serverName}": ${finalResult.action}`,
       notificationType: 'elicitation_response',

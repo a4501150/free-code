@@ -181,8 +181,6 @@ export const SendMessageTool: Tool<InputSchema, SendMessageToolOutput> =
         return routeToAgent(parentAgentId, parentAgentId)
       }
 
-      // Route to in-process subagent by name or raw agentId. Stopped agents
-      // are auto-resumed.
       const registered = appState.agentNameRegistry.get(input.to)
       const agentId = registered ?? toAgentId(input.to)
       if (agentId) {

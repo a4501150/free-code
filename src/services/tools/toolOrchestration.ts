@@ -35,7 +35,6 @@ export async function* runTools(
         string,
         ((context: ToolUseContext) => ToolUseContext)[]
       > = {}
-      // Run read-only batch concurrently
       for await (const update of runToolsConcurrently(
         blocks,
         assistantMessages,
@@ -65,7 +64,6 @@ export async function* runTools(
       }
       yield { newContext: currentContext }
     } else {
-      // Run non-read-only batch serially
       for await (const update of runToolsSerially(
         blocks,
         assistantMessages,

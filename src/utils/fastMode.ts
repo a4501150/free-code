@@ -172,7 +172,6 @@ export type FastModeRuntimeState =
 let runtimeState: FastModeRuntimeState = { status: 'active' }
 let hasLoggedCooldownExpiry = false
 
-// --- Cooldown event listeners ---
 export type CooldownReason = 'rate_limit' | 'overloaded'
 
 const cooldownTriggered =
@@ -273,7 +272,6 @@ export function handleFastModeOverageRejection(reason: string | null): void {
   logForDebugging(
     `Fast mode overage rejection: ${reason ?? 'unknown'} — ${message}`,
   )
-  // Disable fast mode permanently unless the user has ran out of credits
   if (!isOutOfCreditsReason(reason)) {
     updateSettingsForSource('userSettings', { fastMode: undefined })
   }
@@ -323,7 +321,6 @@ type FastModeOrgStatus =
 
 let orgStatus: FastModeOrgStatus = { status: 'pending' }
 
-// Listeners notified when org-level fast mode status changes
 const orgFastModeChange = createSignal<[orgEnabled: boolean]>()
 export const onOrgFastModeChanged = orgFastModeChange.subscribe
 

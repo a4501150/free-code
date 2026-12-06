@@ -607,7 +607,6 @@ const testRipgrepOnFirstUse = memoize(async (): Promise<void> => {
     logForDebugging(
       `Ripgrep first use test: ${working ? 'PASSED' : 'FAILED'} (mode=${config.mode}, path=${config.command})`,
     )
-
   } catch (error) {
     ripgrepStatus = {
       working: false,

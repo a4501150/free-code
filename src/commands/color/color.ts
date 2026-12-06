@@ -31,7 +31,6 @@ export async function call(
 
   const colorArg = args.trim().toLowerCase()
 
-  // Handle reset to default (gray)
   if (RESET_ALIASES.includes(colorArg as (typeof RESET_ALIASES)[number])) {
     const sessionId = getSessionId() as UUID
     const fullPath = getTranscriptPath()

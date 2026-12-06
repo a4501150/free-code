@@ -60,15 +60,12 @@ const GREP_SEMANTIC: CommandSemantic = (exitCode, _stdout, _stderr) => ({
  *   - 'select-string', 'compare-object', 'test-path': Native cmdlets exit 0.
  */
 const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
-  // External grep/ripgrep (Git for Windows, scoop, choco)
   ['grep', GREP_SEMANTIC],
   ['rg', GREP_SEMANTIC],
 
-  // findstr.exe: Windows native text search
   // 0 = match found, 1 = no match, 2 = error
   ['findstr', GREP_SEMANTIC],
 
-  // robocopy.exe: Windows native robust file copy
   // Exit codes are a BITFIELD — 0-7 are success, 8+ indicates at least one failure:
   //   0 = no files copied, no mismatch, no failures (already in sync)
   //   1 = files copied successfully
@@ -98,15 +95,11 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
  * Strips leading `&` / `.` call operators and `.exe` suffix, lowercases.
  */
 function extractBaseCommand(segment: string): string {
-  // Strip PowerShell call operators: & "cmd", . "cmd"
   // (& and . at segment start followed by whitespace invoke the next token)
   const stripped = segment.trim().replace(/^[&.]\s+/, '')
   const firstToken = stripped.split(/\s+/)[0] || ''
-  // Strip surrounding quotes if command was invoked as & "grep.exe"
   const unquoted = firstToken.replace(/^["']|["']$/g, '')
-  // Strip path: C:\bin\grep.exe → grep.exe, .\rg.exe → rg.exe
   const basename = unquoted.split(/[\\/]/).pop() || unquoted
-  // Strip .exe suffix (Windows is case-insensitive)
   return basename.toLowerCase().replace(/\.exe$/, '')
 }
 

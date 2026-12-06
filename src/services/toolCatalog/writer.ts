@@ -733,9 +733,7 @@ export async function writeToolCatalog(opts: {
       realpath: false,
       onCompromised: () => undefined,
     })
-  } catch {
-    // Proceed unlocked.
-  }
+  } catch {}
 
   try {
     const previous = await readToolCatalogState(statePath)

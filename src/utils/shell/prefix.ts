@@ -1,10 +1,7 @@
 /**
- * Shared command prefix extraction using Haiku LLM
- *
- * This module provides a factory for creating command prefix extractors
- * that can be used by different shell tools. The core logic
- * (Haiku query, response validation) is shared, while tool-specific
- * aspects (examples, pre-checks) are configurable.
+ * Shared command prefix extraction via a Haiku query. Factory for
+ * tool-specific extractors: the query/validation is shared, examples and
+ * pre-checks are configurable.
  */
 
 import chalk from 'chalk'
@@ -38,31 +35,19 @@ const DANGEROUS_SHELL_PREFIXES = new Set([
   'bash.exe',
 ])
 
-/**
- * Result of command prefix extraction
- */
 export type CommandPrefixResult = {
   /** The detected command prefix, or null if no prefix could be determined */
   commandPrefix: string | null
 }
 
-/**
- * Result including subcommand prefixes for compound commands
- */
 export type CommandSubcommandPrefixResult = CommandPrefixResult & {
   subcommandPrefixes: Map<string, CommandPrefixResult>
 }
 
-/**
- * Configuration for creating a command prefix extractor
- */
 export type PrefixExtractorConfig = {
-  /** Tool name for logging and warning messages */
   toolName: string
 
-  /** The policy spec containing examples for Haiku */
   policySpec: string
-  /** Analytics event name for logging */
   eventName: string
 
   /** Query source identifier for the API call */
@@ -80,9 +65,6 @@ export type PrefixExtractorConfig = {
  * This prevents aborted or failed Haiku calls from poisoning future lookups.
  *
  * Bounded to 200 entries via LRU to prevent unbounded growth in heavy sessions.
- *
- * @param config - Configuration for the extractor
- * @returns A memoized async function that extracts command prefixes
  */
 export function createCommandPrefixExtractor(config: PrefixExtractorConfig) {
   const { toolName, policySpec, eventName, querySource, preCheck } = config
@@ -125,10 +107,6 @@ export function createCommandPrefixExtractor(config: PrefixExtractorConfig) {
  *
  * Uses the same two-layer memoization pattern as createCommandPrefixExtractor:
  * a .catch handler evicts the cache entry on rejection to prevent poisoning.
- *
- * @param getPrefix - The single-command prefix extractor (from createCommandPrefixExtractor)
- * @param splitCommand - Function to split a compound command into subcommands
- * @returns A memoized async function that extracts prefixes for the main command and all subcommands
  */
 export function createSubcommandPrefixExtractor(
   getPrefix: ReturnType<typeof createCommandPrefixExtractor>,
@@ -178,7 +156,6 @@ async function getCommandPrefixImpl(
     return null
   }
 
-  // Run pre-check if provided (e.g., isHelpCommand for Bash)
   if (preCheck) {
     const preCheckResult = preCheck(command)
     if (preCheckResult !== null) {
@@ -191,7 +168,6 @@ async function getCommandPrefixImpl(
   let result: CommandPrefixResult | null = null
 
   try {
-    // Log a warning if the pre-flight check takes too long
     preflightCheckTimeoutId = setTimeout(
       (tn, nonInteractive) => {
         const message = `[${tn}Tool] Pre-flight check is taking longer than expected. Run with ANTHROPIC_LOG=debug to check for failed or slow API requests.`
@@ -202,7 +178,7 @@ async function getCommandPrefixImpl(
           console.warn(chalk.yellow(`⚠️  ${message}`))
         }
       },
-      10000, // 10 seconds
+      10000,
       toolName,
       isNonInteractiveSession,
     )
@@ -222,7 +198,6 @@ async function getCommandPrefixImpl(
       },
     })
 
-    // Clear the timeout since the query completed
     clearTimeout(preflightCheckTimeoutId)
     const durationMs = Date.now() - startTime
 
@@ -250,7 +225,6 @@ async function getCommandPrefixImpl(
         commandPrefix: null,
       }
     } else if (prefix === 'none') {
-      // No prefix detected
       result = {
         commandPrefix: null,
       }
@@ -258,7 +232,6 @@ async function getCommandPrefixImpl(
       // Validate that the prefix is actually a prefix of the command
 
       if (!command.startsWith(prefix)) {
-        // Prefix isn't actually a prefix of the command
         result = {
           commandPrefix: null,
         }

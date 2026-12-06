@@ -1,8 +1,3 @@
-/**
- * MCP add CLI subcommand
- *
- * Extracted from main.tsx to enable direct testing.
- */
 import { type Command, Option } from '@commander-js/extra-typings'
 import { cliError, cliOk } from '../../cli/exit.js'
 import {
@@ -23,9 +18,6 @@ import {
 import { parseEnvVars } from '../../utils/envUtils.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 
-/**
- * Registers the `mcp add` subcommand on the given Commander command.
- */
 export function registerMcpAddCommand(mcp: Command): void {
   mcp
     .command('add <name> <commandOrUrl> [args...]')
@@ -79,7 +71,6 @@ export function registerMcpAddCommand(mcp: Command): void {
       const actualCommand = commandOrUrl
       const actualArgs = args
 
-      // If no name is provided, error
       if (!name) {
         cliError(
           'Error: Server name is required.\n' +
@@ -117,7 +108,6 @@ export function registerMcpAddCommand(mcp: Command): void {
           }
         }
 
-        // Check if transport was explicitly provided
         const transportExplicit = options.transport !== undefined
 
         // Check if the command looks like a URL (likely incorrect usage)
@@ -232,7 +222,6 @@ export function registerMcpAddCommand(mcp: Command): void {
             )
           }
 
-          // Warn if this looks like a URL but transport wasn't explicitly specified
           if (!transportExplicit && looksLikeUrl) {
             process.stderr.write(
               `\nWarning: The command "${actualCommand}" looks like a URL, but is being interpreted as a stdio server as --transport was not specified.\n`,

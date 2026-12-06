@@ -36,7 +36,6 @@ export async function* all<A>(
   const waiting = [...generators]
   const promises = new Set<Promise<QueuedGenerator<A>>>()
 
-  // Start initial batch up to concurrency cap
   while (promises.size < concurrencyCap && waiting.length > 0) {
     const gen = waiting.shift()!
     promises.add(next(gen))
@@ -52,7 +51,6 @@ export async function* all<A>(
       // (A includes undefined) must still forward it.
       yield value as A
     } else if (waiting.length > 0) {
-      // Start a new generator when one finishes
       const nextGen = waiting.shift()!
       promises.add(next(nextGen))
     }

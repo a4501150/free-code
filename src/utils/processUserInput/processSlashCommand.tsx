@@ -110,7 +110,6 @@ async function executeForkedSlashCommand(
   const { skillContent, modifiedGetAppState, baseAgent, promptMessages } =
     await prepareForkedCommandContext(command, args, context)
 
-  // Merge skill's effort into the agent definition so runAgent applies it
   const agentDefinition =
     command.effort !== undefined
       ? { ...baseAgent, effort: command.effort }
@@ -218,20 +217,15 @@ async function executeForkedSlashCommand(
       )
     })
 
-    // Nothing to render, nothing to query — the background runner re-enters
-    // the queue on its own schedule.
     return { messages: [], shouldQuery: false, command }
   }
 
-  // Collect messages from the forked agent
   const agentMessages: Message[] = []
 
-  // Build progress messages for the agent progress UI
   const progressMessages: ProgressMessage<AgentProgress>[] = []
   const parentToolUseID = `forked-command-${command.name}`
   let toolUseCounter = 0
 
-  // Helper to create a progress message from an agent message
   const createProgressMessage = (
     message: AssistantMessage | NormalizedUserMessage,
   ): ProgressMessage<AgentProgress> => {
@@ -251,7 +245,6 @@ async function executeForkedSlashCommand(
     }
   }
 
-  // Helper to update progress display using agent progress UI
   const updateProgress = (): void => {
     setToolJSX({
       jsx: renderToolUseProgressMessage(progressMessages, {
@@ -264,10 +257,8 @@ async function executeForkedSlashCommand(
     })
   }
 
-  // Show initial "Initializing…" state
   updateProgress()
 
-  // Run the sub-agent
   try {
     for await (const message of runAgent({
       agentDefinition,
@@ -289,9 +280,7 @@ async function executeForkedSlashCommand(
       agentMessages.push(message)
       const normalizedNew = normalizeMessages([message])
 
-      // Add progress message for assistant messages (which contain tool uses)
       if (message.type === 'assistant') {
-        // Increment token count in spinner for assistant messages
         const contentLength = getAssistantMessageContentLength(message)
         if (contentLength > 0) {
           context.setResponseLength(len => len + contentLength)
@@ -304,7 +293,6 @@ async function executeForkedSlashCommand(
         }
       }
 
-      // Add progress message for user messages (which contain tool results)
       if (message.type === 'user') {
         const normalizedMsg = normalizedNew[0]
         if (normalizedMsg && normalizedMsg.type === 'user') {
@@ -314,7 +302,6 @@ async function executeForkedSlashCommand(
       }
     }
   } finally {
-    // Clear the progress display
     setToolJSX(null)
   }
 
@@ -324,7 +311,6 @@ async function executeForkedSlashCommand(
     `Forked slash command /${command.name} completed with agent ${agentId}`,
   )
 
-  // Return the result as a user message (simulates the agent's output)
   const messages: UserMessage[] = [
     createUserMessage({
       content: prepareUserContent({
@@ -345,16 +331,7 @@ async function executeForkedSlashCommand(
   }
 }
 
-/**
- * Determines if a string looks like a valid command name.
- * Valid command names only contain letters, numbers, colons, hyphens, and underscores.
- *
- * @param commandName - The potential command name to check
- * @returns true if it looks like a command name, false if it contains non-command characters
- */
 export function looksLikeCommand(commandName: string): boolean {
-  // Command names should only contain [a-zA-Z0-9:_-]
-  // If it contains other characters, it's probably a file path or other input
   return !/[^a-zA-Z0-9:\-_]/.test(commandName)
 }
 
@@ -396,17 +373,12 @@ export async function processSlashCommand(
       ? 'custom'
       : commandName
 
-  // Check if it's a real command before processing
   if (!hasCommand(commandName, context.options.commands)) {
-    // Check if this looks like a command name vs a file path or other input
-    // Also check if it's an actual file path that exists
     let isFilePath = false
     try {
       await getFsImplementation().stat(`/${commandName}`)
       isFilePath = true
-    } catch {
-      // Not a file path — treat as command name
-    }
+    } catch {}
     if (looksLikeCommand(commandName) && !isFilePath) {
       const unknownMessage = `Unknown skill: ${commandName}`
       return {
@@ -419,7 +391,7 @@ export async function processSlashCommand(
               precedingInputBlocks,
             }),
           }),
-          // gh-32591: preserve args so the user can copy/resubmit without
+          // Preserve args so the user can copy/resubmit without
           // retyping. System warning is UI-only (filtered before API).
           ...(parsedArgs
             ? [
@@ -437,7 +409,6 @@ export async function processSlashCommand(
 
     const promptId = randomUUID()
     setPromptId(promptId)
-    // Log user prompt event for OTLP
     void logOTelEvent('user_prompt', {
       prompt_length: String(inputString.length),
       prompt: redactIfDisabled(inputString),
@@ -454,8 +425,6 @@ export async function processSlashCommand(
       shouldQuery: true,
     }
   }
-
-  // Track slash command usage for feature discovery
 
   const {
     messages: newMessages,
@@ -479,13 +448,11 @@ export async function processSlashCommand(
     uuid,
   )
 
-  // Local slash commands that skip messages
   if (newMessages.length === 0) {
     const eventData: Record<string, string | boolean | number | undefined> = {
       input: sanitizedCommandName,
     }
 
-    // Add plugin metadata if this is a plugin command
     if (returnedCommand.type === 'prompt' && returnedCommand.pluginInfo) {
       const { pluginManifest, repository } = returnedCommand.pluginInfo
       const { marketplace } = parsePluginIdentifier(repository)
@@ -518,14 +485,12 @@ export async function processSlashCommand(
     }
   }
 
-  // For invalid commands, preserve both the user message and error
   if (
     newMessages.length === 2 &&
     newMessages[1]!.type === 'user' &&
     typeof newMessages[1]!.message.content === 'string' &&
     newMessages[1]!.message.content.startsWith('Unknown command:')
   ) {
-    // Don't log as invalid if it looks like a common file path
     const looksLikeFilePath =
       inputString.startsWith('/var') ||
       inputString.startsWith('/tmp') ||
@@ -540,12 +505,10 @@ export async function processSlashCommand(
     }
   }
 
-  // A valid command
   const eventData: Record<string, string | boolean | number | undefined> = {
     input: sanitizedCommandName,
   }
 
-  // Add plugin metadata if this is a plugin command
   if (returnedCommand.type === 'prompt' && returnedCommand.pluginInfo) {
     const { pluginManifest, repository } = returnedCommand.pluginInfo
     const { marketplace } = parsePluginIdentifier(repository)
@@ -565,7 +528,6 @@ export async function processSlashCommand(
     )
   }
 
-  // Check if this is a compact result which handle their own synthetic caveat message ordering
   const isCompactResult =
     newMessages.length > 0 &&
     newMessages[0] &&
@@ -637,7 +599,6 @@ async function getMessagesForSlashCommand(
             },
           ) => {
             doneWasCalled = true
-            // If display is 'skip', don't add any messages to the conversation
             if (options?.display === 'skip') {
               void resolve({
                 messages: [],
@@ -769,7 +730,6 @@ async function getMessagesForSlashCommand(
             }
           }
 
-          // Use discriminated union to handle different result types
           if (result.type === 'compact') {
             // Append slash command messages to messagesToKeep so that
             // attachments and hookResults come after user messages
@@ -836,7 +796,6 @@ async function getMessagesForSlashCommand(
       }
       case 'prompt': {
         try {
-          // Check if command should run as forked sub-agent
           if (command.context === 'fork') {
             return await executeForkedSlashCommand(
               command,
@@ -914,10 +873,6 @@ function formatCommandInput(command: CommandBase, args: string): string {
   return formatCommandInputTags(getCommandName(command), args)
 }
 
-/**
- * Formats the metadata for a skill loading message.
- * Used by the Skill tool and for subagent skill preloading.
- */
 export function formatSkillLoadingMetadata(
   skillName: string,
   _progressMessage: string = 'loading',
@@ -930,9 +885,6 @@ export function formatSkillLoadingMetadata(
   ].join('\n')
 }
 
-/**
- * Formats the metadata for a slash command loading message.
- */
 function formatSlashCommandLoadingMetadata(
   commandName: string,
   args?: string,
@@ -962,7 +914,6 @@ function formatCommandLoadingMetadata(
   if (command.userInvocable !== false) {
     return formatSlashCommandLoadingMetadata(command.name, args)
   }
-  // Model-only skills (userInvocable: false) show as "The X skill is running"
   if (
     command.loadedFrom === 'skills' ||
     command.loadedFrom === 'plugin' ||
@@ -1054,7 +1005,6 @@ async function getMessagesForPromptSlashCommand(
 
   const result = await command.getPromptForCommand(args, context)
 
-  // Register skill hooks if defined.
   if (command.hooks) {
     const sessionId = getSessionId()
     registerSkillHooks(
@@ -1089,7 +1039,6 @@ async function getMessagesForPromptSlashCommand(
     command.allowedTools ?? [],
   )
 
-  // Create content for the main message, including any pasted images
   const mainMessageContent: Array<
     DomainUserContentBlock | DomainUserContentBlock
   > =

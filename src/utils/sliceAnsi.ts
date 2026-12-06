@@ -7,12 +7,10 @@ import {
 } from '@alcalzone/ansi-tokenize'
 import { stringWidth } from '../ink/stringWidth.js'
 
-// A code is an "end code" if its code equals its endCode (e.g., hyperlink close)
 function isEndCode(code: AnsiCode): boolean {
   return code.code === code.endCode
 }
 
-// Filter to only include "start codes" (not end codes)
 function filterStartCodes(codes: AnsiCode[]): AnsiCode[] {
   return codes.filter(c => !isEndCode(c))
 }
@@ -65,7 +63,6 @@ export default function sliceAnsi(
     if (token.type === 'ansi') {
       activeCodes.push(token)
       if (include) {
-        // Emit all ANSI codes during the slice
         result += token.code
       }
     } else {
@@ -76,7 +73,6 @@ export default function sliceAnsi(
         // when start > 0 (otherwise there's no preceding char to own it).
         if (start > 0 && width === 0) continue
         include = true
-        // Reduce and filter to only active start codes
         activeCodes = filterStartCodes(reduceAnsiCodes(activeCodes))
         result = ansiCodesToString(activeCodes)
       }

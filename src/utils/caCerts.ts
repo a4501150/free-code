@@ -36,7 +36,6 @@ export const getCACertificates = memoize((): string[] | undefined => {
     `CA certs: useSystemCA=${useSystemCA}, extraCertsPath=${extraCertsPath}`,
   )
 
-  // If neither is set, return undefined (use runtime defaults, no override)
   if (!useSystemCA && !extraCertsPath) {
     return undefined
   }
@@ -44,7 +43,6 @@ export const getCACertificates = memoize((): string[] | undefined => {
   const certs: string[] = []
 
   if (useSystemCA) {
-    // Load system CA store (Bun API)
     const getCACerts = (
       tls as typeof tls & { getCACertificates?: (type: string) => string[] }
     ).getCACertificates
@@ -76,7 +74,6 @@ export const getCACertificates = memoize((): string[] | undefined => {
     )
   }
 
-  // Append extra certs from file
   if (extraCertsPath) {
     try {
       const extraCert = getFsImplementation().readFileSync(extraCertsPath, {

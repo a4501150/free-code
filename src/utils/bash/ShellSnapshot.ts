@@ -21,7 +21,7 @@ import { subprocessEnv } from '../subprocessEnv.js'
 import { quote } from './shellQuote.js'
 
 const LITERAL_BACKSLASH = '\\'
-const SNAPSHOT_CREATION_TIMEOUT = 10000 // 10 seconds
+const SNAPSHOT_CREATION_TIMEOUT = 10000
 
 /**
  * Creates a shell function that invokes `binaryPath` with a specific argv[0].
@@ -71,17 +71,12 @@ function createDirectShellFunction(
   )
 }
 
-/**
- * Creates ripgrep shell integration (alias or function)
- * @returns Object with type and the shell snippet to use
- */
 export function createRipgrepShellIntegration(): {
   type: 'alias' | 'function'
   snippet: string
 } {
   const rgCommand = ripgrepCommand()
 
-  // For embedded ripgrep (bun-internal), we need a shell function that sets argv0
   if (rgCommand.argv0) {
     return {
       type: 'function',
@@ -93,7 +88,6 @@ export function createRipgrepShellIntegration(): {
     }
   }
 
-  // For regular ripgrep, use a simple alias target
   const quotedPath = quote([rgCommand.rgPath])
   const quotedArgs = rgCommand.rgArgs.map(arg => quote([arg]))
   const aliasTarget =
@@ -206,16 +200,11 @@ function getConfigFile(shellPath: string): string {
   return configPath
 }
 
-/**
- * Generates user-specific snapshot content (functions, options, aliases)
- * This content is derived from the user's shell configuration file
- */
 function getUserSnapshotContent(configFile: string): string {
   const isZsh = configFile.endsWith('.zshrc')
 
   let content = ''
 
-  // User functions
   if (isZsh) {
     content += `
       echo "# Functions" >> "$SNAPSHOT_FILE"
@@ -247,7 +236,6 @@ function getUserSnapshotContent(configFile: string): string {
     `
   }
 
-  // Shell options
   if (isZsh) {
     content += `
       echo "# Shell Options" >> "$SNAPSHOT_FILE"
@@ -262,7 +250,6 @@ function getUserSnapshotContent(configFile: string): string {
     `
   }
 
-  // User aliases
   content += `
       echo "# Aliases" >> "$SNAPSHOT_FILE"
       # Filter out winpty aliases on Windows to avoid "stdin is not a tty" errors
@@ -278,15 +265,9 @@ function getUserSnapshotContent(configFile: string): string {
   return content
 }
 
-/**
- * Generates Claude Code specific snapshot content
- * This content is always included regardless of user configuration
- */
 async function getClaudeCodeSnapshotContent(): Promise<string> {
-  // Get the appropriate PATH based on platform
   let pathValue = process.env.PATH
   if (getPlatform() === 'windows') {
-    // On Windows with git-bash, read the Cygwin PATH
     const cygwinResult = await execa('echo $PATH', {
       shell: true,
       reject: false,
@@ -294,7 +275,6 @@ async function getClaudeCodeSnapshotContent(): Promise<string> {
     if (cygwinResult.exitCode === 0 && cygwinResult.stdout) {
       pathValue = cygwinResult.stdout.trim()
     }
-    // Fall back to process.env.PATH if we can't get Cygwin PATH
   }
 
   const rgIntegration = createRipgrepShellIntegration()
@@ -312,14 +292,12 @@ async function getClaudeCodeSnapshotContent(): Promise<string> {
   `
 
   if (rgIntegration.type === 'function') {
-    // For embedded ripgrep, write the function definition using heredoc
     content += `
       cat >> "$SNAPSHOT_FILE" << 'RIPGREP_FUNC_END'
   ${rgIntegration.snippet}
 RIPGREP_FUNC_END
     `
   } else {
-    // For regular ripgrep, write a simple alias
     const escapedSnippet = rgIntegration.snippet.replace(/'/g, "'\\''")
     content += `
       echo '  alias rg='"'${escapedSnippet}'" >> "$SNAPSHOT_FILE"
@@ -330,10 +308,6 @@ RIPGREP_FUNC_END
       echo "fi" >> "$SNAPSHOT_FILE"
   `
 
-  // When bfs/ugrep are bundled or embedded, shadow find/grep in Claude's shell.
-  // Unlike rg (which only activates if system rg is absent), we always shadow
-  // find/grep since bfs/ugrep are drop-in replacements and we want consistent
-  // fast behavior in Claude's shell.
   const findGrepIntegration = createFindGrepShellIntegration()
   if (findGrepIntegration !== null) {
     content += `
@@ -345,7 +319,6 @@ FIND_GREP_FUNC_END
     `
   }
 
-  // Add PATH to the file
   content += `
 
       # Add PATH to the file
@@ -355,9 +328,6 @@ FIND_GREP_FUNC_END
   return content
 }
 
-/**
- * Creates the appropriate shell script for capturing environment
- */
 async function getSnapshotScript(
   shellPath: string,
   snapshotFilePath: string,
@@ -366,7 +336,6 @@ async function getSnapshotScript(
   const configFile = getConfigFile(shellPath)
   const isZsh = configFile.endsWith('.zshrc')
 
-  // Generate the user content and Claude Code content
   const userContent = configFileExists
     ? getUserSnapshotContent(configFile)
     : !isZsh
@@ -402,27 +371,10 @@ async function getSnapshotScript(
 }
 
 /**
- * Creates and saves the shell environment snapshot by loading the user's shell configuration
- *
- * This function is a critical part of Claude CLI's shell integration strategy. It:
- *
- * 1. Identifies the user's shell config file (.zshrc, .bashrc, etc.)
- * 2. Creates a temporary script that sources this configuration file
- * 3. Captures the resulting shell environment state including:
- *    - Functions defined in the user's shell configuration
- *    - Shell options and settings that affect command behavior
- *    - Aliases that the user has defined
- *
- * The snapshot is saved to a temporary file that can be sourced by subsequent shell
- * commands, ensuring they run with the user's expected environment, aliases, and functions.
- *
- * This approach allows Claude CLI to execute commands as if they were run in the user's
- * interactive shell, while avoiding the overhead of creating a new login shell for each command.
- * It handles both Bash and Zsh shells with their different syntax for functions, options, and aliases.
- *
- * If the snapshot creation fails (e.g., timeout, permissions issues), the CLI will still
- * function but without the user's custom shell environment, potentially missing aliases
- * and functions the user relies on.
+ * Creates and saves the shell environment snapshot by loading the user's shell
+ * configuration (functions, options, aliases) into a temp file sourced by
+ * subsequent commands — avoids a login shell per command. If creation fails
+ * the CLI runs without the user environment.
  *
  * @returns Promise that resolves to the snapshot file path or undefined if creation failed
  */
@@ -449,7 +401,6 @@ export const createAndSaveSnapshot = async (
         )
       }
 
-      // Create unique snapshot path with timestamp and random ID
       const timestamp = Date.now()
       const randomId = Math.random().toString(36).substring(2, 8)
       const snapshotsDir = join(getClaudeConfigHomeDir(), 'shell-snapshots')
@@ -459,7 +410,6 @@ export const createAndSaveSnapshot = async (
         `snapshot-${shellType}-${timestamp}-${randomId}.sh`,
       )
 
-      // Ensure snapshots directory exists
       await mkdir(snapshotsDir, { recursive: true })
 
       const snapshotScript = await getSnapshotScript(
@@ -482,7 +432,7 @@ export const createAndSaveSnapshot = async (
             CLAUDECODE: '1',
           },
           timeout: SNAPSHOT_CREATION_TIMEOUT,
-          maxBuffer: 1024 * 1024, // 1MB buffer
+          maxBuffer: 1024 * 1024,
           encoding: 'utf8',
         },
         async (error, stdout, stderr) => {
@@ -520,7 +470,6 @@ export const createAndSaveSnapshot = async (
             logError(
               new Error(`Failed to create shell snapshot: ${error.message}`),
             )
-            // Convert signal name to number if present
             const signalNumber = execError?.signal
               ? os.constants.signals[
                   execError.signal as keyof typeof os.constants.signals
@@ -531,16 +480,13 @@ export const createAndSaveSnapshot = async (
             let snapshotSize: number | undefined
             try {
               snapshotSize = (await stat(shellSnapshotPath)).size
-            } catch {
-              // Snapshot file not found
-            }
+            } catch {}
 
             if (snapshotSize !== undefined) {
               logForDebugging(
                 `Shell snapshot created successfully (${snapshotSize} bytes)`,
               )
 
-              // Register cleanup to remove snapshot on graceful shutdown
               registerCleanup(async () => {
                 try {
                   await getFsImplementation().unlink(shellSnapshotPath)

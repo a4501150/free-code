@@ -36,12 +36,10 @@ export function usePromptSuggestion({
 
   const isValidSuggestion = suggestionText && shownAt > 0
 
-  // Track engagement depth for telemetry
   const firstKeystrokeAt = useRef<number>(0)
   const wasFocusedWhenShown = useRef<boolean>(true)
   const prevShownAt = useRef<number>(0)
 
-  // Capture focus state when a new suggestion appears (shownAt changes)
   if (shownAt > 0 && shownAt !== prevShownAt.current) {
     prevShownAt.current = shownAt
     wasFocusedWhenShown.current = isTerminalFocused
@@ -50,7 +48,6 @@ export function usePromptSuggestion({
     prevShownAt.current = 0
   }
 
-  // Record first keystroke while suggestion is visible
   if (
     inputValue.length > 0 &&
     firstKeystrokeAt.current === 0 &&
@@ -89,7 +86,6 @@ export function usePromptSuggestion({
     // Check shownAt inside setAppState callback to avoid depending on it
     // (depending on shownAt causes infinite loop when this callback is called)
     setAppState(prev => {
-      // Only mark shown if not already shown and suggestion exists
       if (prev.promptSuggestion.shownAt !== 0 || !prev.promptSuggestion.text) {
         return prev
       }

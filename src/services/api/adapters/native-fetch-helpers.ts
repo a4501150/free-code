@@ -87,9 +87,7 @@ export function makeStreamingResponse(opts: {
     stream: opts.stream,
     requestId: opts.response.headers.get(opts.requestIdHeader) ?? undefined,
     responseHeaders: headersToRecord(opts.response.headers),
-    abort() {
-      // no-op for now
-    },
+    abort() {},
     release() {
       if (opts.response.body) {
         opts.response.body.cancel().catch(() => {})

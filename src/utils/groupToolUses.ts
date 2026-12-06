@@ -75,7 +75,6 @@ export function applyGrouping(
   tools: Tools,
   verbose: boolean = false,
 ): GroupingResult {
-  // In verbose mode, don't group - each message renders at its original position
   if (verbose) {
     return {
       messages: messages,
@@ -83,7 +82,6 @@ export function applyGrouping(
   }
   const toolsWithGrouping = getToolsWithGrouping(tools)
 
-  // First pass: group tool uses by message.id + tool name
   const groups = new Map<string, NormalizedAssistantMessage[]>()
 
   for (const msg of messages) {
@@ -96,7 +94,6 @@ export function applyGrouping(
     }
   }
 
-  // Identify valid groups and collect their tool use IDs
   const validGroups = new Map<string, NormalizedAssistantMessage[]>()
   const groupedToolUseIds = new Set<string>()
 
@@ -112,8 +109,6 @@ export function applyGrouping(
     }
   }
 
-  // Collect result messages for grouped tool_uses
-  // Map from tool_use_id to the user message containing that result
   const resultsByToolUseId = new Map<string, NormalizedUserMessage>()
 
   for (const msg of messages) {
@@ -129,7 +124,6 @@ export function applyGrouping(
     }
   }
 
-  // Second pass: build output, emitting each group only once
   const result: RenderableMessage[] = []
   const emittedGroups = new Set<string>()
 
@@ -145,7 +139,6 @@ export function applyGrouping(
           emittedGroups.add(key)
           const firstMsg = group[0]!
 
-          // Collect results for this group
           const results: NormalizedUserMessage[] = []
           for (const assistantMsg of group) {
             const toolUseId = (

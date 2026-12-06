@@ -1,9 +1,6 @@
 import { DomainTransportError } from '../api/domain-errors.js'
 import { applyMockHeaders, shouldProcessMockLimits } from './mockScenarios.js'
 
-/**
- * Process headers, applying mocks if /mock-limits command is active
- */
 export function processRateLimitHeaders(
   headers: globalThis.Headers,
 ): globalThis.Headers {
@@ -14,9 +11,6 @@ export function processRateLimitHeaders(
   return headers
 }
 
-/**
- * Check if we should process rate limits (either real subscriber or /mock-limits command)
- */
 export function shouldProcessRateLimits(isSubscriber: boolean): boolean {
   return isSubscriber || shouldProcessMockLimits()
 }
@@ -40,14 +34,8 @@ function createMockRateLimitError(
   })
 }
 
-/**
- * Check if this is a mock 429 error that shouldn't be retried
- */
 export function isMockRateLimitError(error: { status?: number }): boolean {
   return shouldProcessMockLimits() && error.status === 429
 }
 
-/**
- * Check if /mock-limits command is currently active (for UI purposes)
- */
 export { shouldProcessMockLimits }

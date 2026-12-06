@@ -13,15 +13,10 @@ import type { PluginHookMatcher } from '../settings/types.js'
 import { jsonStringify } from '../slowOperations.js'
 import { clearPluginCache, loadAllPluginsCacheOnly } from './pluginLoader.js'
 
-// Track if hot reload subscription is set up
 let hotReloadSubscribed = false
 
-// Snapshot of enabledPlugins for change detection in hot reload
 let lastPluginSettingsSnapshot: string | undefined
 
-/**
- * Convert plugin hooks configuration to native matchers with plugin context
- */
 function convertPluginHooksToMatchers(
   plugin: LoadedPlugin,
 ): Record<HookEvent, PluginHookMatcher[]> {
@@ -56,7 +51,6 @@ function convertPluginHooksToMatchers(
     return pluginMatchers
   }
 
-  // Process each hook event - pass through all hook types with plugin context
   for (const [event, matchers] of Object.entries(plugin.hooksConfig)) {
     const hookEvent = event as HookEvent
     if (!pluginMatchers[hookEvent]) {
@@ -79,9 +73,6 @@ function convertPluginHooksToMatchers(
   return pluginMatchers
 }
 
-/**
- * Load and register hooks from all enabled plugins
- */
 export const loadPluginHooks = memoize(async (): Promise<void> => {
   const { enabled } = await loadAllPluginsCacheOnly()
   const allPluginHooks: Record<HookEvent, PluginHookMatcher[]> = {
@@ -111,7 +102,6 @@ export const loadPluginHooks = memoize(async (): Promise<void> => {
     FileChanged: [],
   }
 
-  // Process each enabled plugin
   for (const plugin of enabled) {
     if (!plugin.hooksConfig) {
       continue
@@ -120,21 +110,17 @@ export const loadPluginHooks = memoize(async (): Promise<void> => {
     logForDebugging(`Loading hooks from plugin: ${plugin.name}`)
     const pluginMatchers = convertPluginHooksToMatchers(plugin)
 
-    // Merge plugin hooks into the main collection
     for (const event of Object.keys(pluginMatchers) as HookEvent[]) {
       allPluginHooks[event].push(...pluginMatchers[event])
     }
   }
 
-  // Clear-then-register as an atomic pair. Previously the clear lived in
-  // clearPluginHookCache(), which meant any clearAllCaches() call (from
-  // /plugins UI, pluginInstallationHelpers, thinkback, etc.) wiped plugin
-  // hooks from STATE.registeredHooks and left them wiped until someone
-  // happened to call loadPluginHooks() again. SessionStart explicitly awaits
-  // loadPluginHooks() before firing so it always re-registered; Stop has no
-  // such guard, so plugin Stop hooks silently never fired after any plugin
-  // management operation (gh-29767). Doing the clear here makes the swap
-  // atomic — old hooks stay valid until this point, new hooks take over.
+  // Clear-then-register as an atomic pair. A clear elsewhere (e.g. from
+  // clearAllCaches()) would leave plugin hooks wiped until someone happened
+  // to call loadPluginHooks() again: SessionStart awaits it, Stop does not,
+  // so plugin Stop hooks silently never fired after any plugin management
+  // operation. Doing the clear here makes the swap atomic — old hooks stay
+  // valid until this point, new hooks take over.
   clearRegisteredPluginHooks()
   registerHookCallbacks(allPluginHooks)
 
@@ -149,18 +135,15 @@ export const loadPluginHooks = memoize(async (): Promise<void> => {
 
 export function clearPluginHookCache(): void {
   // Only invalidate the memoize — do NOT wipe STATE.registeredHooks here.
-  // Wiping here left plugin hooks dead between clearAllCaches() and the next
-  // loadPluginHooks() call, which for Stop hooks might never happen
-  // (gh-29767). The clear now lives inside loadPluginHooks() as an atomic
-  // clear-then-register, so old hooks stay valid until the fresh load swaps
-  // them out.
+  // The clear lives inside loadPluginHooks() as an atomic clear-then-register,
+  // so old hooks stay valid until the fresh load swaps them out.
   loadPluginHooks.cache?.clear?.()
 }
 
 /**
  * Remove hooks from plugins no longer in the enabled set, without adding
  * hooks from newly-enabled plugins. Called from clearAllCaches() so
- * uninstalled/disabled plugins stop firing hooks immediately (gh-36995),
+ * uninstalled/disabled plugins stop firing hooks immediately,
  * while newly-enabled plugins wait for /reload-plugins — consistent with
  * how commands/agents/MCP behave.
  *
@@ -206,10 +189,8 @@ export async function pruneRemovedPluginHooks(): Promise<void> {
  * loadAllPluginsCacheOnly() reads both. Keying only on enabledPlugins would let a
  * marketplace-only change slip through: the snapshot would never diff, the
  * listener would skip, and the memoized result would retain a stale marketplace
- * list. See #23085 / #23152 poisoned-cache discussion.
+ * list.
  */
-// Exported for testing — the listener at setupPluginHookHotReload uses this
-// for change detection; tests verify it diffs on the fields that matter.
 export function getPluginAffectingSettingsSnapshot(): string {
   const merged = getSettings_DEPRECATED()
   // Key-sort both Record fields so insertion order doesn't flap the hash.
@@ -249,11 +230,9 @@ export function setupPluginHookHotReload(): void {
       'Plugin hooks: reloading due to plugin-affecting settings change',
     )
 
-    // Clear all plugin-related caches
     clearPluginCache('loadPluginHooks: plugin-affecting settings changed')
     clearPluginHookCache()
 
-    // Reload hooks (fire-and-forget, don't block)
     void loadPluginHooks()
   })
 }

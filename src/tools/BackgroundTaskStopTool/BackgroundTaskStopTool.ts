@@ -56,7 +56,6 @@ export const BackgroundTaskStopTool = buildTool({
     return input.task_id ?? input.shell_id ?? ''
   },
   async validateInput({ task_id, shell_id }, context) {
-    // Support both task_id and shell_id (deprecated KillShell compat)
     const id = task_id ?? shell_id
     if (!id) {
       return {
@@ -128,7 +127,6 @@ export const BackgroundTaskStopTool = buildTool({
     { task_id, shell_id },
     { getAppState, setAppState, setAppStateForTasks, abortController },
   ) {
-    // Support both task_id and shell_id (deprecated KillShell compat)
     const id = task_id ?? shell_id
     if (!id) {
       throw new Error('Missing required parameter: task_id')

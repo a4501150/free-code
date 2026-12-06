@@ -23,9 +23,6 @@ const DEFAULT_UNKNOWN_MODEL_COST: ModelCosts = {
 // Fast mode pricing multiplier (6x normal pricing)
 const FAST_MODE_MULTIPLIER = 6
 
-/**
- * Calculates the USD cost based on token usage and model cost configuration
- */
 function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {
   return (
     (usage.input_tokens / 1_000_000) * modelCosts.inputTokens +
@@ -58,7 +55,6 @@ export function getModelCosts(model: string, usage: Usage): ModelCosts {
       webSearchRequests: p.webSearch ?? 0,
     }
 
-    // Apply fast mode multiplier if applicable
     const isFastMode = usage.speed === 'fast'
     if (isFastModeEnabled() && isFastMode) {
       return {
@@ -79,15 +75,11 @@ export function getModelCosts(model: string, usage: Usage): ModelCosts {
   return DEFAULT_UNKNOWN_MODEL_COST
 }
 
-// Calculate the cost of a query in US dollars.
 export function calculateUSDCost(resolvedModel: string, usage: Usage): number {
   const modelCosts = getModelCosts(resolvedModel, usage)
   return tokensToUSDCost(modelCosts, usage)
 }
 
-/**
- * Calculate cost from raw token counts without requiring a full BetaUsage object.
- */
 export function calculateCostFromTokens(
   model: string,
   tokens: {
@@ -113,16 +105,10 @@ function formatPrice(price: number): string {
   return `$${price.toFixed(2)}`
 }
 
-/**
- * Format model costs as a pricing string for display
- */
 export function formatModelPricing(costs: ModelCosts): string {
   return `${formatPrice(costs.inputTokens)}/${formatPrice(costs.outputTokens)} per Mtok`
 }
 
-/**
- * Get formatted pricing string for a model
- */
 export function getModelPricingString(model: string): string | undefined {
   const registry = getProviderRegistry()
   const provider = registry.getProviderForModel(model)

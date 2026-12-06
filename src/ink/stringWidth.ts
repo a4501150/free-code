@@ -26,14 +26,12 @@ function stringWidthJavaScript(str: string): number {
   let isPureAscii = true
   for (let i = 0; i < str.length; i++) {
     const code = str.charCodeAt(i)
-    // Check for non-ASCII or ANSI escape (0x1b)
     if (code >= 127 || code === 0x1b) {
       isPureAscii = false
       break
     }
   }
   if (isPureAscii) {
-    // Count printable characters (exclude control chars)
     let width = 0
     for (let i = 0; i < str.length; i++) {
       const code = str.charCodeAt(i)
@@ -44,7 +42,6 @@ function stringWidthJavaScript(str: string): number {
     return width
   }
 
-  // Strip ANSI if escape character is present
   if (str.includes('\x1b')) {
     str = stripAnsi(str)
     if (str.length === 0) {
@@ -127,14 +124,11 @@ function getEmojiWidth(grapheme: string): number {
 }
 
 function isZeroWidth(codePoint: number): boolean {
-  // Fast path for common printable range
   if (codePoint >= 0x20 && codePoint < 0x7f) return false
   if (codePoint >= 0xa0 && codePoint < 0x0300) return codePoint === 0x00ad
 
-  // Control characters
   if (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)) return true
 
-  // Zero-width and invisible characters
   if (
     (codePoint >= 0x200b && codePoint <= 0x200d) || // ZW space/joiner
     codePoint === 0xfeff || // BOM
@@ -143,7 +137,6 @@ function isZeroWidth(codePoint: number): boolean {
     return true
   }
 
-  // Variation selectors
   if (
     (codePoint >= 0xfe00 && codePoint <= 0xfe0f) ||
     (codePoint >= 0xe0100 && codePoint <= 0xe01ef)
@@ -151,7 +144,6 @@ function isZeroWidth(codePoint: number): boolean {
     return true
   }
 
-  // Combining diacritical marks
   if (
     (codePoint >= 0x0300 && codePoint <= 0x036f) ||
     (codePoint >= 0x1ab0 && codePoint <= 0x1aff) ||
@@ -164,7 +156,6 @@ function isZeroWidth(codePoint: number): boolean {
 
   // Indic script combining marks (covers Devanagari through Malayalam)
   if (codePoint >= 0x0900 && codePoint <= 0x0d4f) {
-    // Signs and vowel marks at start of each script block
     const offset = codePoint & 0x7f
     if (offset <= 0x03) return true // Signs at block start
     if (offset >= 0x3a && offset <= 0x4f) return true // Vowel signs, virama
@@ -185,7 +176,6 @@ function isZeroWidth(codePoint: number): boolean {
     return true
   }
 
-  // Arabic formatting
   if (
     (codePoint >= 0x0600 && codePoint <= 0x0605) ||
     codePoint === 0x06dd ||
@@ -195,7 +185,6 @@ function isZeroWidth(codePoint: number): boolean {
     return true
   }
 
-  // Surrogates, tag characters
   if (codePoint >= 0xd800 && codePoint <= 0xdfff) return true
   if (codePoint >= 0xe0000 && codePoint <= 0xe007f) return true
 

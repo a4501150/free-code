@@ -172,7 +172,6 @@ export default function createRenderer(
         y: options.altScreen
           ? Math.max(0, Math.min(screen.height, terminalRows) - 1)
           : screen.height,
-        // Hide cursor when there's dynamic output to render (only in TTY mode)
         visible: !isTTY || screen.height === 0,
       },
     }

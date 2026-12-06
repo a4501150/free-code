@@ -12,9 +12,6 @@ export const TextHoverColorContext = React.createContext<
 >(undefined)
 
 export type Props = {
-  /**
-   * Change text color. Accepts a theme key or raw color value.
-   */
   readonly color?: keyof Theme | Color
 
   /**
@@ -28,29 +25,14 @@ export type Props = {
    */
   readonly dimColor?: boolean
 
-  /**
-   * Make the text bold.
-   */
   readonly bold?: boolean
 
-  /**
-   * Make the text italic.
-   */
   readonly italic?: boolean
 
-  /**
-   * Make the text underlined.
-   */
   readonly underline?: boolean
 
-  /**
-   * Make the text crossed with a line.
-   */
   readonly strikethrough?: boolean
 
-  /**
-   * Inverse background and foreground colors.
-   */
   readonly inverse?: boolean
 
   /**
@@ -63,15 +45,11 @@ export type Props = {
   readonly children?: ReactNode
 }
 
-/**
- * Resolves a color value that may be a theme key to a raw Color.
- */
 function resolveColor(
   color: keyof Theme | Color | undefined,
   theme: Theme,
 ): Color | undefined {
   if (!color) return undefined
-  // Check if it's a raw color (starts with rgb(, #, ansi256(, or ansi:)
   if (
     color.startsWith('rgb(') ||
     color.startsWith('#') ||
@@ -80,7 +58,6 @@ function resolveColor(
   ) {
     return color as Color
   }
-  // It's a theme key - resolve it
   return theme[color as keyof Theme] as Color
 }
 
@@ -104,7 +81,6 @@ export default function ThemedText({
   const theme = getTheme(themeName)
   const hoverColor = useContext(TextHoverColorContext)
 
-  // Resolve theme keys to raw colors
   const resolvedColor =
     !color && hoverColor
       ? resolveColor(hoverColor, theme)

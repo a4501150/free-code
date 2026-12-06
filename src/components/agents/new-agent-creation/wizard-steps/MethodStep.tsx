@@ -49,7 +49,6 @@ export function MethodStep(): ReactNode {
               wasGenerated: method === 'generate',
             })
 
-            // Dynamic navigation based on method
             if (method === 'generate') {
               goNext() // Go to GenerateStep (index 2)
             } else {

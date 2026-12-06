@@ -114,9 +114,6 @@ export class QueryGuard {
     return this._generation
   }
 
-  // --
-  // useSyncExternalStore interface
-
   /** Subscribe to state changes. Stable reference — safe as useEffect dep. */
   subscribe = this._changed.subscribe
 

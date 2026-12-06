@@ -180,13 +180,11 @@ export class TaskOutput {
 
     this.#updateProgress(data)
 
-    // Write to disk if already overflowed
     if (this.#disk) {
       this.#disk.append(isStderr ? `[stderr] ${data}` : data)
       return
     }
 
-    // Check if this chunk would exceed the in-memory limit
     const totalMem =
       this.#stdoutBuffer.length + this.#stderrBuffer.length + data.length
     if (totalMem > this.#maxMemory) {
@@ -258,7 +256,6 @@ export class TaskOutput {
   #spillToDisk(stderrChunk: string | null, stdoutChunk: string | null): void {
     this.#disk = new DiskTaskOutput(this.taskId)
 
-    // Flush existing buffers
     if (this.#stdoutBuffer) {
       this.#disk.append(this.#stdoutBuffer)
       this.#stdoutBuffer = ''
@@ -268,7 +265,6 @@ export class TaskOutput {
       this.#stderrBuffer = ''
     }
 
-    // Write the chunk that triggered overflow
     if (stdoutChunk) {
       this.#disk.append(stdoutChunk)
     }

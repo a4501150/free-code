@@ -47,8 +47,8 @@ export function getLegacyToolNames(canonicalName: string): string[] {
 export function escapeRuleContent(content: string): string {
   return content
     .replace(/\\/g, '\\\\') // Escape backslashes first
-    .replace(/\(/g, '\\(') // Escape opening parentheses
-    .replace(/\)/g, '\\)') // Escape closing parentheses
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
 }
 
 /**
@@ -65,8 +65,8 @@ export function escapeRuleContent(content: string): string {
  */
 export function unescapeRuleContent(content: string): string {
   return content
-    .replace(/\\\(/g, '(') // Unescape opening parentheses
-    .replace(/\\\)/g, ')') // Unescape closing parentheses
+    .replace(/\\\(/g, '(')
+    .replace(/\\\)/g, ')')
     .replace(/\\\\/g, '\\') // Unescape backslashes last
 }
 
@@ -85,30 +85,23 @@ export function unescapeRuleContent(content: string): string {
 export function permissionRuleValueFromString(
   ruleString: string,
 ): PermissionRuleValue {
-  // Find the first unescaped opening parenthesis
   const openParenIndex = findFirstUnescapedChar(ruleString, '(')
   if (openParenIndex === -1) {
-    // No parenthesis found - this is just a tool name
     return { toolName: normalizeLegacyToolName(ruleString) }
   }
 
-  // Find the last unescaped closing parenthesis
   const closeParenIndex = findLastUnescapedChar(ruleString, ')')
   if (closeParenIndex === -1 || closeParenIndex <= openParenIndex) {
-    // No matching closing paren or malformed - treat as tool name
     return { toolName: normalizeLegacyToolName(ruleString) }
   }
 
-  // Ensure the closing paren is at the end
   if (closeParenIndex !== ruleString.length - 1) {
-    // Content after closing paren - treat as tool name
     return { toolName: normalizeLegacyToolName(ruleString) }
   }
 
   const toolName = ruleString.substring(0, openParenIndex)
   const rawContent = ruleString.substring(openParenIndex + 1, closeParenIndex)
 
-  // Missing toolName (e.g., "(foo)") is malformed - treat whole string as tool name
   if (!toolName) {
     return { toolName: normalizeLegacyToolName(ruleString) }
   }
@@ -119,7 +112,6 @@ export function permissionRuleValueFromString(
     return { toolName: normalizeLegacyToolName(toolName) }
   }
 
-  // Unescape the content
   const ruleContent = unescapeRuleContent(rawContent)
   return { toolName: normalizeLegacyToolName(toolName), ruleContent }
 }
@@ -143,10 +135,7 @@ export function permissionRuleValueToString(
   return `${ruleValue.toolName}(${escapedContent})`
 }
 
-/**
- * Find the index of the first unescaped occurrence of a character.
- * A character is escaped if preceded by an odd number of backslashes.
- */
+// A character is escaped if preceded by an odd number of backslashes.
 function findFirstUnescapedChar(str: string, char: string): number {
   for (let i = 0; i < str.length; i++) {
     if (str[i] === char) {
@@ -166,10 +155,7 @@ function findFirstUnescapedChar(str: string, char: string): number {
   return -1
 }
 
-/**
- * Find the index of the last unescaped occurrence of a character.
- * A character is escaped if preceded by an odd number of backslashes.
- */
+// A character is escaped if preceded by an odd number of backslashes.
 function findLastUnescapedChar(str: string, char: string): number {
   for (let i = str.length - 1; i >= 0; i--) {
     if (str[i] === char) {

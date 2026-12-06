@@ -39,7 +39,6 @@ function MemoryCommand({
 
       await editFileInEditor(memoryPath)
 
-      // Determine which environment variable controls the editor
       let editorSource = 'default'
       let editorValue = ''
       if (process.env.VISUAL) {

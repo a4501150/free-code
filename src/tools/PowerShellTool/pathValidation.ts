@@ -197,10 +197,8 @@ const CMDLET_PATH_CONFIG: Record<string, CmdletPathConfig> = {
       '-stream',
     ],
   },
-  // Out-File/Tee-Object/Export-Csv/Export-Clixml were absent, so path-level
-  // deny rules (Edit(/etc/**)) hard-blocked `Set-Content /etc/x` but only
-  // *asked* for `Out-File /etc/x`. All four are write cmdlets that accept
-  // file paths positionally.
+  // Out-File/Tee-Object/Export-Csv/Export-Clixml are write cmdlets that
+  // accept file paths positionally.
   'out-file': {
     operationType: 'write',
     // Out-File uses -FilePath (position 0). -Path is PowerShell's documented
@@ -253,10 +251,6 @@ const CMDLET_PATH_CONFIG: Record<string, CmdletPathConfig> = {
     knownSwitches: ['-force', '-noclobber', '-whatif', '-confirm'],
     knownValueParams: ['-inputobject', '-depth', '-encoding'],
   },
-  // New-Item/Copy-Item/Move-Item were missing: `mkdir /etc/cron.d/evil` →
-  // resolveToCanonical('mkdir') = 'new-item' via COMMON_ALIASES → not in
-  // config → early return {paths:[], 'read'} → Edit deny never consulted.
-  //
   // Copy-Item/Move-Item have DUAL path params (-Path source, -Destination
   // dest). operationType:'write' is imperfect — source is semantically a read
   // — but it means BOTH paths get Edit-deny validation, which is strictly
@@ -318,11 +312,6 @@ const CMDLET_PATH_CONFIG: Record<string, CmdletPathConfig> = {
     ],
     knownValueParams: ['-filter', '-include', '-exclude', '-credential'],
   },
-  // rename-item/set-item: same class — ren/rni/si in COMMON_ALIASES, neither
-  // was in config. `ren /etc/passwd passwd.bak` → resolves to rename-item
-  // → not in config → {paths:[], 'read'} → Edit deny bypassed. This closes
-  // the COMMON_ALIASES→CMDLET_PATH_CONFIG coverage audit: every
-  // write-cmdlet alias now resolves to a config entry.
   'rename-item': {
     operationType: 'write',
     // -Path position 0, -NewName position 1. -NewName is leaf-only (docs:
@@ -963,11 +952,10 @@ function checkDenyRuleForGuessedPath(
   toolPermissionContext: ToolPermissionContext,
   operationType: FileOperationType,
 ): { resolvedPath: string; rule: PermissionRule } | null {
-  // Red-team P7: null bytes make expandPath throw. Pre-existing but
-  // defend here since we're introducing a new call path.
+  // Null bytes make expandPath throw.
   if (!strippedPath || strippedPath.includes('\0')) return null
-  // Red-team P3: `~/.ssh/x strips to ~/.ssh/x but expandTilde only fires
-  // on leading ~ — the backtick was in front of it. Re-run here.
+  // `~/.ssh/x strips to ~/.ssh/x but expandTilde only fires on leading ~ —
+  // the backtick was in front of it. Re-run here.
   const tildeExpanded = expandTilde(strippedPath)
   const abs = isAbsolute(tildeExpanded)
     ? tildeExpanded
@@ -1006,11 +994,10 @@ function validatePath(
   // isAbsolute(). Redirection targets use raw .Extent.Text which preserves
   // backtick escapes. Treat any path containing a backtick as unvalidatable.
   if (normalizedPath.includes('`')) {
-    // Red-team P3: backtick is already resolved for StringConstant args
-    // (parser uses .value); this guard primarily fires for redirection
-    // targets which use raw .Extent.Text. Strip is a no-op for most special
-    // escapes (`n → n) but that's fine — wrong guess → no deny match →
-    // falls to ask.
+    // Backtick is already resolved for StringConstant args (parser uses
+    // .value); this guard primarily fires for redirection targets which use
+    // raw .Extent.Text. Strip is a no-op for most special escapes (`n → n)
+    // but that's fine — wrong guess → no deny match → falls to ask.
     const backtickStripped = normalizedPath.replace(/`/g, '')
     const denyHit = checkDenyRuleForGuessedPath(
       backtickStripped,
@@ -1105,7 +1092,7 @@ function validatePath(
   // These paths access non-filesystem resources and must require manual approval.
   // This catches colon-syntax like -Path:env:HOME where the extracted value is 'env:HOME'.
   //
-  // Platform split (findings #21/#28):
+  // Platform split:
   // - Windows: require 2+ letters before ':' so native drive letters (C:, D:)
   //   pass through to path.win32.isAbsolute/resolve which handle them correctly.
   // - POSIX: ANY <letters>: prefix is a PowerShell PSDrive — single-letter drive
@@ -1115,12 +1102,11 @@ function validatePath(
   //   allowed, bypassing Read(/etc/**) deny rules. We cannot statically know what
   //   filesystem root a PSDrive maps to, so treat all drive-prefixed paths on
   //   POSIX as unvalidatable.
-  // Include digits in PSDrive name (bug #23): `New-PSDrive -Name 1 ...`
-  // creates drive `1:` — a valid PSDrive path prefix.
-  // Windows regex requires 2+ chars to exclude single-letter native drive letters
-  // (C:, D:). Use a single character class [a-z0-9] to catch mixed alphanumeric
-  // PSDrive names like `a1:`, `1a:` — the previous alternation `[a-z]{2,}|[0-9]+`
-  // missed those since `a1` is neither pure letters nor pure digits.
+  // Include digits in PSDrive name: `New-PSDrive -Name 1 ...` creates drive
+  // `1:` — a valid PSDrive path prefix.
+  // Windows regex requires 2+ chars to exclude single-letter native drive
+  // letters (C:, D:). Use a single character class [a-z0-9] to catch mixed
+  // alphanumeric PSDrive names like `a1:`, `1a:`.
   const providerPathRegex =
     getPlatform() === 'windows' ? /^[a-z0-9]{2,}:/i : /^[a-z0-9]+:/i
   if (providerPathRegex.test(normalizedPath)) {
@@ -1172,8 +1158,8 @@ function validatePath(
       }
     }
 
-    // SECURITY (finding #15): Glob patterns for read operations cannot be
-    // statically validated. getGlobBaseDirectory returns the directory before
+    // SECURITY: Glob patterns for read operations cannot be statically
+    // validated. getGlobBaseDirectory returns the directory before
     // the first glob char; only that base is realpathed. Anything matched by
     // the glob (including symlinks) is never examined. Example:
     //   /project/*/passwd with symlink /project/link → /etc
@@ -1295,7 +1281,6 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
     }
   }
 
-  // Build per-cmdlet known-param sets, merging in common parameters.
   const switchParams = [...config.knownSwitches, ...COMMON_SWITCHES]
   const valueParams = [...config.knownValueParams, ...COMMON_VALUE_PARAMS]
 
@@ -1315,12 +1300,10 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
     }
   }
 
-  // Extract named parameter values (e.g., -Path "C:\foo")
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg) continue
 
-    // Check if this arg is a parameter name.
     // SECURITY: Use elementTypes as ground truth. PowerShell's tokenizer
     // accepts en-dash/em-dash/horizontal-bar (U+2013/2014/2015) as parameter
     // prefixes; a raw startsWith('-') check misses `–Path` (en-dash). The
@@ -1332,13 +1315,12 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
       // Handle colon syntax: -Path:C:\secret
       // Normalize Unicode dash to ASCII `-` (pathParams are stored with `-`).
       const normalized = '-' + arg.slice(1)
-      const colonIdx = normalized.indexOf(':', 1) // skip first char (the dash)
+      const colonIdx = normalized.indexOf(':', 1)
       const paramName =
         colonIdx > 0 ? normalized.substring(0, colonIdx) : normalized
       const paramLower = paramName.toLowerCase()
 
       if (matchesParam(paramLower, config.pathParams)) {
-        // Known path parameter — extract its value as a path.
         let value: string | undefined
         if (colonIdx > 0) {
           // Colon syntax: -Path:value — the whole thing is one element.
@@ -1358,7 +1340,7 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
           if (nextVal && !isPowerShellParameter(nextVal, nextType)) {
             value = nextVal
             checkArgElementType(i + 1)
-            i++ // Skip the value
+            i++
           }
         }
         if (value) {
@@ -1433,16 +1415,15 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
           const nextArgType = elementTypes ? elementTypes[i + 2] : undefined
           if (nextArg && !isPowerShellParameter(nextArg, nextArgType)) {
             checkArgElementType(i + 1)
-            i++ // Skip the parameter's value
+            i++
           }
         }
       } else {
         // Unknown parameter — we do not understand this invocation.
-        // SECURITY: This is the structural fix for the KNOWN_SWITCH_PARAMS
-        // whack-a-mole. Rather than guess whether this param is a switch
-        // (and risk swallowing a positional path) or takes a value (and
-        // risk the same), we flag the whole command as unvalidatable.
-        // The caller will force an ask.
+        // SECURITY: Rather than guess whether this param is a switch (and
+        // risk swallowing a positional path) or takes a value (and risk the
+        // same), we flag the whole command as unvalidatable. The caller will
+        // force an ask.
         hasUnvalidatablePathArg = true
         // SECURITY: Even though we don't recognize this param, if it uses
         // colon syntax (-UnknownParam:/etc/hosts) the bound value might be
@@ -1556,7 +1537,7 @@ function checkPathConstraintsForStatement(
   // When the compound contains Set-Location/Push-Location/Pop-Location/
   // New-PSDrive, relative paths in later statements resolve against the
   // CHANGED cwd at runtime, but this validator resolves them against the
-  // STALE getCwd() snapshot. Example attack (finding #3):
+  // STALE getCwd() snapshot. Example attack:
   //   Set-Location ./.claude; Set-Content ./freecode.json '...'
   //   (or the .freecode equivalent)
   // Validator sees ./freecode.json → /project/freecode.json (not a config file).
@@ -1571,7 +1552,7 @@ function checkPathConstraintsForStatement(
   //   - New-PSDrive root mapping (arbitrary filesystem root)
   //   - Conditional/loop statements where cd may or may not execute
   //   - Error cases where the cd target can't be statically determined
-  // For now we take the conservative approach of requiring manual approval.
+  // We take the conservative approach of requiring manual approval.
   //
   // Unlike BashTool which gates on `operationType !== 'read'`, we also block
   // READS (finding #27): `Set-Location ~; Get-Content ./.ssh/id_rsa` bypasses
@@ -1603,7 +1584,7 @@ function checkPathConstraintsForStatement(
   // path is unvalidatable regardless of operation type (reads leak data;
   // writes destroy it).
   let hasExpressionPipelineSource = false
-  // Track the non-CommandAst element's text for deny-rule guessing (finding #23).
+  // Track the non-CommandAst element's text for deny-rule guessing.
   // `'.git/hooks/pre-commit' | Remove-Item` — path comes via pipeline, paths=[]
   // from extractPathsFromCommand, so the deny loop below never iterates. We
   // feed the pipeline-source text through checkDenyRuleForGuessedPath so
@@ -1623,12 +1604,11 @@ function checkPathConstraintsForStatement(
     // SECURITY: Cmdlet receiving piped path from expression source.
     // `'/etc/shadow' | Get-Content` — Get-Content extracts zero paths
     // (no explicit args). The path comes from the pipeline, which we cannot
-    // statically validate. Previously exempted reads (`operationType !== 'read'`),
-    // but that was a bypass (review comment 2885739292): reads from
-    // unvalidatable paths are still a security risk. Ask regardless of op type.
+    // statically validate. Reads from unvalidatable paths are still a
+    // security risk. Ask regardless of op type.
     if (hasExpressionPipelineSource) {
       const canonical = resolveToCanonical(cmd.name)
-      // SECURITY (finding #23): Before falling back to ask, check if the
+      // SECURITY: Before falling back to ask, check if the
       // pipeline-source text matches a deny rule. `'.git/hooks/pre-commit' |
       // Remove-Item` should DENY (not ask) when Edit(.git/**) is configured.
       // Strip surrounding quotes (string literals are quoted in .text) and
@@ -1785,7 +1765,6 @@ function checkPathConstraintsForStatement(
     }
   }
 
-  // Also check nested commands from control flow
   if (statement.nestedCommands) {
     for (const cmd of statement.nestedCommands) {
       const { paths, operationType, hasUnvalidatablePathArg, optionalWrite } =
@@ -1897,11 +1876,11 @@ function checkPathConstraintsForStatement(
         }
       }
 
-      // Red-team P11/P14: step 5 at powershellPermissions.ts:970 already
-      // catches this via the same synthetic-CommandExpressionAst mechanism —
-      // this is belt-and-suspenders so the nested loop doesn't rely on that
-      // accident. Placed AFTER the path loop so specific asks (blockedPath,
-      // suggestions) win via ??=.
+      // step 5 at powershellPermissions.ts already catches this via the
+      // same synthetic-CommandExpressionAst mechanism — this is
+      // belt-and-suspenders so the nested loop doesn't rely on it. Placed
+      // AFTER the path loop so specific asks (blockedPath, suggestions) win
+      // via ??=.
       if (hasExpressionPipelineSource) {
         firstAsk ??= {
           behavior: 'ask',
@@ -1911,7 +1890,6 @@ function checkPathConstraintsForStatement(
     }
   }
 
-  // Check redirections on nested commands (e.g., from && / || chains)
   if (statement.nestedCommands) {
     for (const cmd of statement.nestedCommands) {
       if (cmd.redirections) {
@@ -1966,7 +1944,6 @@ function checkPathConstraintsForStatement(
     }
   }
 
-  // Check file redirections
   if (statement.redirections) {
     for (const redir of statement.redirections) {
       if (redir.isMerging) continue

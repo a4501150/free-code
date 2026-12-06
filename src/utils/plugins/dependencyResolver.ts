@@ -268,7 +268,7 @@ export function findReverseDependents(
  * surprise settings writes.
  *
  * Matches `true` (plain enable) AND array values (version constraints per
- * settings/types.ts:455-463 — a plugin at `"foo@bar": ["^1.0.0"]` IS enabled).
+ * settings/types.ts — a plugin at `"foo@bar": ["^1.0.0"]` IS enabled).
  * Without the array check, a version-pinned dep would be re-added to the
  * closure and the settings write would clobber the constraint with `true`.
  */

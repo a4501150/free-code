@@ -283,7 +283,7 @@ export const FileWriteTool = buildTool({
     const enc = meta?.encoding ?? 'utf8'
     const oldContent = meta?.content ?? null
 
-      // Write is a full content replacement — the model sent explicit line endings
+    // Write is a full content replacement — the model sent explicit line endings
     writeTextContent(fullFilePath, content, enc, 'LF')
 
     // Notify VSCode about the file change for diff view

@@ -329,6 +329,7 @@ export function addPluginScopeToServers(
     const scopedName = `plugin:${pluginName}:${name}`
     const scoped: ScopedMcpServerConfig = {
       ...config,
+      scope: 'dynamic',
       pluginSource,
     }
     scopedServers[scopedName] = scoped

@@ -142,10 +142,6 @@ function notifySubscribers(): void {
 // useSyncExternalStore interface
 // ============================================================================
 
-/**
- * Subscribe to command queue changes.
- * Compatible with React's useSyncExternalStore.
- */
 export const subscribeToCommandQueue: (cb: () => void) => () => void = cb =>
   store().changed.subscribe(cb)
 
@@ -159,11 +155,6 @@ export function notifyCommandQueueListeners(): void {
   store().changed.emit()
 }
 
-/**
- * Get current snapshot of the command queue.
- * Compatible with React's useSyncExternalStore.
- * Returns a frozen array that only changes reference on mutation.
- */
 export function getCommandQueueSnapshot(): readonly QueuedCommand[] {
   return store().snapshot
 }
@@ -180,9 +171,6 @@ export function getCommandQueue(): QueuedCommand[] {
   return [...store().commands]
 }
 
-/**
- * Get the current queue length without copying.
- */
 export function getCommandQueueLength(): number {
   return store().commands.length
 }
@@ -226,9 +214,6 @@ export function isAgentAddressedCommand(
   )
 }
 
-/**
- * Check if there are commands in the queue.
- */
 export function hasCommandsInQueue(): boolean {
   return store().commands.length > 0
 }
@@ -288,7 +273,6 @@ export function dequeue(
     return undefined
   }
 
-  // Find the first command with the highest priority (respecting filter)
   let bestIdx = -1
   let bestPriority = Infinity
   for (let i = 0; i < store().commands.length; i++) {
@@ -309,10 +293,6 @@ export function dequeue(
   return dequeued
 }
 
-/**
- * Return the highest-priority command without removing it, or undefined if empty.
- * Accepts an optional `filter` — only commands passing the predicate are considered.
- */
 export function peek(
   filter?: (cmd: QueuedCommand) => boolean,
 ): QueuedCommand | undefined {
@@ -334,10 +314,6 @@ export function peek(
   return store().commands[bestIdx]
 }
 
-/**
- * Remove and return all commands matching a predicate, preserving priority order.
- * Non-matching commands stay in the queue.
- */
 export function dequeueAllMatching(
   predicate: (cmd: QueuedCommand) => boolean,
 ): QueuedCommand[] {
@@ -362,11 +338,6 @@ export function dequeueAllMatching(
   return matched
 }
 
-/**
- * Remove specific commands from the queue by reference identity.
- * Callers must pass the same object references that are in the queue
- * (e.g. from getCommandsByMaxPriority). Logs a 'remove' operation for each.
- */
 export function remove(commandsToRemove: QueuedCommand[]): void {
   if (commandsToRemove.length === 0) {
     return
@@ -403,10 +374,6 @@ export function editQueuedCommand(commandId: string, value: string): boolean {
   return true
 }
 
-/**
- * Remove commands matching a predicate.
- * Returns the removed commands.
- */
 export function removeByFilter(
   predicate: (cmd: QueuedCommand) => boolean,
 ): QueuedCommand[] {
@@ -427,10 +394,6 @@ export function removeByFilter(
   return removed
 }
 
-/**
- * Clear all commands from the queue.
- * Used by ESC cancellation to discard queued notifications.
- */
 export function clearCommandQueue(): void {
   if (store().commands.length === 0) {
     return
@@ -495,11 +458,6 @@ export function isQueuedCommandVisible(cmd: QueuedCommand): boolean {
   return isQueuedCommandEditable(cmd)
 }
 
-/**
- * Extract text from a queued command value.
- * For strings, returns the string.
- * For DomainUserContentBlock[], extracts text from text blocks.
- */
 type QueueContentValue =
   | string
   | DomainUserContentBlock[]
@@ -510,10 +468,6 @@ function extractTextFromValue(value: QueueContentValue): string {
   return typeof value === 'string' ? value : extractTextContent(value, '\n')
 }
 
-/**
- * Extract images from DomainUserContentBlock[] and convert to PastedContent format.
- * Returns empty array for string values or if no images found.
- */
 function extractImagesFromValue(
   value: QueueContentValue,
   startId: number,
@@ -569,14 +523,11 @@ export function popAllEditable(
     return undefined
   }
 
-  // Extract text from queued commands (handles both strings and DomainUserContentBlock[])
   const queuedTexts = editable.map(cmd => extractTextFromValue(cmd.value))
   const newInput = [...queuedTexts, currentInput].filter(Boolean).join('\n')
 
-  // Calculate cursor offset: length of joined queued commands + 1 + current cursor offset
   const cursorOffset = queuedTexts.join('\n').length + 1 + currentCursorOffset
 
-  // Extract images from queued commands
   const images: PastedContent[] = []
   let nextImageId = Date.now() // Use timestamp as base for unique IDs
   for (const cmd of editable) {
@@ -602,7 +553,6 @@ export function popAllEditable(
     )
   }
 
-  // Replace queue contents with only the non-editable commands
   store().commands.length = 0
   store().commands.push(...nonEditable)
   notifySubscribers()

@@ -43,7 +43,6 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
   const [error, setError] = useState<string | null>(null)
   const [downloadMessage, setDownloadMessage] = useState<string>('')
 
-  // Handle keyboard input for error and prompt-download states
   useInput(input => {
     if (state === 'error') {
       onDone(error ?? 'Unknown error', { display: 'system' })
@@ -67,7 +66,6 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
 
   useEffect(() => {
     async function performHandoff(): Promise<void> {
-      // Check Desktop install status
       setState('checking')
       const installStatus = await getDesktopInstallStatus()
 
@@ -99,7 +97,6 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
         return
       }
 
-      // Success - exit the CLI
       setState('success')
 
       // Give the user a moment to see the success message

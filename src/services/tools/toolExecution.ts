@@ -229,11 +229,6 @@ function findMcpServerConnection(
   )
 }
 
-/**
- * Extracts the MCP server transport type from a tool name.
- * Returns the server type (stdio, sse, http, ws, sdk, etc.) for MCP tools,
- * or undefined for built-in tools.
- */
 function getMcpServerType(
   toolName: string,
   mcpClients: MCPServerConnection[],
@@ -311,13 +306,8 @@ export async function* runToolUse(
   toolUseContext: ToolUseContext,
 ): AsyncGenerator<MessageUpdateLazy, void> {
   const toolName = toolUse.name
-  // First try to find in the available tools (what the model sees)
   let tool = findToolByName(toolUseContext.options.tools, toolName)
 
-  // If not found, check if it's a deprecated tool being called by alias
-  // (e.g., old transcripts calling "KillShell"/"TaskStop" which are now
-  // aliases for "BackgroundTaskStop")
-  // Only fall back for tools where the name matches an alias, not the primary name
   if (!tool) {
     const fallbackTool = findToolByName(getAllBaseTools(), toolName)
     // Only use fallback if the tool was found via alias (deprecated name)
@@ -336,7 +326,6 @@ export async function* runToolUse(
     toolUseContext.options.mcpClients,
   )
 
-  // Check if the tool exists
   if (!tool) {
     logForDebugging(`Unknown tool ${toolName}: ${toolUse.id}`)
     const unknownToolError = `Error: No such tool available: ${toolName}${formatToolNameSuggestion(
@@ -424,11 +413,6 @@ function streamedCheckPermissionsAndCallTool(
   mcpServerType: McpServerType,
   mcpServerBaseUrl: ReturnType<typeof getLoggingSafeMcpBaseUrl>,
 ): AsyncIterable<MessageUpdateLazy> {
-  // This is a bit of a hack to get progress events and final results
-  // into a single async iterable.
-  //
-  // Ideally the progress reporting and tool call reporting would
-  // be via separate mechanisms.
   const stream = new Stream<MessageUpdateLazy>()
   checkPermissionsAndCallTool(
     tool,
@@ -528,7 +512,6 @@ async function checkPermissionsAndCallTool(
     ]
   }
 
-  // Validate input values. Each tool has its own validation logic
   const isValidCall = await tool.validateInput?.(
     parsedInput.data,
     toolUseContext,
@@ -695,8 +678,6 @@ async function checkPermissionsAndCallTool(
   )
   startToolBlockedOnUserSpan()
 
-  // Check whether we have permission to use the tool,
-  // and ask the user for permission if we don't
   const permissionMode = toolUseContext.getAppState().toolPermissionContext.mode
   const permissionStart = Date.now()
 
@@ -747,7 +728,6 @@ async function checkPermissionsAndCallTool(
       tool_name: tool.name,
     })
 
-    // Increment code-edit tool decision counter for headless mode
     if (isCodeEditingTool(tool.name)) {
       void buildCodeEditToolAttributes(
         tool,
@@ -758,7 +738,6 @@ async function checkPermissionsAndCallTool(
     }
   }
 
-  // Add message if permission was granted/denied by PermissionRequest hook
   if (
     permissionDecision.decisionReason?.type === 'hook' &&
     permissionDecision.decisionReason.hookName === 'PermissionRequest' &&
@@ -781,7 +760,6 @@ async function checkPermissionsAndCallTool(
     endToolSpan()
 
     let errorMessage = permissionDecision.message
-    // Only use generic "Execution stopped" message if we don't have a detailed hook message
     if (shouldPreventContinuation && !errorMessage) {
       errorMessage = `Execution stopped by PreToolUse hook${stopReason ? `: ${stopReason}` : ''}`
     }
@@ -805,7 +783,6 @@ async function checkPermissionsAndCallTool(
       messageContent.push(...rejectContentBlocks)
     }
 
-    // Generate sequential imagePasteIds so each image renders with a distinct label
     let rejectImageIds: number[] | undefined
     if (rejectContentBlocks?.length) {
       const imageCount = count(
@@ -923,11 +900,9 @@ async function checkPermissionsAndCallTool(
     const durationMs = Date.now() - startTime
     addToToolDuration(durationMs)
 
-    // Log tool content/output as span event if enabled
     if (result.data && typeof result.data === 'object') {
       const contentAttributes: Record<string, string | number | boolean> = {}
 
-      // Read tool: capture file_path and content
       if (tool.name === FILE_READ_TOOL_NAME && 'content' in result.data) {
         if ('file_path' in processedInput) {
           contentAttributes.file_path = String(processedInput.file_path)
@@ -935,7 +910,6 @@ async function checkPermissionsAndCallTool(
         contentAttributes.content = String(result.data.content)
       }
 
-      // Edit/Write tools: capture file_path and diff
       if (
         (tool.name === FILE_EDIT_TOOL_NAME ||
           tool.name === FILE_WRITE_TOOL_NAME) &&
@@ -943,21 +917,17 @@ async function checkPermissionsAndCallTool(
       ) {
         contentAttributes.file_path = String(processedInput.file_path)
 
-        // For Edit, capture the actual changes made
         if (tool.name === FILE_EDIT_TOOL_NAME && 'diff' in result.data) {
           contentAttributes.diff = String(result.data.diff)
         }
-        // For Write, capture the written content
         if (tool.name === FILE_WRITE_TOOL_NAME && 'content' in processedInput) {
           contentAttributes.content = String(processedInput.content)
         }
       }
 
-      // Bash tool: capture command
       if (tool.name === BASH_TOOL_NAME && 'command' in processedInput) {
         const bashInput = processedInput as BashToolInput
         contentAttributes.bash_command = bashInput.command
-        // Also capture output if available
         if ('output' in result.data) {
           contentAttributes.output = String(result.data.output)
         }
@@ -968,9 +938,7 @@ async function checkPermissionsAndCallTool(
       }
     }
 
-    // Capture structured output from tool result if present
     if (typeof result === 'object' && 'structured_output' in result) {
-      // Store the structured output in an attachment message
       resultingMessages.push({
         message: createAttachmentMessage({
           type: 'structured_output',
@@ -980,7 +948,6 @@ async function checkPermissionsAndCallTool(
     }
 
     endToolExecutionSpan({ success: true })
-    // Pass tool result for new_context logging
     const toolResultStr =
       result.data && typeof result.data === 'object'
         ? jsonStringify(result.data)
@@ -1000,7 +967,6 @@ async function checkPermissionsAndCallTool(
         ? mappedContent.length
         : jsonStringify(mappedContent).length
 
-    // Log tool result event for OTLP with decision context
     const mcpServerScope = isMcpTool(tool)
       ? getMcpServerScopeFromToolName(tool.name)
       : null
@@ -1017,7 +983,6 @@ async function checkPermissionsAndCallTool(
       ...(mcpServerScope && { mcp_server_scope: mcpServerScope }),
     })
 
-    // Run PostToolUse hooks
     let toolOutput = result.data
     const hookResults = []
     const toolContextModifier = result.contextModifier
@@ -1037,7 +1002,6 @@ async function checkPermissionsAndCallTool(
           )
         : await processToolResultBlock(tool, toolUseResult, toolUseID)
 
-      // Build content blocks - tool result first, then optional feedback
       const contentBlocks: DomainUserContentBlock[] = [toolResultBlock]
       // Add accept feedback if user provided feedback when approving
       // (acceptFeedback only exists on PermissionAllowDecision, which is guaranteed here)
@@ -1051,7 +1015,6 @@ async function checkPermissionsAndCallTool(
         })
       }
 
-      // Add content blocks (e.g., pasted images) from the permission decision
       const allowContentBlocks =
         'contentBlocks' in permissionDecision
           ? permissionDecision.contentBlocks
@@ -1060,7 +1023,6 @@ async function checkPermissionsAndCallTool(
         contentBlocks.push(...allowContentBlocks)
       }
 
-      // Generate sequential imagePasteIds so each image renders with a distinct label
       let allowImageIds: number[] | undefined
       if (allowContentBlocks?.length) {
         const imageCount = count(
@@ -1164,13 +1126,11 @@ async function checkPermissionsAndCallTool(
       await addToolResult(toolOutput)
     }
 
-    // If the tool provided new messages, add them to the list to return.
     if (result.newMessages && result.newMessages.length > 0) {
       for (const message of result.newMessages) {
         resultingMessages.push({ message })
       }
     }
-    // If hook indicated to prevent continuation after successful execution, yield a stop reason message
     if (shouldPreventContinuation) {
       resultingMessages.push({
         message: createAttachmentMessage({
@@ -1238,7 +1198,6 @@ async function checkPermissionsAndCallTool(
       if (!(error instanceof ShellError)) {
         logError(error)
       }
-      // Log tool result error event for OTLP with tool parameters and decision context
       const mcpServerScope = isMcpTool(tool)
         ? getMcpServerScopeFromToolName(tool.name)
         : null
@@ -1258,10 +1217,8 @@ async function checkPermissionsAndCallTool(
     }
     const content = formatError(error)
 
-    // Determine if this was a user interrupt
     const isInterrupt = error instanceof AbortError
 
-    // Run PostToolUseFailure hooks
     const hookMessages: MessageUpdateLazy<
       AttachmentMessage | ProgressMessage<HookProgress>
     >[] = []
@@ -1305,7 +1262,6 @@ async function checkPermissionsAndCallTool(
     ]
   } finally {
     stopSessionActivity('tool_exec')
-    // Clean up decision info after logging
     if (decisionInfo) {
       toolUseContext.toolDecisions?.delete(toolUseID)
     }

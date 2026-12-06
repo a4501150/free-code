@@ -47,7 +47,6 @@ export function CommandKeybindingHandlers({
   const keybindingContext = useOptionalKeybindingContext()
   const isModalOverlayActive = useIsModalOverlayActive()
 
-  // Extract command actions from parsed bindings
   const commandActions = useMemo(() => {
     if (!keybindingContext) return new Set<string>()
     const actions = new Set<string>()
@@ -59,7 +58,6 @@ export function CommandKeybindingHandlers({
     return actions
   }, [keybindingContext])
 
-  // Build handler map for all command actions
   const handlers = useMemo(() => {
     const map: Record<string, () => void> = {}
     for (const action of commandActions) {

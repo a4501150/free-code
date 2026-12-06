@@ -11,9 +11,6 @@ const LIMITS = {
   MIN_COMPRESSION_RATIO: 0.5, // Below 0.5:1 might indicate already compressed malicious content
 }
 
-/**
- * State tracker for zip file validation during extraction
- */
 type ZipValidationState = {
   fileCount: number
   totalUncompressedSize: number
@@ -21,17 +18,11 @@ type ZipValidationState = {
   errors: string[]
 }
 
-/**
- * File metadata from fflate filter
- */
 type ZipFileMetadata = {
   name: string
   originalSize?: number
 }
 
-/**
- * Result of validating a single file in a zip archive
- */
 type FileValidationResult = {
   isValid: boolean
   error?: string
@@ -45,10 +36,8 @@ export function isPathSafe(filePath: string): boolean {
     return false
   }
 
-  // Normalize the path to resolve any '.' segments
   const normalized = normalize(filePath)
 
-  // Check for absolute paths (we only want relative paths in archives)
   if (isAbsolute(normalized)) {
     return false
   }
@@ -67,26 +56,21 @@ export function validateZipFile(
 
   let error: string | undefined
 
-  // Check file count
   if (state.fileCount > LIMITS.MAX_FILE_COUNT) {
     error = `Archive contains too many files: ${state.fileCount} (max: ${LIMITS.MAX_FILE_COUNT})`
   }
 
-  // Validate path safety
   if (!isPathSafe(file.name)) {
     error = `Unsafe file path detected: "${file.name}". Path traversal or absolute paths are not allowed.`
   }
 
-  // Check individual file size
   const fileSize = file.originalSize || 0
   if (fileSize > LIMITS.MAX_FILE_SIZE) {
     error = `File "${file.name}" is too large: ${Math.round(fileSize / 1024 / 1024)}MB (max: ${Math.round(LIMITS.MAX_FILE_SIZE / 1024 / 1024)}MB)`
   }
 
-  // Track total uncompressed size
   state.totalUncompressedSize += fileSize
 
-  // Check total size
   if (state.totalUncompressedSize > LIMITS.MAX_TOTAL_SIZE) {
     error = `Archive total size is too large: ${Math.round(state.totalUncompressedSize / 1024 / 1024)}MB (max: ${Math.round(LIMITS.MAX_TOTAL_SIZE / 1024 / 1024)}MB)`
   }
@@ -151,7 +135,6 @@ export async function unzipFile(
  * which is fine for marketplace zips (~3.5MB) and MCPB bundles.
  */
 export function parseZipModes(data: Uint8Array): Record<string, number> {
-  // Buffer view for readUInt* methods — shares memory, no copy.
   const buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
   const modes: Record<string, number> = {}
 

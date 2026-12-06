@@ -26,34 +26,16 @@ export type UseMultiSelectStateProps<T> = {
    */
   visibleOptionCount?: number
 
-  /**
-   * Options.
-   */
   options: OptionWithDescription<T>[]
 
-  /**
-   * Initially selected values.
-   */
   defaultValue?: T[]
 
-  /**
-   * Callback when selection changes.
-   */
   onChange?: (values: T[]) => void
 
-  /**
-   * Callback for canceling the select.
-   */
   onCancel: () => void
 
-  /**
-   * Callback for focusing an option.
-   */
   onFocus?: (value: T) => void
 
-  /**
-   * Value to focus
-   */
   focusValue?: T
 
   /**
@@ -63,9 +45,6 @@ export type UseMultiSelectStateProps<T> = {
    */
   submitButtonText?: string
 
-  /**
-   * Callback when user submits. Receives the currently selected values.
-   */
   onSubmit?: (values: T[]) => void
 
   /**
@@ -99,24 +78,12 @@ export type MultiSelectState<T> = {
    */
   focusedValue: T | undefined
 
-  /**
-   * Index of the first visible option.
-   */
   visibleFromIndex: number
 
-  /**
-   * Index of the last visible option.
-   */
   visibleToIndex: number
 
-  /**
-   * All options.
-   */
   options: OptionWithDescription<T>[]
 
-  /**
-   * Visible options.
-   */
   visibleOptions: Array<OptionWithDescription<T> & { index: number }>
 
   /**
@@ -124,29 +91,14 @@ export type MultiSelectState<T> = {
    */
   isInInput: boolean
 
-  /**
-   * Currently selected values.
-   */
   selectedValues: T[]
 
-  /**
-   * Current input field values.
-   */
   inputValues: Map<T, string>
 
-  /**
-   * Whether the submit button is focused.
-   */
   isSubmitFocused: boolean
 
-  /**
-   * Update an input field value.
-   */
   updateInputValue: (value: T, inputValue: string) => void
 
-  /**
-   * Callback for canceling the select.
-   */
   onCancel: () => void
 }
 
@@ -170,8 +122,7 @@ export function useMultiSelectState<T>({
   const [isSubmitFocused, setIsSubmitFocused] = useState(false)
 
   // Reset selectedValues when options change (e.g. async-loaded data changes
-  // defaultValue after mount). Mirrors the reset pattern in use-select-navigation.ts
-  // and the deleted ui/useMultiSelectState.ts — without this, MCPServerDesktopImportDialog
+  // defaultValue after mount) — without this, MCPServerDesktopImportDialog
   // keeps colliding servers checked after getAllMcpConfigs() resolves.
   const [lastOptions, setLastOptions] = useState(options)
   if (options !== lastOptions && !isDeepStrictEqual(options, lastOptions)) {
@@ -179,7 +130,6 @@ export function useMultiSelectState<T>({
     setLastOptions(options)
   }
 
-  // State for input type options
   const [inputValues, setInputValues] = useState<Map<T, string>>(() => {
     const initialMap = new Map<T, string>()
     options.forEach(option => {
@@ -222,13 +172,11 @@ export function useMultiSelectState<T>({
         return next
       })
 
-      // Find the option and call its onChange
       const option = options.find(opt => opt.value === value)
       if (option && option.type === 'input') {
         option.onChange(inputValue)
       }
 
-      // Update selected values to include/exclude based on input
       updateSelectedValues(prev => {
         if (inputValue) {
           if (!prev.includes(value)) {
@@ -243,7 +191,6 @@ export function useMultiSelectState<T>({
     [options, updateSelectedValues],
   )
 
-  // Handle all keyboard input
   useInput(
     (input, key, event: InputEvent) => {
       const normalizedInput = normalizeFullWidthDigits(input)
@@ -266,7 +213,6 @@ export function useMultiSelectState<T>({
 
       const lastOptionValue = options[options.length - 1]?.value
 
-      // Handle Tab to move forward
       if (key.tab && !key.shift) {
         if (
           submitButtonText &&
@@ -281,7 +227,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle Shift+Tab to move backward
       if (key.tab && key.shift) {
         if (submitButtonText && onSubmit && isSubmitFocused) {
           setIsSubmitFocused(false)
@@ -340,7 +285,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle page navigation
       if (key.pageDown) {
         navigation.focusNextPage()
         return
@@ -351,15 +295,12 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle Enter or Space for selection/submit
       if (key.return || normalizeFullWidthSpace(input) === ' ') {
-        // Ctrl+Enter from input field submits
         if (key.ctrl && key.return && isInInput && onSubmit) {
           onSubmit(selectedValues)
           return
         }
 
-        // Enter on submit button submits
         if (isSubmitFocused && onSubmit) {
           onSubmit(selectedValues)
           return
@@ -371,7 +312,6 @@ export function useMultiSelectState<T>({
           return
         }
 
-        // Enter or Space toggles selection (including for input fields)
         if (navigation.focusedValue !== undefined) {
           const newValues = selectedValues.includes(navigation.focusedValue)
             ? selectedValues.filter(v => v !== navigation.focusedValue)
@@ -381,7 +321,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle numeric keys (1-9) for direct selection
       if (!hideIndexes && /^[0-9]+$/.test(normalizedInput)) {
         const index = parseInt(normalizedInput) - 1
         if (index >= 0 && index < options.length) {
@@ -394,7 +333,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle Escape
       if (key.escape) {
         onCancel()
         event.stopImmediatePropagation()

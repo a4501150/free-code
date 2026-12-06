@@ -38,24 +38,6 @@ const STATUS_CONFIG: Record<
   loading: { icon: '…', color: undefined },
 }
 
-/**
- * Renders a status indicator icon with appropriate color.
- *
- * @example
- * // Success indicator
- * <StatusIcon status="success" />
- *
- * @example
- * // Error with trailing space for text
- * <Text><StatusIcon status="error" withSpace />Failed to connect</Text>
- *
- * @example
- * // Status line pattern
- * <Text>
- *   <StatusIcon status="pending" withSpace />
- *   Waiting for response
- * </Text>
- */
 export function StatusIcon({
   status,
   withSpace = false,

@@ -76,7 +76,6 @@ export function OAuthFlowStep({
         return
       }
 
-      // Track which path the user is taking (manual code entry)
       oauthService.handleManualAuthCodeInput({
         authorizationCode,
         state,
@@ -92,7 +91,6 @@ export function OAuthFlowStep({
   }
 
   const startOAuth = useCallback(async () => {
-    // Clear any existing timers when starting new OAuth flow
     timersRef.current.forEach(timer => clearTimeout(timer))
     timersRef.current.clear()
 
@@ -110,7 +108,6 @@ export function OAuthFlowStep({
         },
       )
 
-      // Show processing state
       setOAuthStatus({ state: 'processing' })
 
       // OAuthFlowStep creates inference-only tokens for GitHub Actions, not a
@@ -150,7 +147,6 @@ export function OAuthFlowStep({
     }
   }, [oauthStatus.state, startOAuth])
 
-  // Retry logic
   useEffect(() => {
     if (oauthStatus.state === 'about_to_retry') {
       const timer = setTimeout(
@@ -190,14 +186,12 @@ export function OAuthFlowStep({
     const timers = timersRef.current
     return () => {
       oauthService.cleanup()
-      // Clear all timers
       timers.forEach(timer => clearTimeout(timer))
       timers.clear()
       clearTimeout(urlCopiedTimerRef.current)
     }
   }, [oauthService])
 
-  // Helper function to render the appropriate status message
   function renderStatusMessage(): React.ReactNode {
     switch (oauthStatus.state) {
       case 'starting':

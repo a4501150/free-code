@@ -21,10 +21,6 @@ function isEscaped(str: string, index: number): boolean {
   return backslashCount % 2 !== 0
 }
 
-/**
- * Counts unescaped occurrences of a character in a string.
- * A character is considered escaped if preceded by an odd number of backslashes.
- */
 function countUnescapedChar(str: string, char: string): number {
   let count = 0
   for (let i = 0; i < str.length; i++) {
@@ -42,7 +38,6 @@ function countUnescapedChar(str: string, char: string): number {
 function hasUnescapedEmptyParens(str: string): boolean {
   for (let i = 0; i < str.length - 1; i++) {
     if (str[i] === '(' && str[i + 1] === ')') {
-      // Check if the opening paren is unescaped
       if (!isEscaped(str, i)) {
         return true
       }
@@ -51,21 +46,16 @@ function hasUnescapedEmptyParens(str: string): boolean {
   return false
 }
 
-/**
- * Validates permission rule format and content
- */
 export function validatePermissionRule(rule: string): {
   valid: boolean
   error?: string
   suggestion?: string
   examples?: string[]
 } {
-  // Empty rule check
   if (!rule || rule.trim() === '') {
     return { valid: false, error: 'Permission rule cannot be empty' }
   }
 
-  // Check parentheses matching first (only count unescaped parens)
   const openCount = countUnescapedChar(rule, '(')
   const closeCount = countUnescapedChar(rule, ')')
   if (openCount !== closeCount) {
@@ -77,7 +67,6 @@ export function validatePermissionRule(rule: string): {
     }
   }
 
-  // Check for empty parentheses (escape-aware)
   if (hasUnescapedEmptyParens(rule)) {
     const toolName = rule.substring(0, rule.indexOf('('))
     if (!toolName) {
@@ -95,7 +84,6 @@ export function validatePermissionRule(rule: string): {
     }
   }
 
-  // Parse the rule
   const parsed = permissionRuleValueFromString(rule)
 
   // MCP validation - must be done before general tool validation
@@ -125,15 +113,13 @@ export function validatePermissionRule(rule: string): {
       }
     }
 
-    return { valid: true } // Valid MCP rule
+    return { valid: true }
   }
 
-  // Tool name validation (for non-MCP tools)
   if (!parsed.toolName || parsed.toolName.length === 0) {
     return { valid: false, error: 'Tool name cannot be empty' }
   }
 
-  // Check tool name starts with uppercase (standard tools)
   if (parsed.toolName[0] !== parsed.toolName[0]?.toUpperCase()) {
     return {
       valid: false,
@@ -142,7 +128,6 @@ export function validatePermissionRule(rule: string): {
     }
   }
 
-  // Check for custom validation rules first
   const customValidation = getCustomValidation(parsed.toolName)
   if (customValidation && parsed.ruleContent !== undefined) {
     const customResult = customValidation(parsed.ruleContent)
@@ -151,7 +136,6 @@ export function validatePermissionRule(rule: string): {
     }
   }
 
-  // Bash-specific validation
   if (isBashPrefixTool(parsed.toolName) && parsed.ruleContent !== undefined) {
     const content = parsed.ruleContent
 
@@ -169,7 +153,6 @@ export function validatePermissionRule(rule: string): {
       }
     }
 
-    // Check for :* without a prefix
     if (content === ':*') {
       return {
         valid: false,
@@ -195,7 +178,6 @@ export function validatePermissionRule(rule: string): {
     // - "npm:*" matches "npm" or "npm <anything>" (prefix matching with word boundary)
   }
 
-  // File tool validation
   if (isFilePatternTool(parsed.toolName) && parsed.ruleContent !== undefined) {
     const content = parsed.ruleContent
 
@@ -213,7 +195,6 @@ export function validatePermissionRule(rule: string): {
       }
     }
 
-    // Warn about wildcards not at boundaries
     if (
       content.includes('*') &&
       !content.match(/^\*|\*$|\*\*|\/\*|\*\.|\*\)/) &&
@@ -237,9 +218,6 @@ export function validatePermissionRule(rule: string): {
   return { valid: true }
 }
 
-/**
- * Custom Zod schema for permission rule arrays
- */
 export const PermissionRuleSchema = z.string().superRefine((val, ctx) => {
   const result = validatePermissionRule(val)
   if (!result.valid) {

@@ -62,7 +62,6 @@ export async function setup(
 ): Promise<void> {
   logForDiagnosticsNoPII('info', 'setup_started')
 
-  // Check for Node.js version < 18
   const nodeVersion = process.version.match(/^v(\d+)\./)?.[1]
   if (!nodeVersion || parseInt(nodeVersion) < 18) {
     // biome-ignore lint/suspicious/noConsole:: intentional console output
@@ -74,7 +73,6 @@ export async function setup(
     process.exit(1)
   }
 
-  // Set custom session ID if provided
   if (customSessionId) {
     switchSession(asSessionId(customSessionId))
   }
@@ -132,7 +130,6 @@ export async function setup(
         process.exit(1)
       }
 
-      // If we're inside a worktree, switch to the main repo for worktree creation
       if (mainRepoRoot !== (findGitRoot(getCwd()) ?? getCwd())) {
         logForDiagnosticsNoPII('info', 'worktree_resolved_to_main_repo')
         process.chdir(mainRepoRoot)
@@ -165,7 +162,6 @@ export async function setup(
       process.exit(1)
     }
 
-    // Create tmux session for the worktree if enabled
     if (tmuxEnabled && tmuxSessionName) {
       const tmuxResult = await createTmuxSessionForWorktree(
         tmuxSessionName,
@@ -242,7 +238,7 @@ export async function setup(
 
   // Session-success-rate denominator. Emit immediately after the analytics
   // sink is attached — before any parsing, fetching, or I/O that could throw.
-  // inc-3694 (P0 CHANGELOG crash) threw at checkForReleaseNotes below; every
+  // A P0 CHANGELOG crash threw at checkForReleaseNotes below; every
   // event after this point was dead. This beacon is the earliest reliable
   // "process started" signal for release health monitoring.
 
@@ -283,7 +279,6 @@ export async function setup(
     return
   }
 
-  // Log tengu_exit event from the last session?
   const projectConfig = getCurrentProjectConfig()
   if (
     projectConfig.lastCost !== undefined &&

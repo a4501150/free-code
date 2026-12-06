@@ -653,11 +653,9 @@ export function checkPathSafetyForAutoEdit(
 ):
   | { safe: true }
   | { safe: false; message: string; classifierApprovable: boolean } {
-  // Get all paths to check (original + symlink resolved paths)
   const pathsToCheck =
     precomputedPathsToCheck ?? getPathsForPermissionCheck(path)
 
-  // Check for suspicious Windows path patterns on all paths
   for (const pathToCheck of pathsToCheck) {
     if (hasSuspiciousWindowsPathPattern(pathToCheck)) {
       return {
@@ -668,7 +666,6 @@ export function checkPathSafetyForAutoEdit(
     }
   }
 
-  // Check for Claude config files on all paths
   for (const pathToCheck of pathsToCheck) {
     if (isClaudeConfigFilePath(pathToCheck)) {
       return {
@@ -679,7 +676,6 @@ export function checkPathSafetyForAutoEdit(
     }
   }
 
-  // Check for dangerous files on all paths
   for (const pathToCheck of pathsToCheck) {
     if (isDangerousFilePathToAutoEdit(pathToCheck)) {
       return {
@@ -690,7 +686,6 @@ export function checkPathSafetyForAutoEdit(
     }
   }
 
-  // All safety checks passed
   return { safe: true }
 }
 
@@ -715,7 +710,6 @@ export function pathInAllowedWorkingPath(
   toolPermissionContext: ToolPermissionContext,
   precomputedPathsToCheck?: readonly string[],
 ): boolean {
-  // Check both the original path and the resolved symlink path
   const pathsToCheck =
     precomputedPathsToCheck ?? getPathsForPermissionCheck(path)
 
@@ -757,10 +751,8 @@ export function pathInWorkingPath(path: string, workingPath: string): boolean {
     normalizedWorkingPath,
   )
 
-  // Use cross-platform relative path helper
   const relative = relativePath(caseNormalizedWorkingPath, caseNormalizedPath)
 
-  // Same path
   if (relative === '') {
     return true
   }
@@ -769,7 +761,6 @@ export function pathInWorkingPath(path: string, workingPath: string): boolean {
     return false
   }
 
-  // Path is inside (relative path that doesn't go up)
   return !posix.isAbsolute(relative)
 }
 
@@ -900,10 +891,8 @@ function getPatternsByRoot(
   const toolName = (() => {
     switch (toolType) {
       case 'edit':
-        // Apply Edit tool rules to any tool editing files
         return FILE_EDIT_TOOL_NAME
       case 'read':
-        // Apply Read tool rules to any tool reading files
         return FILE_READ_TOOL_NAME
     }
   })()
@@ -913,7 +902,6 @@ function getPatternsByRoot(
     toolName,
     behavior,
   )
-  // Resolve rules relative to path based on source
   const patternsByRoot = new Map<string | null, Map<string, PermissionRule>>()
   for (const [pattern, rule] of rules.entries()) {
     const { relativePattern, root } = patternWithRoot(pattern, rule.source)
@@ -922,7 +910,6 @@ function getPatternsByRoot(
       patternsForRoot = new Map<string, PermissionRule>()
       patternsByRoot.set(root, patternsForRoot)
     }
-    // Store the rule keyed by the root
     patternsForRoot.set(relativePattern, rule)
   }
   return patternsByRoot
@@ -936,7 +923,6 @@ export function matchingRuleForInput(
 ): PermissionRule | null {
   let fileAbsolutePath = expandPath(path)
 
-  // On Windows, convert to POSIX format to match against permission patterns
   if (getPlatform() === 'windows' && fileAbsolutePath.includes('\\')) {
     fileAbsolutePath = windowsPathToPosixPath(fileAbsolutePath)
   }
@@ -947,7 +933,6 @@ export function matchingRuleForInput(
     behavior,
   )
 
-  // Check each root for a matching pattern
   for (const [root, patternMap] of patternsByRoot.entries()) {
     // Transform patterns for the ignore library
     const patterns = Array.from(patternMap.keys()).map(pattern => {
@@ -971,7 +956,6 @@ export function matchingRuleForInput(
     )
 
     if (relativePathStr.startsWith(`..${DIR_SEP}`)) {
-      // The path is outside the root, so ignore it
       continue
     }
 
@@ -983,10 +967,8 @@ export function matchingRuleForInput(
     const igResult = ig.test(relativePathStr)
 
     if (igResult.ignored && igResult.rule) {
-      // Map the matched pattern back to the original rule
       const originalPattern = igResult.rule.pattern
 
-      // Check if this was a /** pattern we simplified
       const withWildcard = originalPattern + '/**'
       if (patternMap.has(withWildcard)) {
         return patternMap.get(withWildcard) ?? null
@@ -996,13 +978,9 @@ export function matchingRuleForInput(
     }
   }
 
-  // No matching rule found
   return null
 }
 
-/**
- * Permission result for read permission for the specified tool & tool input
- */
 export function checkReadPermissionForTool(
   tool: Tool,
   input: { [key: string]: unknown },
@@ -1170,8 +1148,6 @@ export function checkReadPermissionForTool(
 }
 
 /**
- * Permission result for write permission for the specified tool & tool input.
- *
  * @param precomputedPathsToCheck - Optional cached result of
  *   `getPathsForPermissionCheck(tool.getPath(input))`. Callers MUST derive this
  *   from the same `tool` and `input` in the same synchronous frame — `path` is
@@ -1473,10 +1449,6 @@ export function generateSuggestions(
     : []
 }
 
-/**
- * Check if a path is an internal path that can be edited without permission.
- * Returns a PermissionResult - either 'allow' if matched, or 'passthrough' to continue checking.
- */
 export function checkEditableInternalPath(
   absolutePath: string,
   input: { [key: string]: unknown },
@@ -1563,10 +1535,6 @@ export function checkEditableInternalPath(
   return { behavior: 'passthrough', message: '' }
 }
 
-/**
- * Check if a path is an internal path that can be read without permission.
- * Returns a PermissionResult - either 'allow' if matched, or 'passthrough' to continue checking.
- */
 export function checkReadableInternalPath(
   absolutePath: string,
   input: { [key: string]: unknown },

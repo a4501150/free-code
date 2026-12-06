@@ -5,45 +5,6 @@ import type { ThemeName } from 'src/utils/theme.js'
 import { stringWidth } from '../../ink/stringWidth.js'
 import { Box, NoSelect, Text, useTheme, wrapText } from '../../ink.js'
 
-/*
- * StructuredDiffFallback Component: Word-Level Diff Highlighting Example
- *
- * This component shows diff changes with word-level highlighting. Here's a walkthrough:
- *
- * Example:
- * ```
- * // Original code
- * function oldName(param) {
- *   return param.oldProperty;
- * }
- *
- * // Changed code
- * function newName(param) {
- *   return param.newProperty;
- * }
- * ```
- *
- * Processing flow:
- * 1. Component receives a patch with lines including '+' and '-' prefixes
- * 2. Lines are transformed into objects with type (add/remove/nochange)
- * 3. Related add/remove lines are paired (e.g., oldName with newName)
- * 4. Word-level diffing identifies specific changed parts:
- *    [
- *      { value: 'function ', added: undefined, removed: undefined },  // Common
- *      { value: 'oldName', removed: true },                           // Removed
- *      { value: 'newName', added: true },                             // Added
- *      { value: '(param) {', added: undefined, removed: undefined }   // Common
- *    ]
- * 5. Renders with enhanced highlighting:
- *    - Common parts are shown normally
- *    - Removed words get a darker red background
- *    - Added words get a darker green background
- *
- * This produces a visually clear diff where users can see exactly which words
- * changed rather than just which lines were modified.
- */
-
-// Define DiffLine interface to be used throughout the file
 interface DiffLine {
   code: string
   type: 'add' | 'remove' | 'nochange'
@@ -53,7 +14,6 @@ interface DiffLine {
   matchedLine?: DiffLine
 }
 
-// Line object type for internal functions
 export interface LineObject {
   code: string
   i: number
@@ -63,7 +23,6 @@ export interface LineObject {
   matchedLine?: LineObject
 }
 
-// Type for word-level diff parts
 interface DiffPart {
   added?: boolean
   removed?: boolean
@@ -99,7 +58,6 @@ export function StructuredDiffFallback({
   )
 }
 
-// Transform lines to line objects with type information
 export function transformLinesToObjects(lines: string[]): LineObject[] {
   return lines.map(code => {
     if (code.startsWith('+')) {
@@ -127,7 +85,6 @@ export function transformLinesToObjects(lines: string[]): LineObject[] {
   })
 }
 
-// Group adjacent add/remove lines for word-level diffing
 export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
   const processedLines: LineObject[] = []
   let i = 0
@@ -144,7 +101,6 @@ export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
       const removeLines: LineObject[] = [current]
       let j = i + 1
 
-      // Collect consecutive remove lines
       while (j < lineObjects.length && lineObjects[j]?.type === 'remove') {
         const line = lineObjects[j]
         if (line) {
@@ -153,7 +109,6 @@ export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
         j++
       }
 
-      // Check if there are add lines following the remove lines
       const addLines: LineObject[] = []
       while (j < lineObjects.length && lineObjects[j]?.type === 'add') {
         const line = lineObjects[j]
@@ -163,12 +118,10 @@ export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
         j++
       }
 
-      // If we have both remove and add lines, perform word-level diffing
       if (removeLines.length > 0 && addLines.length > 0) {
         // For word diffing, we'll compare each pair of lines or the closest available match
         const pairCount = Math.min(removeLines.length, addLines.length)
 
-        // Add paired lines with word diff info
         for (let k = 0; k < pairCount; k++) {
           const removeLine = removeLines[k]
           const addLine = addLines[k]
@@ -177,26 +130,21 @@ export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
             removeLine.wordDiff = true
             addLine.wordDiff = true
 
-            // Store the matched pair for later word diffing
             removeLine.matchedLine = addLine
             addLine.matchedLine = removeLine
           }
         }
 
-        // Add all remove lines (both paired and unpaired)
         processedLines.push(...removeLines.filter(Boolean))
 
-        // Then add all add lines (both paired and unpaired)
         processedLines.push(...addLines.filter(Boolean))
 
         i = j // Skip all the lines we've processed
       } else {
-        // No matching add lines, just add the current remove line
         processedLines.push(current)
         i++
       }
     } else {
-      // Not a remove line, just add it
       processedLines.push(current)
       i++
     }
@@ -205,7 +153,6 @@ export function processAdjacentLines(lineObjects: LineObject[]): LineObject[] {
   return processedLines
 }
 
-// Calculate word-level diffs between two text strings
 export function calculateWordDiffs(
   oldText: string,
   newText: string,
@@ -217,7 +164,6 @@ export function calculateWordDiffs(
   return result
 }
 
-// Process word-level diffs with manual wrapping support
 function generateWordDiffElements(
   item: DiffLine,
   width: number,
@@ -238,7 +184,6 @@ function generateWordDiffElements(
 
   const wordDiffs = calculateWordDiffs(removedLineText, addedLineText)
 
-  // Check if we should use word-level diffing
   const totalLength = removedLineText.length + addedLineText.length
   const changedLength = wordDiffs
     .filter(part => part.added || part.removed)
@@ -249,7 +194,6 @@ function generateWordDiffElements(
     return null // Fall back to standard rendering for major changes
   }
 
-  // Calculate available width for content
   const diffPrefix = type === 'add' ? '+' : '-'
   const diffPrefixWidth = diffPrefix.length
   const availableContentWidth = Math.max(
@@ -257,14 +201,12 @@ function generateWordDiffElements(
     width - maxWidth - 1 - diffPrefixWidth,
   )
 
-  // Manually wrap the word diff parts with better space efficiency
   const wrappedLines: { content: React.ReactNode[]; contentWidth: number }[] =
     []
   let currentLine: React.ReactNode[] = []
   let currentLineWidth = 0
 
   wordDiffs.forEach((part, partIndex) => {
-    // Determine if this part should be shown for this line type
     let shouldShow = false
     let partBgColor: 'diffAddedWord' | 'diffRemovedWord' | undefined
 
@@ -286,14 +228,12 @@ function generateWordDiffElements(
 
     if (!shouldShow) return
 
-    // Use wrapText to wrap this individual part if it's long
     const partWrapped = wrapText(part.value, availableContentWidth, 'wrap')
     const partLines = partWrapped.split('\n')
 
     partLines.forEach((partLine, lineIdx) => {
       if (!partLine) return
 
-      // Check if we need to start a new line
       if (
         lineIdx > 0 ||
         currentLineWidth + stringWidth(partLine) > availableContentWidth
@@ -325,7 +265,6 @@ function generateWordDiffElements(
     wrappedLines.push({ content: currentLine, contentWidth: currentLineWidth })
   }
 
-  // Render each wrapped line as a separate Text element
   return wrappedLines.map(({ content, contentWidth }, lineIndex) => {
     const key = `${type}-${i}-${lineIndex}`
     const lineBgColor =
@@ -341,7 +280,6 @@ function generateWordDiffElements(
       (lineNum !== undefined
         ? lineNum.toString().padStart(maxWidth)
         : ' '.repeat(maxWidth)) + ' '
-    // Calculate padding to fill the entire terminal width
     const usedWidth = lineNumStr.length + diffPrefixWidth + contentWidth
     const padding = Math.max(0, width - usedWidth)
 
@@ -380,24 +318,18 @@ function formatDiff(
   // Ensure width is at least 1 to prevent rendering issues with very narrow terminals
   const safeWidth = Math.max(1, Math.floor(width))
 
-  // Step 1: Transform lines to line objects with type information
   const lineObjects = transformLinesToObjects(lines)
 
-  // Step 2: Group adjacent add/remove lines for word-level diffing
   const processedLines = processAdjacentLines(lineObjects)
 
-  // Step 3: Number the diff lines
   const ls = numberDiffLines(processedLines, startingLineNumber)
 
-  // Find max line number width for alignment
   const maxLineNumber = Math.max(...ls.map(({ i }) => i), 0)
   const maxWidth = Math.max(maxLineNumber.toString().length + 1, 0)
 
-  // Step 4: Render formatting
   return ls.flatMap((item): React.ReactNode[] => {
     const { type, code, i, wordDiff, matchedLine } = item
 
-    // Handle word-level diffing for add/remove pairs
     if (wordDiff && matchedLine) {
       const wordDiffElements = generateWordDiffElements(
         item,
@@ -407,8 +339,8 @@ function formatDiff(
         overrideTheme,
       )
 
-      // word-diff might refuse (e.g. due to lines being substantially different) in which
-      // case we'll fall through to normal renderin gbelow
+      // word-diff might refuse (e.g. lines substantially different), falling
+      // through to normal rendering below
       if (wordDiffElements !== null) {
         return wordDiffElements
       }
@@ -432,7 +364,6 @@ function formatDiff(
           ? lineNum.toString().padStart(maxWidth)
           : ' '.repeat(maxWidth)) + ' '
       const sigil = type === 'add' ? '+' : type === 'remove' ? '-' : ' '
-      // Calculate padding to fill the entire terminal width
       const contentWidth = lineNumStr.length + 1 + stringWidth(line) // lineNum + sigil + code
       const padding = Math.max(0, safeWidth - contentWidth)
 
@@ -496,7 +427,6 @@ export function numberDiffLines(
       matchedLine,
     }
 
-    // Update counters based on change type
     switch (type) {
       case 'nochange':
         i++

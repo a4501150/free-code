@@ -175,7 +175,6 @@ import {
   withRetry,
 } from './withRetry.js'
 
-// Define a type that represents valid JSON values
 type JsonValue = string | number | boolean | null | JsonObject | JsonArray
 type JsonObject = { [key: string]: JsonValue }
 type JsonArray = JsonValue[]
@@ -200,7 +199,6 @@ export function getExtraBodyParams(): JsonObject {
 }
 
 export function getPromptCachingEnabled(model: string): boolean {
-  // Global disable takes precedence
   if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING)) return false
 
   // Per-provider caching: if the provider's cache type is 'none' or
@@ -209,7 +207,6 @@ export function getPromptCachingEnabled(model: string): boolean {
   const cacheType = getProviderRegistry().getProviderCacheType(model)
   if (cacheType === 'none' || cacheType === 'automatic-prefix') return false
 
-  // Check if we should disable for small/fast model
   if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_HAIKU)) {
     const utilityModel = getUtilityModel()
     if (model === utilityModel) return false
@@ -217,12 +214,10 @@ export function getPromptCachingEnabled(model: string): boolean {
 
   const bareModel = stripProviderPrefix(model).toLowerCase()
 
-  // Check if we should disable for Sonnet models
   if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_SONNET)) {
     if (bareModel.includes('sonnet')) return false
   }
 
-  // Check if we should disable for Opus models
   if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_OPUS)) {
     if (bareModel.includes('opus')) return false
   }
@@ -233,10 +228,6 @@ export function getPromptCachingEnabled(model: string): boolean {
 import { getCacheControl } from '../../utils/cacheControl.js'
 export { getCacheControl }
 
-/**
- * Configure effort parameters for API request.
- *
- */
 function configureEffortParams(
   effortValue: EffortValue | undefined,
   outputConfig: OutputConfig,
@@ -294,7 +285,6 @@ export function getAPIMetadata() {
     user_id: jsonStringify({
       ...extra,
       device_id: getOrCreateUserID(),
-      // Only include OAuth account UUID when actively using OAuth authentication
       account_uuid: getOauthAccountInfo()?.accountUuid ?? '',
       session_id: getSessionId(),
     }),
@@ -374,7 +364,6 @@ export async function verifyApiKey(
   apiKey: string,
   isNonInteractiveSession: boolean,
 ): Promise<boolean> {
-  // Skip API verification if running in print mode (isNonInteractiveSession)
   if (isNonInteractiveSession) {
     return true
   }
@@ -441,7 +430,6 @@ export async function verifyApiKey(
       error = errorFromRetry.originalError
     }
     logError(error)
-    // Check for authentication error
     if (
       (error instanceof DomainTransportError &&
         error.normalized.kind === 'auth') ||
@@ -738,11 +726,6 @@ function isRetryableMidStreamError(error: unknown): boolean {
   }
 }
 
-/**
- * Helper generator for non-streaming API requests.
- * Encapsulates the common pattern of creating a withRetry generator,
- * iterating to yield system messages, and returning the final domain response.
- */
 export async function* executeNonStreamingRequest(
   clientOptions: { model: string; source: string },
   retryOptions: {
@@ -1032,9 +1015,6 @@ async function* queryModel(
 
   queryCheckpoint('query_tool_schema_build_end')
 
-  // Normalize messages before building system prompt (needed for fingerprinting)
-  // Instrumentation: Track message count before normalization
-
   queryCheckpoint('query_message_normalization_start')
   // Full pool, not filteredTools: cataloged tools still have tool_use blocks
   // in the history that must keep rendering.
@@ -1066,7 +1046,6 @@ async function* queryModel(
   // tool_uses and strips orphaned tool_results referencing non-existent tool_uses.
   messagesForAPI = ensureToolResultPairing(messagesForAPI)
 
-  // Strip excess media items before making the API call.
   // The API rejects requests with >100 media items but returns a confusing error.
   // Rather than erroring (which is hard to recover from in Cowork/CCD), we
   // silently drop the oldest media items to stay within the limit.
@@ -1074,8 +1053,6 @@ async function* queryModel(
     messagesForAPI,
     API_MAX_MEDIA_PER_REQUEST,
   )
-
-  // Instrumentation: Track message count after normalization
 
   // Compute fingerprint from first user message for attribution.
   // Must run before injecting synthetic messages so the fingerprint reflects
@@ -1100,9 +1077,6 @@ async function* queryModel(
     querySource: options.querySource,
   })
 
-  // Build minimal context for detailed tracing (when beta tracing is enabled)
-  // Note: The actual new_context message extraction is done in sessionTracing.ts using
-  // hash-based tracking per querySource (agent) from the messagesForAPI array
   const extraToolSchemas = [...(options.extraToolSchemas ?? [])]
   const allTools: DomainToolDefinition[] = [...toolSchemas, ...extraToolSchemas]
 
@@ -1147,8 +1121,6 @@ async function* queryModel(
       }
     : undefined
 
-  // Capture the span so we can pass it to endLLMRequestSpan later
-  // This ensures responses are matched to the correct request when multiple requests run in parallel
   const llmSpan = startLLMRequestSpan(
     options.model,
     newContext,
@@ -1249,7 +1221,6 @@ async function* queryModel(
       ? (options.temperatureOverride ?? 1)
       : undefined
 
-    // Build extra body params (excluding output_config which we handle separately)
     const { output_config: _oc, ...restExtraBody } = extraBodyParams
 
     const domainRequest: DomainMessageRequest = {
@@ -1292,8 +1263,6 @@ async function* queryModel(
       retryContext.model,
       intent,
     )
-    // Capture the betas actually sent, including the dynamically added
-    // ones, so we can log and send them to telemetry.
     lastRequestBetas =
       domainRequest.betas ??
       (domainRequest.extraBody?.anthropic_beta as string[] | undefined)
@@ -1378,7 +1347,6 @@ async function* queryModel(
             headlessProfilerCheckpoint('api_request_sent')
           }
 
-          // Route through the provider adapter's createStream
           const adapter = getAdapterForModel(options.model)
           const provider = resolveProviderForModel(options.model)
           // biome-ignore lint/plugin: main conversation loop handles attribution separately
@@ -1407,14 +1375,12 @@ async function* queryModel(
       do {
         e = await generator.next()
 
-        // yield API error messages (DomainStreamingResponse has 'stream' property, error messages don't)
         if (!('stream' in e.value)) {
           yield e.value
         }
       } while (!e.done)
       const streamingResponse = e.value as DomainStreamingResponse
 
-      // reset state
       newMessages.length = 0
       providerConfirmedMessages.length = 0
       ttftMs = 0
@@ -1485,7 +1451,6 @@ async function* queryModel(
       resetStreamIdleTimer()
 
       try {
-        // stream in and accumulate state
         let isFirstChunk = true
         let lastEventTime: number | null = null // Set after first chunk to avoid measuring TTFB as a stall
         const STALL_THRESHOLD_MS = 30_000 // 30 seconds
@@ -1701,7 +1666,6 @@ async function* queryModel(
                 )
               }
 
-              // Update cost
               const costUSDForPart = calculateUSDCost(resolvedModel, usage)
               costUSD += addToTotalSessionCost(
                 costUSDForPart,
@@ -1717,13 +1681,8 @@ async function* queryModel(
                 yield refusalMessage
               }
 
-              // Note: `max_tokens` and `model_context_window_exceeded` used
-              // to emit synthetic "API Error: ..." assistant messages here,
-              // which fed an auto-retry + multi-turn recovery loop. That was
-              // wrong — the harness was compensating for its own silent 8k
-              // clobber of the user's configured max_tokens. Now we respect
-              // the user's `maxOutputTokens` setting and pass these stop
-              // reasons through on the real assistant message's
+              // `max_tokens` and `model_context_window_exceeded` pass their
+              // stop reasons through on the real assistant message's
               // `message.stop_reason`. UI + subagent finalize read it from
               // there; no synthetic error, no auto-retry.
               break
@@ -1739,7 +1698,6 @@ async function* queryModel(
             ...(part.type === 'message_start' ? { ttftMs } : undefined),
           }
         }
-        // Clear the idle timeout watchdog now that the stream loop has exited
         clearStreamIdleTimers()
 
         // If the stream was aborted by our idle timeout watchdog, fall back to
@@ -1785,7 +1743,6 @@ async function* queryModel(
           throw new Error('Stream ended without receiving any events')
         }
 
-        // Log summary if any stalls occurred during streaming
         if (stallCount > 0) {
           logForDebugging(
             `Streaming completed with ${stallCount} stall(s), total stall time: ${(totalStallTime / 1000).toFixed(1)}s`,
@@ -1793,7 +1750,6 @@ async function* queryModel(
           )
         }
 
-        // Check if the cache actually broke based on response tokens
         void checkResponseForCacheBreak(
           options.querySource,
           usage.cache_read_input_tokens,
@@ -1803,7 +1759,6 @@ async function* queryModel(
           streamRequestId,
         )
 
-        // Process headers from the domain streaming response
         const dsr = domainStreamResponse as DomainStreamingResponse | undefined
         if (dsr?.responseHeaders) {
           const headersObj = new Headers(dsr.responseHeaders)
@@ -1979,7 +1934,6 @@ async function* queryModel(
       }
 
       try {
-        // Fall back to non-streaming mode
         const result = yield* executeNonStreamingRequest(
           { model: options.model, source: options.querySource },
           {
@@ -2023,10 +1977,7 @@ async function* queryModel(
         newMessages.push(m)
         fallbackMessage = m
         yield m
-
-        // Continue to success logging below
       } catch (fallbackError) {
-        // Fallback also failed, handle as normal error
         logForDebugging(
           `Non-streaming fallback also failed: ${errorMessage(fallbackError)}`,
           { level: 'error' },
@@ -2047,7 +1998,6 @@ async function* queryModel(
         return
       }
     } else {
-      // Original error handling for non-404 errors
       logForDebugging(`Error in API request: ${errorMessage(errorFromRetry)}`, {
         level: 'error',
       })
@@ -2132,8 +2082,6 @@ async function* queryModel(
       costUSD,
       queryTracking: options.queryTracking,
       permissionMode: permissionContext.mode,
-      // Pass newMessages for beta tracing - extraction happens in logging.ts
-      // only when beta tracing is enabled
       newMessages,
       llmSpan,
       requestSetupMs: start - startIncludingRetries,
@@ -2144,7 +2092,6 @@ async function* queryModel(
     })
   })
 
-  // Defensive: also release on normal completion (no-op if finally already ran).
   releaseStreamResources()
 }
 
@@ -2216,10 +2163,6 @@ export function updateUsage(
   }
 }
 
-/**
- * Accumulates usage from one message into a total usage object.
- * Used to track cumulative usage across multiple assistant turns.
- */
 export function accumulateUsage(
   totalUsage: Readonly<NonNullableUsage>,
   messageUsage: Readonly<NonNullableUsage>,
@@ -2255,7 +2198,6 @@ export function accumulateUsage(
   }
 }
 
-// Exported for testing cache breakpoint placement
 export function addCacheBreakpoints(
   messages: (UserMessage | AssistantMessage)[],
   enablePromptCaching: boolean,
@@ -2320,10 +2262,6 @@ export function buildSystemPromptBlocks(
 
 type HaikuOptions = Omit<Options, 'model' | 'getToolPermissionContext'>
 
-/**
- * Side query on the configured utility model (the name predates the model
- * being configurable) through the same pipeline as queryWithModel.
- */
 export function queryHaiku(params: {
   systemPrompt: SystemPrompt
   userPrompt: string
@@ -2339,11 +2277,6 @@ export function queryHaiku(params: {
 
 type QueryWithModelOptions = Omit<Options, 'getToolPermissionContext'>
 
-/**
- * Query a specific model through the Claude Code infrastructure.
- * This goes through the full query pipeline including proper authentication,
- * betas, and headers - unlike direct API calls.
- */
 export async function queryWithModel({
   systemPrompt = asSystemPrompt([]),
   userPrompt,
@@ -2401,12 +2334,7 @@ export async function queryWithModel({
 export const MAX_NON_STREAMING_TOKENS = 64_000
 
 /**
- * Adjusts thinking budget when max_tokens is capped for non-streaming fallback.
  * Ensures the API constraint: max_tokens > thinking.budget_tokens
- *
- * @param params - The parameters that will be sent to the API
- * @param maxTokensCap - The maximum allowed tokens (MAX_NON_STREAMING_TOKENS)
- * @returns Adjusted parameters with thinking budget capped if needed
  */
 export function adjustDomainRequestForNonStreaming(
   request: DomainMessageRequest,

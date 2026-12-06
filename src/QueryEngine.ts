@@ -800,8 +800,7 @@ export class QueryEngine {
 
           if (message.attachment.type === 'structured_output') {
             structuredOutputFromTool = message.attachment.data
-          }
-          else if (message.attachment.type === 'max_turns_reached') {
+          } else if (message.attachment.type === 'max_turns_reached') {
             if (persistSession) {
               if (
                 isEnvTruthy(process.env.CLAUDE_CODE_EAGER_FLUSH) ||
@@ -986,7 +985,7 @@ export class QueryEngine {
       }
     }
 
-      // response (via yield* handleStopHooks in query.ts). Since stop hooks push
+    // response (via yield* handleStopHooks in query.ts). Since stop hooks push
     // response (via yield* handleStopHooks in query.ts). Since #23537 pushes
     // those to `messages` inline, last(messages) can be a progress/attachment
     // instead of the assistant — which makes textResult extraction below
@@ -1038,7 +1037,7 @@ export class QueryEngine {
         uuid: randomUUID(),
         // Diagnostic prefix: these are what isResultSuccessful() checks — if
         // the result type isn't assistant-with-text/thinking or user-with-
-      // errors[] is turn-scoped via the watermark; it does not dump the
+        // errors[] is turn-scoped via the watermark; it does not dump the
         // errors[] is turn-scoped via the watermark; previously it dumped the
         // entire process's logError buffer (ripgrep timeouts, ENOENT, etc).
         errors: (() => {

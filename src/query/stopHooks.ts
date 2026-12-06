@@ -108,7 +108,6 @@ export async function* handleStopHooks(
       toolUseContext.agentType,
     )
 
-    // Consume all progress messages and get blocking errors
     let stopHookToolUseID = ''
     let hookCount = 0
     let preventedContinuation = false
@@ -120,11 +119,9 @@ export async function* handleStopHooks(
     for await (const result of generator) {
       if (result.message) {
         yield result.message
-        // Track toolUseID from progress messages and count hooks
         if (result.message.type === 'progress' && result.message.toolUseID) {
           stopHookToolUseID = result.message.toolUseID
           hookCount++
-          // Extract hook command and prompt text from progress data
           const progressData = result.message.data as HookProgress
           if (progressData.command) {
             hookInfos.push({
@@ -133,7 +130,6 @@ export async function* handleStopHooks(
             })
           }
         }
-        // Track errors and output from attachments
         if (result.message.type === 'attachment') {
           const attachment = result.message.attachment
           if (
@@ -151,7 +147,6 @@ export async function* handleStopHooks(
               hookErrors.push(attachment.content)
               hasOutput = true
             } else if (attachment.type === 'hook_success') {
-              // Check if successful hook produced any stdout/stderr
               if (
                 (attachment.stdout && attachment.stdout.trim()) ||
                 (attachment.stderr && attachment.stderr.trim())
@@ -182,14 +177,11 @@ export async function* handleStopHooks(
         blockingErrors.push(userMessage)
         yield userMessage
         hasOutput = true
-        // Add to hookErrors so it appears in the summary
         hookErrors.push(result.blockingError.blockingError)
       }
-      // Check if hook wants to prevent continuation
       if (result.preventContinuation) {
         preventedContinuation = true
         stopReason = result.stopReason || 'Stop hook prevented continuation'
-        // Create attachment to track the stopped continuation (for structured data)
         yield createAttachmentMessage({
           type: 'hook_stopped_continuation',
           message: stopReason,
@@ -199,7 +191,6 @@ export async function* handleStopHooks(
         })
       }
 
-      // Check if we were aborted during hook execution
       if (toolUseContext.abortController.signal.aborted) {
         yield createUserInterruptionMessage({
           toolUse: false,
@@ -208,7 +199,6 @@ export async function* handleStopHooks(
       }
     }
 
-    // Create summary system message if hooks ran
     if (hookCount > 0) {
       yield createStopHookSummaryMessage(
         hookCount,
@@ -239,7 +229,6 @@ export async function* handleStopHooks(
       return { blockingErrors: [], preventContinuation: true }
     }
 
-    // Collect blocking errors from stop hooks
     if (blockingErrors.length > 0) {
       return { blockingErrors, preventContinuation: false }
     }

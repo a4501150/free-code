@@ -28,10 +28,6 @@ function hljs(): HLJSApi {
 import { stringWidth } from '../../ink/stringWidth.js'
 import { logError } from '../../utils/log.js'
 
-// ---------------------------------------------------------------------------
-// Public API types (match vendor/color-diff-src/index.d.ts)
-// ---------------------------------------------------------------------------
-
 export type Hunk = {
   oldStart: number
   oldLines: number
@@ -50,10 +46,6 @@ export type NativeModule = {
   ColorFile: typeof ColorFile
   getSyntaxTheme: (themeName: string) => SyntaxTheme
 }
-
-// ---------------------------------------------------------------------------
-// Color / ANSI escape helpers
-// ---------------------------------------------------------------------------
 
 type Color = { r: number; g: number; b: number; a: number }
 type Style = { foreground: Color; background: Color }
@@ -117,7 +109,6 @@ function colorToEscape(c: Color, fg: boolean, mode: ColorMode): string {
     if (idx < 16) return `\x1b[${(fg ? 90 : 100) + (idx - 8)}m`
     return `\x1b[${fg ? 38 : 48};5;${idx}m`
   }
-  // alpha=1: terminal default
   if (c.a === 1) return fg ? '\x1b[39m' : '\x1b[49m'
 
   const codeType = fg ? 38 : 48
@@ -143,10 +134,6 @@ function asTerminalEscaped(
   }
   return out + RESET
 }
-
-// ---------------------------------------------------------------------------
-// Theme
-// ---------------------------------------------------------------------------
 
 type Marker = '+' | '-' | ' '
 
@@ -313,7 +300,6 @@ function buildTheme(themeName: string, mode: ColorMode): Theme {
     }
   }
 
-  // light
   const fg = rgb(51, 51, 51)
   const deleteLine = rgb(255, 220, 220)
   const deleteWord = rgb(255, 199, 199)
@@ -381,10 +367,6 @@ function decorationColor(marker: Marker, theme: Theme): Color {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Syntax highlighting via highlight.js
-// ---------------------------------------------------------------------------
-
 // hljs 10.x uses `kind`; 11.x uses `scope`. Handle both.
 type HljsNode = {
   scope?: string
@@ -409,7 +391,6 @@ function detectLanguage(
   const base = basename(filePath)
   const ext = extname(filePath).slice(1)
 
-  // Filename-based lookup (handles Dockerfile, Makefile, CMakeLists.txt, etc.)
   const stem = base.split('.')[0] ?? ''
   const byName = FILENAME_LANGS[base] ?? FILENAME_LANGS[stem]
   if (byName && hljs().getLanguage(byName)) return byName
@@ -523,10 +504,6 @@ function highlightLine(
   return blocks
 }
 
-// ---------------------------------------------------------------------------
-// Word diff
-// ---------------------------------------------------------------------------
-
 type Range = { start: number; end: number }
 
 const CHANGE_THRESHOLD = 0.4
@@ -621,10 +598,6 @@ function wordDiffStrings(oldStr: string, newStr: string): [Range[], Range[]] {
   return [oldRanges, newRanges]
 }
 
-// ---------------------------------------------------------------------------
-// Highlight (per-line transform pipeline)
-// ---------------------------------------------------------------------------
-
 type Highlight = {
   marker: Marker | null
   lineNumber: number
@@ -662,7 +635,6 @@ function wrapText(h: Highlight, width: number, theme: Theme): void {
         const remaining = width - curW
         let bytePos = 0
         let accW = 0
-        // iterate by codepoint
         for (const ch of text) {
           const cw = charWidth(ch)
           if (accW + cw > remaining) break
@@ -811,10 +783,6 @@ function intoLines(
   return h.lines.map(line => asTerminalEscaped(line, mode, skipBg, dim))
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
 function maxLineNumber(hunk: Hunk): number {
   const oldEnd = Math.max(0, hunk.oldStart + hunk.oldLines - 1)
   const newEnd = Math.max(0, hunk.newStart + hunk.newLines - 1)
@@ -858,7 +826,6 @@ export class ColorDiff {
     let newLine = this.hunk.newStart
     const effectiveWidth = Math.max(1, width - maxDigits - 2 - 1)
 
-    // First pass: assign markers + line numbers
     type Entry = { lineNumber: number; marker: Marker; code: string }
     const entries: Entry[] = this.hunk.lines.map(rawLine => {
       const marker = parseMarker(rawLine.slice(0, 1))
@@ -894,7 +861,6 @@ export class ColorDiff {
       }
     }
 
-    // Second pass: highlight + transform pipeline
     const out: string[] = []
     for (let i = 0; i < entries.length; i++) {
       const { lineNumber, marker, code } = entries[i]!

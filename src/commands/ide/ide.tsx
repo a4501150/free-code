@@ -179,12 +179,10 @@ export async function call(
     onChangeDynamicMcpConfig,
   } = context
 
-  // Handle 'open' argument
   if (args?.trim() === 'open') {
     const worktreeSession = getCurrentWorktreeSession()
     const targetPath = worktreeSession ? worktreeSession.worktreePath : getCwd()
 
-    // Detect available IDEs
     const detectedIDEs = await detectIDEs(true)
     const availableIDEs = detectedIDEs.filter(ide => ide.isValid)
 
@@ -193,7 +191,6 @@ export async function call(
       return null
     }
 
-    // Return IDE selection component
     return (
       <IDEOpenSelection
         availableIDEs={availableIDEs}
@@ -203,13 +200,11 @@ export async function call(
             return
           }
 
-          // Try to open the project in the selected IDE
           if (
             selectedIDE.name.toLowerCase().includes('vscode') ||
             selectedIDE.name.toLowerCase().includes('cursor') ||
             selectedIDE.name.toLowerCase().includes('windsurf')
           ) {
-            // VS Code-based IDEs
             const { code } = await execFileNoThrow('code', [targetPath])
             if (code === 0) {
               onDone(
@@ -240,7 +235,6 @@ export async function call(
 
   const detectedIDEs = await detectIDEs(true)
 
-  // If no IDEs with extensions detected, check for running IDEs and offer to install
   if (
     detectedIDEs.length === 0 &&
     context.onInstallIDEExtension &&
@@ -264,7 +258,6 @@ export async function call(
     }
 
     if (runningIDEs.length > 1) {
-      // Show selector when multiple IDEs are running
       return (
         <RunningIDESelector
           runningIDEs={runningIDEs}

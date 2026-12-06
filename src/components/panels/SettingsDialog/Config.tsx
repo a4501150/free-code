@@ -1174,6 +1174,7 @@ export function Config({
       label: 'Language',
       value: currentLanguage ?? 'Default (English)',
       type: 'managedEnum' as const,
+      onChange: () => {},
     },
     {
       id: 'editorMode',

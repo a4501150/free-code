@@ -16,7 +16,6 @@ export function IdeStatusIndicator({
 }: IdeStatusIndicatorProps): React.ReactNode {
   const { status: ideStatus } = useIdeConnectionStatus(mcpClients)
 
-  // Check if we should show the IDE selection indicator
   const shouldShowIdeSelection =
     ideStatus === 'connected' &&
     (ideSelection?.filePath ||

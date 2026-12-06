@@ -41,13 +41,11 @@ export function useInputBuffer({
     ) => {
       const now = Date.now()
 
-      // Clear any pending push
       if (pendingPush.current) {
         clearTimeout(pendingPush.current)
         pendingPush.current = null
       }
 
-      // Debounce rapid changes
       if (now - lastPushTime.current < debounceMs) {
         pendingPush.current = setTimeout(
           pushToBuffer,
@@ -72,13 +70,11 @@ export function useInputBuffer({
           return newBuffer
         }
 
-        // Add new entry
         const updatedBuffer = [
           ...newBuffer,
           { text, cursorOffset, pastedContents, timestamp: now },
         ]
 
-        // Limit buffer size
         if (updatedBuffer.length > maxBufferSize) {
           return updatedBuffer.slice(-maxBufferSize)
         }
@@ -86,7 +82,6 @@ export function useInputBuffer({
         return updatedBuffer
       })
 
-      // Update current index to point to the new entry
       setCurrentIndex(prev => {
         const newIndex = prev >= 0 ? prev + 1 : buffer.length
         return Math.min(newIndex, maxBufferSize - 1)

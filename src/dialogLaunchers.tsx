@@ -1,10 +1,7 @@
 /**
  * Thin launchers for one-off dialog JSX sites in main.tsx.
  * Each launcher renders its component and wires the `done` callback
- * identically to the original inline call site. Zero behavior change.
- *
- * Part of the main.tsx React/JSX extraction effort. See sibling PRs
- * perf/extract-interactive-helpers and perf/launch-repl.
+ * identically to the original inline call site.
  */
 import React from 'react'
 import { App } from './components/App.js'
@@ -30,8 +27,7 @@ import type { ValidationError } from './utils/settings/validation.js'
 type ResumeConversationProps = React.ComponentProps<typeof ResumeConversation>
 
 /**
- * Site ~3173: SnapshotUpdateDialog (agent memory snapshot update prompt).
- * Original callback wiring: onComplete={done}, onCancel={() => done('keep')}.
+ * SnapshotUpdateDialog (agent memory snapshot update prompt).
  */
 export async function launchSnapshotUpdateDialog(
   root: Root,
@@ -53,8 +49,7 @@ export async function launchSnapshotUpdateDialog(
 }
 
 /**
- * Site ~3250: InvalidSettingsDialog (settings validation errors).
- * Original callback wiring: onContinue={done}, onExit passed through from caller.
+ * InvalidSettingsDialog (settings validation errors).
  */
 export async function launchInvalidSettingsDialog(
   root: Root,
@@ -96,7 +91,7 @@ export async function launchResumeSessionConflictDialog(
 }
 
 /**
- * Site ~4903: ResumeConversation mount (interactive session picker).
+ * ResumeConversation mount (interactive session picker).
  * Uses renderAndRun, NOT showSetupDialog. Wraps in <App><KeybindingSetup>.
  */
 export async function launchResumeChooser(

@@ -20,7 +20,5 @@
  * ```
  */
 
-// Parser
 export { Parser } from './termio/parser.js'
-// Types
 export type { Color, NamedColor, TextStyle } from './termio/types.js'

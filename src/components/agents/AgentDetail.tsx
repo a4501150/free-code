@@ -27,10 +27,8 @@ export function AgentDetail({ agent, tools, onBack }: Props): React.ReactNode {
   const filePath = getActualRelativeAgentFilePath(agent)
   const backgroundColor = getAgentColor(agent.agentType)
 
-  // Handle Esc to go back
   useKeybinding('confirm:no', onBack, { context: 'Confirmation' })
 
-  // Handle Enter to go back
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'return') {
       e.preventDefault()

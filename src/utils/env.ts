@@ -135,7 +135,6 @@ function detectTerminal(): string | null {
   }
 
   if (process.env.TERMINAL_EMULATOR === 'JetBrains-JediTerm') {
-    // For macOS, bundle ID detection above already handles JetBrains IDEs
     if (process.platform === 'darwin') return 'pycharm'
 
     return 'pycharm'
@@ -256,8 +255,7 @@ export const detectDeploymentEnvironment = memoize((): string => {
   if (process.env.KUBERNETES_SERVICE_HOST) return 'kubernetes'
   try {
     if (getFsImplementation().existsSync('/.dockerenv')) return 'docker'
-  } catch {
-  }
+  } catch {}
 
   if (env.platform === 'darwin') return 'unknown-darwin'
   if (env.platform === 'linux') return 'unknown-linux'

@@ -31,7 +31,6 @@ export function AsyncAgentDetailDialog({
 }: Props): React.ReactNode {
   const [theme] = useTheme()
 
-  // Get tools for rendering activity messages
   const tools = useMemo(() => getTools(getEmptyToolPermissionContext()), [])
 
   const elapsedTime = useElapsedTime(
@@ -88,7 +87,6 @@ export function AsyncAgentDetailDialog({
     </Text>
   )
 
-  // Build subtitle with status and stats
   const subtitle = (
     <Text>
       {agent.status !== 'running' && (

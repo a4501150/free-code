@@ -33,14 +33,11 @@ export const MCPTool = buildTool({
   isOpenWorld() {
     return false
   },
-  // Overridden in mcpClient.ts
   name: 'mcp',
   maxResultSizeChars: 100_000,
-  // Overridden in mcpClient.ts
   async description() {
     return DESCRIPTION
   },
-  // Overridden in mcpClient.ts
   async prompt() {
     return PROMPT
   },
@@ -50,7 +47,6 @@ export const MCPTool = buildTool({
   get outputSchema(): OutputSchema {
     return outputSchema
   },
-  // Overridden in mcpClient.ts
   async call() {
     return {
       data: '',
@@ -63,7 +59,6 @@ export const MCPTool = buildTool({
     }
   },
   renderToolUseMessage,
-  // Overridden in mcpClient.ts
   userFacingName: () => 'mcp',
   renderToolUseProgressMessage,
   renderToolResultMessage,

@@ -29,9 +29,7 @@ export async function copyAnsiToClipboard(
 
     try {
       await unlink(pngPath)
-    } catch {
-      // Ignore cleanup errors
-    }
+    } catch {}
 
     return result
   } catch (error) {
@@ -49,7 +47,6 @@ async function copyPngToClipboard(
   const platform = getPlatform()
 
   if (platform === 'macos') {
-    // macOS: Use osascript to copy PNG to clipboard
     // Escape backslashes and double quotes for AppleScript string
     const escapedPath = pngPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     const script = `set the clipboard to (read (POSIX file "${escapedPath}") as «class PNGf»)`
@@ -67,7 +64,6 @@ async function copyPngToClipboard(
   }
 
   if (platform === 'linux') {
-    // Linux: Try xclip first, then xsel
     const xclipResult = await execFileNoThrowWithCwd(
       'xclip',
       ['-selection', 'clipboard', '-t', 'image/png', '-i', pngPath],
@@ -78,7 +74,6 @@ async function copyPngToClipboard(
       return { success: true, message: 'Screenshot copied to clipboard' }
     }
 
-    // Try xsel as fallback
     const xselResult = await execFileNoThrowWithCwd(
       'xsel',
       ['--clipboard', '--input', '--type', 'image/png'],
@@ -97,7 +92,6 @@ async function copyPngToClipboard(
   }
 
   if (platform === 'windows') {
-    // Windows: Use PowerShell to copy image to clipboard
     const psScript = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile('${pngPath.replace(/'/g, "''")}'))`
     const result = await execFileNoThrowWithCwd(
       'powershell',

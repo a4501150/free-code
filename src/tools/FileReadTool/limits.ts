@@ -7,10 +7,9 @@
  *   | maxTokens     | 25000   | actual output tokens      | API roundtrip | throws post-read|
  *
  * Known mismatch: maxSizeBytes gates on total file size, not the slice.
- * Tested truncating instead of throwing for explicit-limit reads that
- * exceed the byte cap (#21841, Mar 2026).  Reverted: tool error rate
- * dropped but mean tokens rose — the throw path yields a ~100-byte error
- * tool-result while truncation yields ~25K tokens of content at the cap.
+ * Truncation instead of throw for over-cap byte reads was tested and
+ * reverted: the throw path yields a ~100-byte error tool-result while
+ * truncation yields ~25K tokens of content at the cap.
  */
 import memoize from 'lodash-es/memoize.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'

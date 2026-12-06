@@ -1,7 +1,7 @@
 /**
  * Render ANSI-escaped terminal text directly to a PNG image.
  *
- * Replaces the previous ansiToSvg → @resvg/resvg-wasm pipeline. The SVG was
+ * The ansiToSvg → @resvg/resvg-wasm pipeline used the SVG as
  * just a lossy intermediate format for what is fundamentally a grid of
  * (char, fg-color, bold) cells on a flat background. This module skips SVG
  * entirely: it blits a bundled 24×48 bitmap font directly into an RGBA
@@ -125,7 +125,6 @@ export function ansiToPng(
     roundCorners(px, width, height, borderRadius * scale)
   }
 
-  // Blit glyphs.
   const padX = paddingX * scale
   const padY = paddingY * scale
   for (let row = 0; row < rows; row++) {
@@ -152,7 +151,6 @@ export function ansiToPng(
   return encodePng(px, width, height)
 }
 
-/** Terminal column width of a parsed line. */
 function lineWidthCells(line: ParsedLine): number {
   let w = 0
   for (const span of line) w += stringWidth(span.text)
@@ -264,8 +262,6 @@ function roundCorners(
   }
 }
 
-// --- PNG encoding -----------------------------------------------------------
-
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const CRC_TABLE = makeCrcTable()
 
@@ -305,7 +301,6 @@ function chunk(type: string, data: Uint8Array): Buffer {
  * color type 6 (RGBA), filter 0 (none) on every scanline, single IDAT.
  */
 function encodePng(px: Uint8Array, width: number, height: number): Buffer {
-  // IHDR
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(width, 0)
   ihdr.writeUInt32BE(height, 4)

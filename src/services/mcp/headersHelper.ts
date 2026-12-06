@@ -37,14 +37,11 @@ export async function getMcpHeadersFromHelper(
     return null
   }
 
-  // Security check for project/local settings
-  // Skip trust check in non-interactive mode (e.g., CI/CD, automation)
   if (
     'scope' in config &&
     isMcpServerFromProjectOrLocalSettings(config as ScopedMcpServerConfig) &&
     !getIsNonInteractiveSession()
   ) {
-    // Check if trust has been established for this project
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust) {
       const error = new Error(
@@ -61,7 +58,7 @@ export async function getMcpHeadersFromHelper(
       shell: true,
       timeout: 10000,
       // Pass server context so one helper script can serve multiple MCP servers
-      // (git credential-helper style). See deshaw/anthropic-issues#28.
+      // (git credential-helper style).
       env: {
         ...process.env,
         CLAUDE_CODE_MCP_SERVER_NAME: serverName,
@@ -86,7 +83,6 @@ export async function getMcpHeadersFromHelper(
       )
     }
 
-    // Validate all values are strings
     for (const [key, value] of Object.entries(headers)) {
       if (typeof value !== 'string') {
         throw new Error(

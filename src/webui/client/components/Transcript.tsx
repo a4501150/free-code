@@ -237,7 +237,6 @@ export function Transcript({
         item.toolName === 'Agent' &&
         item.messageId
       ) {
-        // Collect consecutive Agent calls with same messageId
         const groupItems: Array<{
           item: WebTranscriptItem
           result?: WebTranscriptItem

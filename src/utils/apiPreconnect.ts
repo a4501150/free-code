@@ -51,15 +51,13 @@ export function preconnectAnthropicApi(): void {
 
   // Use configured base URL (or custom gateway). Covers
   // ANTHROPIC_BASE_URL env in one lookup.
-  // NODE_EXTRA_CA_CERTS no longer a skip — init.ts applied it before this fires.
+  // NODE_EXTRA_CA_CERTS is not a skip — init.ts applied it before this fires.
   const baseUrl =
     process.env.ANTHROPIC_BASE_URL || getOauthConfig().BASE_API_URL
 
   // Fire and forget. HEAD means no response body — the connection is eligible
   // for keep-alive pool reuse immediately after headers arrive. 10s timeout
   // so a slow network doesn't hang the process; abort is fine since the real
-  // request will handshake fresh if needed.
-  // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
   void fetch(baseUrl, {
     method: 'HEAD',
     signal: AbortSignal.timeout(10_000),

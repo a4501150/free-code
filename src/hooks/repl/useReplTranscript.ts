@@ -78,7 +78,6 @@ export function useReplTranscript({
   const showInjectedContext = useShowInjectedContext()
   const unseenDivider = useMemo(
     () => computeUnseenDivider(messages, dividerIndex, showInjectedContext),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [dividerIndex, messages.length, showInjectedContext],
   )
 
@@ -88,7 +87,6 @@ export function useReplTranscript({
     setCursor(null)
   }, [onRepin, setCursor])
 
-  // Re-pin when switching agent views
   const prevViewingAgentTaskIdRef = useRef(viewingAgentTaskId)
   useLayoutEffect(() => {
     if (prevViewingAgentTaskIdRef.current !== viewingAgentTaskId) repinScroll()
@@ -117,7 +115,6 @@ export function useReplTranscript({
     [onRepin, onScrollAway],
   )
 
-  // Frozen state for transcript mode
   const [frozenTranscriptState, setFrozenTranscriptState] = useState<{
     messagesLength: number
     streamingToolUsesLength: number
@@ -141,7 +138,6 @@ export function useReplTranscript({
     ? streamingToolUses.slice(0, frozenTranscriptState.streamingToolUsesLength)
     : streamingToolUses
 
-  // Search state
   const jumpRef = useRef<JumpHandle | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')

@@ -20,13 +20,10 @@ export type AgentWizardData = {
   agentType?: string
   /** Natural-language description of when the agent should be used. */
   whenToUse?: string
-  /** The agent's system prompt. */
   systemPrompt?: string
-  /** Tool names allowed for the agent. */
   selectedTools?: string[]
   /** Model identifier override (when the user picks something specific). */
   selectedModel?: string
-  /** Agent accent color. */
   selectedColor?: string
   /** Human-readable description (rendered in confirmation, etc.). */
   description?: string
@@ -36,9 +33,7 @@ export type AgentWizardData = {
   finalAgent?: AgentDefinition
   /** LLM-generated agent data from the generate flow. */
   generatedAgent?: unknown
-  /** Whether the generate flow is currently running. */
   isGenerating?: boolean
-  /** Selected memory scope for the agent. */
   selectedMemory?: unknown
 }
 

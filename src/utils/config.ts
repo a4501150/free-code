@@ -32,9 +32,8 @@ import { jsonParse, jsonStringify } from './slowOperations.js'
 // reads features from the global config, which calls getConfig again.
 let insideGetConfig = false
 
-// Image dimension info for coordinate mapping (only set when image was resized)
 export type PastedContent = {
-  id: number // Sequential numeric ID
+  id: number
   type: 'text' | 'image'
   content: string
   mediaType?: string // e.g., 'image/png', 'image/jpeg'
@@ -68,10 +67,6 @@ export type ProjectConfig = {
   lastLinesRemoved?: number
   lastSessionId?: string
   lastModelAPIDurationMs?: Record<string, number>
-  /**
-   * Was lastModelDecodeStats before the prefill fields were added; the old
-   * key is dropped on save.
-   */
   lastModelLatencyStats?: Record<
     string,
     {
@@ -95,22 +90,17 @@ export type ProjectConfig = {
   exampleFiles?: string[]
   exampleFilesGeneratedAt?: number
 
-  // Trust dialog settings
   hasTrustDialogAccepted?: boolean
 
   hasCompletedProjectOnboarding?: boolean
   projectOnboardingSeenCount: number
   hasClaudeMdExternalIncludesApproved?: boolean
   hasClaudeMdExternalIncludesWarningShown?: boolean
-  // MCP server approval fields - migrated to settings but kept for backward compatibility
   enabledMcpjsonServers?: string[]
   disabledMcpjsonServers?: string[]
   enableAllProjectMcpServers?: boolean
-  // List of disabled MCP servers (all scopes) - used for enable/disable toggle
   disabledMcpServers?: string[]
-  // Opt-in list for built-in MCP servers that default to disabled
   enabledMcpServers?: string[]
-  // Worktree session management
   activeWorktreeSession?: {
     originalCwd: string
     worktreePath: string
@@ -214,11 +204,8 @@ function computeTrustDialogAccepted(): boolean {
     return true
   }
 
-  // Now check from current working directory and its parents
-  // Normalize paths for consistent JSON key lookup
   let currentPath = normalizePathForConfigKey(getCwd())
 
-  // Traverse all parent directories
   while (true) {
     const pathConfig = config.projects?.[currentPath]
     if (pathConfig?.hasTrustDialogAccepted) {
@@ -226,7 +213,6 @@ function computeTrustDialogAccepted(): boolean {
     }
 
     const parentPath = normalizePathForConfigKey(resolve(currentPath, '..'))
-    // Stop if we've reached the root (when parent is same as current)
     if (parentPath === currentPath) {
       break
     }
@@ -266,10 +252,6 @@ export function isProjectConfigKey(key: string): key is ProjectConfigKey {
   return PROJECT_CONFIG_KEYS.includes(key as ProjectConfigKey)
 }
 
-/**
- * Legacy auth-state-loss guard retained as a no-op. Auth and onboarding state
- * no longer live in GlobalConfig, so there is nothing left here to protect.
- */
 function wouldLoseAuthState(_fresh: GlobalConfig): boolean {
   return false
 }
@@ -279,7 +261,6 @@ export function saveGlobalConfig(
 ): void {
   if (process.env.NODE_ENV === 'test') {
     const config = updater(TEST_GLOBAL_CONFIG_FOR_TESTING)
-    // Skip if no changes (same reference returned)
     if (config === TEST_GLOBAL_CONFIG_FOR_TESTING) {
       return
     }
@@ -322,7 +303,6 @@ export function saveGlobalConfig(
     logForDebugging(`Failed to save global config: ${error}`, {
       level: 'error',
     })
-    // Fallback: try without lock
     try {
       const currentConfig = readStateFromDisk()
       const config = updater(currentConfig)
@@ -330,9 +310,7 @@ export function saveGlobalConfig(
       written = { ...config, projects: currentConfig.projects }
       writeStateToDisk(written)
       writeThroughGlobalConfigCache(written)
-    } catch {
-      // Give up
-    }
+    } catch {}
   } finally {
     release?.()
   }
@@ -342,9 +320,6 @@ function getStateFilePath(): string {
   return join(getClaudeConfigHomeDir(), 'state.json')
 }
 
-/**
- * Read state from ~/.freecode/state.json.
- */
 function readStateFromDisk(): GlobalConfig {
   const fs = getFsImplementation()
   const file = getStateFilePath()
@@ -386,9 +361,6 @@ function normalizeLegacyProjectConfigs(config: GlobalConfig): GlobalConfig {
   return config
 }
 
-/**
- * Write the GlobalConfig to ~/.freecode/state.json.
- */
 function writeStateToDisk(config: GlobalConfig): void {
   const defaultConfig = createDefaultGlobalConfig()
   const filteredConfig = pickBy(
@@ -411,13 +383,11 @@ function writeStateToDisk(config: GlobalConfig): void {
   globalConfigWriteCount++
 }
 
-// Cache for global config
 let globalConfigCache: { config: GlobalConfig | null; mtime: number } = {
   config: null,
   mtime: 0,
 }
 
-// Tracking for config file operations (telemetry)
 let lastReadFileStats: { mtime: number; size: number } | null = null
 let configCacheHits = 0
 let configCacheMisses = 0
@@ -443,7 +413,6 @@ registerCleanup(async () => {
   reportConfigCacheStats()
 })
 
-// fs.watchFile poll interval for detecting writes from other instances (ms)
 const CONFIG_FRESHNESS_POLL_MS = 1000
 let freshnessWatcherStarted = false
 
@@ -503,15 +472,12 @@ export function getGlobalConfig(): GlobalConfig {
     return globalConfigCache.config
   }
 
-  // Slow path: startup load. Reads state.json.
   configCacheMisses++
   try {
     let stats: { mtimeMs: number; size: number } | null = null
     try {
       stats = getFsImplementation().statSync(getStateFilePath())
-    } catch {
-      // File doesn't exist
-    }
+    } catch {}
     const config = readStateFromDisk()
     globalConfigCache = {
       config,
@@ -533,12 +499,10 @@ export function getCustomApiKeyStatus(
   return 'approved'
 }
 
-// Flag to track if config reading is allowed
 let configReadingAllowed = false
 
 export function enableConfigs(): void {
   if (configReadingAllowed) {
-    // Ensure this is idempotent
     return
   }
 
@@ -607,9 +571,7 @@ function createConfigBackup(file: string): void {
     for (const oldBackup of backupsForCleanup.slice(MAX_BACKUPS)) {
       try {
         fs.unlinkSync(join(backupDir, oldBackup))
-      } catch {
-        // Ignore cleanup errors
-      }
+      } catch {}
     }
   } catch (e) {
     if (getErrnoCode(e) !== 'ENOENT') {
@@ -629,7 +591,6 @@ function findMostRecentBackup(file: string): string | null {
   const fileBase = basename(file)
   const backupDir = getConfigBackupDir()
 
-  // Check the new backup directory first
   try {
     const backups = fs
       .readdirStringSync(backupDir)
@@ -640,11 +601,8 @@ function findMostRecentBackup(file: string): string | null {
     if (mostRecent) {
       return join(backupDir, mostRecent)
     }
-  } catch {
-    // Backup dir doesn't exist yet
-  }
+  } catch {}
 
-  // Fall back to legacy location (next to the config file)
   const fileDir = dirname(file)
 
   try {
@@ -658,17 +616,12 @@ function findMostRecentBackup(file: string): string | null {
       return join(fileDir, mostRecent)
     }
 
-    // Check for legacy backup file (no timestamp)
     const legacyBackup = `${file}.backup`
     try {
       fs.statSync(legacyBackup)
       return legacyBackup
-    } catch {
-      // Legacy backup doesn't exist
-    }
-  } catch {
-    // Ignore errors reading directory
-  }
+    } catch {}
+  } catch {}
 
   return null
 }
@@ -678,7 +631,6 @@ function getConfig<A>(
   createDefault: () => A,
   throwOnInvalid?: boolean,
 ): A {
-  // Log a warning if config is accessed before it's allowed
   if (!configReadingAllowed && process.env.NODE_ENV !== 'test') {
     throw new Error('Config accessed before allowed.')
   }
@@ -697,13 +649,11 @@ function getConfig<A>(
         ...parsedConfig,
       }
     } catch (error) {
-      // Throw a ConfigParseError with the file path and default config
       const errorMessage =
         error instanceof Error ? error.message : String(error)
       throw new ConfigParseError(errorMessage, file, createDefault())
     }
   } catch (error) {
-    // Handle file not found - check for backup and return default
     const errCode = getErrnoCode(error)
     if (errCode === 'ENOENT') {
       const backupPath = findMostRecentBackup(file)
@@ -717,12 +667,10 @@ function getConfig<A>(
       return createDefault()
     }
 
-    // Re-throw ConfigParseError if throwOnInvalid is true
     if (error instanceof ConfigParseError && throwOnInvalid) {
       throw error
     }
 
-    // Log config parse errors so users know what happened
     if (error instanceof ConfigParseError) {
       logForDebugging(
         `Config file corrupted, resetting to defaults: ${error.message}`,
@@ -736,17 +684,13 @@ function getConfig<A>(
       if (!insideGetConfig) {
         insideGetConfig = true
         try {
-          // Log the error for monitoring
           logError(error)
 
-          // Log analytics event for config corruption
           let hasBackup = false
           try {
             fs.statSync(`${file}.backup`)
             hasBackup = true
-          } catch {
-            // No backup
-          }
+          } catch {}
         } finally {
           insideGetConfig = false
         }
@@ -756,11 +700,9 @@ function getConfig<A>(
         `\nClaude configuration file at ${file} is corrupted: ${error.message}\n`,
       )
 
-      // Try to backup the corrupted config file (only if not already backed up)
       const fileBase = basename(file)
       const corruptedBackupDir = getConfigBackupDir()
 
-      // Ensure backup directory exists
       try {
         fs.mkdirSync(corruptedBackupDir)
       } catch (mkdirErr) {
@@ -777,7 +719,6 @@ function getConfig<A>(
       let corruptedBackupPath: string | undefined
       let alreadyBackedUp = false
 
-      // Check if current corrupted content matches any existing backup
       const currentContent = fs.readFileSync(file, { encoding: 'utf-8' })
       for (const backup of existingCorruptedBackups) {
         try {
@@ -789,9 +730,7 @@ function getConfig<A>(
             alreadyBackedUp = true
             break
           }
-        } catch {
-          // Ignore read errors on backups
-        }
+        } catch {}
       }
 
       if (!alreadyBackedUp) {
@@ -807,12 +746,9 @@ function getConfig<A>(
               level: 'error',
             },
           )
-        } catch {
-          // Ignore backup errors
-        }
+        } catch {}
       }
 
-      // Notify user about corrupted config and available backup
       const backupPath = findMostRecentBackup(file)
       if (corruptedBackupPath) {
         process.stderr.write(
@@ -836,7 +772,6 @@ function getConfig<A>(
   }
 }
 
-// Memoized function to get the project path for config lookup
 export const getProjectPathForConfig = memoize((): string => {
   const originalCwd = getOriginalCwd()
   const gitRoot = findCanonicalGitRoot(originalCwd)
@@ -847,7 +782,6 @@ export const getProjectPathForConfig = memoize((): string => {
     return normalizePathForConfigKey(gitRoot)
   }
 
-  // Not in a git repo
   return normalizePathForConfigKey(resolve(originalCwd))
 })
 
@@ -873,7 +807,6 @@ export function saveCurrentProjectConfig(
 ): void {
   if (process.env.NODE_ENV === 'test') {
     const config = updater(TEST_PROJECT_CONFIG_FOR_TESTING)
-    // Skip if no changes (same reference returned)
     if (config === TEST_PROJECT_CONFIG_FOR_TESTING) {
       return
     }
@@ -899,7 +832,6 @@ export function saveProjectConfigForPath(
       TEST_GLOBAL_CONFIG_FOR_TESTING.projects?.[absolutePath] ??
       DEFAULT_PROJECT_CONFIG
     const config = updater(current)
-    // Skip if no changes (same reference returned)
     if (config === current) {
       return
     }
@@ -969,7 +901,6 @@ function saveProjectConfigAt(
     logForDebugging(`Failed to save project config: ${error}`, {
       level: 'error',
     })
-    // Fallback: try without lock
     try {
       const current = readStateFromDisk()
       const currentProjectConfig =
@@ -982,9 +913,7 @@ function saveProjectConfigAt(
       }
       writeStateToDisk(written)
       writeThroughGlobalConfigCache(written)
-    } catch {
-      // Give up
-    }
+    } catch {}
   } finally {
     release?.()
   }
@@ -1078,7 +1007,6 @@ export function getUserClaudeRulesDir(): string {
   return join(getClaudeConfigHomeDir(), 'rules')
 }
 
-// Exported for testing only
 export const _getConfigForTesting = getConfig
 export const _wouldLoseAuthStateForTesting = wouldLoseAuthState
 export function _setGlobalConfigCacheForTesting(

@@ -54,10 +54,6 @@ function hasBashPermission(rules: PermissionRule[]): boolean {
   )
 }
 
-/**
- * Get which setting sources have bash allow rules.
- * Returns an array of file paths that have bash permissions.
- */
 export function getBashPermissionSources(): string[] {
   const sources: string[] = []
 
@@ -74,17 +70,10 @@ export function getBashPermissionSources(): string[] {
   return sources
 }
 
-/**
- * Check if settings have otelHeadersHelper configured
- */
 function hasOtelHeadersHelper(settings: SettingsJson | null): boolean {
   return !!settings?.otelHeadersHelper
 }
 
-/**
- * Get which setting sources have otelHeadersHelper configured.
- * Returns an array of file paths that have otelHeadersHelper.
- */
 export function getOtelHeadersHelperSources(): string[] {
   const sources: string[] = []
 
@@ -101,17 +90,10 @@ export function getOtelHeadersHelperSources(): string[] {
   return sources
 }
 
-/**
- * Check if settings have apiKeyHelper configured
- */
 function hasApiKeyHelper(settings: SettingsJson | null): boolean {
   return !!settings?.apiKeyHelper
 }
 
-/**
- * Get which setting sources have apiKeyHelper configured.
- * Returns an array of file paths that have apiKeyHelper.
- */
 export function getApiKeyHelperSources(): string[] {
   const sources: string[] = []
 
@@ -128,17 +110,10 @@ export function getApiKeyHelperSources(): string[] {
   return sources
 }
 
-/**
- * Check if settings have AWS commands configured
- */
 function hasAwsCommands(settings: SettingsJson | null): boolean {
   return !!(settings?.awsAuthRefresh || settings?.awsCredentialExport)
 }
 
-/**
- * Get which setting sources have AWS commands configured.
- * Returns an array of file paths that have awsAuthRefresh or awsCredentialExport.
- */
 export function getAwsCommandsSources(): string[] {
   const sources: string[] = []
 
@@ -155,17 +130,10 @@ export function getAwsCommandsSources(): string[] {
   return sources
 }
 
-/**
- * Check if settings have GCP commands configured
- */
 function hasGcpCommands(settings: SettingsJson | null): boolean {
   return !!settings?.gcpAuthRefresh
 }
 
-/**
- * Get which setting sources have GCP commands configured.
- * Returns an array of file paths that have gcpAuthRefresh.
- */
 export function getGcpCommandsSources(): string[] {
   const sources: string[] = []
 
@@ -195,10 +163,6 @@ function hasDangerousEnvVars(settings: SettingsJson | null): boolean {
   )
 }
 
-/**
- * Get which setting sources have dangerous environment variables configured.
- * Returns an array of file paths that have env vars not in SAFE_ENV_VARS.
- */
 export function getDangerousEnvVarsSources(): string[] {
   const sources: string[] = []
 

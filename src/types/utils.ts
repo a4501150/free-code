@@ -1,8 +1,4 @@
 /**
- * Generic utility types shared across the codebase.
- */
-
-/**
  * Recursive readonly — turns every nested property of T into readonly, and
  * every nested array into a ReadonlyArray.
  *

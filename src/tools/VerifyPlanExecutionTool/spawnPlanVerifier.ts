@@ -21,9 +21,6 @@ import { registerStructuredOutputEnforcement } from '../../utils/hooks/hookHelpe
 import { clearSessionHooks } from '../../utils/hooks/sessionHooks.js'
 import { VERIFICATION_SYSTEM_PROMPT } from '../AgentTool/built-in/verificationAgent.js'
 
-/**
- * Structured verdict returned by the plan verifier subagent.
- */
 const verdictSchema = z.object({
   verified: z.boolean(),
   verdict: z.enum(['PASS', 'FAIL', 'PARTIAL']),
@@ -67,8 +64,7 @@ const TIMEOUT_MS = 5 * 60 * 1000
  *
  * Inlines the primitives used by execAgentHook (structured output tool +
  * enforcement hook + transcript read-rule) without constructing an AgentHook
- * object — the intermediate indirection was removed in the refactor at
- * src/schemas/hooks.ts:128-137.
+ * object — the intermediate indirection was removed in a prior refactor.
  */
 export async function spawnPlanVerifier(
   plan: string,

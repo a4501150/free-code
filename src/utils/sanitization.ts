@@ -28,14 +28,10 @@ export function partiallySanitizeUnicode(prompt: string): string {
   let iterations = 0
   const MAX_ITERATIONS = 10 // Safety limit to prevent infinite loops
 
-  // Iteratively sanitize until no more changes occur or max iterations reached
   while (current !== previous && iterations < MAX_ITERATIONS) {
     previous = current
 
-    // Apply NFKC normalization to handle composed character sequences
     current = current.normalize('NFKC')
-
-    // Remove dangerous Unicode categories using explicit character ranges
 
     // Method 1: Strip dangerous Unicode property classes
     // This is the primary defence and is the solution that is widely used in OSS libraries.
@@ -86,6 +82,5 @@ export function recursivelySanitizeUnicode(value: unknown): unknown {
     return sanitized
   }
 
-  // Return other primitive values (numbers, booleans, null, undefined) unchanged
   return value
 }

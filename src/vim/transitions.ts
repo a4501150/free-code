@@ -37,25 +37,16 @@ import {
   type TextObjScope,
 } from './types.js'
 
-/**
- * Context passed to transition functions.
- */
 export type TransitionContext = OperatorContext & {
   onUndo?: () => void
   onDotRepeat?: () => void
 }
 
-/**
- * Result of a transition.
- */
 export type TransitionResult = {
   next?: CommandState
   execute?: () => void
 }
 
-/**
- * Main transition function. Dispatches based on current state type.
- */
 export function transition(
   state: CommandState,
   input: string,
@@ -87,12 +78,7 @@ export function transition(
   }
 }
 
-// ============================================================================
-// Shared Input Handling
-// ============================================================================
-
 /**
- * Handle input that's valid in both idle and count states.
  * Returns null if input is not recognized.
  */
 function handleNormalInput(
@@ -200,7 +186,6 @@ function handleNormalInput(
 }
 
 /**
- * Handle operator input (motion, find, text object scope).
  * Returns null if input is not recognized.
  */
 function handleOperatorInput(
@@ -240,10 +225,6 @@ function handleOperatorInput(
 
   return null
 }
-
-// ============================================================================
-// Transition Functions - One per state type
-// ============================================================================
 
 function fromIdle(input: string, ctx: TransitionContext): TransitionResult {
   // 0 is line-start motion, not a count prefix
@@ -458,10 +439,6 @@ function fromIndent(
   return { next: { type: 'idle' } }
 }
 
-// ============================================================================
-// Helper functions for special commands
-// ============================================================================
-
 function executeRepeatFind(
   reverse: boolean,
   count: number,
@@ -470,10 +447,8 @@ function executeRepeatFind(
   const lastFind = ctx.getLastFind()
   if (!lastFind) return
 
-  // Determine the effective find type based on reverse
   let findType = lastFind.type
   if (reverse) {
-    // Flip the direction
     const flipMap: Record<FindType, FindType> = {
       f: 'F',
       F: 'f',

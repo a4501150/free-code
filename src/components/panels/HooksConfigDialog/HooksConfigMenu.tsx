@@ -70,7 +70,6 @@ export function HooksConfigMenu({
   const [modeState, setModeState] = useState<ModeState>({
     mode: 'select-event',
   })
-  // Extract commonly used values from modeState for convenience
   const mode = modeState.mode
   const selectedEvent = 'event' in modeState ? modeState.event : 'PreToolUse'
   const selectedMatcher = 'matcher' in modeState ? modeState.matcher : null
@@ -90,7 +89,6 @@ export function HooksConfigMenu({
     [hooksByEventAndMatcher, selectedEvent, selectedMatcher],
   )
 
-  // Handler for exiting the dialog
   const handleExit = useCallback(() => {
     onExit('Hooks dialog dismissed', { display: 'system' })
   }, [onExit])
@@ -154,11 +152,9 @@ export function HooksConfigMenu({
 
   const hookEventMetadata = getHookEventMetadata(combinedToolNames)
 
-  // Check if hooks are disabled
   const settings = getSettings_DEPRECATED()
   const hooksDisabled = settings?.disableAllHooks === true
 
-  // Count hooks per event for the event-selection view, and the total.
   const { hooksByEvent, totalHooksCount } = useMemo(() => {
     const byEvent: Partial<Record<HookEvent, number>> = {}
     let total = 0

@@ -20,7 +20,6 @@ import { hueToRgb } from './Spinner/utils.js'
 // Block characters for waveform bars: space (silent) + 8 rising block elements.
 const BARS = ' \u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588'
 
-// Mini waveform cursor width
 const CURSOR_WAVEFORM_WIDTH = 1
 
 // Smoothing factor (0 = instant, 1 = frozen). Applied as EMA to

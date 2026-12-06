@@ -91,7 +91,6 @@ export function useScheduledTasks({
     return () => scheduler.stop()
     // assistantMode is stable for the session lifetime; setMessages is a
     // stable useCallback.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assistantMode])
 }
 

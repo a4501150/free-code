@@ -1,9 +1,3 @@
-/**
- * Vim Motion Functions
- *
- * Pure functions for resolving vim motions to cursor positions.
- */
-
 import type { Cursor } from '../utils/Cursor.js'
 
 /**
@@ -24,9 +18,6 @@ export function resolveMotion(
   return result
 }
 
-/**
- * Apply a single motion step.
- */
 function applySingleMotion(key: string, cursor: Cursor): Cursor {
   switch (key) {
     case 'h':

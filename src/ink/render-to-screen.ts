@@ -57,7 +57,6 @@ export function scanPositions(screen: Screen, query: string): MatchPosition[] {
     // Shared with applySearchHighlight — same skip rules, same per-char
     // lowercasing, so both find the same matches (see rowSearchText.ts).
     const { text, colOf, codeUnitToCell } = buildSearchableRow(screen, row)
-    // Non-overlapping — same advance as applySearchHighlight.
     let pos = text.indexOf(lq)
     while (pos >= 0) {
       const startCi = codeUnitToCell[pos]!

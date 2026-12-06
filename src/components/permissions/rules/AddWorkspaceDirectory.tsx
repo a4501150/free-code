@@ -26,6 +26,7 @@ type Props = {
   onAddDirectory: (path: string, remember?: boolean) => void
   onCancel: () => void
   permissionContext: ToolPermissionContext
+  directoryPath?: string
 }
 
 type RememberDirectoryOption = 'yes-session' | 'yes-remember' | 'no'

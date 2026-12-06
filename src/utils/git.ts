@@ -52,7 +52,6 @@ const findGitRootImpl = memoizeWithLRU(
       current = parent
     }
 
-    // Check root directory as well
     try {
       const gitPath = join(root, '.git')
       statCount++
@@ -164,7 +163,7 @@ const resolveCanonicalRoot = memoizeWithLRU(
         return gitRoot
       }
       // Bare-repo worktrees: the common dir isn't inside a working directory.
-      // Use the common dir itself as the stable identity (anthropics/claude-code#27994).
+      // Use the common dir itself as the stable identity.
       if (basename(commonDir) !== '.git') {
         return commonDir.normalize('NFC')
       }

@@ -25,7 +25,6 @@ export type FlagArgType =
 
 export type ExternalCommandConfig = {
   safeFlags: Record<string, FlagArgType>
-  // Returns true if the command is dangerous, false if safe.
   // args is the list of tokens AFTER the command name (e.g., after "git branch").
   additionalCommandIsDangerousCallback?: (
     rawCommand: string,
@@ -69,7 +68,6 @@ const GIT_COUNT_FLAGS: Record<string, FlagArgType> = {
   '-n': 'number',
 }
 
-// Stat output flags - used in git log, show, diff
 const GIT_STAT_FLAGS: Record<string, FlagArgType> = {
   '--stat': 'none',
   '--numstat': 'none',
@@ -78,13 +76,11 @@ const GIT_STAT_FLAGS: Record<string, FlagArgType> = {
   '--name-status': 'none',
 }
 
-// Color output flags - used in git log, show, diff
 const GIT_COLOR_FLAGS: Record<string, FlagArgType> = {
   '--color': 'none',
   '--no-color': 'none',
 }
 
-// Patch display flags - used in git log, show
 const GIT_PATCH_FLAGS: Record<string, FlagArgType> = {
   '--patch': 'none',
   '-p': 'none',
@@ -93,7 +89,6 @@ const GIT_PATCH_FLAGS: Record<string, FlagArgType> = {
   '-s': 'none',
 }
 
-// Author/committer filter flags - used in git log, reflog
 const GIT_AUTHOR_FILTER_FLAGS: Record<string, FlagArgType> = {
   '--author': 'string',
   '--committer': 'string',
@@ -109,7 +104,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     safeFlags: {
       ...GIT_STAT_FLAGS,
       ...GIT_COLOR_FLAGS,
-      // Display and comparison flags
       '--dirstat': 'none',
       '--summary': 'none',
       '--patch-with-stat': 'none',
@@ -146,9 +140,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--pickaxe-all': 'none',
       '--no-index': 'none',
       '--relative': 'string',
-      // Diff filtering
       '--diff-filter': 'string',
-      // Short flags
       '-p': 'none',
       '-u': 'none',
       '-s': 'none',
@@ -158,14 +150,13 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-D': 'none',
       '-l': 'none',
       // SECURITY: -S/-G/-O take REQUIRED string arguments (pickaxe search,
-      // pickaxe regex, orderfile). Previously 'none' caused a parser
+      // pickaxe regex, orderfile). An 'none' type causes a parser
       // differential with git: `git diff -S -- --output=/tmp/pwned` —
       // validator sees -S as no-arg → advances 1 token → breaks on `--` →
       // --output unchecked. git sees -S requires arg → consumes `--` as the
       // pickaxe string (standard getopt: required-arg options consume next
       // argv unconditionally, BEFORE the top-level `--` check) → cursor at
       // --output=... → parses as long option → ARBITRARY FILE WRITE.
-      // git log config at line ~207 correctly has -S/-G as 'string'.
       '-S': 'string',
       '-G': 'string',
       '-O': 'string',
@@ -182,7 +173,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       ...GIT_COLOR_FLAGS,
       ...GIT_PATCH_FLAGS,
       ...GIT_AUTHOR_FILTER_FLAGS,
-      // Additional display flags
       '--abbrev-commit': 'none',
       '--full-history': 'none',
       '--dense': 'none',
@@ -201,22 +191,17 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--no-min-parents': 'none',
       '--no-max-parents': 'none',
       '--follow': 'none',
-      // Commit traversal flags
       '--no-walk': 'none',
       '--left-right': 'none',
       '--cherry-mark': 'none',
       '--cherry-pick': 'none',
       '--boundary': 'none',
-      // Ordering flags
       '--topo-order': 'none',
       '--date-order': 'none',
       '--author-date-order': 'none',
-      // Format control
       '--pretty': 'string',
       '--format': 'string',
-      // Diff filtering
       '--diff-filter': 'string',
-      // Pickaxe search (find commits that add/remove string)
       '-S': 'string',
       '-G': 'string',
       '--pickaxe-regex': 'none',
@@ -229,7 +214,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       ...GIT_STAT_FLAGS,
       ...GIT_COLOR_FLAGS,
       ...GIT_PATCH_FLAGS,
-      // Additional display flags
       '--abbrev-commit': 'none',
       '--word-diff': 'none',
       '--word-diff-regex': 'string',
@@ -238,9 +222,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--format': 'string',
       '--first-parent': 'none',
       '--raw': 'none',
-      // Diff filtering
       '--diff-filter': 'string',
-      // Short flags
       '-m': 'none',
       '--quiet': 'none',
     },
@@ -249,7 +231,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     safeFlags: {
       ...GIT_REF_SELECTION_FLAGS,
       ...GIT_DATE_FILTER_FLAGS,
-      // Summary options
       '-s': 'none',
       '--summary': 'none',
       '-n': 'none',
@@ -258,11 +239,8 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--email': 'none',
       '-c': 'none',
       '--committer': 'none',
-      // Grouping
       '--group': 'string',
-      // Formatting
       '--format': 'string',
-      // Filtering
       '--no-merges': 'none',
       '--author': 'string',
     },
@@ -284,19 +262,12 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       _rawCommand: string,
       args: string[],
     ) => {
-      // Block known write-capable subcommands: expire, delete, exists.
-      // Allow: `show`, ref names (HEAD, refs/*, branch names).
-      // The subcommand (if any) is the first positional arg. Subsequent
-      // positionals after `show` or after flags are ref names (safe).
       const DANGEROUS_SUBCOMMANDS = new Set(['expire', 'delete', 'exists'])
       for (const token of args) {
         if (!token || token.startsWith('-')) continue
-        // First non-flag positional: check if it's a dangerous subcommand.
-        // If it's `show` or a ref name like `HEAD`/`refs/...`, safe.
         if (DANGEROUS_SUBCOMMANDS.has(token)) {
           return true // Dangerous subcommand — writes to .git/logs/**
         }
-        // First positional is safe (show/HEAD/ref) — subsequent are ref args
         return false
       }
       return false // No positional = bare `git reflog` = safe (shows reflog)
@@ -311,7 +282,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
   },
   'git ls-remote': {
     safeFlags: {
-      // Branch/tag filtering flags
       '--branches': 'none',
       '-b': 'none',
       '--tags': 'none',
@@ -319,15 +289,12 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--heads': 'none',
       '-h': 'none',
       '--refs': 'none',
-      // Output control flags
       '--quiet': 'none',
       '-q': 'none',
       '--exit-code': 'none',
       '--get-url': 'none',
       '--symref': 'none',
-      // Sorting flags
       '--sort': 'string',
-      // Protocol flags
       // SECURITY: --server-option and -o are INTENTIONALLY EXCLUDED. They
       // transmit an arbitrary attacker-controlled string to the remote git
       // server in the protocol v2 capability advertisement. This is a network
@@ -340,7 +307,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
   },
   'git status': {
     safeFlags: {
-      // Output format flags
       '--short': 'none',
       '-s': 'none',
       '--branch': 'none',
@@ -349,19 +315,14 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--long': 'none',
       '--verbose': 'none',
       '-v': 'none',
-      // Untracked files handling
       '--untracked-files': 'string',
       '-u': 'string',
-      // Ignore options
       '--ignored': 'none',
       '--ignore-submodules': 'string',
-      // Column display
       '--column': 'none',
       '--no-column': 'none',
-      // Ahead/behind info
       '--ahead-behind': 'none',
       '--no-ahead-behind': 'none',
-      // Rename detection
       '--renames': 'none',
       '--no-renames': 'none',
       '--find-renames': 'string',
@@ -371,9 +332,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
   'git blame': {
     safeFlags: {
       ...GIT_COLOR_FLAGS,
-      // Line range
       '-L': 'string',
-      // Output format
       '--porcelain': 'none',
       '-p': 'none',
       '--line-porcelain': 'none',
@@ -386,20 +345,14 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--show-email': 'none',
       '-e': 'none',
       '-f': 'none',
-      // Date formatting
       '--date': 'string',
-      // Ignore whitespace
       '-w': 'none',
-      // Ignore revisions
       '--ignore-rev': 'string',
       '--ignore-revs-file': 'string',
-      // Move/copy detection
       '-M': 'none',
       '-C': 'none',
       '--score-debug': 'none',
-      // Abbreviation
       '--abbrev': 'number',
-      // Other options
       '-s': 'none',
       '-l': 'none',
       '-t': 'none',
@@ -407,7 +360,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
   },
   'git ls-files': {
     safeFlags: {
-      // File selection
       '--cached': 'none',
       '-c': 'none',
       '--deleted': 'none',
@@ -424,7 +376,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-k': 'none',
       '--unmerged': 'none',
       '-u': 'none',
-      // Output format
       '--directory': 'none',
       '--no-empty-directory': 'none',
       '--eol': 'none',
@@ -435,22 +386,18 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-t': 'none',
       '-v': 'none',
       '-f': 'none',
-      // Exclude patterns
       '--exclude': 'string',
       '-x': 'string',
       '--exclude-from': 'string',
       '-X': 'string',
       '--exclude-per-directory': 'string',
       '--exclude-standard': 'none',
-      // Error handling
       '--error-unmatch': 'none',
-      // Recursion
       '--recurse-submodules': 'none',
     },
   },
   'git config --get': {
     safeFlags: {
-      // No additional flags needed - just reading config values
       '--local': 'none',
       '--global': 'none',
       '--system': 'none',
@@ -474,14 +421,11 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     safeFlags: {
       '-n': 'none',
     },
-    // Only allow optional -n, then one alphanumeric remote name
     additionalCommandIsDangerousCallback: (
       _rawCommand: string,
       args: string[],
     ) => {
-      // Filter out the known safe flag
       const positional = args.filter(a => a !== '-n')
-      // Must have exactly one positional arg that looks like a remote name
       if (positional.length !== 1) return true
       return !/^[a-zA-Z0-9_-]+$/.test(positional[0]!)
     },
@@ -491,16 +435,13 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-v': 'none',
       '--verbose': 'none',
     },
-    // Only allow bare 'git remote' or 'git remote -v/--verbose'
     additionalCommandIsDangerousCallback: (
       _rawCommand: string,
       args: string[],
     ) => {
-      // All args must be known safe flags; no positional args allowed
       return args.some(a => a !== '-v' && a !== '--verbose')
     },
   },
-  // git merge-base is a read-only command for finding common ancestors
   'git merge-base': {
     safeFlags: {
       '--is-ancestor': 'none', // Check if first commit is ancestor of second
@@ -510,16 +451,13 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--all': 'none', // Output all merge bases
     },
   },
-  // git rev-parse is a pure read command — resolves refs to SHAs, queries repo paths
   'git rev-parse': {
     safeFlags: {
-      // SHA resolution and verification
       '--verify': 'none', // Verify that exactly one argument is a valid object name
       '--short': 'string', // Abbreviate output (optional length via =N)
       '--abbrev-ref': 'none', // Symbolic name of ref
       '--symbolic': 'none', // Output symbolic names
       '--symbolic-full-name': 'none', // Full symbolic name including refs/heads/ prefix
-      // Repository path queries (all read-only)
       '--show-toplevel': 'none', // Absolute path of top-level directory
       '--show-cdup': 'none', // Path components to traverse up to top-level
       '--show-prefix': 'none', // Relative path from top-level to cwd
@@ -527,7 +465,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--git-common-dir': 'none', // Path to common directory (.git in main worktree)
       '--absolute-git-dir': 'none', // Absolute path to .git directory
       '--show-superproject-working-tree': 'none', // Superproject root (if submodule)
-      // Boolean queries
       '--is-inside-work-tree': 'none',
       '--is-inside-git-dir': 'none',
       '--is-bare-repository': 'none',
@@ -536,16 +473,13 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--path-prefix': 'none',
     },
   },
-  // git rev-list is read-only commit enumeration — lists/counts commits reachable from refs
   'git rev-list': {
     safeFlags: {
       ...GIT_REF_SELECTION_FLAGS,
       ...GIT_DATE_FILTER_FLAGS,
       ...GIT_COUNT_FLAGS,
       ...GIT_AUTHOR_FILTER_FLAGS,
-      // Counting
       '--count': 'none', // Output commit count instead of listing
-      // Traversal control
       '--reverse': 'none',
       '--first-parent': 'none',
       '--ancestry-path': 'none',
@@ -559,7 +493,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--max-age': 'number',
       '--min-age': 'number',
       '--walk-reflogs': 'none',
-      // Output formatting
       '--oneline': 'none',
       '--abbrev-commit': 'none',
       '--pretty': 'string',
@@ -572,14 +505,11 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--graph': 'none',
     },
   },
-  // git describe is read-only — describes commits relative to the most recent tag
   'git describe': {
     safeFlags: {
-      // Tag selection
       '--tags': 'none', // Consider all tags, not just annotated
       '--match': 'string', // Only consider tags matching the glob pattern
       '--exclude': 'string', // Do not consider tags matching the glob pattern
-      // Output control
       '--long': 'none', // Always output long format (tag-distance-ghash)
       '--abbrev': 'number', // Abbreviate objectname to N hex digits
       '--always': 'none', // Show uniquely abbreviated object as fallback
@@ -592,32 +522,23 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--broken': 'none', // Append "-broken" if repository is in invalid state
     },
   },
-  // git cat-file is read-only object inspection — displays type, size, or content of objects
   // NOTE: --batch (without --check) is intentionally excluded — it reads arbitrary objects
   // from stdin which could be exploited in piped commands to dump sensitive objects.
   'git cat-file': {
     safeFlags: {
-      // Object query modes (all purely read-only)
       '-t': 'none', // Print type of object
       '-s': 'none', // Print size of object
       '-p': 'none', // Pretty-print object contents
       '-e': 'none', // Exit with zero if object exists, non-zero otherwise
-      // Batch mode — read-only check variant only
       '--batch-check': 'none', // For each object on stdin, print type and size (no content)
-      // Output control
       '--allow-undetermined-type': 'none',
     },
   },
-  // git for-each-ref is read-only ref iteration — lists refs with optional formatting and filtering
   'git for-each-ref': {
     safeFlags: {
-      // Output formatting
       '--format': 'string', // Format string using %(fieldname) placeholders
-      // Sorting
       '--sort': 'string', // Sort by key (e.g., refname, creatordate, version:refname)
-      // Limiting
       '--count': 'number', // Limit output to at most N refs
-      // Filtering
       '--contains': 'string', // Only list refs that contain specified commit
       '--no-contains': 'string', // Only list refs that do NOT contain specified commit
       '--merged': 'string', // Only list refs reachable from specified commit
@@ -625,10 +546,8 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--points-at': 'string', // Only list refs pointing at specified object
     },
   },
-  // git grep is read-only — searches tracked files for patterns
   'git grep': {
     safeFlags: {
-      // Pattern matching modes
       '-e': 'string', // Pattern
       '-E': 'none', // Extended regexp
       '--extended-regexp': 'none',
@@ -638,14 +557,12 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--fixed-strings': 'none',
       '-P': 'none', // Perl regexp
       '--perl-regexp': 'none',
-      // Match control
       '-i': 'none', // Ignore case
       '--ignore-case': 'none',
       '-v': 'none', // Invert match
       '--invert-match': 'none',
       '-w': 'none', // Word regexp
       '--word-regexp': 'none',
-      // Output control
       '-n': 'none', // Line number
       '--line-number': 'none',
       '-c': 'none', // Count
@@ -663,44 +580,36 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--no-color': 'none',
       '-o': 'none', // Only matching
       '--only-matching': 'none',
-      // Context
       '-A': 'number', // After context
       '--after-context': 'number',
       '-B': 'number', // Before context
       '--before-context': 'number',
       '-C': 'number', // Context
       '--context': 'number',
-      // Boolean operators for multi-pattern
       '--and': 'none',
       '--or': 'none',
       '--not': 'none',
-      // Scope control
       '--max-depth': 'number',
       '--untracked': 'none',
       '--no-index': 'none',
       '--recurse-submodules': 'none',
       '--cached': 'none',
-      // Threads
       '--threads': 'number',
-      // Quiet
       '-q': 'none',
       '--quiet': 'none',
     },
   },
-  // git stash show is read-only — displays diff of a stash entry
   'git stash show': {
     safeFlags: {
       ...GIT_STAT_FLAGS,
       ...GIT_COLOR_FLAGS,
       ...GIT_PATCH_FLAGS,
-      // Diff options
       '--word-diff': 'none',
       '--word-diff-regex': 'string',
       '--diff-filter': 'string',
       '--abbrev': 'number',
     },
   },
-  // git worktree list is read-only — lists linked working trees
   'git worktree list': {
     safeFlags: {
       '--porcelain': 'none',
@@ -711,7 +620,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
   },
   'git tag': {
     safeFlags: {
-      // List mode flags
       '-l': 'none',
       '--list': 'none',
       '-n': 'number',
@@ -740,9 +648,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       _rawCommand: string,
       args: string[],
     ) => {
-      // Safe uses: `git tag` (list), `git tag -l pattern` (list filtered),
-      // `git tag --contains <ref>` (list containing). A bare positional arg
-      // without -l/--list is a tag name to CREATE — dangerous.
       const flagsWithArgs = new Set([
         '--contains',
         '--no-contains',
@@ -770,9 +675,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
           continue
         }
         if (!seenDashDash && token.startsWith('-')) {
-          // Check for -l/--list (exact or in a bundle). `-li` bundles -l and
-          // -i — both 'none' type. Array.includes('-l') exact-matches, missing
-          // bundles like `-li`, `-il`. Check individual chars for short bundles.
+          // `-li` bundles -l and -i — both 'none' type; check individual chars.
           if (token === '--list' || token === '-l') {
             seenListFlag = true
           } else if (
@@ -782,7 +685,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
             !token.includes('=') &&
             token.slice(1).includes('l')
           ) {
-            // Short-flag bundle like -li, -il containing 'l'
             seenListFlag = true
           }
           if (token.includes('=')) {
@@ -816,7 +718,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-v': 'none',
       '-vv': 'none',
       '--verbose': 'none',
-      // Display options
       '--color': 'none',
       '--no-color': 'none',
       '--column': 'none',
@@ -826,44 +727,32 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       // git uses PARSE_OPT_OPTARG (optional-attached only) — detached N becomes
       // a POSITIONAL branch name, creating .git/refs/heads/N. validateFlags
       // with 'number' consumes N, but the CALLBACK below catches it: --abbrev
-      // is NOT in callback's flagsWithArgs (removed), so callback sees N as a
+      // is NOT in callback's flagsWithArgs, so callback sees N as a
       // positional without list flag → dangerous. Two-layer defense: validate-
       // Flags accepts both forms, callback blocks detached.
       '--abbrev': 'number',
       '--no-abbrev': 'none',
-      // Filtering - these take commit/ref arguments
       '--contains': 'string',
       '--no-contains': 'string',
       '--merged': 'none', // Optional commit argument - handled in callback
       '--no-merged': 'none', // Optional commit argument - handled in callback
       '--points-at': 'string',
-      // Sorting
       '--sort': 'string',
       // Note: --format is intentionally excluded as it could pose security risks
-      // Show current
       '--show-current': 'none',
       '-i': 'none',
       '--ignore-case': 'none',
     },
-    // Block branch creation via positional arguments (e.g., "git branch newbranch")
-    // Flag validation is handled by safeFlags above
-    // args is tokens after "git branch"
     additionalCommandIsDangerousCallback: (
       _rawCommand: string,
       args: string[],
     ) => {
-      // Block branch creation: "git branch <name>" or "git branch <name> <start-point>"
-      // Only safe uses are: "git branch" (list), "git branch -flags" (list with options),
-      // or "git branch --contains/--merged/etc <ref>" (filtering)
-      // Flags that require an argument
       const flagsWithArgs = new Set([
         '--contains',
         '--no-contains',
         '--points-at',
         '--sort',
-        // --abbrev REMOVED: git does NOT consume detached arg (PARSE_OPT_OPTARG)
       ])
-      // Flags with optional arguments (don't require, but can take one)
       const flagsWithOptionalArgs = new Set(['--merged', '--no-merged'])
       let i = 0
       let lastFlag = ''
@@ -883,7 +772,6 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
           continue
         }
         if (!seenDashDash && token.startsWith('-')) {
-          // Check for -l/--list including short-flag bundles (-li, -la, etc.)
           if (token === '--list' || token === '-l') {
             seenListFlag = true
           } else if (
@@ -955,7 +843,6 @@ function ghIsDangerousCallback(_rawCommand: string, args: string[]): boolean {
       value = token.slice(eqIdx + 1)
       if (!value) continue
     }
-    // Skip values that are clearly not repo specs (no `/` at all, or pure numbers)
     if (
       !value.includes('/') &&
       !value.includes('://') &&
@@ -963,16 +850,13 @@ function ghIsDangerousCallback(_rawCommand: string, args: string[]): boolean {
     ) {
       continue
     }
-    // URL schemes: https://, http://, git://, ssh://
     if (value.includes('://')) {
       return true
     }
-    // SSH-style: git@host:owner/repo
     if (value.includes('@')) {
       return true
     }
     // 3+ segments = HOST/OWNER/REPO (normal gh format is OWNER/REPO, 1 slash)
-    // Count slashes: 2+ slashes means 3+ segments
     const slashCount = (value.match(/\//g) || []).length
     if (slashCount >= 2) {
       return true
@@ -982,7 +866,6 @@ function ghIsDangerousCallback(_rawCommand: string, args: string[]): boolean {
 }
 
 export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
-  // gh pr view is read-only — displays pull request details
   'gh pr view': {
     safeFlags: {
       '--json': 'string', // JSON field selection
@@ -992,7 +875,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh pr list is read-only — lists pull requests
   'gh pr list': {
     safeFlags: {
       '--state': 'string', // open, closed, merged, all
@@ -1013,7 +895,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh pr diff is read-only — shows pull request diff
   'gh pr diff': {
     safeFlags: {
       '--color': 'string',
@@ -1024,7 +905,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh pr checks is read-only — shows CI status checks
   'gh pr checks': {
     safeFlags: {
       '--watch': 'none',
@@ -1037,7 +917,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh issue view is read-only — displays issue details
   'gh issue view': {
     safeFlags: {
       '--json': 'string',
@@ -1047,7 +926,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh issue list is read-only — lists issues
   'gh issue list': {
     safeFlags: {
       '--state': 'string',
@@ -1066,7 +944,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh repo view is read-only — displays repository details
   // NOTE: gh repo view uses a positional argument, not --repo/-R flags
   'gh repo view': {
     safeFlags: {
@@ -1074,7 +951,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh run list is read-only — lists workflow runs
   'gh run list': {
     safeFlags: {
       '--branch': 'string', // Filter by branch
@@ -1098,7 +974,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh run view is read-only — displays a workflow run's details
   'gh run view': {
     safeFlags: {
       '--log': 'none', // Show full run log
@@ -1116,7 +991,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh auth status is read-only — displays authentication state
   // NOTE: --show-token/-t intentionally excluded (leaks secrets)
   'gh auth status': {
     safeFlags: {
@@ -1128,7 +1002,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh pr status is read-only — shows your PRs
   'gh pr status': {
     safeFlags: {
       '--conflict-status': 'none', // Display merge conflict status
@@ -1139,7 +1012,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh issue status is read-only — shows your issues
   'gh issue status': {
     safeFlags: {
       '--json': 'string', // JSON field selection
@@ -1148,7 +1020,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh release list is read-only — lists releases
   'gh release list': {
     safeFlags: {
       '--exclude-drafts': 'none', // Exclude draft releases
@@ -1163,7 +1034,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh release view is read-only — displays release details
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh release view': {
     safeFlags: {
@@ -1173,7 +1043,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh workflow list is read-only — lists workflow files
   'gh workflow list': {
     safeFlags: {
       '--all': 'none', // Include disabled workflows
@@ -1186,7 +1055,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh workflow view is read-only — displays workflow summary
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh workflow view': {
     safeFlags: {
@@ -1199,7 +1067,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh label list is read-only — lists labels
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh label list': {
     safeFlags: {
@@ -1215,7 +1082,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
-  // gh search repos is read-only — searches repositories
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh search repos': {
     safeFlags: {
@@ -1243,7 +1109,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--visibility': 'string', // Filter: public|private|internal
     },
   },
-  // gh search issues is read-only — searches issues
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh search issues': {
     safeFlags: {
@@ -1283,7 +1148,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--visibility': 'string', // Filter: public|private|internal
     },
   },
-  // gh search prs is read-only — searches pull requests
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh search prs': {
     safeFlags: {
@@ -1333,7 +1197,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--visibility': 'string', // Filter: public|private|internal
     },
   },
-  // gh search commits is read-only — searches commits
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh search commits': {
     safeFlags: {
@@ -1360,7 +1223,6 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--visibility': 'string', // Filter: public|private|internal
     },
   },
-  // gh search code is read-only — searches code
   // NOTE: --web/-w intentionally excluded (opens browser)
   'gh search code': {
     safeFlags: {
@@ -1417,12 +1279,10 @@ export const RIPGREP_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
   {
     rg: {
       safeFlags: {
-        // Pattern flags
         '-e': 'string', // Pattern to search for
         '--regexp': 'string',
         '-f': 'string', // Read patterns from file
 
-        // Common search options
         '-i': 'none', // Case insensitive
         '--ignore-case': 'none',
         '-S': 'none', // Smart case
@@ -1434,7 +1294,6 @@ export const RIPGREP_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
         '-v': 'none', // Invert match
         '--invert-match': 'none',
 
-        // Output options
         '-c': 'none', // Count matches
         '--count': 'none',
         '-l': 'none', // Files with matches
@@ -1458,7 +1317,6 @@ export const RIPGREP_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
         '--quiet': 'none',
         '--column': 'none',
 
-        // File filtering
         '-g': 'string', // Glob
         '--glob': 'string',
         '-t': 'string', // Type
@@ -1470,7 +1328,6 @@ export const RIPGREP_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
         '--no-ignore': 'none',
         '-u': 'none', // Unrestricted
 
-        // Common options
         '-m': 'number', // Max count per file
         '--max-count': 'number',
         '-d': 'number', // Max depth
@@ -1481,17 +1338,14 @@ export const RIPGREP_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
         '-L': 'none', // Follow symlinks
         '--follow': 'none',
 
-        // Display options
         '--color': 'string',
         '--json': 'none',
         '--stats': 'none',
 
-        // Help and version
         '--help': 'none',
         '--version': 'none',
         '--debug': 'none',
 
-        // Special argument separator
         '--': 'none',
       },
     },
@@ -1524,7 +1378,6 @@ export const PYRIGHT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
         _rawCommand: string,
         args: string[],
       ) => {
-        // Check if --watch or -w appears as a standalone token (flag)
         return args.some(t => t === '--watch' || t === '-w')
       },
     },
@@ -1537,7 +1390,6 @@ export const PYRIGHT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> =
 // ---------------------------------------------------------------------------
 
 export const EXTERNAL_READONLY_COMMANDS: readonly string[] = [
-  // Cross-platform external tools that work the same in bash and PowerShell on Windows
   'docker ps',
   'docker images',
 ] as const
@@ -1555,12 +1407,8 @@ export const EXTERNAL_READONLY_COMMANDS: readonly string[] = [
  * - WebDAV patterns: \\server@SSL@8443\, \\server@8443@SSL\, \\server\DavWWWRoot\
  * - IP-based UNC: \\192.168.1.1\share, \\[2001:db8::1]\share
  * - Forward-slash variants: //server/share
- *
- * @param pathOrCommand The path or command string to check
- * @returns true if the path/command contains potentially vulnerable UNC paths
  */
 export function containsVulnerableUncPath(pathOrCommand: string): boolean {
-  // Only check on Windows platform
   if (getPlatform() !== 'windows') {
     return false
   }
@@ -1641,12 +1489,8 @@ export function containsVulnerableUncPath(pathOrCommand: string): boolean {
 // Flag validation utilities
 // ---------------------------------------------------------------------------
 
-// Regex pattern to match valid flag names (letters, digits, underscores, hyphens)
 export const FLAG_PATTERN = /^-[a-zA-Z0-9_-]/
 
-/**
- * Validates flag arguments based on their expected type
- */
 export function validateFlagArgument(
   value: string,
   argType: FlagArgType,
@@ -1671,15 +1515,8 @@ export function validateFlagArgument(
 
 /**
  * Validates the flags/arguments portion of a tokenized command against a config.
- * This is the flag-walking loop extracted from BashTool's isCommandSafeViaFlagParsing.
  *
- * @param tokens - Pre-tokenized args (from bash shell-quote or PowerShell AST)
- * @param startIndex - Where to start validating (after command tokens)
- * @param config - The safe flags config
  * @param options.commandName - For command-specific handling (git numeric shorthand, grep/rg attached numeric)
- * @param options.rawCommand - For additionalCommandIsDangerousCallback
- * @param options.xargsTargetCommands - If provided, enables xargs-style target command detection
- * @returns true if all flags are valid, false otherwise
  */
 export function validateFlags(
   tokens: string[],
@@ -1700,7 +1537,6 @@ export function validateFlags(
       continue
     }
 
-    // Special handling for xargs: once we find the target command, stop validating flags
     if (
       options?.xargsTargetCommands &&
       options.commandName === 'xargs' &&
@@ -1725,13 +1561,11 @@ export function validateFlags(
         i++
         break // Everything after -- is arguments
       }
-      // Tool doesn't respect --: treat as positional arg, keep validating
       i++
       continue
     }
 
     if (token.startsWith('-') && token.length > 1 && FLAG_PATTERN.test(token)) {
-      // Handle --flag=value format
       // SECURITY: Track whether the token CONTAINS `=` separately from
       // whether the value is non-empty. `-E=` has `hasEquals=true` but
       // `inlineValue=''` (falsy). Without `hasEquals`, the falsy check at
@@ -1762,13 +1596,10 @@ export function validateFlags(
       if (!flagArgType) {
         // Special case: git commands support -<number> as shorthand for -n <number>
         if (options?.commandName === 'git' && flag.match(/^-\d+$/)) {
-          // This is equivalent to -n flag which is safe for git log/diff/show
           i++
           continue
         }
 
-        // Handle flags with directly attached numeric arguments (e.g., -A20, -B10)
-        // Only apply this special handling to grep and rg commands
         if (
           (options?.commandName === 'grep' || options?.commandName === 'rg') &&
           flag.startsWith('-') &&
@@ -1779,10 +1610,8 @@ export function validateFlags(
           const potentialValue = flag.substring(2) // e.g., '20' from '-A20'
 
           if (config.safeFlags[potentialFlag] && /^\d+$/.test(potentialValue)) {
-            // This is a flag with attached numeric argument
             const flagArgType = config.safeFlags[potentialFlag]
             if (flagArgType === 'number' || flagArgType === 'string') {
-              // Validate the numeric value
               if (validateFlagArgument(potentialValue, flagArgType)) {
                 i++
                 continue
@@ -1793,7 +1622,6 @@ export function validateFlags(
           }
         }
 
-        // Handle combined single-letter flags like -nr
         // SECURITY: We must NOT allow any bundled flag that takes an argument.
         // GNU getopt bundling semantics: when an arg-taking option appears LAST
         // in a bundle with no trailing chars, the NEXT argv element is consumed
@@ -1830,7 +1658,6 @@ export function validateFlags(
         }
       }
 
-      // Validate flag arguments
       if (flagArgType === 'none') {
         // SECURITY: hasEquals covers `-FLAG=` (empty inline). Without it,
         // `-FLAG=` with 'none' type would pass (inlineValue='' is falsy).
@@ -1846,7 +1673,6 @@ export function validateFlags(
           argValue = inlineValue
           i++
         } else {
-          // Check if next token is the argument
           if (
             i + 1 >= tokens.length ||
             (tokens[i + 1] &&
@@ -1871,20 +1697,16 @@ export function validateFlags(
             options?.commandName === 'git' &&
             argValue.match(/^-[a-zA-Z]/)
           ) {
-            // This looks like a reverse sort (e.g., -refname, -version:refname)
-            // Allow it if the rest looks like a valid sort key
           } else {
             return false
           }
         }
 
-        // Validate argument based on type
         if (!validateFlagArgument(argValue, flagArgType)) {
           return false
         }
       }
     } else {
-      // Non-flag argument (like revision specs, file paths, etc.) - this is allowed
       i++
     }
   }

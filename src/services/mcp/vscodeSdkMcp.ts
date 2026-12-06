@@ -43,7 +43,6 @@ export function setupVscodeSdkMcp(sdkClients: MCPServerConnection[]): void {
   const client = sdkClients.find(client => client.name === 'claude-vscode')
 
   if (client && client.type === 'connected') {
-    // Store the client reference for later use
     vscodeMcpClient = client
 
     client.client.setNotificationHandler(

@@ -59,10 +59,7 @@ export type SessionStore = {
  */
 export type SessionHooksState = Map<string, SessionStore>
 
-/**
- * Add a command or prompt hook to the session.
- * Session hooks are temporary, in-memory only, and cleared when session ends.
- */
+// Session hooks are temporary, in-memory only, and cleared when session ends.
 export function addSessionHook(
   setAppState: (updater: (prev: AppState) => AppState) => void,
   sessionId: string,
@@ -83,11 +80,7 @@ export function addSessionHook(
   )
 }
 
-/**
- * Add a function hook to the session.
- * Function hooks execute TypeScript callbacks in-memory for validation.
- * @returns The hook ID (for removal)
- */
+// Function hooks execute TypeScript callbacks in-memory for validation.
 export function addFunctionHook(
   setAppState: (updater: (prev: AppState) => AppState) => void,
   sessionId: string,
@@ -112,9 +105,6 @@ export function addFunctionHook(
   return id
 }
 
-/**
- * Internal helper to add a hook to session state
- */
 function addHookToSession(
   setAppState: (updater: (prev: AppState) => AppState) => void,
   sessionId: string,
@@ -128,14 +118,12 @@ function addHookToSession(
     const store = prev.sessionHooks.get(sessionId) ?? { hooks: {} }
     const eventMatchers = store.hooks[event] || []
 
-    // Find existing matcher or create new one
     const existingMatcherIndex = eventMatchers.findIndex(
       m => m.matcher === matcher && m.skillRoot === skillRoot,
     )
 
     let updatedMatchers: SessionHookMatcher[]
     if (existingMatcherIndex >= 0) {
-      // Add to existing matcher
       updatedMatchers = [...eventMatchers]
       const existingMatcher = updatedMatchers[existingMatcherIndex]!
       updatedMatchers[existingMatcherIndex] = {
@@ -144,7 +132,6 @@ function addHookToSession(
         hooks: [...existingMatcher.hooks, { hook, onHookSuccess }],
       }
     } else {
-      // Create new matcher
       updatedMatchers = [
         ...eventMatchers,
         {
@@ -166,13 +153,6 @@ function addHookToSession(
   )
 }
 
-/**
- * Remove a specific hook from the session
- * @param setAppState The function to update the app state
- * @param sessionId The session ID
- * @param event The hook event
- * @param hook The hook command to remove
- */
 export function removeSessionHook(
   setAppState: (updater: (prev: AppState) => AppState) => void,
   sessionId: string,
@@ -187,7 +167,6 @@ export function removeSessionHook(
 
     const eventMatchers = store.hooks[event] || []
 
-    // Remove the hook from all matchers
     const updatedMatchers = eventMatchers
       .map(matcher => {
         const updatedHooks = matcher.hooks.filter(
@@ -225,11 +204,6 @@ export type SessionDerivedHookMatcher = {
   skillRoot?: string
 }
 
-/**
- * Convert session hook matchers to regular hook matchers
- * @param sessionMatchers The session hook matchers to convert
- * @returns Regular hook matchers (with optional skillRoot preserved)
- */
 function convertToHookMatchers(
   sessionMatchers: SessionHookMatcher[],
 ): SessionDerivedHookMatcher[] {
@@ -243,13 +217,6 @@ function convertToHookMatchers(
   }))
 }
 
-/**
- * Get all session hooks for a specific event (excluding function hooks)
- * @param appState The app state
- * @param sessionId The session ID
- * @param event Optional event to filter by
- * @returns Hook matchers for the event, or all hooks if no event specified
- */
 export function getSessionHooks(
   appState: AppState,
   sessionId: string,
@@ -285,14 +252,6 @@ type FunctionHookMatcher = {
   hooks: FunctionHook[]
 }
 
-/**
- * Get all session function hooks for a specific event
- * Function hooks are kept separate because they can't be persisted to HookMatcher format.
- * @param appState The app state
- * @param sessionId The session ID
- * @param event Optional event to filter by
- * @returns Function hook matchers for the event
- */
 export function getSessionFunctionHooks(
   appState: AppState,
   sessionId: string,
@@ -342,9 +301,6 @@ export function getSessionFunctionHooks(
   return result
 }
 
-/**
- * Get the full hook entry (including callbacks) for a specific session hook
- */
 export function getSessionHookCallback(
   appState: AppState,
   sessionId: string,
@@ -367,7 +323,6 @@ export function getSessionHookCallback(
     return undefined
   }
 
-  // Find the hook in the matchers
   for (const matcherEntry of eventMatchers) {
     if (matcherEntry.matcher === matcher || matcher === '') {
       const hookEntry = matcherEntry.hooks.find(h => isHookEqual(h.hook, hook))
@@ -380,11 +335,6 @@ export function getSessionHookCallback(
   return undefined
 }
 
-/**
- * Clear all session hooks for a specific session
- * @param setAppState The function to update the app state
- * @param sessionId The session ID
- */
 export function clearSessionHooks(
   setAppState: (updater: (prev: AppState) => AppState) => void,
   sessionId: string,

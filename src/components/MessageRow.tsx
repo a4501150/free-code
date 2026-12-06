@@ -220,10 +220,6 @@ export function isMessageStreaming(
   return !!toolUseID && streamingToolUseIDs.has(toolUseID)
 }
 
-/**
- * Checks if all tools in a message are resolved.
- * Exported for testing.
- */
 export function allToolsResolved(
   msg: RenderableMessage,
   resolvedToolUseIDs: Set<string>,
@@ -255,10 +251,8 @@ export function allToolsResolved(
  * Exported for testing.
  */
 export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
-  // Different message reference = content may have changed, must re-render
   if (prev.message !== next.message) return false
 
-  // Screen mode change = re-render
   if (prev.screen !== next.screen) return false
 
   // Verbose toggle changes thinking block visibility
@@ -275,7 +269,6 @@ export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
     return false
   }
 
-  // Width change affects Box layout
   if (prev.columns !== next.columns) return false
 
   if (
@@ -289,17 +282,14 @@ export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
   const nextIsLatestBash = next.latestBashOutputUUID === next.message.uuid
   if (prevIsLatestBash !== nextIsLatestBash) return false
 
-  // Check if this message is still "in flight"
   const isStreaming = isMessageStreaming(prev.message, prev.streamingToolUseIDs)
   const isResolved = allToolsResolved(
     prev.message,
     prev.lookups.resolvedToolUseIDs,
   )
 
-  // Only bail out for truly static messages
   if (isStreaming || !isResolved) return false
 
-  // Static message - safe to skip re-render
   return true
 }
 

@@ -24,7 +24,6 @@ export function useReplQueryLifecycle({
   const abortControllerRef = useRef<AbortController | null>(null)
   abortControllerRef.current = abortController
 
-  // Wall-clock time tracking refs
   const loadingStartTimeRef = React.useRef<number>(0)
   const totalPausedMsRef = React.useRef(0)
   const pauseStartTimeRef = React.useRef<number | null>(null)

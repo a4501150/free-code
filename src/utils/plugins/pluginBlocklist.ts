@@ -4,8 +4,8 @@
  * Compares installed plugins against marketplace manifests to find plugins
  * that have been removed, and auto-uninstalls them.
  *
- * The security.json fetch was removed (see #25447) — ~29.5M/week GitHub hits
- * for UI reason/text only. If re-introduced, serve from downloads.claude.ai.
+ * If a security.json fetch is re-introduced, serve from downloads.claude.ai
+ * — the direct GitHub fetch cost ~29.5M hits/week for UI-only text.
  */
 
 import { uninstallPluginOp } from '../../services/plugins/pluginOperations.js'
@@ -23,14 +23,6 @@ import {
 } from './pluginFlagging.js'
 import type { InstalledPluginsFileV2, PluginMarketplace } from './schemas.js'
 
-/**
- * Detect plugins installed from a marketplace that are no longer listed there.
- *
- * @param installedPlugins All installed plugins
- * @param marketplace The marketplace to check against
- * @param marketplaceName The marketplace name suffix (e.g. "claude-plugins-official")
- * @returns List of delisted plugin IDs in "name@marketplace" format
- */
 export function detectDelistedPlugins(
   installedPlugins: InstalledPluginsFileV2,
   marketplace: PluginMarketplace,
@@ -56,10 +48,8 @@ export function detectDelistedPlugins(
  * Detect delisted plugins across all marketplaces, auto-uninstall them,
  * and record them as flagged.
  *
- * This is the core delisting enforcement logic, shared between interactive
- * mode (useManagePlugins) and headless mode (main.tsx print path).
- *
- * @returns List of newly flagged plugin IDs
+ * Shared between interactive mode (useManagePlugins) and headless mode
+ * (main.tsx print path).
  */
 export async function detectAndUninstallDelistedPlugins(): Promise<string[]> {
   await loadFlaggedPlugins()
@@ -87,7 +77,6 @@ export async function detectAndUninstallDelistedPlugins(): Promise<string[]> {
       for (const pluginId of delisted) {
         if (pluginId in alreadyFlagged) continue
 
-        // Auto-uninstall the delisted plugin from every scope it's installed at
         for (const installation of installedPlugins.plugins[pluginId] ?? []) {
           const { scope } = installation
           try {

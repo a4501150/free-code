@@ -9,7 +9,6 @@ function validateUrl(url: string): void {
     throw new Error(`Invalid URL format: ${url}`)
   }
 
-  // Validate URL protocol for security
   if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
     throw new Error(
       `Invalid URL protocol: must use http:// or https://, got ${parsedUrl.protocol}`,
@@ -38,7 +37,6 @@ export async function openPath(path: string): Promise<boolean> {
 
 export async function openBrowser(url: string): Promise<boolean> {
   try {
-    // Parse and validate the URL
     validateUrl(url)
 
     const browserEnv = process.env.BROWSER

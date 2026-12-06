@@ -128,7 +128,6 @@ export class CannotRetryError extends Error {
     super(message)
     this.name = 'RetryError'
 
-    // Preserve the original stack trace if available
     if (originalError instanceof Error && originalError.stack) {
       this.stack = originalError.stack
     }
@@ -241,7 +240,6 @@ export async function* withRetry<T>(
         throw new CannotRetryError(error, retryContext)
       }
 
-      // Track consecutive 529 errors
       if (is529Error(error)) {
         consecutive529Errors++
         if (consecutive529Errors >= MAX_529_RETRIES) {
@@ -254,7 +252,6 @@ export async function* withRetry<T>(
         }
       }
 
-      // Only retry if the error indicates we should
       const persistent =
         isPersistentRetryEnabled() && isTransientCapacityError(error)
       if (attempt > maxRetries && !persistent) {
@@ -275,8 +272,6 @@ export async function* withRetry<T>(
         }
       }
 
-      // For other errors, proceed with normal retry logic
-      // Get retry-after header if available
       const retryAfter = getRetryAfter(error)
       let delayMs: number
       const is429 =
@@ -498,9 +493,9 @@ function getMaxRetries(options: RetryOptions): number {
   return options.maxRetries ?? getDefaultMaxRetries()
 }
 
-const DEFAULT_FAST_MODE_FALLBACK_HOLD_MS = 30 * 60 * 1000 // 30 minutes
-const SHORT_RETRY_THRESHOLD_MS = 20 * 1000 // 20 seconds
-const MIN_COOLDOWN_MS = 10 * 60 * 1000 // 10 minutes
+const DEFAULT_FAST_MODE_FALLBACK_HOLD_MS = 30 * 60 * 1000
+const SHORT_RETRY_THRESHOLD_MS = 20 * 1000
+const MIN_COOLDOWN_MS = 10 * 60 * 1000
 
 function getRetryAfterMs(error: unknown): number | null {
   if (error instanceof DomainTransportError) {

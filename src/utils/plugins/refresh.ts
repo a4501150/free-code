@@ -13,8 +13,8 @@
  *
  * NOT called from:
  * - useManagePlugins needsRefresh effect — interactive mode shows a notification;
- *   user explicitly runs /reload-plugins (PR 5c)
- * - /plugin menu — sets needsRefresh, user runs /reload-plugins (PR 5b)
+ *   user explicitly runs /reload-plugins
+ * - /plugin menu — sets needsRefresh, user runs /reload-plugins
  */
 
 import { getOriginalCwd } from '../../bootstrap/state.js'
@@ -69,13 +69,12 @@ export async function refreshActivePlugins(
   // an explicit "disk changed, re-read it" signal — recompute them too.
   clearPluginCacheExclusions()
 
-  // Sequence the full load before cache-only consumers. Before #23693 all
-  // three shared loadAllPlugins()'s memoize promise so Promise.all was a
-  // no-op race. After #23693 getPluginCommands/getAgentDefinitions call
-  // loadAllPluginsCacheOnly (separate memoize) — racing them means they
-  // read installed_plugins.json before loadAllPlugins() has cloned+cached
-  // the plugin, returning plugin-cache-miss. loadAllPlugins warms the
-  // cache-only memoize on completion, so the awaits below are ~free.
+  // Sequence the full load before cache-only consumers. getPluginCommands/
+  // getAgentDefinitions call loadAllPluginsCacheOnly (a separate memoize) —
+  // racing them means they read installed_plugins.json before
+  // loadAllPlugins() has cloned+cached the plugin, returning
+  // plugin-cache-miss. loadAllPlugins warms the cache-only memoize on
+  // completion, so the awaits below are ~free.
   const pluginResult = await loadAllPlugins()
   const [pluginCommands, agentDefinitions] = await Promise.all([
     getPluginCommands(),

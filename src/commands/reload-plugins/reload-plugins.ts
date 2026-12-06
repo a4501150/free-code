@@ -21,7 +21,7 @@ export const call: LocalCommandCall = async (_args, context) => {
     n(r.hook_count, 'hook'),
     // "plugin MCP" disambiguates from user-config/built-in servers,
     // which /reload-plugins doesn't touch. Commands/hooks are plugin-only;
-    // agent_count is total agents (incl. built-ins). (gh-31321)
+    // agent_count is total agents (incl. built-ins).
     n(r.mcp_count, 'plugin MCP server'),
   ]
   let msg = `Reloaded: ${parts.join(' · ')}`

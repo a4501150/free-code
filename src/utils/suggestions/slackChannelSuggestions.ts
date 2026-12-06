@@ -72,9 +72,7 @@ function unwrapResults(text: string): string {
   try {
     const parsed = resultsEnvelopeSchema.safeParse(jsonParse(trimmed))
     if (parsed.success) return parsed.data.results
-  } catch {
-    // jsonParse threw — fall through
-  }
+  } catch {}
   return text
 }
 

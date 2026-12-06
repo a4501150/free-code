@@ -114,10 +114,8 @@ import {
 
 const EOL = '\n'
 
-// In assistant mode, blocking bash auto-backgrounds after this many ms in the main agent
 const ASSISTANT_BLOCKING_BUDGET_MS = 15_000
 
-// Search commands for collapsible display (grep, find, etc.)
 const BASH_SEARCH_COMMANDS = new Set([
   'find',
   'grep',
@@ -129,19 +127,16 @@ const BASH_SEARCH_COMMANDS = new Set([
   'whereis',
 ])
 
-// Read/view commands for collapsible display (cat, head, etc.)
 const BASH_READ_COMMANDS = new Set([
   'cat',
   'head',
   'tail',
   'less',
   'more',
-  // Analysis commands
   'wc',
   'stat',
   'file',
   'strings',
-  // Data processing — commonly used to parse/transform file content in pipes
   'jq',
   'awk',
   'cut',
@@ -150,7 +145,6 @@ const BASH_READ_COMMANDS = new Set([
   'tr',
 ])
 
-// Directory-listing commands for collapsible display (ls, tree, du).
 // Split from BASH_READ_COMMANDS so the summary says "Listed N directories"
 // instead of the misleading "Read N files".
 const BASH_LIST_COMMANDS = new Set(['ls', 'tree', 'du'])
@@ -166,7 +160,6 @@ const BASH_SEMANTIC_NEUTRAL_COMMANDS = new Set([
   ':', // bash no-op
 ])
 
-// Commands that typically produce no stdout on success
 const BASH_SILENT_COMMANDS = new Set([
   'mv',
   'cp',
@@ -185,10 +178,6 @@ const BASH_SILENT_COMMANDS = new Set([
 ])
 
 /**
- * Checks if a bash command is a search or read operation.
- * Used to determine if the command should be collapsed in the UI.
- * Returns an object indicating whether it's a search or read operation.
- *
  * For pipelines (e.g., `cat file | bq`), ALL parts must be search/read commands
  * for the whole command to be considered collapsible.
  *
@@ -268,7 +257,6 @@ export function isSearchOrReadBashCommand(command: string): {
 }
 
 /**
- * Checks if a bash command is expected to produce no stdout on success.
  * Used to show "Done" instead of "(No output)" in the UI.
  */
 function isSilentBashCommand(command: string): boolean {
@@ -325,7 +313,6 @@ function isSilentBashCommand(command: string): boolean {
   return hasNonFallbackCommand
 }
 
-// Commands that should not be auto-backgrounded
 const DISALLOWED_AUTO_BACKGROUND_COMMANDS = [
   'sleep', // Sleep should run in foreground unless explicitly backgrounded by user
 ]
@@ -484,17 +471,11 @@ const outputSchema = z.object({
 type OutputSchema = typeof outputSchema
 export type Out = z.infer<OutputSchema>
 
-// Re-export BashProgress from centralized types to break import cycles
 export type { BashProgress } from '../../types/tools.js'
 
 import type { BashProgress } from '../../types/tools.js'
 import { isPtySupported } from '../../utils/shell/ptyShell.js'
 
-/**
- * Checks if a command is allowed to be automatically backgrounded
- * @param command The command to check
- * @returns false for commands that should not be auto-backgrounded (like sleep)
- */
 function isAutobackgroundingAllowed(command: string): boolean {
   const parsed = parseForSecurity(command)
   if (parsed.kind !== 'simple') return true
@@ -515,8 +496,7 @@ type SimulatedSedEditContext = Pick<
 >
 
 /**
- * Applies a simulated sed edit directly instead of running sed.
- * This is used by the permission dialog to ensure what the user previews
+ * Used by the permission dialog to ensure what the user previews
  * is exactly what gets written to the file.
  */
 async function applySedEdit(
@@ -528,7 +508,6 @@ async function applySedEdit(
   const absoluteFilePath = expandPath(filePath)
   const fs = getFsImplementation()
 
-  // Read original content for VS Code notification
   const encoding = detectFileEncoding(absoluteFilePath)
   let originalContent: string
   try {
@@ -546,7 +525,6 @@ async function applySedEdit(
     throw e
   }
 
-  // Track file history before making changes (for undo support)
   if (fileHistoryEnabled() && parentMessage) {
     await fileHistoryTrackEdit(
       toolUseContext.updateFileHistoryState,
@@ -555,11 +533,9 @@ async function applySedEdit(
     )
   }
 
-  // Detect line endings and write new content
   const endings = detectLineEndings(absoluteFilePath)
   writeTextContent(absoluteFilePath, newContent, encoding, endings)
 
-  // Notify VS Code about the file change
   notifyVscodeFileUpdated(absoluteFilePath, originalContent, newContent)
 
   // Update read timestamp to invalidate stale writes
@@ -702,7 +678,6 @@ export const BashTool = buildTool({
     if (!input) {
       return 'Bash'
     }
-    // Render sed in-place edits as file edits
     if (input.command) {
       const sedInfo = parseSedEditCommand(input.command)
       if (sedInfo) {
@@ -763,7 +738,6 @@ export const BashTool = buildTool({
     },
     toolUseID,
   ): DomainToolResultBlockParam {
-    // Handle structured content
     if (structuredContent && structuredContent.length > 0) {
       return {
         tool_use_id: toolUseID,
@@ -772,7 +746,6 @@ export const BashTool = buildTool({
       }
     }
 
-    // For image data, format as image content block for Claude
     if (isImage) {
       const block = buildImageToolResult(stdout, toolUseID)
       if (block) return block
@@ -780,9 +753,7 @@ export const BashTool = buildTool({
 
     let processedStdout = stdout
     if (stdout) {
-      // Replace any leading newlines or lines with only whitespace
       processedStdout = stdout.replace(/^(\s*\n)+/, '')
-      // Still trim the end as before
       processedStdout = processedStdout.trimEnd()
     }
 
@@ -878,8 +849,6 @@ export const BashTool = buildTool({
     parentMessage?: AssistantMessage,
     onProgress?: ToolCallProgress<BashProgress>,
   ) {
-    // Handle simulated sed edit - apply directly instead of running sed
-    // This ensures what the user previewed is exactly what gets written
     if (input._simulatedSedEdit) {
       return applySedEdit(
         input._simulatedSedEdit,
@@ -906,7 +875,6 @@ export const BashTool = buildTool({
     const preventCwdChanges = !isMainThread
 
     try {
-      // Use the new async generator version of runShellCommand
       const commandGenerator = runShellCommand({
         input,
         abortController,
@@ -920,7 +888,6 @@ export const BashTool = buildTool({
         agentId: toolUseContext.agentId,
       })
 
-      // Consume the generator and capture the return value
       let generatorResult
       do {
         generatorResult = await commandGenerator.next()
@@ -942,7 +909,6 @@ export const BashTool = buildTool({
         }
       } while (!generatorResult.done)
 
-      // Get the final result from the generator's return value
       result = generatorResult.value
 
       trackGitOperations(input.command, result.code, result.stdout)
@@ -953,7 +919,6 @@ export const BashTool = buildTool({
       // stderr is interleaved in stdout (merged fd) — result.stdout has both
       stdoutAccumulator.append((result.stdout || '').trimEnd() + EOL)
 
-      // Interpret the command result using semantic rules
       interpretationResult = interpretCommandResult(
         input.command,
         result.code,
@@ -1023,7 +988,6 @@ export const BashTool = buildTool({
       if (setToolJSX) setToolJSX(null)
     }
 
-    // Get final string from accumulator
     const stdout = stdoutAccumulator.toString()
 
     // Every foreground command has an output file with its complete stream.
@@ -1063,8 +1027,7 @@ export const BashTool = buildTool({
 
     let isImage = isImageOutput(strippedStdout)
 
-    // Cap image dimensions + size if present (CC-304 — see
-    // resizeShellImageOutput). Scope the decoded buffer so it can be reclaimed
+    // Cap image dimensions + size if present. Scope the decoded buffer so it can be reclaimed
     // before we build the output Out object.
     let compressedStdout = strippedStdout
     if (isImage) {
@@ -1216,9 +1179,6 @@ async function* runShellCommand({
     })
   }
 
-  // Determine if auto-backgrounding should be enabled
-  // Only enable for commands that are allowed to be auto-backgrounded
-  // and when background tasks are not disabled
   const shouldAutoBackground =
     !isBackgroundTasksDisabled && isAutobackgroundingAllowed(command)
 
@@ -1272,7 +1232,6 @@ async function* runShellCommand({
     },
   )
 
-  // Start the command execution
   const resultPromise = shellCommand.result
 
   // Stamp the redirect-rewrite and limiter-strip facts onto every result this
@@ -1291,7 +1250,6 @@ async function* runShellCommand({
     return r
   }
 
-  // Helper to spawn a background task and return its ID
   async function spawnBackgroundTask(): Promise<string> {
     const handle = await spawnShellTask(
       {
@@ -1332,7 +1290,6 @@ async function* runShellCommand({
     }
   }
 
-  // Helper to start backgrounding
   function startBackgrounding(backgroundFn?: (shellId: string) => void): void {
     // If a foreground task is already registered (via registerForeground in the
     // progress loop), background it in-place instead of re-spawning. Re-spawning
@@ -1415,7 +1372,6 @@ async function* runShellCommand({
     return backgroundedResult(shellId)
   }
 
-  // Wait for the initial threshold before showing progress
   const startTime = Date.now()
   let foregroundTaskId: string | undefined = undefined
 
@@ -1505,8 +1461,6 @@ async function* runShellCommand({
           shellCommand.cleanup()
           return withRewriteInfo(fixedResult)
         }
-        // Command has completed - return the actual result
-        // If we registered as a foreground task, unregister it
         if (foregroundTaskId) {
           unregisterForeground(foregroundTaskId, setAppState)
         }
@@ -1516,7 +1470,6 @@ async function* runShellCommand({
         return withRewriteInfo(result)
       }
 
-      // Check if command was backgrounded (either via old mechanism or new backgroundAll)
       if (backgroundShellId) {
         return withRewriteInfo(
           backgroundedResult(backgroundShellId, {
@@ -1525,7 +1478,6 @@ async function* runShellCommand({
         )
       }
 
-      // Check if this foreground task was backgrounded via backgroundAll()
       if (foregroundTaskId) {
         // shellCommand.status becomes 'backgrounded' when background() is called
         if (shellCommand.status === 'backgrounded') {
@@ -1537,12 +1489,9 @@ async function* runShellCommand({
         }
       }
 
-      // Time for a progress update
       const elapsed = Date.now() - startTime
       const elapsedSeconds = Math.floor(elapsed / 1000)
 
-      // Show minimal backgrounding UI if available
-      // Skip if background tasks are disabled
       if (
         !isBackgroundTasksDisabled &&
         backgroundShellId === undefined &&

@@ -50,7 +50,6 @@ function generateCompletionScript(shell: Shell, program: Command): string {
   const progName = program.name() || 'claude'
   const subcommands = program.commands.map(c => c.name()).filter(Boolean)
 
-  // Collect top-level option flags (both long and short).
   const flagSet = new Set<string>()
   for (const opt of program.options) {
     for (const flag of opt.flags.split(/,\s*|\s+/)) {

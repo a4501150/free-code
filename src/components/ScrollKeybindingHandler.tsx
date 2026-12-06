@@ -237,7 +237,6 @@ export function computeWheelStep(
     state.dir = dir
     state.time = now
 
-    // ─── MOUSE (wheel mode, sticky until device-switch signal) ───
     if (state.wheelMode) {
       if (gap < WHEEL_BURST_MS) {
         // Same-batch burst check (ported from xterm.js): iTerm2 proportional
@@ -258,12 +257,11 @@ export function computeWheelStep(
         state.burstCount = 0
       }
     }
-    // Re-check: may have disengaged above.
     if (state.wheelMode) {
       // xterm.js decay curve with STEP×3, higher cap. No idle threshold —
       // the curve handles it (gap=1000ms → m≈0.01 → mult≈1). No frac —
       // rounding loss is minor at high mult, and frac persisting across idle
-      // was causing off-by-one on the first click back.
+      // can cause off-by-one on the first click back.
       const m = Math.pow(0.5, gap / WHEEL_DECAY_HALFLIFE_MS)
       const cap = Math.max(WHEEL_MODE_CAP, state.base * 2)
       const next = 1 + (state.mult - 1) * m + WHEEL_MODE_STEP * m
@@ -274,7 +272,6 @@ export function computeWheelStep(
     // ─── TRACKPAD / HI-RES (native, non-wheel-mode) ───
     // Tight 40ms burst window: sub-40ms events ramp, anything slower resets.
     // Trackpad flick delivers 200+ events at <20ms gaps → rails to cap 6.
-    // Trackpad slow swipe at 40-400ms gaps → resets every event → 1 row each.
     if (gap > WHEEL_ACCEL_WINDOW_MS) {
       state.mult = state.base
     } else {
@@ -287,7 +284,6 @@ export function computeWheelStep(
   // ─── VSCODE (xterm.js, browser wheel events) ───
   // Browser wheel events — no encoder bounce, no SGR bursts. Decay curve
   // unchanged from the original tuning. Same formula shape as wheel mode
-  // above (keep in sync) but STEP=5 not 15 — higher event rate here.
   const gap = now - state.time
   const sameDir = dir === state.dir
   state.time = now
@@ -438,7 +434,7 @@ export function ScrollKeybindingHandler({
     // Only translate if the selection is ON scrollbox content. Selections
     // in the footer/prompt/StickyPromptHeader are on static text — the
     // scroll doesn't move what's under them. Same guard as ink.tsx's
-    // auto-follow translate (commit 36a8d154).
+    // auto-follow translate.
     if (sel.anchor.row < top || sel.anchor.row > bottom) return
     // Cross-boundary: anchor in scrollbox, focus in footer/header. Mirror
     // ink.tsx's Flag-3 guard — fall through without shifting OR capturing.

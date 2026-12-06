@@ -81,7 +81,6 @@ function PreviewBoxBody({
   const [theme] = useTheme()
   const effectiveMaxWidth = maxWidth ?? terminalWidth - 4
 
-  // Use provided maxLines, or a reasonable default
   const effectiveMaxLines = maxLines ?? 20
 
   // Render markdown with syntax highlighting for code blocks. applyMarkdown
@@ -132,10 +131,8 @@ function PreviewBoxBody({
   // same idiom as SearchBox, applied to the manual BOX_CHARS border.
   const borderColor = isFocused ? 'suggestion' : undefined
 
-  // Render top border
   const topBorder = `${BOX_CHARS.topLeft}${BOX_CHARS.horizontal.repeat(boxWidth - 2)}${BOX_CHARS.topRight}`
 
-  // Render bottom border
   const bottomBorder = `${BOX_CHARS.bottomLeft}${BOX_CHARS.horizontal.repeat(boxWidth - 2)}${BOX_CHARS.bottomRight}`
 
   // Scroll position bar (e.g. ├─ ↑↓ 5-18 of 24 · click to scroll ─┤).

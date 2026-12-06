@@ -28,16 +28,8 @@ import {
   SlashCommandSchema,
 } from './coreSchemas.js'
 
-// ============================================================================
-// External Type Placeholders
-// ============================================================================
-
 // JSONRPCMessage from @modelcontextprotocol/core - treat as unknown
 export const JSONRPCMessagePlaceholder = z.unknown()
-
-// ============================================================================
-// Hook Callback Types
-// ============================================================================
 
 export const SDKHookCallbackMatcherSchema = z
   .object({
@@ -46,10 +38,6 @@ export const SDKHookCallbackMatcherSchema = z
     timeout: z.number().optional(),
   })
   .describe('Configuration for matching and routing hook callbacks.')
-
-// ============================================================================
-// Control Request Types
-// ============================================================================
 
 export const SDKControlInitializeRequestSchema = z
   .object({
@@ -366,10 +354,6 @@ export const SDKControlSideQuestionRequestSchema = z
     'Runs a forked "side question" against the current conversation context.',
   )
 
-// ============================================================================
-// Control Request/Response Wrappers
-// ============================================================================
-
 export const SDKControlRequestInnerSchema = z.union([
   SDKControlInterruptRequestSchema,
   SDKControlPermissionRequestSchema,
@@ -446,10 +430,6 @@ export const SDKUpdateEnvironmentVariablesMessageSchema = z
     variables: z.record(z.string(), z.string()),
   })
   .describe('Updates environment variables at runtime.')
-
-// ============================================================================
-// Aggregate Message Types
-// ============================================================================
 
 export const StdoutMessageSchema = z.union([
   SDKMessageSchema,

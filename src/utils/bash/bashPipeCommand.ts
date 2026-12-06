@@ -26,7 +26,7 @@ export function rearrangePipeCommand(command: string): string {
   // Skip if command references shell variables ($VAR, ${VAR}). shell-quote's parse()
   // expands these to empty string when no env is passed, silently dropping the
   // reference. Even if we preserved the token via an env function, quote() would
-  // then escape the $ during rebuild, preventing runtime expansion. See #9732.
+  // then escape the $ during rebuild, preventing runtime expansion.
   if (/\$[A-Za-z_{]/.test(command)) {
     return quoteWithEvalStdinRedirect(command)
   }
@@ -47,7 +47,7 @@ export function rearrangePipeCommand(command: string): string {
   // Parsing+rebuilding 'cmd1 | head\ncmd2 | grep' yields 'cmd1 | head cmd2 | grep',
   // silently merging pipelines. Line-continuation (\<newline>) is already stripped
   // above; any remaining newline is a real separator. Bail to the eval fallback,
-  // which preserves the newline inside a single-quoted arg. See #32515.
+  // which preserves the newline inside a single-quoted arg.
   if (joined.includes('\n')) {
     return quoteWithEvalStdinRedirect(command)
   }
@@ -99,9 +99,6 @@ export function rearrangePipeCommand(command: string): string {
   return singleQuoteForEval(parts.join(' '))
 }
 
-/**
- * Finds the index of the first pipe operator in parsed shell command
- */
 function findFirstPipeOperator(parsed: ParseEntry[]): number {
   for (let i = 0; i < parsed.length; i++) {
     const entry = parsed[i]
@@ -129,7 +126,6 @@ function buildCommandParts(
   for (let i = start; i < end; i++) {
     const entry = parsed[i]
 
-    // Check for file descriptor redirections (e.g., 2>&1, 2>/dev/null)
     if (
       typeof entry === 'string' &&
       /^[012]$/.test(entry) &&
@@ -139,7 +135,6 @@ function buildCommandParts(
       const op = parsed[i + 1] as { op: string }
       const target = parsed[i + 2]
 
-      // Handle 2>&1 style redirections
       if (
         op.op === '>&' &&
         typeof target === 'string' &&
@@ -150,7 +145,6 @@ function buildCommandParts(
         continue
       }
 
-      // Handle 2>/dev/null style redirections
       if (op.op === '>' && target === '/dev/null') {
         parts.push(`${entry}>/dev/null`)
         i += 2
@@ -172,7 +166,6 @@ function buildCommandParts(
       }
     }
 
-    // Handle regular entries
     if (typeof entry === 'string') {
       // Environment variable assignments are only valid at the start of a command,
       // before any non-env-var tokens (the actual command and its arguments)
@@ -185,16 +178,13 @@ function buildCommandParts(
         const name = entry.slice(0, eqIndex)
         const value = entry.slice(eqIndex + 1)
 
-        // Quote the value part to handle spaces and special characters
         const quotedValue = quote([value])
         parts.push(`${name}=${quotedValue}`)
       } else {
-        // Once we see a non-env-var string, all subsequent strings are arguments
         seenNonEnvVar = true
         parts.push(quote([entry]))
       }
     } else if (isOperator(entry)) {
-      // Special handling for glob operators
       if (entry.op === 'glob' && 'pattern' in entry) {
         // Don't quote glob patterns - they need to remain as-is for shell expansion
         parts.push(entry.pattern as string)
@@ -228,9 +218,6 @@ function isCommandSeparator(op: string): boolean {
   return op === '&&' || op === '||' || op === ';'
 }
 
-/**
- * Type guard to check if a parsed entry is an operator
- */
 function isOperator(entry: unknown, op?: string): entry is { op: string } {
   if (!entry || typeof entry !== 'object' || !('op' in entry)) {
     return false

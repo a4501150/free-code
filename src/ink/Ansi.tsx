@@ -67,7 +67,6 @@ export const Ansi = React.memo(function Ansi({
 
   const content = spans.map((span, i) => {
     const hyperlink = span.props.hyperlink
-    // When dimColor is forced, override the span's dim prop
     if (dimColor) {
       span.props.dim = true
     }
@@ -152,7 +151,6 @@ function parseToSpans(input: string): Span[] {
         props.hyperlink = currentHyperlink
       }
 
-      // Try to merge with previous span if props match
       const lastSpan = spans[spans.length - 1]
       if (lastSpan && propsEqual(lastSpan.props, props)) {
         lastSpan.text += text

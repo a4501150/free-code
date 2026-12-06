@@ -50,15 +50,11 @@ import {
   makeStreamingResponse,
 } from './native-fetch-helpers.js'
 
-// ── Auth ─────────────────────────────────────────────────────────────
-
 async function getVertexAccessToken(
   config: ProviderConfig,
 ): Promise<{ token: string; projectId?: string }> {
   return requireGoogleAccessToken(config, 'vertex')
 }
-
-// ── URL helpers ──────────────────────────────────────────────────────
 
 function getVertexBaseUrl(config: ProviderConfig): string {
   const region = config.auth?.gcp?.region || 'us-east5'
@@ -80,8 +76,6 @@ function getVertexUrl(
   return `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/anthropic/models/${model}:${action}`
 }
 
-// ── Body transform ───────────────────────────────────────────────────
-
 function applyVertexTransforms(body: Record<string, unknown>): {
   model: string
   body: Record<string, unknown>
@@ -98,8 +92,6 @@ function applyVertexTransforms(body: Record<string, unknown>): {
 
   return { model, body: vertexBody }
 }
-
-// ── Adapter ──────────────────────────────────────────────────────────
 
 export const vertexAnthropicAdapter: ProviderAdapter = {
   providerType: 'vertex',

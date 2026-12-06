@@ -68,7 +68,6 @@ export function OutputLine({
   const expandShellOutput = useExpandShellOutput()
   const inVirtualList = React.useContext(InVirtualListContext)
 
-  // Show full output if verbose mode OR if this is the latest user shell output
   const shouldShowFull = verbose || expandShellOutput
 
   const formattedContent = useMemo(() => {

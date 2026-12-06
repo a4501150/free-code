@@ -54,14 +54,11 @@ async function checkEndpoints(): Promise<PreflightCheckResult> {
     const failedResult = results.find(result => !result.success)
 
     if (failedResult) {
-      // Log failure to Statsig
     }
 
     return failedResult || { success: true }
   } catch (error) {
     logError(error as Error)
-
-    // Log to Statsig
 
     return {
       success: false,

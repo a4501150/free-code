@@ -87,19 +87,15 @@ import {
 // Device files that would hang the process: infinite output or blocking input.
 // Checked by path only (no I/O). Safe devices like /dev/null are intentionally omitted.
 const BLOCKED_DEVICE_PATHS = new Set([
-  // Infinite output — never reach EOF
   '/dev/zero',
   '/dev/random',
   '/dev/urandom',
   '/dev/full',
-  // Blocks waiting for input
   '/dev/stdin',
   '/dev/tty',
   '/dev/console',
-  // Nonsensical to read
   '/dev/stdout',
   '/dev/stderr',
-  // fd aliases for stdin/stdout/stderr
   '/dev/fd/0',
   '/dev/fd/1',
   '/dev/fd/2',
@@ -127,15 +123,6 @@ const THIN_SPACE = String.fromCharCode(8239)
 const LEDGER_CONTENT_MAX_BYTES = 1024 * 1024
 
 /**
- * Resolves macOS screenshot paths that may have different space characters.
- * macOS uses either regular space or thin space (U+202F) before AM/PM in screenshot
- * filenames depending on the macOS version. This function tries the alternate space
- * character if the file doesn't exist with the given path.
- *
- * @param filePath - The normalized file path to resolve
- * @returns The path to the actual file on disk (may differ in space character)
- */
-/**
  * For macOS screenshot paths with AM/PM, the space before AM/PM may be a
  * regular space or a thin space depending on the macOS version.  Returns
  * the alternate path to try if the original doesn't exist, or undefined.
@@ -154,7 +141,6 @@ function getAlternateScreenshotPath(filePath: string): string | undefined {
   )
 }
 
-// File read listeners - allows other services to be notified when files are read
 type FileReadListener = (filePath: string, content: string) => void
 const fileReadListeners: FileReadListener[] = []
 
@@ -170,28 +156,19 @@ export class MaxFileReadTokenExceededError extends Error {
   }
 }
 
-// Common image extensions
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 
-/**
- * Detects if a file path is a session-related file for analytics logging.
- * Only matches files within the Claude config directory (e.g., ~/.freecode).
- * Returns the type of session file or null if not a session file.
- */
 function detectSessionFileType(
   filePath: string,
 ): 'session_memory' | 'session_transcript' | null {
   const configDir = getClaudeConfigHomeDir()
 
-  // Only match files within the Claude config directory
   if (!filePath.startsWith(configDir)) {
     return null
   }
 
-  // Normalize path to use forward slashes for consistent matching across platforms
   const normalizedPath = filePath.split(win32.sep).join(posix.sep)
 
-  // Session memory files: ~/.freecode/session-memory/*.md (including summary.md)
   if (
     normalizedPath.includes('/session-memory/') &&
     normalizedPath.endsWith('.md')
@@ -199,7 +176,6 @@ function detectSessionFileType(
     return 'session_memory'
   }
 
-  // Session JSONL transcript files: ~/.freecode/projects/*/*.jsonl
   if (
     normalizedPath.includes('/projects/') &&
     normalizedPath.endsWith('.jsonl')
@@ -230,7 +206,6 @@ type InputSchema = typeof inputSchema
 export type Input = z.infer<InputSchema>
 
 const outputSchema = (() => {
-  // Define the media types supported for images
   const imageMediaTypes = z.enum([
     'image/jpeg',
     'image/png',
@@ -384,11 +359,10 @@ export const FileReadTool = buildTool({
   renderToolUseMessage,
   renderToolUseTag,
   renderToolResultMessage,
-  // UI.tsx:140 — ALL types render summary chrome only: "Read N lines",
+  // UI.tsx — ALL types render summary chrome only: "Read N lines",
   // "Read image (42KB)". Never the content itself. The model-facing
   // serialization (below) sends content + CYBER_RISK_MITIGATION_REMINDER
-  // + line prefixes; UI shows none of it. Nothing to index. Caught by
-  // the render-fidelity test when this initially claimed file.content.
+  // + line prefixes; UI shows none of it. Nothing to index.
   extractSearchText() {
     return ''
   },
@@ -518,12 +492,6 @@ export const FileReadTool = buildTool({
     // ~18% of Read calls are same-file collisions (up to 2.64% of fleet
     // cache_creation). Only applies to text/notebook reads — images/PDFs
     // aren't cached in readFileState so won't match here.
-    //
-    // Ant soak: 1,734 dedup hits in 2h, no Read error regression.
-    // Killswitch pattern: GB can disable if the stub message confuses
-    // the model externally.
-    // 3P default: killswitch off = dedup enabled. Client-side only — no
-    // server support needed, safe for Bedrock/Vertex/Foundry.
     const existingState = readFileState.get(fullFilePath)
     // Only dedup entries that came from a prior Read (offset is always set
     // by Read). Edit/Write store offset=undefined — their readFileState
@@ -553,21 +521,17 @@ export const FileReadTool = buildTool({
       }
     }
 
-    // Discover skills from this file's path (fire-and-forget, non-blocking)
     // Skip in simple mode - no skills available
     const cwd = getCwd()
     if (!isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
       const newSkillDirs = await discoverSkillDirsForPaths([fullFilePath], cwd)
       if (newSkillDirs.length > 0) {
-        // Store discovered dirs for attachment display
         for (const dir of newSkillDirs) {
           context.dynamicSkillDirTriggers?.add(dir)
         }
-        // Don't await - let skill loading happen in the background
         addSkillDirectories(newSkillDirs).catch(() => {})
       }
 
-      // Activate conditional skills whose path patterns match this file
       activateConditionalSkillsForPaths([fullFilePath], cwd)
     }
 
@@ -587,7 +551,6 @@ export const FileReadTool = buildTool({
         parentMessage?.message.id,
       )
     } catch (error) {
-      // Handle file-not-found: suggest similar files
       const code = getErrnoCode(error)
       if (code === 'ENOENT') {
         // macOS screenshots may use a thin space or regular space before
@@ -613,7 +576,6 @@ export const FileReadTool = buildTool({
             if (!isENOENT(altError)) {
               throw altError
             }
-            // Alt path also missing — fall through to friendly error
           }
         }
 
@@ -681,7 +643,6 @@ export const FileReadTool = buildTool({
               ? CYBER_RISK_MITIGATION_REMINDER
               : '')
         } else {
-          // Determine the appropriate warning message
           content =
             data.file.totalLines === 0
               ? '<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>'
@@ -811,7 +772,6 @@ async function callInner(
   data: Output
   newMessages?: ReturnType<typeof createUserMessage>[]
 }> {
-  // --- Notebook ---
   if (ext === 'ipynb') {
     const cells = await readNotebook(resolvedFilePath)
     const cellsJson = jsonStringify(cells)
@@ -858,7 +818,6 @@ async function callInner(
     return { data }
   }
 
-  // --- Image (single read, no double-read) ---
   if (IMAGE_EXTENSIONS.has(ext)) {
     // Images have their own size limits (token budget + compression) —
     // don't apply the text maxSizeBytes cap.
@@ -886,7 +845,6 @@ async function callInner(
     }
   }
 
-  // --- PDF ---
   if (isPDFExtension(ext)) {
     if (pages) {
       const parsedRange = parsePDFPageRange(pages)
@@ -993,7 +951,6 @@ async function callInner(
     }
   }
 
-  // --- Text file (single async read via readFileInRange) ---
   const lineOffset = offset === 0 ? 0 : offset - 1
   const { content, lineCount, totalLines, totalBytes, readBytes, mtimeMs } =
     await readFileInRange(
@@ -1074,15 +1031,6 @@ async function callInner(
   return { data }
 }
 
-/**
- * Reads an image file and applies token-based compression if needed.
- * Reads the file ONCE, then applies standard resize. If the result exceeds
- * the token limit, applies aggressive compression from the same buffer.
- *
- * @param filePath - Path to the image file
- * @param maxTokens - Maximum token budget for the image
- * @returns Image data with appropriate compression applied
- */
 export async function readImageWithTokenBudget(
   filePath: string,
   maxTokens: number = getDefaultFileReadingLimits().maxTokens,
@@ -1114,7 +1062,6 @@ export async function readImageWithTokenBudget(
     resized.dimensions,
   )
 
-  // Check if it fits in token budget
   const estimatedTokens = Math.ceil(result.file.base64.length * 0.125)
   if (estimatedTokens > maxTokens) {
     const compressed = await compressImageBufferWithTokenLimit(

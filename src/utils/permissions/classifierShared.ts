@@ -1,15 +1,6 @@
-/**
- * Shared infrastructure for classifier-based permission systems.
- *
- * This module provides common schemas and utilities for auto-mode classification.
- */
-
 import type { DomainContentBlock } from '../../types/domain.js'
 import type { z } from 'zod/v4'
 
-/**
- * Extract tool use block from message content by tool name.
- */
 export function extractToolUseBlock(
   content: DomainContentBlock[],
   toolName: string,

@@ -24,12 +24,10 @@ let statsCacheLockPromise: Promise<void> | null = null
  * Only one operation can hold the lock at a time.
  */
 export async function withStatsCacheLock<T>(fn: () => Promise<T>): Promise<T> {
-  // Wait for any existing lock to be released
   while (statsCacheLockPromise) {
     await statsCacheLockPromise
   }
 
-  // Create our lock
   let releaseLock: (() => void) | undefined
   statsCacheLockPromise = new Promise<void>(resolve => {
     releaseLock = resolve
@@ -38,7 +36,6 @@ export async function withStatsCacheLock<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } finally {
-    // Release the lock
     statsCacheLockPromise = null
     releaseLock?.()
   }
@@ -59,15 +56,13 @@ export type PersistedStatsCache = {
   dailyModelTokens: DailyModelTokens[]
   // Model usage aggregated (bounded by number of models)
   modelUsage: { [modelName: string]: ModelUsage }
-  // Session aggregates (replaces unbounded sessionStats array)
+  // Session aggregates
   totalSessions: number
   totalMessages: number
   longestSession: SessionStats | null
-  // First session date ever recorded
   firstSessionDate: string | null
   // Hour counts for peak hour calculation (bounded to 24 entries)
   hourCounts: { [hour: number]: number }
-  // Speculation time saved across all sessions
   totalSpeculationTimeSavedMs: number
 }
 
@@ -145,7 +140,6 @@ export async function loadStatsCache(): Promise<PersistedStatsCache> {
     const content = await fs.readFile(cachePath, { encoding: 'utf-8' })
     const parsed = jsonParse(content) as PersistedStatsCache
 
-    // Validate version
     if (parsed.version !== STATS_CACHE_VERSION) {
       const migrated = migrateStatsCache(parsed)
       if (!migrated) {
@@ -165,7 +159,6 @@ export async function loadStatsCache(): Promise<PersistedStatsCache> {
       return migrated
     }
 
-    // Basic validation
     if (
       !Array.isArray(parsed.dailyActivity) ||
       !Array.isArray(parsed.dailyModelTokens) ||
@@ -197,7 +190,6 @@ export async function saveStatsCache(
   const tempPath = `${cachePath}.${randomBytes(8).toString('hex')}.tmp`
 
   try {
-    // Ensure the directory exists
     const configDir = getClaudeConfigHomeDir()
     try {
       await fs.mkdir(configDir)
@@ -215,19 +207,15 @@ export async function saveStatsCache(
       await handle.close()
     }
 
-    // Atomic rename
     await fs.rename(tempPath, cachePath)
     logForDebugging(
       `Stats cache saved successfully (lastComputedDate: ${cache.lastComputedDate})`,
     )
   } catch (error) {
     logError(error)
-    // Clean up temp file
     try {
       await fs.unlink(tempPath)
-    } catch {
-      // Ignore cleanup errors
-    }
+    } catch {}
   }
 }
 
@@ -247,7 +235,6 @@ export function mergeCacheWithNewStats(
   },
   newLastComputedDate: string,
 ): PersistedStatsCache {
-  // Merge daily activity - combine by date
   const dailyActivityMap = new Map<string, DailyActivity>()
   for (const day of existingCache.dailyActivity) {
     dailyActivityMap.set(day.date, { ...day })
@@ -263,7 +250,6 @@ export function mergeCacheWithNewStats(
     }
   }
 
-  // Merge daily model tokens - combine by date
   const dailyModelTokensMap = new Map<string, { [model: string]: number }>()
   for (const day of existingCache.dailyModelTokens) {
     dailyModelTokensMap.set(day.date, { ...day.tokensByModel })
@@ -279,7 +265,6 @@ export function mergeCacheWithNewStats(
     }
   }
 
-  // Merge model usage
   const modelUsage = { ...existingCache.modelUsage }
   for (const [model, usage] of Object.entries(newStats.modelUsage)) {
     if (modelUsage[model]) {
@@ -308,21 +293,18 @@ export function mergeCacheWithNewStats(
     }
   }
 
-  // Merge hour counts
   const hourCounts = { ...existingCache.hourCounts }
   for (const [hour, count] of Object.entries(newStats.hourCounts)) {
     const hourNum = parseInt(hour, 10)
     hourCounts[hourNum] = (hourCounts[hourNum] || 0) + count
   }
 
-  // Update session aggregates
   const totalSessions =
     existingCache.totalSessions + newStats.sessionStats.length
   const totalMessages =
     existingCache.totalMessages +
     newStats.sessionStats.reduce((sum, s) => sum + s.messageCount, 0)
 
-  // Find longest session (compare existing with new)
   let longestSession = existingCache.longestSession
   for (const session of newStats.sessionStats) {
     if (!longestSession || session.duration > longestSession.duration) {
@@ -330,7 +312,6 @@ export function mergeCacheWithNewStats(
     }
   }
 
-  // Find first session date
   let firstSessionDate = existingCache.firstSessionDate
   for (const session of newStats.sessionStats) {
     if (!firstSessionDate || session.timestamp < firstSessionDate) {
@@ -361,9 +342,6 @@ export function mergeCacheWithNewStats(
   return result
 }
 
-/**
- * Extract the date portion (YYYY-MM-DD) from a Date object.
- */
 export function toDateString(date: Date): string {
   const parts = date.toISOString().split('T')
   const dateStr = parts[0]
@@ -373,16 +351,10 @@ export function toDateString(date: Date): string {
   return dateStr
 }
 
-/**
- * Get today's date in YYYY-MM-DD format.
- */
 export function getTodayDateString(): string {
   return toDateString(new Date())
 }
 
-/**
- * Get yesterday's date in YYYY-MM-DD format.
- */
 export function getYesterdayDateString(): string {
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)

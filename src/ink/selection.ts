@@ -406,15 +406,12 @@ export function extendSelection(
     mHi = { col: screen.width - 1, row: r }
   }
   if (comparePoints(mHi, span.lo) < 0) {
-    // Mouse target ends before anchor span: extend backward.
     s.anchor = span.hi
     s.focus = mLo
   } else if (comparePoints(mLo, span.hi) > 0) {
-    // Mouse target starts after anchor span: extend forward.
     s.anchor = span.lo
     s.focus = mHi
   } else {
-    // Mouse overlaps the anchor span: just select the anchor span.
     s.anchor = span.lo
     s.focus = span.hi
   }

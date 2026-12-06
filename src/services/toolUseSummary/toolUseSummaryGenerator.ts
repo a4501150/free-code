@@ -1,10 +1,3 @@
-/**
- * Tool Use Summary Generator
- *
- * Generates human-readable summaries of completed tool batches using Haiku.
- * Used by the SDK to provide high-level progress updates to clients.
- */
-
 import { E_TOOL_USE_SUMMARY_GENERATION_FAILED } from '../../constants/errorIds.js'
 import { toError } from '../../utils/errors.js'
 import { logError } from '../../utils/log.js'
@@ -53,7 +46,6 @@ export async function generateToolUseSummary({
   }
 
   try {
-    // Build a concise representation of what tools did
     const toolSummaries = tools
       .map(tool => {
         const inputStr = truncateJson(tool.input, 300)
@@ -95,9 +87,6 @@ export async function generateToolUseSummary({
   }
 }
 
-/**
- * Truncates a JSON value to a maximum length for the prompt.
- */
 function truncateJson(value: unknown, maxLength: number): string {
   try {
     const str = jsonStringify(value)

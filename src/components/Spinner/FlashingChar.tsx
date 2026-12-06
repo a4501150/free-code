@@ -26,7 +26,6 @@ export function FlashingChar({
   const shimmerRGB = shimmerColorStr ? parseRGB(shimmerColorStr) : null
 
   if (baseRGB && shimmerRGB) {
-    // Smooth interpolation between colors
     const interpolated = interpolateColor(baseRGB, shimmerRGB, flashOpacity)
     return <Text color={toRGBColor(interpolated)}>{char}</Text>
   }

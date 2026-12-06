@@ -105,12 +105,10 @@ export function getStoredSessionCosts(
 ): StoredCostState | undefined {
   const projectConfig = getCurrentProjectConfig()
 
-  // Only return costs if this is the same session that was last saved
   if (projectConfig.lastSessionId !== sessionId) {
     return undefined
   }
 
-  // Build model usage with context windows
   let modelUsage: { [modelName: string]: ModelUsage } | undefined
   if (projectConfig.lastModelUsage) {
     modelUsage = Object.fromEntries(
@@ -150,9 +148,7 @@ export function getStoredSessionCosts(
 }
 
 /**
- * Restores cost state from project config when resuming a session.
  * Only restores if the session ID matches the last saved session.
- * @returns true if cost state was restored, false otherwise
  */
 export function restoreCostStateForSession(sessionId: string): boolean {
   const data = getStoredSessionCosts(sessionId)
@@ -164,7 +160,6 @@ export function restoreCostStateForSession(sessionId: string): boolean {
 }
 
 /**
- * Saves the current session's costs to project config.
  * Call this before switching sessions to avoid losing accumulated costs.
  */
 export function saveCurrentSessionCosts(): void {

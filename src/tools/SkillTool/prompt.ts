@@ -40,7 +40,6 @@ function getCommandDescription(cmd: Command): string {
 }
 
 function formatCommandDescription(cmd: Command): string {
-  // Debug: log if userFacingName differs from cmd.name for plugin skills
   const displayName = getCommandName(cmd)
   if (
     cmd.name !== displayName &&
@@ -71,7 +70,6 @@ export function formatCommandsWithinBudget(
 
   const budget = getCharBudget(contextWindowTokens)
 
-  // Try full descriptions first
   const fullEntries = commands.map(cmd => ({
     cmd,
     full: formatCommandDescription(cmd),
@@ -97,7 +95,6 @@ export function formatCommandsWithinBudget(
     }
   }
 
-  // Compute space used by bundled skills (full descriptions, always preserved)
   const bundledChars = fullEntries.reduce(
     (sum, e, i) =>
       bundledIndices.has(i) ? sum + stringWidth(e.full) + 1 : sum,
@@ -105,7 +102,6 @@ export function formatCommandsWithinBudget(
   )
   const remainingBudget = budget - bundledChars
 
-  // Calculate max description length for non-bundled commands
   if (restCommands.length === 0) {
     return fullEntries.map(e => e.full).join('\n')
   }
@@ -125,14 +121,12 @@ export function formatCommandsWithinBudget(
       .join('\n')
   }
 
-  // Truncate non-bundled descriptions to fit within budget
   const truncatedCount = count(
     restCommands,
     cmd => stringWidth(getCommandDescription(cmd)) > maxDescLen,
   )
   return commands
     .map((cmd, i) => {
-      // Bundled skills always get full descriptions
       if (bundledIndices.has(i)) return fullEntries[i]!.full
       const description = getCommandDescription(cmd)
       return `- ${cmd.name}: ${truncate(description, maxDescLen)}`

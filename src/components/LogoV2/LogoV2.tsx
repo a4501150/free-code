@@ -65,7 +65,6 @@ export function LogoV2(): React.ReactNode {
     changelog = []
   }
 
-  // Get company announcements and randomly select one.
   const [announcement] = useState(() => {
     const announcements = getInitialSettings().companyAnnouncements
     if (!announcements || announcements.length === 0) return undefined
@@ -104,7 +103,6 @@ export function LogoV2(): React.ReactNode {
     LEFT_PANEL_MAX_WIDTH - 20,
   )
 
-  // Show condensed logo if no new changelog and not showing onboarding and not forcing full logo
   if (
     !hasReleaseNotes &&
     !showOnboarding &&
@@ -145,14 +143,12 @@ export function LogoV2(): React.ReactNode {
     )
   }
 
-  // Calculate layout and display values
   const layoutMode = getLayoutMode(columns)
 
   const userTheme = resolveThemeSetting(getInitialSettings().theme ?? 'dark')
   const borderTitle = ` ${color('claude', userTheme)('Claude Code')} ${color('inactive', userTheme)(`v${version}`)} `
   const compactBorderTitle = color('claude', userTheme)(' Claude Code ')
 
-  // Early return for compact mode
   if (layoutMode === 'compact') {
     const layoutWidth = 4 // border + padding
     let welcomeMessage = formatWelcomeMessage(username)
@@ -160,7 +156,6 @@ export function LogoV2(): React.ReactNode {
       welcomeMessage = formatWelcomeMessage(null)
     }
 
-    // Calculate cwd width accounting for agent name if present
     const separator = ' · '
     const atPrefix = '@'
     const cwdAvailableWidth = agentName
@@ -211,7 +206,6 @@ export function LogoV2(): React.ReactNode {
 
   const welcomeMessage = formatWelcomeMessage(username)
   const modelLine = `${modelDisplayName} · ${billingType}`
-  // Calculate cwd width accounting for agent name if present
   const cwdSeparator = ' · '
   const cwdAtPrefix = '@'
   const cwdAvailableWidth = agentName
@@ -228,7 +222,6 @@ export function LogoV2(): React.ReactNode {
     modelLine,
   )
 
-  // Calculate layout dimensions
   const { leftWidth, rightWidth } = calculateLayoutDimensions(
     columns,
     layoutMode,
@@ -249,12 +242,10 @@ export function LogoV2(): React.ReactNode {
             offset: 3,
           }}
         >
-          {/* Main content */}
           <Box
             flexDirection={layoutMode === 'horizontal' ? 'row' : 'column'}
             paddingX={1}
           >
-            {/* Left Panel */}
             <Box
               flexDirection="column"
               width={leftWidth}
@@ -275,7 +266,6 @@ export function LogoV2(): React.ReactNode {
               </Box>
             </Box>
 
-            {/* Right Panel - Project Onboarding or Recent Activity and What's New */}
             {/* The vertical divider is this panel's left border: its height comes
                 from the feed content, so it can't come up short the way a
                 zero-width stretched node does after ScrollBox culling. */}

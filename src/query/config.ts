@@ -3,8 +3,6 @@ import type { SessionId } from '../types/ids.js'
 import { isEnvTruthy } from '../utils/envUtils.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
 
-// -- config
-
 // Immutable values snapshotted once at query() entry. Separating these from
 // the per-iteration State struct and the mutable ToolUseContext makes future
 // step() extraction tractable — a pure reducer can take (state, event, config)

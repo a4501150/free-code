@@ -116,7 +116,6 @@ import {
 } from './types/command.js'
 import type { WebSlashCommand } from './webui/protocol/attachSchemas.js'
 
-// Re-export types from the centralized location
 export type {
   Command,
   CommandBase,
@@ -214,7 +213,7 @@ export const builtInCommandNames = memoize(
 )
 
 // Register with the leaf registry so sessionStorage can read without a static
-// import of commands.ts (that edge closes two cycles — see AP-TX-4/AP-TX-5).
+// import of commands.ts (that edge closes two cycles).
 import { registerCommandNames } from './utils/commandRegistry.js'
 registerCommandNames(builtInCommandNames)
 
@@ -241,7 +240,6 @@ async function getSkills(cwd: string): Promise<{
     ])
     // Bundled skills are registered synchronously at startup
     const bundledSkills = getBundledSkills()
-    // Built-in plugin skills come from enabled built-in plugins
     const builtinPluginSkills = getBuiltinPluginSkillCommands()
     logForDebugging(
       `getSkills returning: ${skillDirCommands.length} skill dir commands, ${pluginSkills.length} plugin skills, ${bundledSkills.length} bundled skills, ${builtinPluginSkills.length} builtin plugin skills`,
@@ -333,10 +331,8 @@ const loadAllCommands = memoize(async (cwd: string): Promise<Command[]> => {
 export async function getCommands(cwd: string): Promise<Command[]> {
   const allCommands = await loadAllCommands(cwd)
 
-  // Get dynamic skills discovered during file operations
   const dynamicSkills = getDynamicSkills()
 
-  // Build base commands without dynamic skills
   const baseCommands = allCommands.filter(
     _ => meetsAvailabilityRequirement(_) && isCommandEnabled(_),
   )
@@ -345,7 +341,6 @@ export async function getCommands(cwd: string): Promise<Command[]> {
     return baseCommands
   }
 
-  // Dedupe dynamic skills - only add if not already present
   const baseCommandNames = new Set(baseCommands.map(c => c.name))
   const uniqueDynamicSkills = dynamicSkills.filter(
     s =>

@@ -49,7 +49,6 @@ export async function call(
   const appState = getAppState()
   const currentMode = appState.toolPermissionContext.mode
 
-  // If not in plan mode, enable it
   if (currentMode !== 'plan') {
     handlePlanModeTransition(currentMode, 'plan')
     setAppState(prev => ({
@@ -68,7 +67,6 @@ export async function call(
     return null
   }
 
-  // Already in plan mode - show the current plan
   const planContent = getPlan()
   const planPath = getPlanFilePath()
 
@@ -77,7 +75,6 @@ export async function call(
     return null
   }
 
-  // If user typed "/plan open", open in editor
   const argList = args.trim().split(/\s+/)
   if (argList[0] === 'open') {
     const result = await editFileInEditor(planPath)

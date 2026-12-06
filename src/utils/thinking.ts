@@ -13,9 +13,6 @@ export function isUltrathinkEnabled(): boolean {
   return true
 }
 
-/**
- * Check if text contains the "ultrathink" keyword.
- */
 export function hasUltrathinkKeyword(text: string): boolean {
   return /\bultrathink\b/i.test(text)
 }

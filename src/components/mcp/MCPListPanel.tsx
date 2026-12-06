@@ -34,7 +34,6 @@ type SelectableItem =
 // 'dynamic' (built-in) is rendered separately at the end
 const SCOPE_ORDER: ConfigScope[] = ['project', 'local', 'user']
 
-// Get scope heading parts (label is bold, path is grey)
 function getScopeHeading(scope: ConfigScope): { label: string; path?: string } {
   switch (scope) {
     case 'project':
@@ -50,7 +49,6 @@ function getScopeHeading(scope: ConfigScope): { label: string; path?: string } {
   }
 }
 
-// Group servers by scope
 function groupServersByScope(
   serverList: ServerInfo[],
 ): Map<ConfigScope, ServerInfo[]> {
@@ -62,7 +60,6 @@ function groupServersByScope(
     }
     groups.get(scope)!.push(server)
   }
-  // Sort servers within each group alphabetically
   for (const [, groupServers] of groups) {
     groupServers.sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -79,7 +76,6 @@ export function MCPListPanel({
   const [theme] = useTheme()
   const [selectedIndex, setSelectedIndex] = useState(0)
 
-  // Non-claudeai servers grouped by scope
   const serversByScope = React.useMemo(() => {
     const regularServers = servers.filter(
       s => s.client.config.type !== 'claudeai-proxy',
@@ -95,7 +91,6 @@ export function MCPListPanel({
     [servers],
   )
 
-  // Built-in (dynamic) servers - rendered last
   const dynamicServers = React.useMemo(
     () =>
       (serversByScope.get('dynamic') ?? []).sort((a, b) =>
@@ -104,10 +99,8 @@ export function MCPListPanel({
     [serversByScope],
   )
 
-  // Pre-compute dynamic heading for render
   const dynamicHeading = getScopeHeading('dynamic')
 
-  // Build flat list of selectable items in display order
   const selectableItems = React.useMemo(() => {
     const items: SelectableItem[] = []
     for (const scope of SCOPE_ORDER) {
@@ -122,7 +115,6 @@ export function MCPListPanel({
     for (const agentServer of agentServers) {
       items.push({ type: 'agent-server', agentServer })
     }
-    // Dynamic (built-in) servers come last
     for (const server of dynamicServers) {
       items.push({ type: 'server', server })
     }
@@ -145,7 +137,6 @@ export function MCPListPanel({
     }
   }, [selectableItems, selectedIndex, onSelectServer, onSelectAgentServer])
 
-  // Use configurable keybindings for navigation and selection
   useKeybindings(
     {
       'confirm:previous': () =>
@@ -162,7 +153,6 @@ export function MCPListPanel({
     { context: 'Confirmation' },
   )
 
-  // Build index lookup for each server
   const getServerIndex = (server: ServerInfo): number => {
     return selectableItems.findIndex(
       item => item.type === 'server' && item.server === server,
@@ -259,7 +249,6 @@ export function MCPListPanel({
         hideInputGuide
       >
         <Box flexDirection="column">
-          {/* Regular servers grouped by scope */}
           {SCOPE_ORDER.map(scope => {
             const scopeServers = serversByScope.get(scope)
             if (!scopeServers || scopeServers.length === 0) return null
@@ -275,7 +264,6 @@ export function MCPListPanel({
             )
           })}
 
-          {/* Claude.ai servers section */}
           {claudeAiServers.length > 0 && (
             <Box flexDirection="column" marginBottom={1}>
               <Box paddingLeft={2}>
@@ -285,13 +273,11 @@ export function MCPListPanel({
             </Box>
           )}
 
-          {/* Agent servers section - grouped by source agent */}
           {agentServers.length > 0 && (
             <Box flexDirection="column" marginBottom={1}>
               <Box paddingLeft={2}>
                 <Text bold>Agent MCPs</Text>
               </Box>
-              {/* Group servers by source agent */}
               {[...new Set(agentServers.flatMap(s => s.sourceAgents))].map(
                 agentName => (
                   <Box key={agentName} flexDirection="column" marginTop={1}>
@@ -307,7 +293,6 @@ export function MCPListPanel({
             </Box>
           )}
 
-          {/* Built-in (dynamic) servers section - always last */}
           {dynamicServers.length > 0 && (
             <Box flexDirection="column" marginBottom={1}>
               <Box paddingLeft={2}>
@@ -320,7 +305,6 @@ export function MCPListPanel({
             </Box>
           )}
 
-          {/* Footer info */}
           <Box flexDirection="column">
             {hasFailedClients && (
               <Text dimColor>
@@ -339,7 +323,6 @@ export function MCPListPanel({
         </Box>
       </Dialog>
 
-      {/* Custom footer with navigation hint */}
       <Box paddingX={1}>
         <Text dimColor italic>
           <Byline>

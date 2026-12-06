@@ -6,9 +6,6 @@ import { formatFileSize } from './format.js'
 import { logError } from './log.js'
 import { ensureToolResultsDir, getToolResultsDir } from './toolResultStorage.js'
 
-/**
- * Generates a format description string based on the MCP result type and schema.
- */
 export function getFormatDescription(
   type: MCPResultType,
   schema?: unknown,
@@ -23,15 +20,6 @@ export function getFormatDescription(
   }
 }
 
-/**
- * Generates instruction text for Claude to read from a saved output file.
- *
- * @param rawOutputPath - Path to the saved output file
- * @param contentLength - Length of the content in characters
- * @param formatDescription - Description of the content format
- * @param maxReadLength - Optional max chars for Read tool (for Bash output context)
- * @returns Instruction text to include in the tool result
- */
 export function getLargeOutputInstructions(
   rawOutputPath: string,
   contentLength: number,
@@ -61,7 +49,6 @@ export function getLargeOutputInstructions(
  */
 export function extensionForMimeType(mimeType: string | undefined): string {
   if (!mimeType) return 'bin'
-  // Strip any charset/boundary parameter
   const mt = (mimeType.split(';')[0] ?? '').trim().toLowerCase()
   switch (mt) {
     case 'application/pdf':

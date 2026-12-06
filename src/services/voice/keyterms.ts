@@ -8,8 +8,6 @@ import { basename } from 'path'
 import { getProjectRoot } from '../../bootstrap/state.js'
 import { getBranch } from '../../utils/git.js'
 
-// ─── Global keyterms ────────────────────────────────────────────────
-
 const GLOBAL_KEYTERMS: readonly string[] = [
   // Terms Deepgram consistently mangles without keyword hints.
   // Note: "Claude" and "Anthropic" are already server-side base keyterms.
@@ -30,8 +28,6 @@ const GLOBAL_KEYTERMS: readonly string[] = [
   'worktree',
 ]
 
-// ─── Helpers ────────────────────────────────────────────────────────
-
 /**
  * Split an identifier (camelCase, PascalCase, kebab-case, snake_case, or
  * path segments) into individual words.  Fragments of 2 chars or fewer are
@@ -49,8 +45,6 @@ function fileNameWords(filePath: string): string[] {
   const stem = basename(filePath).replace(/\.[^.]+$/, '')
   return splitIdentifier(stem)
 }
-
-// ─── Public API ─────────────────────────────────────────────────────
 
 const MAX_KEYTERMS = 50
 
@@ -80,7 +74,6 @@ export async function getVoiceKeyterms(
     // getProjectRoot() may throw if not initialised yet — ignore
   }
 
-  // Git branch words (e.g. "feat/voice-keyterms" → "feat", "voice", "keyterms")
   try {
     const branch = await getBranch()
     if (branch) {

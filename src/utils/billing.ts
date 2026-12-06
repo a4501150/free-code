@@ -7,7 +7,6 @@ import {
 import { isEnvTruthy } from './envUtils.js'
 
 export function hasConsoleBillingAccess(): boolean {
-  // Check if cost reporting is disabled via environment variable
   if (isEnvTruthy(process.env.DISABLE_COST_WARNINGS)) {
     return false
   }
@@ -18,11 +17,9 @@ export function hasConsoleBillingAccess(): boolean {
   // we already show a warning on launch in that case
   if (isSubscriber) return false
 
-  // Check if user has any form of authentication
   const authSource = getAuthTokenSource()
   const hasApiKey = getAnthropicApiKey() !== null
 
-  // If user has no authentication at all (logged out), don't show costs
   if (!authSource.hasToken && !hasApiKey) {
     return false
   }
@@ -38,7 +35,6 @@ export function setMockBillingAccessOverride(value: boolean | null): void {
 }
 
 export function hasClaudeAiBillingAccess(): boolean {
-  // Check for mock billing access first (for /mock-limits testing)
   if (mockBillingAccessOverride !== null) {
     return mockBillingAccessOverride
   }
@@ -49,7 +45,6 @@ export function hasClaudeAiBillingAccess(): boolean {
 
   const subscriptionType = getSubscriptionType()
 
-  // Consumer plans (Max/Pro) - individual users always have billing access
   if (subscriptionType === 'max' || subscriptionType === 'pro') {
     return true
   }

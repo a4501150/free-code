@@ -11,7 +11,6 @@ interface WarningsStepProps {
 }
 
 export function WarningsStep({ warnings, onContinue }: WarningsStepProps) {
-  // Enter to continue
   useKeybinding('confirm:yes', onContinue, { context: 'Confirmation' })
 
   return (

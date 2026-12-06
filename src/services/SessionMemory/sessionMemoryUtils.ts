@@ -11,9 +11,6 @@ import { sleep } from '../../utils/sleep.js'
 const EXTRACTION_WAIT_TIMEOUT_MS = 15000
 const EXTRACTION_STALE_THRESHOLD_MS = 60000 // 1 minute
 
-/**
- * Configuration for session memory extraction thresholds
- */
 export type SessionMemoryConfig = {
   /** Minimum context window tokens before initializing session memory.
    * Uses the same token counting as autocompact (input + output + cache tokens)
@@ -23,32 +20,26 @@ export type SessionMemoryConfig = {
    * Uses the same token counting as autocompact (tokenCountWithEstimation)
    * to measure actual context growth, not cumulative API usage. */
   minimumTokensBetweenUpdate: number
-  /** Number of tool calls between session memory updates */
   toolCallsBetweenUpdates: number
 }
 
-// Default configuration values
 export const DEFAULT_SESSION_MEMORY_CONFIG: SessionMemoryConfig = {
   minimumMessageTokensToInit: 10000,
   minimumTokensBetweenUpdate: 5000,
   toolCallsBetweenUpdates: 3,
 }
 
-// Current session memory configuration
 let sessionMemoryConfig: SessionMemoryConfig = {
   ...DEFAULT_SESSION_MEMORY_CONFIG,
 }
 
-// Track the last summarized message ID (shared state)
 let lastSummarizedMessageId: string | undefined
 
 // Track extraction state with timestamp (set by sessionMemory.ts)
 let extractionStartedAt: number | undefined
 
-// Track context size at last memory extraction (for minimumTokensBetweenUpdate)
 let tokensAtLastExtraction = 0
 
-// Track whether session memory has been initialized (met minimumMessageTokensToInit)
 let sessionMemoryInitialized = false
 
 /**
@@ -90,12 +81,10 @@ export async function waitForSessionMemoryExtraction(): Promise<void> {
   while (extractionStartedAt) {
     const extractionAge = Date.now() - extractionStartedAt
     if (extractionAge > EXTRACTION_STALE_THRESHOLD_MS) {
-      // Extraction is stale, don't wait
       return
     }
 
     if (Date.now() - startTime > EXTRACTION_WAIT_TIMEOUT_MS) {
-      // Timeout - continue anyway
       return
     }
 
@@ -103,9 +92,6 @@ export async function waitForSessionMemoryExtraction(): Promise<void> {
   }
 }
 
-/**
- * Get the current session memory content
- */
 export async function getSessionMemoryContent(): Promise<string | null> {
   const fs = getFsImplementation()
   const memoryPath = getSessionMemoryPath()
@@ -120,9 +106,6 @@ export async function getSessionMemoryContent(): Promise<string | null> {
   }
 }
 
-/**
- * Set the session memory configuration
- */
 export function setSessionMemoryConfig(
   config: Partial<SessionMemoryConfig>,
 ): void {
@@ -132,9 +115,6 @@ export function setSessionMemoryConfig(
   }
 }
 
-/**
- * Get the current session memory configuration
- */
 export function getSessionMemoryConfig(): SessionMemoryConfig {
   return { ...sessionMemoryConfig }
 }
@@ -147,16 +127,10 @@ export function recordExtractionTokenCount(currentTokenCount: number): void {
   tokensAtLastExtraction = currentTokenCount
 }
 
-/**
- * Check if session memory has been initialized (met minimumTokensToInit threshold)
- */
 export function isSessionMemoryInitialized(): boolean {
   return sessionMemoryInitialized
 }
 
-/**
- * Mark session memory as initialized
- */
 export function markSessionMemoryInitialized(): void {
   sessionMemoryInitialized = true
 }
@@ -183,9 +157,6 @@ export function hasMetUpdateThreshold(currentTokenCount: number): boolean {
   )
 }
 
-/**
- * Get the configured number of tool calls between updates
- */
 export function getToolCallsBetweenUpdates(): number {
   return sessionMemoryConfig.toolCallsBetweenUpdates
 }

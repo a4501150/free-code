@@ -141,7 +141,6 @@ export function TerminalView({
       fitRef.current = null
       setReady(false)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId])
 
   useEffect(() => {

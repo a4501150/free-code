@@ -386,7 +386,6 @@ export type Props = {
   commands: Command[]
   debug: boolean
   initialTools: Tool[]
-  // Initial messages to populate the REPL with
   initialMessages?: MessageType[]
   // Deferred hook messages promise — REPL renders immediately and injects
   // hook messages when they resolve. Awaited before the first API call.
@@ -411,17 +410,13 @@ export type Props = {
     input: string,
     newMessages: MessageType[],
   ) => Promise<boolean>
-  // Optional callback when a turn completes (model finishes responding)
   onTurnComplete?: (messages: MessageType[]) => void | Promise<void>
   // When true, disables REPL input (hides prompt and prevents message selector)
   disabled?: boolean
-  // Optional agent definition to use for the main thread
   mainThreadAgentDefinition?: AgentDefinition
-  // When true, disables all slash commands
   disableSlashCommands?: boolean
   // Task list id: when set, enables tasks mode that watches a task list and auto-processes tasks.
   taskListId?: string
-  // Thinking configuration to use when thinking is enabled
   thinkingConfig: ThinkingConfig
 }
 
@@ -462,7 +457,6 @@ export function REPL({
     [],
   )
 
-  // Log REPL mount/unmount lifecycle
   useEffect(() => {
     logForDebugging(`[REPL:mount] REPL mounted, disabled=${disabled}`)
     return () => logForDebugging(`[REPL:unmount] REPL unmounting`)
@@ -540,7 +534,6 @@ export function REPL({
   // Local state for commands (hot-reloadable when skill files change)
   const [localCommands, setLocalCommands] = useState(initialCommands)
 
-  // Watch for skill file changes and reload all commands
   useSkillsChange(getProjectRoot(), setLocalCommands)
 
   // BriefTool.isEnabled() reads getUserMsgOptIn() from bootstrap state, which
@@ -577,7 +570,6 @@ export function REPL({
 
   const mcpClients = useMergedClients(initialMcpClients, mcp.clients)
 
-  // IDE integration
   const [ideSelection, setIDESelection] = useState<IDESelection | undefined>(
     undefined,
   )
@@ -586,7 +578,6 @@ export function REPL({
   const [ideInstallationStatus, setIDEInstallationStatus] =
     useState<IDEExtensionInstallationStatus | null>(null)
   const [showIdeOnboarding, setShowIdeOnboarding] = useState(false)
-  // notifications
   useIDEStatusIndicator({ ideSelection, mcpClients, ideInstallationStatus })
   useMcpConnectivityStatus({ mcpClients })
   useAutoModeUnavailableNotification()
@@ -597,20 +588,16 @@ export function REPL({
   useFastModeNotification()
   useDeprecationWarningNotification(mainLoopModel)
   useNpmDeprecationNotification()
-  // Memoize the combined initial tools array to prevent reference changes
   const combinedInitialTools = useMemo(() => {
     return [...localTools, ...initialTools]
   }, [localTools, initialTools])
 
-  // Initialize plugin management
   useManagePlugins({ enabled: true })
 
   const tasksV2 = useTasksV2WithCollapseEffect()
 
-  // Start background plugin installations
-
   // SECURITY: This code is guaranteed to run ONLY after the "trust this folder" dialog
-  // has been confirmed by the user. The trust dialog is shown in cli.tsx (line ~387)
+  // has been confirmed by the user. The trust dialog is shown in cli.tsx
   // before the REPL component is rendered. The dialog blocks execution until the user
   // accepts, and only then is the REPL component mounted and this effect runs.
   // This ensures that plugin installations from repository and user settings only
@@ -625,7 +612,6 @@ export function REPL({
     toolPermissionContext,
   )
 
-  // Apply agent tool restrictions if mainThreadAgentDefinition is set
   const { tools, allowedAgentTypes } = useMemo(() => {
     if (!mainThreadAgentDefinition) {
       return {
@@ -645,7 +631,6 @@ export function REPL({
     }
   }, [mainThreadAgentDefinition, mergedTools])
 
-  // Merge commands from local state, plugins, and MCP
   const commandsWithPlugins = useMergedCommands(
     localCommands,
     plugins.commands as Command[],
@@ -654,7 +639,6 @@ export function REPL({
     commandsWithPlugins,
     mcp.commands as Command[],
   )
-  // Filter out all commands if disableSlashCommands is true
   const commands = useMemo(
     () => (disableSlashCommands ? [] : mergedCommands),
     [disableSlashCommands, mergedCommands],
@@ -688,7 +672,6 @@ export function REPL({
     publishTranscript: () => webuiAttachModule.publishAttachTranscript(),
   })
 
-  // ── Streaming state ──
   const [inProgressToolUseIDs, setInProgressToolUseIDs] = useState<Set<string>>(
     new Set(),
   )
@@ -742,7 +725,6 @@ export function REPL({
     readFileState,
   })
 
-  // ── Query lifecycle ──
   const {
     queryGuard,
     isQueryActive,
@@ -804,7 +786,6 @@ export function REPL({
 
   const { toolJSX, setToolJSX, isShowingLocalJSXCommand } = useReplToolJSX()
 
-  // ── Transcript state (scroll, search, unseen divider, frozen mode) ──
   const {
     screen,
     setScreen,
@@ -851,7 +832,6 @@ export function REPL({
     tools,
   })
   useAwaySummary(messages, setMessages, isLoading)
-  // ── Input state ──
   const {
     inputValue,
     inputValueRef,
@@ -887,10 +867,6 @@ export function REPL({
   const [messageSelectorPreselect, setMessageSelectorPreselect] = useState<
     UserMessage | undefined
   >(undefined)
-
-  // theme, tipPicked, pickNewSpinnerTip, resetLoadingState → useReplStreaming + useReplQueryLifecycle
-
-  // Session backgrounding — hook is below, after getToolUseContext
 
   // The viewed subagent drives its own thinking/elapsed/tokens readout in
   // SpinnerWithVerb, so keep the progress row visible while it runs even when
@@ -955,7 +931,6 @@ export function REPL({
   })
 
   const { exitFlow, isExiting, handleExit } = useReplExit()
-  // ── Dialog/permission/cancel state ──
   const {
     toolUseConfirmQueue,
     setToolUseConfirmQueue,
@@ -1082,8 +1057,6 @@ export function REPL({
   // through the unmount grace) so the release is frame-exact.
   const spinnerVisible = spinnerMounted || completedPanelHold
 
-  // hasActivePrompt → useReplDialogs
-
   // Initialize IDE integration
   useIDEIntegration({
     autoConnectIdeFlag,
@@ -1103,9 +1076,6 @@ export function REPL({
       })),
   )
 
-  // readFileState, bashTools, bashToolsProcessedIdx, loadedNestedMemoryPathsRef → declared with useReplStreaming above
-
-  // Helper to restore read file state from messages (used for resume flows)
   // This allows Claude to edit files that were read in previous sessions
   const restoreReadFileState = useCallback(
     (messages: MessageType[], cwd: string) => {
@@ -1125,7 +1095,6 @@ export function REPL({
     [],
   )
 
-  // Extract read file state from initialMessages on mount
   // This handles CLI flag resume (--resume-session) and ResumeConversation screen
   // where messages are passed as props rather than through the resume callback
   useEffect(() => {
@@ -1157,10 +1126,6 @@ export function REPL({
   })
 
   const { status: apiKeyStatus, reverify } = useApiKeyVerification()
-
-  // exitFlow, isExiting, handleExit → useReplExit (called above)
-
-  // Dialog focus, cancel, permission context, canUseTool, requestPrompt → useReplDialogs
 
   const { getToolUseContext } = useReplToolUseContext({
     commands,
@@ -1280,7 +1245,6 @@ export function REPL({
     },
   )
 
-  // ── Submission (onSubmit, onAgentSubmit, processInitialMessage) ──
   const { onSubmit, onAgentSubmit, handleOpenRateLimitOptions } =
     useReplSubmission({
       initialMessage,
@@ -1337,7 +1301,6 @@ export function REPL({
     setAppState,
     setToolPermissionContext,
   })
-  // handleExit → useReplExit hook
 
   const handleShowMessageSelector = useCallback(() => {
     setIsMessageSelectorVisible(prev => !prev)
@@ -1357,10 +1320,8 @@ export function REPL({
       setMessages(prev.slice(0, messageIndex))
       // Careful, this has to happen after setMessages
       setConversationId(randomUUID())
-      // Restore state from the message we're rewinding to
       setAppState(prev => ({
         ...prev,
-        // Restore permission mode from the message
         toolPermissionContext:
           message.permissionMode &&
           prev.toolPermissionContext.mode !== message.permissionMode
@@ -1369,7 +1330,6 @@ export function REPL({
                 mode: message.permissionMode,
               }
             : prev.toolPermissionContext,
-        // Clear stale prompt suggestion from previous conversation state
         promptSuggestion: {
           text: null,
           promptId: null,
@@ -1395,7 +1355,6 @@ export function REPL({
         setInputMode(r.mode)
       }
 
-      // Restore pasted images
       if (
         Array.isArray(message.message.content) &&
         message.message.content.some(block => block.type === 'image')
@@ -1472,7 +1431,6 @@ export function REPL({
       if (noFileChanges && onlySynthetic) {
         // rewindConversationTo's setMessages races stream appends — cancel first (idempotent).
         onCancel()
-        // handleRestoreMessage also restores pasted images.
         void handleRestoreMessage(raw)
       } else {
         // Dialog path: onPreRestore (= onCancel) fires when user CONFIRMS, not on nevermind.
@@ -1489,7 +1447,6 @@ export function REPL({
     // bottom right corner of the screen if the API key is invalid.
     void reverify()
 
-    // Populate readFileState with CLAUDE.md files at startup
     const memoryFiles = await getMemoryFiles()
     if (memoryFiles.length > 0) {
       const fileList = memoryFiles
@@ -1519,11 +1476,8 @@ export function REPL({
         isPartialView: file.contentDiffersFromDisk,
       })
     }
-
-    // Initial message handling is done via the initialMessage effect
   }
 
-  // Register cost summary tracker
   useCostSummary()
 
   // Record transcripts locally, for debugging and conversation recovery
@@ -1533,8 +1487,6 @@ export function REPL({
   useLogMessages(messages, messages.length === initialMessages?.length)
 
   useAfterFirstRender()
-
-  // Process queued commands when query completes and queue has items
 
   const executeQueuedInput = useCallback(
     async (queuedCommands: QueuedCommand[]) => {
@@ -1589,8 +1541,6 @@ export function REPL({
     queryGuard,
   })
 
-  // We'll use the global lastInteractionTime from state.ts
-
   // Update last interaction time when input changes.
   // Must be immediate because useEffect runs after the Ink render cycle flush.
   useEffect(() => {
@@ -1604,18 +1554,14 @@ export function REPL({
     }
   }, [submitCount])
 
-  // Show notification when Claude is done responding and user is idle
   useEffect(() => {
-    // Don't set up notification if Claude is busy
     if (isLoading) return
 
     // Only enable notifications after the first new interaction in this session
     if (submitCount === 0) return
 
-    // No query has completed yet
     if (lastQueryCompletionTime === 0) return
 
-    // Set timeout to check idle state
     const timer = setTimeout(
       (
         lastQueryCompletionTime,
@@ -1624,15 +1570,12 @@ export function REPL({
         focusedInputDialogRef,
         terminal,
       ) => {
-        // Check if user has interacted since the response ended
         const lastUserInteraction = getLastInteractionTime()
 
         if (lastUserInteraction > lastQueryCompletionTime) {
-          // User has interacted since Claude finished - they're not idle, don't notify
           return
         }
 
-        // User hasn't interacted since response ended, check other conditions
         const idleTimeSinceResponse = Date.now() - lastQueryCompletionTime
         if (
           !isLoading &&
@@ -1662,9 +1605,6 @@ export function REPL({
     return () => clearTimeout(timer)
   }, [isLoading, toolJSX, submitCount, lastQueryCompletionTime, terminal])
 
-  // handleIncomingPrompt → useReplQueryExecution hook
-
-  // Voice input integration
   const voice = useVoiceIntegration({
     setInputValueRaw,
     inputValueRef,
@@ -1731,7 +1671,6 @@ export function REPL({
   const assistantMode = store.getState().assistantEnabled
   useScheduledTasks({ isLoading, assistantMode, setMessages })
 
-  // Tasks mode: watch for tasks and auto-process them
   useTaskListWatcher({
     taskListId,
     isLoading,
@@ -1758,19 +1697,16 @@ export function REPL({
       void onInit()
     }
 
-    // Cleanup on unmount
     return () => {
       void diagnosticTracker.shutdown()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Listen for suspend/resume events
   const { internal_eventEmitter } = useStdin()
   const [remountKey, setRemountKey] = useState(0)
   useEffect(() => {
     const handleSuspend = () => {
-      // Print suspension instructions
       process.stdout.write(
         `\nClaude Code has been suspended. Run \`fg\` to bring Claude Code back.\nNote: ctrl + z now suspends Claude Code, ctrl + _ undoes input.\n`,
       )
@@ -1790,10 +1726,7 @@ export function REPL({
     }
   }, [internal_eventEmitter])
 
-  // stopHookSpinnerSuffix → useReplStreaming
-
-  // Handle shift+down for background task management.
-  // Background-task Shift+Up/Down + Escape handling moved into
+  // Shift+down for background task management. Shift+Up/Down + Escape live in
   // ReplKeybindingShell (forwarded onto the prompt container's onKeyDown).
 
   if (screen === 'transcript') {
@@ -1915,7 +1848,6 @@ export function REPL({
     )
   }
 
-  // Get viewed agent task (inlined from selectors for explicit data flow).
   // viewedAgentTask: the local_agent whose transcript is on screen.
   const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
   const viewedAgentTask =
@@ -1971,9 +1903,7 @@ export function REPL({
   // ALL local-jsx slash commands float in the modal slot — FullscreenLayout
   // wraps them in an absolute-positioned bottom-anchored pane (▔ divider,
   // ModalContext). Pane/Dialog inside detect the context and skip their own
-  // top-level frame. Commands that used to route through bottom (immediate:
-  // /model, /mcp, /btw, ...) and scrollable (non-immediate: /config, /theme,
-  // /diff, ...) both go here now.
+  // top-level frame.
   const toolJsxCentered = toolJSX?.isLocalJSXCommand === true
   // BackgroundTasksDialog (and its child ShellDetailDialog) also routes
   // through the modal slot so it gets the full-terminal budget

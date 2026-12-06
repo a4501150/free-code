@@ -7,11 +7,9 @@ export const AGENT_PATHS = {
   AGENTS_DIR: 'agents',
 } as const
 
-// Base types for common patterns
 type WithPreviousMode = { previousMode: ModeState }
 type WithAgent = { agent: AgentDefinition }
 
-// Simplified state type using intersection types
 export type ModeState =
   | { mode: 'main-menu' }
   | { mode: 'list-agents'; source: SettingSource | 'all' | 'built-in' }

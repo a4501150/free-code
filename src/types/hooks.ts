@@ -37,7 +37,6 @@ export type PromptResponse = {
   selected: string
 }
 
-// Sync hook response schema
 export const syncHookResponseSchema = z.object({
   continue: z
     .boolean()
@@ -154,9 +153,7 @@ export const syncHookResponseSchema = z.object({
     .optional(),
 })
 
-// Zod schema for hook JSON output validation
 export const hookJSONOutputSchema = (() => {
-  // Async hook response schema
   const asyncHookResponseSchema = z.object({
     async: z.literal(true),
     asyncTimeout: z.number().optional(),
@@ -164,24 +161,20 @@ export const hookJSONOutputSchema = (() => {
   return z.union([asyncHookResponseSchema, syncHookResponseSchema])
 })()
 
-// Infer the TypeScript type from the schema
 type SchemaHookJSONOutput = z.infer<typeof hookJSONOutputSchema>
 
-// Type guard function to check if response is sync
 export function isSyncHookJSONOutput(
   json: HookJSONOutput,
 ): json is SyncHookJSONOutput {
   return !('async' in json && json.async === true)
 }
 
-// Type guard function to check if response is async
 export function isAsyncHookJSONOutput(
   json: HookJSONOutput,
 ): json is AsyncHookJSONOutput {
   return 'async' in json && json.async === true
 }
 
-// Compile-time assertion that SDK and Zod types match
 import type { IsEqual } from 'type-fest'
 type Assert<T extends true> = T
 type _assertSDKTypesMatch = Assert<
@@ -193,7 +186,6 @@ export type HookCallbackContext = {
   getAppState: () => AppState
 }
 
-/** Hook that is a callback. */
 export type HookCallback = {
   type: 'callback'
   callback: (
@@ -202,7 +194,6 @@ export type HookCallback = {
     abort: AbortSignal | undefined,
     /** Hook index for SessionStart hooks to compute CLAUDE_ENV_FILE path */
     hookIndex?: number,
-    /** Optional context for accessing app state */
     context?: HookCallbackContext,
   ) => Promise<HookJSONOutput>
   /** Timeout in seconds for this hook */

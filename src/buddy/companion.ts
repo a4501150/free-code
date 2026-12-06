@@ -133,7 +133,6 @@ export function getCompanion(): Companion | undefined {
   return { ...stored, ...bones }
 }
 
-// Hatched and not muted — gates the footer item, sprite and floating bubble.
 export function isCompanionVisible(): boolean {
   return getCompanion() !== undefined && !getGlobalConfig().companionMuted
 }

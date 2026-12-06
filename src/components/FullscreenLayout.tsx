@@ -48,9 +48,7 @@ export const ScrollChromeContext = createContext<{
 }>({ setStickyPrompt: () => {} })
 
 type Props = {
-  /** Content that scrolls (messages, tool output) */
   scrollable: ReactNode
-  /** Content pinned to the bottom (spinner, prompt, permissions) */
   bottom: ReactNode
   /** Content rendered inside the ScrollBox after messages — user can scroll
    *  up to see context while it's showing (used by PermissionRequest). */
@@ -81,7 +79,6 @@ type Props = {
   hideSticky?: boolean
   /** Count for the pill text. 0 → "Jump to bottom", >0 → "N new messages". */
   newMessageCount?: number
-  /** Called when the user clicks the "N new" pill. */
   onPillClick?: () => void
 }
 
@@ -276,7 +273,7 @@ export function computeUnseenDivider(
   if (dividerIndex === null) return undefined
   // Skip progress and hidden attachments when picking the divider anchor —
   // Messages.tsx filters these out of renderableMessages before the
-  // dividerBeforeIndex search, so their UUID wouldn't be found (CC-724). The
+  // dividerBeforeIndex search, so their UUID wouldn't be found. The
   // predicate must match Messages.tsx's, or a reminder-bearing attachment that
   // now renders would be chosen here and then skipped there.
   // Hook attachments use randomUUID() so nothing shares their 24-char prefix.
@@ -468,7 +465,7 @@ export function FullscreenLayout({
 // over the ScrollBox's last content row, only obscuring the centered pill
 // text (the rest of the row shows ScrollBox content). Scroll-smear from
 // DECSTBM shifting the pill's pixels is repaired at the Ink layer
-// (absoluteRectsPrev third-pass in render-node-to-output.ts, #23939). Shows
+// (absoluteRectsPrev third-pass in render-node-to-output.ts). Shows
 // "Jump to bottom" when count is 0 (scrolled away but no new messages yet —
 // the dead zone where users previously thought chat stalled).
 export function NewMessagesPill({

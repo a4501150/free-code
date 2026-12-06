@@ -49,9 +49,6 @@ import {
 } from './types.js'
 import { getProjectMcpServerStatus } from './utils.js'
 
-/**
- * Internal utility: Add scope to server configs
- */
 function addScopeToServers(
   servers: Record<string, McpServerConfig> | undefined,
   scope: ConfigScope,
@@ -116,10 +113,6 @@ async function writeMcpjsonFile(config: McpJsonConfig): Promise<void> {
   }
 }
 
-/**
- * Extract command array from server config (stdio servers only)
- * Returns null for non-stdio servers
- */
 function getServerCommandArray(config: McpServerConfig): string[] | null {
   // Non-stdio servers don't have commands
   if (config.type !== undefined && config.type !== 'stdio') {
@@ -129,9 +122,6 @@ function getServerCommandArray(config: McpServerConfig): string[] | null {
   return [stdioConfig.command, ...(stdioConfig.args ?? [])]
 }
 
-/**
- * Check if two command arrays match exactly
- */
 function commandArraysMatch(a: string[], b: string[]): boolean {
   if (a.length !== b.length) {
     return false
@@ -139,18 +129,10 @@ function commandArraysMatch(a: string[], b: string[]): boolean {
   return a.every((val, idx) => val === b[idx])
 }
 
-/**
- * Extract URL from server config (remote servers only)
- * Returns null for stdio/sdk servers
- */
 function getServerUrl(config: McpServerConfig): string | null {
   return 'url' in config ? config.url : null
 }
 
-/**
- * Returns the URL unchanged. Previously unwrapped CCR proxy URLs, but CCR
- * infrastructure has been removed.
- */
 export function unwrapCcrProxyUrl(url: string): string {
   return url
 }
@@ -273,7 +255,6 @@ export function dedupClaudeAiMcpServers(
 }
 
 /**
- * Convert a URL pattern with wildcards to a RegExp
  * Supports * as wildcard matching any characters
  * Examples:
  *   "https://example.com/*" matches "https://example.com/api/v1"
@@ -288,27 +269,17 @@ function urlPatternToRegex(pattern: string): RegExp {
   return new RegExp(`^${regexStr}$`)
 }
 
-/**
- * Check if a URL matches a pattern with wildcard support
- */
 function urlMatchesPattern(url: string, pattern: string): boolean {
   const regex = urlPatternToRegex(pattern)
   return regex.test(url)
 }
 
-/**
- * Get the settings to use for MCP server allowlist/denylist policy.
- */
 function getMcpPolicySettings(): SettingsJson {
   return getInitialSettings()
 }
 
 /**
- * Check if an MCP server is denied by the deniedMcpServers setting
  * Checks name-based, command-based, and URL-based restrictions
- * @param serverName The name of the server to check
- * @param config Optional server config for command/URL-based matching
- * @returns true if denied, false if not on denylist
  */
 function isMcpServerDenied(
   serverName: string,
@@ -319,7 +290,6 @@ function isMcpServerDenied(
     return false // No restrictions
   }
 
-  // Check name-based denial
   for (const entry of settings.deniedMcpServers) {
     if (isMcpServerNameEntry(entry) && entry.serverName === serverName) {
       return true
@@ -357,11 +327,7 @@ function isMcpServerDenied(
 }
 
 /**
- * Check if an MCP server is allowed by the allowedMcpServers setting
  * Checks name-based, command-based, and URL-based restrictions
- * @param serverName The name of the server to check
- * @param config Optional server config for command/URL-based matching
- * @returns true if allowed, false if blocked by policy
  */
 function isMcpServerAllowedByPolicy(
   serverName: string,
@@ -382,7 +348,6 @@ function isMcpServerAllowedByPolicy(
     return false
   }
 
-  // Check if allowlist contains any command-based or URL-based entries
   const hasCommandEntries = settings.allowedMcpServers.some(
     isMcpServerCommandEntry,
   )
@@ -393,7 +358,6 @@ function isMcpServerAllowedByPolicy(
     const serverUrl = getServerUrl(config)
 
     if (serverCommand) {
-      // This is a stdio server
       if (hasCommandEntries) {
         // If ANY serverCommand entries exist, stdio servers MUST match one of them
         for (const entry of settings.allowedMcpServers) {
@@ -406,7 +370,6 @@ function isMcpServerAllowedByPolicy(
         }
         return false // Stdio server doesn't match any command entry
       } else {
-        // No command entries, check name-based allowance
         for (const entry of settings.allowedMcpServers) {
           if (isMcpServerNameEntry(entry) && entry.serverName === serverName) {
             return true
@@ -415,7 +378,6 @@ function isMcpServerAllowedByPolicy(
         return false
       }
     } else if (serverUrl) {
-      // This is a remote server (sse, http, ws, etc.)
       if (hasUrlEntries) {
         // If ANY serverUrl entries exist, remote servers MUST match one of them
         for (const entry of settings.allowedMcpServers) {
@@ -428,7 +390,6 @@ function isMcpServerAllowedByPolicy(
         }
         return false // Remote server doesn't match any URL entry
       } else {
-        // No URL entries, check name-based allowance
         for (const entry of settings.allowedMcpServers) {
           if (isMcpServerNameEntry(entry) && entry.serverName === serverName) {
             return true
@@ -437,7 +398,6 @@ function isMcpServerAllowedByPolicy(
         return false
       }
     } else {
-      // Unknown server type - check name-based allowance only
       for (const entry of settings.allowedMcpServers) {
         if (isMcpServerNameEntry(entry) && entry.serverName === serverName) {
           return true
@@ -447,7 +407,6 @@ function isMcpServerAllowedByPolicy(
     }
   }
 
-  // No config provided - check name-based allowance only
   for (const entry of settings.allowedMcpServers) {
     if (isMcpServerNameEntry(entry) && entry.serverName === serverName) {
       return true
@@ -499,9 +458,6 @@ export function filterMcpServersByPolicy<T>(configs: Record<string, T>): {
   return { allowed, blocked }
 }
 
-/**
- * Internal utility: Expands environment variables in an MCP server config
- */
 function expandEnvVars(config: McpServerConfig): {
   expanded: McpServerConfig
   missingVars: string[]
@@ -564,13 +520,6 @@ function expandEnvVars(config: McpServerConfig): {
   }
 }
 
-/**
- * Add a new MCP server configuration
- * @param name The name of the server
- * @param config The server configuration
- * @param scope The configuration scope
- * @throws Error if name is invalid or server already exists, or if the config is invalid
- */
 export async function addMcpConfig(
   name: string,
   config: unknown,
@@ -582,7 +531,6 @@ export async function addMcpConfig(
     )
   }
 
-  // Validate config first (needed for command-based policy checks)
   const result = McpServerConfigSchema.safeParse(config)
   if (!result.success) {
     const formattedErrors = result.error.issues
@@ -592,21 +540,18 @@ export async function addMcpConfig(
   }
   const validatedConfig = result.data
 
-  // Check denylist (with config for command-based checks)
   if (isMcpServerDenied(name, validatedConfig)) {
     throw new Error(
       `Cannot add MCP server "${name}": server is blocked by deniedMcpServers`,
     )
   }
 
-  // Check allowlist (with config for command-based checks)
   if (!isMcpServerAllowedByPolicy(name, validatedConfig)) {
     throw new Error(
       `Cannot add MCP server "${name}": not allowed by allowedMcpServers`,
     )
   }
 
-  // Check if server already exists in the target scope
   switch (scope) {
     case 'project': {
       const { servers } = getProjectMcpConfigsFromCwd()
@@ -636,7 +581,6 @@ export async function addMcpConfig(
       throw new Error('Cannot add MCP server to scope: claudeai')
   }
 
-  // Add based on scope
   switch (scope) {
     case 'project': {
       const { servers: existingServers } = getProjectMcpConfigsFromCwd()
@@ -651,7 +595,6 @@ export async function addMcpConfig(
       mcpServers[name] = validatedConfig
       const mcpConfig = { mcpServers }
 
-      // Write back to .mcp.json
       try {
         await writeMcpjsonFile(mcpConfig)
       } catch (error) {
@@ -685,12 +628,6 @@ export async function addMcpConfig(
   }
 }
 
-/**
- * Remove an MCP server configuration
- * @param name The name of the server to remove
- * @param scope The configuration scope
- * @throws Error if server not found in specified scope
- */
 export async function removeMcpConfig(
   name: string,
   scope: ConfigScope,
@@ -703,7 +640,6 @@ export async function removeMcpConfig(
         throw new Error(`No MCP server found with name: ${name} in .mcp.json`)
       }
 
-      // Strip scope information when writing back to .mcp.json
       const mcpServers: Record<string, McpServerConfig> = {}
       for (const [serverName, serverConfig] of Object.entries(
         existingServers,
@@ -737,7 +673,6 @@ export async function removeMcpConfig(
     }
 
     case 'local': {
-      // Check if server exists before updating
       const config = getCurrentProjectConfig()
       if (!config.mcpServers?.[name]) {
         throw new Error(`No project-local MCP server found with name: ${name}`)
@@ -760,15 +695,11 @@ export async function removeMcpConfig(
 /**
  * Get MCP configs from current directory only (no parent traversal).
  * Used by addMcpConfig and removeMcpConfig to modify the local .mcp.json file.
- * Exported for testing purposes.
- *
- * @returns Servers with scope information and any validation errors from current directory's .mcp.json
  */
 export function getProjectMcpConfigsFromCwd(): {
   servers: Record<string, ScopedMcpServerConfig>
   errors: ValidationError[]
 } {
-  // Check if project source is enabled
   if (!isSettingSourceEnabled('projectSettings')) {
     return { servers: {}, errors: [] }
   }
@@ -805,15 +736,12 @@ export function getProjectMcpConfigsFromCwd(): {
 }
 
 /**
- * Get all MCP configurations from a specific scope
- * @param scope The configuration scope
- * @returns Servers with scope information and any validation errors
+ * Servers with scope information and any validation errors.
  */
 export function getMcpConfigsByScope(scope: 'project' | 'user' | 'local'): {
   servers: Record<string, ScopedMcpServerConfig>
   errors: ValidationError[]
 } {
-  // Check if this source is enabled
   const sourceMap: Record<
     string,
     'projectSettings' | 'userSettings' | 'localSettings'
@@ -832,7 +760,6 @@ export function getMcpConfigsByScope(scope: 'project' | 'user' | 'local'): {
       const allServers: Record<string, ScopedMcpServerConfig> = {}
       const allErrors: ValidationError[] = []
 
-      // Build list of directories to check
       const dirs: string[] = []
       let currentDir = getCwd()
 
@@ -867,7 +794,6 @@ export function getMcpConfigsByScope(scope: 'project' | 'user' | 'local'): {
         }
 
         if (config.mcpServers) {
-          // Merge servers, with files closer to CWD overriding parent configs
           Object.assign(allServers, addScopeToServers(config.mcpServers, scope))
         }
 
@@ -921,11 +847,6 @@ export function getMcpConfigsByScope(scope: 'project' | 'user' | 'local'): {
   }
 }
 
-/**
- * Get an MCP server configuration by name
- * @param name The name of the server
- * @returns The server configuration with scope, or undefined if not found
- */
 export function getMcpConfigByName(name: string): ScopedMcpServerConfig | null {
   const { servers: userServers } = getMcpConfigsByScope('user')
   const { servers: projectServers } = getMcpConfigsByScope('project')
@@ -966,15 +887,12 @@ export async function getClaudeCodeMcpConfigs(
   const { servers: projectServers } = getMcpConfigsByScope('project')
   const { servers: localServers } = getMcpConfigsByScope('local')
 
-  // Load plugin MCP servers
   const pluginMcpServers: Record<string, ScopedMcpServerConfig> = {}
 
   const pluginResult = await loadAllPluginsCacheOnly()
 
-  // Collect MCP-specific errors during server loading
   const mcpErrors: PluginError[] = []
 
-  // Log any plugin loading errors - NEVER silently fail in production
   if (pluginResult.errors.length > 0) {
     for (const error of pluginResult.errors) {
       // Only log as MCP error if it's actually MCP-related
@@ -998,7 +916,6 @@ export async function getClaudeCodeMcpConfigs(
     }
   }
 
-  // Process enabled plugins for MCP servers in parallel
   const pluginServerResults = await Promise.all(
     pluginResult.enabled.map(plugin => getPluginMcpServers(plugin, mcpErrors)),
   )
@@ -1008,7 +925,6 @@ export async function getClaudeCodeMcpConfigs(
     }
   }
 
-  // Add any MCP-specific errors from server loading to plugin errors
   if (mcpErrors.length > 0) {
     for (const error of mcpErrors) {
       const errorMessage = `Plugin MCP server error - ${error.type}: ${getPluginErrorMessage(error)}`
@@ -1016,7 +932,6 @@ export async function getClaudeCodeMcpConfigs(
     }
   }
 
-  // Filter project servers to only include approved ones
   const approvedProjectServers: Record<string, ScopedMcpServerConfig> = {}
   for (const [name, config] of Object.entries(projectServers)) {
     if (getProjectMcpServerStatus(name) === 'approved') {
@@ -1094,7 +1009,6 @@ export async function getClaudeCodeMcpConfigs(
     ]),
   )
 
-  // Merge in order of precedence: bundled < plugin < user < project < local
   const configs = Object.assign(
     {},
     bundledServers,
@@ -1104,7 +1018,6 @@ export async function getClaudeCodeMcpConfigs(
     localServers,
   )
 
-  // Apply policy filtering to merged configs
   const filtered: Record<string, ScopedMcpServerConfig> = {}
 
   for (const [name, serverConfig] of Object.entries(configs)) {
@@ -1118,9 +1031,7 @@ export async function getClaudeCodeMcpConfigs(
 }
 
 /**
- * Get all MCP configurations across all scopes, including claude.ai servers.
  * This may be slow due to network calls - use getClaudeCodeMcpConfigs() for fast startup.
- * @returns All server configurations with appropriate scopes
  */
 export async function getAllMcpConfigs(): Promise<{
   servers: Record<string, ScopedMcpServerConfig>
@@ -1145,17 +1056,11 @@ export async function getAllMcpConfigs(): Promise<{
     claudeCodeServers,
   )
 
-  // Merge with claude.ai having lowest precedence
   const servers = Object.assign({}, dedupedClaudeAi, claudeCodeServers)
 
   return { servers, errors }
 }
 
-/**
- * Parse and validate an MCP configuration object
- * @param params Parsing parameters
- * @returns Validated configuration with any errors
- */
 export function parseMcpConfig(params: {
   configObject: unknown
   expandVars: boolean
@@ -1182,7 +1087,6 @@ export function parseMcpConfig(params: {
     }
   }
 
-  // Validate each server and expand variables if requested
   const errors: ValidationError[] = []
   const validatedServers: Record<string, McpServerConfig> = {}
 
@@ -1209,7 +1113,6 @@ export function parseMcpConfig(params: {
       configToCheck = expanded
     }
 
-    // Check for Windows-specific npx usage without cmd wrapper
     if (
       getPlatform() === 'windows' &&
       (!configToCheck.type || configToCheck.type === 'stdio') &&
@@ -1238,11 +1141,6 @@ export function parseMcpConfig(params: {
   }
 }
 
-/**
- * Parse and validate an MCP configuration from a file path
- * @param params Parsing parameters
- * @returns Validated configuration with any errors
- */
 export function parseMcpConfigFromFilePath(params: {
   filePath: string
   expandVars: boolean
@@ -1340,11 +1238,6 @@ function isDefaultDisabledBuiltin(name: string): boolean {
   return DEFAULT_DISABLED_BUILTIN !== null && name === DEFAULT_DISABLED_BUILTIN
 }
 
-/**
- * Check if an MCP server is disabled
- * @param name The name of the server
- * @returns true if the server is disabled
- */
 export function isMcpServerDisabled(name: string): boolean {
   const projectConfig = getCurrentProjectConfig()
   if (isDefaultDisabledBuiltin(name)) {
@@ -1365,11 +1258,6 @@ function toggleMembership(
   return shouldContain ? [...list, name] : list.filter(s => s !== name)
 }
 
-/**
- * Enable or disable an MCP server
- * @param name The name of the server
- * @param enabled Whether the server should be enabled
- */
 export function setMcpServerEnabled(name: string, enabled: boolean): void {
   const isBuiltinStateChange =
     isDefaultDisabledBuiltin(name) && isMcpServerDisabled(name) === enabled

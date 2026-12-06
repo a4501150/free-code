@@ -60,7 +60,6 @@ export async function installPluginsForHeadless(): Promise<boolean> {
     clearPluginCache('headlessPluginInstall: seed marketplaces registered')
   }
 
-  // Ensure zip cache directory structure exists
   if (zipCacheMode) {
     await getFsImplementation().mkdir(getZipCacheMarketplacesDir())
     await getFsImplementation().mkdir(getZipCachePluginsDir())
@@ -147,7 +146,6 @@ export async function installPluginsForHeadless(): Promise<boolean> {
       await syncMarketplacesToZipCache()
     }
 
-    // Delisting enforcement
     const newlyDelisted = await detectAndUninstallDelistedPlugins()
     metrics.delisted_count = newlyDelisted.length
     if (newlyDelisted.length > 0) {

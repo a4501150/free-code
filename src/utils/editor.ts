@@ -134,7 +134,7 @@ export function openFileInExternalEditor(
     if (process.platform === 'win32') {
       // On Windows use shell: true so cmd.exe builtins like `start` resolve.
       // shell: true joins args unquoted, so assemble the command string with
-      // explicit quoting ourselves (matching promptEditor.ts:74). spawnSync
+      // explicit quoting ourselves (matching promptEditor.ts). spawnSync
       // returns errors in .error rather than throwing.
       const lineArg = useGotoLine ? `+${line} ` : ''
       result = spawnSync(`${editor} ${lineArg}"${filePath}"`, {
@@ -162,7 +162,6 @@ export function openFileInExternalEditor(
 }
 
 export const getExternalEditor = memoize((): string | undefined => {
-  // Prioritize environment variables
   if (process.env.VISUAL?.trim()) {
     return process.env.VISUAL.trim()
   }
@@ -177,7 +176,6 @@ export const getExternalEditor = memoize((): string | undefined => {
     return 'start /wait notepad'
   }
 
-  // Search for available editors in order of preference
   const editors = ['code', 'vi', 'nano']
   return editors.find(command => isCommandAvailable(command))
 })

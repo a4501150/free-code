@@ -115,7 +115,6 @@ class HighlightSegmenter {
     const stringStart = this.stringPos
     const codesStart = [...this.codes]
 
-    // Advance through tokens until we reach target
     while (
       this.visiblePos < targetVisiblePos &&
       this.tokenIdx < this.tokens.length
@@ -140,7 +139,6 @@ class HighlightSegmenter {
           this.charIdx = 0
         }
       } else {
-        // control code - skip
         this.tokenIdx++
       }
     }

@@ -1,8 +1,3 @@
-/**
- * Keybindings template generator.
- * Generates a well-documented template file for ~/.freecode/keybindings.json
- */
-
 import { jsonStringify } from '../utils/slowOperations.js'
 import { DEFAULT_BINDINGS } from './defaultBindings.js'
 import {
@@ -33,15 +28,9 @@ function filterReservedShortcuts(blocks: KeybindingBlock[]): KeybindingBlock[] {
     .filter(block => Object.keys(block.bindings).length > 0)
 }
 
-/**
- * Generate a template keybindings.json file content.
- * Creates a fully valid JSON file with all default bindings that users can customize.
- */
 export function generateKeybindingsTemplate(): string {
-  // Filter out reserved shortcuts that cannot be rebound
   const bindings = filterReservedShortcuts(DEFAULT_BINDINGS)
 
-  // Format as object wrapper with bindings array
   const config = {
     $schema: 'https://www.schemastore.org/claude-code-keybindings.json',
     $docs: 'https://code.claude.com/docs/en/keybindings',

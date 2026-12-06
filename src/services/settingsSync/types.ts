@@ -1,8 +1,6 @@
 /**
- * Settings Sync Types
- *
  * Zod schemas and types for the user settings sync API.
- * Based on the backend API contract from anthropic/anthropic#218817.
+ * Based on the backend API contract.
  */
 
 import { z } from 'zod/v4'
@@ -28,9 +26,6 @@ export const UserSyncDataSchema = z.object({
 
 export type UserSyncData = z.infer<typeof UserSyncDataSchema>
 
-/**
- * Result from fetching user settings
- */
 export type SettingsSyncFetchResult = {
   success: boolean
   data?: UserSyncData
@@ -39,9 +34,6 @@ export type SettingsSyncFetchResult = {
   skipRetry?: boolean
 }
 
-/**
- * Result from uploading user settings
- */
 export type SettingsSyncUploadResult = {
   success: boolean
   checksum?: string
@@ -49,9 +41,6 @@ export type SettingsSyncUploadResult = {
   error?: string
 }
 
-/**
- * Keys used for sync entries
- */
 export const SYNC_KEYS = {
   USER_SETTINGS: '~/.freecode/freecode.json',
   USER_MEMORY: '~/.freecode/CLAUDE.md',

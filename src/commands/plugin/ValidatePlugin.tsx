@@ -15,7 +15,6 @@ type Props = {
 export function ValidatePlugin({ onComplete, path }: Props): React.ReactNode {
   useEffect(() => {
     async function runValidation() {
-      // If no path provided, show usage
       if (!path) {
         onComplete(
           'Usage: /plugin validate <path>\n\n' +
@@ -37,10 +36,8 @@ export function ValidatePlugin({ onComplete, path }: Props): React.ReactNode {
 
         let output = ''
 
-        // Add header
         output += `Validating ${result.fileType} manifest: ${result.filePath}\n\n`
 
-        // Show errors
         if (result.errors.length > 0) {
           output += `${figures.cross} Found ${result.errors.length} ${plural(result.errors.length, 'error')}:\n\n`
 
@@ -51,7 +48,6 @@ export function ValidatePlugin({ onComplete, path }: Props): React.ReactNode {
           output += '\n'
         }
 
-        // Show warnings
         if (result.warnings.length > 0) {
           output += `${figures.warning} Found ${result.warnings.length} ${plural(result.warnings.length, 'warning')}:\n\n`
 
@@ -62,7 +58,6 @@ export function ValidatePlugin({ onComplete, path }: Props): React.ReactNode {
           output += '\n'
         }
 
-        // Show success or failure
         if (result.success) {
           if (result.warnings.length > 0) {
             output += `${figures.tick} Validation passed with warnings\n`
@@ -70,18 +65,15 @@ export function ValidatePlugin({ onComplete, path }: Props): React.ReactNode {
             output += `${figures.tick} Validation passed\n`
           }
 
-          // Exit with code 0 (success)
           process.exitCode = 0
         } else {
           output += `${figures.cross} Validation failed\n`
 
-          // Exit with code 1 (validation failure)
           process.exitCode = 1
         }
 
         onComplete(output)
       } catch (error) {
-        // Exit with code 2 (unexpected error)
         process.exitCode = 2
 
         logError(error)

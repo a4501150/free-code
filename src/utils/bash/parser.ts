@@ -56,7 +56,6 @@ function findCommandNode(node: Node, parent: Node | null): Node | null {
 
   if (COMMAND_TYPES.has(type)) return node
 
-  // Variable assignment followed by command
   if (type === 'variable_assignment' && parent) {
     return (
       parent.children.find(
@@ -74,12 +73,10 @@ function findCommandNode(node: Node, parent: Node | null): Node | null {
     return null
   }
 
-  // Redirected statement: find the command inside
   if (type === 'redirected_statement') {
     return children.find(c => COMMAND_TYPES.has(c.type)) ?? null
   }
 
-  // Recursive search
   for (const child of children) {
     const result = findCommandNode(child, node)
     if (result) return result
@@ -117,7 +114,6 @@ export function extractCommandArguments(commandNode: Node): string[] {
   for (const child of commandNode.children) {
     if (child.type === 'variable_assignment') continue
 
-    // Command name
     if (
       child.type === 'command_name' ||
       (!foundCommandName && child.type === 'word')
@@ -127,7 +123,6 @@ export function extractCommandArguments(commandNode: Node): string[] {
       continue
     }
 
-    // Arguments
     if (ARGUMENT_TYPES.has(child.type)) {
       args.push(stripQuotes(child.text))
     } else if (SUBSTITUTION_TYPES.has(child.type)) {

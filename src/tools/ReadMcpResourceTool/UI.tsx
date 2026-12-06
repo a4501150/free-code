@@ -36,7 +36,6 @@ export function renderToolResultMessage(
     )
   }
 
-  // Format as JSON for better readability
   // eslint-disable-next-line no-restricted-syntax -- human-facing UI, not tool_result
   const formattedOutput = jsonStringify(output, null, 2)
 

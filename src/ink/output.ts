@@ -314,7 +314,6 @@ export default class Output {
     const screenWidth = this.width
     const screenHeight = this.height
 
-    // Track blit vs write cell counts for debugging
     let blitCells = 0
     let writeCells = 0
 
@@ -606,7 +605,6 @@ export default class Output {
       )
     }
 
-    // Debug: log operations touching the last 2 rows (status line area)
     if (screen.damage) {
       const bottomRow = screenHeight - 1
       const statusOps: string[] = []
@@ -645,7 +643,7 @@ function stylesEqual(a: AnsiCode[], b: AnsiCode[]): boolean {
   if (a === b) return true // Reference equality fast path
   const len = a.length
   if (len !== b.length) return false
-  if (len === 0) return true // Both empty
+  if (len === 0) return true
   for (let i = 0; i < len; i++) {
     if (a[i]!.code !== b[i]!.code) return false
   }
@@ -675,7 +673,6 @@ function styledCharsWithGraphemeClustering(
     const char = chars[i]!
     const styles = char.styles
 
-    // Different styles means we need to flush and start new buffer
     if (bufferChars.length > 0 && !stylesEqual(styles, bufferStyles)) {
       flushBuffer(bufferChars.join(''), bufferStyles, stylePool, result)
       bufferChars.length = 0
@@ -685,7 +682,6 @@ function styledCharsWithGraphemeClustering(
     bufferStyles = styles
   }
 
-  // Final flush
   if (bufferChars.length > 0) {
     flushBuffer(bufferChars.join(''), bufferStyles, stylePool, result)
   }
@@ -808,7 +804,7 @@ function writeLineToScreen(
           // CSI sequence: ESC [ ... final-byte
           // Final byte is in range 0x40-0x7E (@, A-Z, [\]^_`, a-z, {|}~)
           // Examples: ESC[2J (clear), ESC[?25l (cursor hide), ESC[H (home)
-          charIdx++ // skip the [
+          charIdx++
           while (charIdx < characters.length - 1) {
             charIdx++
             const c = characters[charIdx]?.value.codePointAt(0)
@@ -830,7 +826,7 @@ function writeLineToScreen(
           // - APC: ESC _ ... (Application Program Command)
           // - PM:  ESC ^ ... (Privacy Message)
           // - SOS: ESC X ... (Start of String)
-          charIdx++ // skip the introducer char
+          charIdx++
           while (charIdx < characters.length - 1) {
             charIdx++
             const c = characters[charIdx]?.value
@@ -843,7 +839,7 @@ function writeLineToScreen(
             if (c === '\x1b') {
               const nextC = characters[charIdx + 1]?.value
               if (nextC === '\\') {
-                charIdx++ // skip the backslash too
+                charIdx++
                 break
               }
             }
@@ -858,7 +854,7 @@ function writeLineToScreen(
           // - Fp range (0x30-0x3F): ESC 7 (save cursor), ESC 8 (restore)
           // - Fe range (0x40-0x5F): ESC D (index), ESC M (reverse index)
           // - Fs range (0x60-0x7E): ESC c (reset)
-          charIdx++ // skip the command char
+          charIdx++
         }
       }
       // Carriage return (0x0D): would move cursor to column 0, skip it

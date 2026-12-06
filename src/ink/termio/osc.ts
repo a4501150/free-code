@@ -1,7 +1,3 @@
-/**
- * OSC (Operating System Command) Types and Parser
- */
-
 import { Buffer } from 'buffer'
 import { env } from '../../utils/env.js'
 import { execFileNoThrow } from '../../utils/execFileNoThrow.js'
@@ -10,7 +6,6 @@ import type { Action, Color, TabStatusAction } from './types.js'
 
 export const OSC_PREFIX = ESC + String.fromCharCode(ESC_TYPE.OSC)
 
-/** String Terminator (ESC \) - alternative to BEL for terminating OSC */
 export const ST = ESC + '\\'
 
 /** Generate an OSC sequence: ESC ] p1;p2;...;pN <terminator>
@@ -65,8 +60,6 @@ export function getClipboardPath(): ClipboardPath {
   const nativeAvailable =
     process.platform === 'darwin' && !process.env['SSH_CONNECTION']
   if (nativeAvailable) return 'native'
-  // Probed on the first copy: an external tool (or the pygi helper) wrote
-  // the system clipboard natively — OSC 52 riding along is only a bonus.
   if (process.platform === 'linux' && linuxCopy != null) return 'native'
   if (process.env['TMUX']) return 'tmux-buffer'
   return 'osc52'
@@ -113,17 +106,15 @@ export async function tmuxLoadBuffer(text: string): Promise<boolean> {
  * detach/reattach, immune to stale env vars. The -w flag (tmux 3.2+) tells
  * tmux to also propagate to the outer terminal via its own OSC 52 path,
  * which tmux wraps correctly for the attached client. On older tmux, -w is
- * ignored and the buffer is still loaded. -w is dropped for iTerm2 (#22432)
+ * ignored and the buffer is still loaded. -w is dropped for iTerm2
  * because tmux's own OSC 52 emission (empty selection param: ESC]52;;b64)
  * crashes iTerm2 over SSH.
  *
  * After load-buffer succeeds, we ALSO return a DCS-passthrough-wrapped
  * OSC 52 for the caller to write to stdout. Our sequence uses explicit `c`
- * (not tmux's crashy empty-param variant), so it sidesteps the #22432 path.
+ * (not tmux's crashy empty-param variant), so it sidesteps that crash.
  * With `allow-passthrough on` + an OSC-52-capable outer terminal, selection
  * reaches the system clipboard; with either off, tmux silently drops the
- * DCS and prefix+] still works. See Greg Smith's "free pony" in
- * https://anthropic.slack.com/archives/C07VBSHV7EV/p1773177228548119.
  *
  * If load-buffer fails entirely, fall through to raw OSC 52.
  *
@@ -143,10 +134,8 @@ export async function setClipboard(text: string): Promise<string> {
   const raw = osc(OSC.CLIPBOARD, 'c', b64)
 
   // Native safety net — fire FIRST, before the tmux await, so a quick
-  // focus-switch after selecting doesn't race pbcopy. Previously this ran
-  // AFTER awaiting tmux load-buffer, adding ~50-100ms of subprocess latency
-  // before pbcopy even started — fast cmd+tab → paste would beat it
-  // (https://anthropic.slack.com/archives/C07VBSHV7EV/p1773943921788829).
+  // focus-switch after selecting doesn't race pbcopy (awaiting tmux first
+  // adds ~50-100ms of subprocess latency before pbcopy even starts).
   // Gated on SSH_CONNECTION (not SSH_TTY) since tmux panes inherit SSH_TTY
   // forever but SSH_CONNECTION is in tmux's default update-environment and
   // clears on local attach. Fire-and-forget.
@@ -327,9 +316,6 @@ function copyNative(text: string): void {
   }
 }
 
-/**
- * OSC command numbers
- */
 export const OSC = {
   SET_TITLE_AND_ICON: 0,
   SET_ICON: 1,
@@ -352,11 +338,6 @@ export const OSC = {
   TAB_STATUS: 21337, // Tab status extension
 } as const
 
-/**
- * Parse an OSC sequence into an action
- *
- * @param content - The sequence content (without ESC ] and terminator)
- */
 export function parseOSC(content: string): Action | null {
   const semicolonIdx = content.indexOf(';')
   const command = semicolonIdx >= 0 ? content.slice(0, semicolonIdx) : content
@@ -364,7 +345,6 @@ export function parseOSC(content: string): Action | null {
 
   const commandNum = parseInt(command, 10)
 
-  // Window/icon title
   if (commandNum === OSC.SET_TITLE_AND_ICON) {
     return { type: 'title', action: { type: 'both', title: data } }
   }
@@ -375,7 +355,6 @@ export function parseOSC(content: string): Action | null {
     return { type: 'title', action: { type: 'windowTitle', title: data } }
   }
 
-  // Hyperlinks (OSC 8)
   if (commandNum === OSC.HYPERLINK) {
     const parts = data.split(';')
     const paramsStr = parts[0] ?? ''
@@ -405,7 +384,6 @@ export function parseOSC(content: string): Action | null {
     }
   }
 
-  // Tab status (OSC 21337)
   if (commandNum === OSC.TAB_STATUS) {
     return { type: 'tabStatus', action: parseTabStatus(data) }
   }
@@ -497,8 +475,6 @@ function* splitTabStatusPairs(data: string): Generator<[string, string]> {
   if (key || inVal) yield [key, val]
 }
 
-// Output generators
-
 /** Start a hyperlink (OSC 8). Auto-assigns an id= param derived from the URL
  *  so terminals group wrapped lines of the same link together (the spec says
  *  cells with matching URI *and* nonempty id are joined; without an id each
@@ -520,19 +496,14 @@ function osc8Id(url: string): string {
   return (h >>> 0).toString(36)
 }
 
-/** End a hyperlink (OSC 8) */
 export const LINK_END = osc(OSC.HYPERLINK, '', '')
 
-// iTerm2 OSC 9 subcommands
-
-/** iTerm2 OSC 9 subcommand numbers */
 export const ITERM2 = {
   NOTIFY: 0,
   BADGE: 2,
   PROGRESS: 4,
 } as const
 
-/** Progress operation codes (for use with ITERM2.PROGRESS) */
 export const PROGRESS = {
   CLEAR: 0,
   SET: 1,

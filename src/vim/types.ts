@@ -26,19 +26,11 @@
  * ```
  */
 
-// ============================================================================
-// Core Types
-// ============================================================================
-
 export type Operator = 'delete' | 'change' | 'yank'
 
 export type FindType = 'f' | 'F' | 't' | 'T'
 
 export type TextObjScope = 'inner' | 'around'
-
-// ============================================================================
-// State Machine Types
-// ============================================================================
 
 /**
  * Complete vim state. Mode determines what data is tracked.
@@ -118,10 +110,6 @@ export type RecordedChange =
   | { type: 'openLine'; direction: 'above' | 'below' }
   | { type: 'join'; count: number }
 
-// ============================================================================
-// Key Groups - Named constants, no magic strings
-// ============================================================================
-
 export const OPERATORS = {
   d: 'delete',
   c: 'change',
@@ -180,10 +168,6 @@ export const TEXT_OBJ_TYPES = new Set([
 ])
 
 export const MAX_VIM_COUNT = 10000
-
-// ============================================================================
-// State Factories
-// ============================================================================
 
 export function createInitialVimState(): VimState {
   return { mode: 'INSERT', insertedText: '' }

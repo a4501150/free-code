@@ -17,9 +17,7 @@ export function ClaudeMdExternalIncludesDialog({
   isStandaloneDialog,
   externalIncludes,
 }: Props): React.ReactNode {
-  React.useEffect(() => {
-    // Log when dialog is shown
-  }, [])
+  React.useEffect(() => {}, [])
 
   const handleSelection = useCallback(
     (value: 'yes' | 'no') => {

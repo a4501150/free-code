@@ -119,7 +119,6 @@ export const ExitPlanModeTool: Tool<InputSchema, Output> = buildTool({
     return { result: true }
   },
   async checkPermissions(input, _context) {
-    // Require user confirmation to exit plan mode
     return {
       behavior: 'ask' as const,
       message: 'Exit plan mode?',
@@ -262,7 +261,6 @@ export const ExitPlanModeTool: Tool<InputSchema, Output> = buildTool({
       }
     }
 
-    // Handle empty plan
     if (!plan || plan.trim() === '') {
       return {
         type: 'tool_result',

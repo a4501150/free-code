@@ -2,7 +2,6 @@ import React, { Children, isValidElement } from 'react'
 import { Text } from '../../ink.js'
 
 type Props = {
-  /** The items to join with a middot separator */
   children: React.ReactNode
 }
 
@@ -14,25 +13,6 @@ type Props = {
  *
  * Automatically filters out null/undefined/false children and only renders
  * separators between valid elements.
- *
- * @example
- * // Basic usage: "Enter to confirm · Esc to cancel"
- * <Text dimColor>
- *   <Byline>
- *     <KeyboardShortcutHint shortcut="Enter" action="confirm" />
- *     <KeyboardShortcutHint shortcut="Esc" action="cancel" />
- *   </Byline>
- * </Text>
- *
- * @example
- * // With conditional children: "Esc to cancel" (only one item shown)
- * <Text dimColor>
- *   <Byline>
- *     {showEnter && <KeyboardShortcutHint shortcut="Enter" action="confirm" />}
- *     <KeyboardShortcutHint shortcut="Esc" action="cancel" />
- *   </Byline>
- * </Text>
- *
  */
 export function Byline({ children }: Props): React.ReactNode {
   // Children.toArray already filters out null, undefined, and booleans

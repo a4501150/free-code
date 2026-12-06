@@ -1,15 +1,11 @@
 /**
- * Telemetry for plugin/marketplace fetches that hit the network.
+ * Telemetry for plugin/marketplace fetches that hit the network. Surfaces
+ * what's hitting GitHub vs GCS vs user-hosted so we can measure actual
+ * network volume and catch future hot-path regressions.
  *
- * Added for inc-5046 (GitHub complained about claude-plugins-official load).
- * Before this, fetch operations only had logForDebugging — no way to measure
- * actual network volume. This surfaces what's hitting GitHub vs GCS vs
- * user-hosted so we can see the GCS migration take effect and catch future
- * hot-path regressions before GitHub emails us again.
- *
- * Volume: these fire at startup (install-counts 24h-TTL)
- * and on explicit user action (install/update). NOT per-interaction. Similar
- * envelope to tengu_binary_download_*.
+ * Volume: these fire at startup (install-counts 24h-TTL) and on explicit
+ * user action (install/update). NOT per-interaction. Similar envelope to
+ * tengu_binary_download_*.
  */
 
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS as SafeString } from '../../services/analytics/index.js'
@@ -39,7 +35,7 @@ const KNOWN_PUBLIC_HOSTS = new Set([
   'codeberg.org',
   'dev.azure.com',
   'ssh.dev.azure.com',
-  'storage.googleapis.com', // GCS — where Dickson's migration points
+  'storage.googleapis.com', // GCS
 ])
 
 /**
@@ -65,9 +61,9 @@ function extractHost(urlOrSpec: string): string {
 }
 
 /**
- * True if the URL/spec points at anthropics/claude-plugins-official — the
- * repo GitHub complained about. Lets the dashboard separate "our problem"
- * traffic from user-configured marketplaces.
+ * True if the URL/spec points at anthropics/claude-plugins-official — lets
+ * the dashboard separate "our problem" traffic from user-configured
+ * marketplaces.
  */
 function isOfficialRepo(urlOrSpec: string): boolean {
   return urlOrSpec.includes(`anthropics/${OFFICIAL_MARKETPLACE_NAME}`)

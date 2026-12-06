@@ -30,10 +30,6 @@ export function parseMemoryType(raw: unknown): MemoryType | undefined {
   return MEMORY_TYPES.find(t => t === raw)
 }
 
-/**
- * `## Types of memory` section for COMBINED mode (private + team directories).
- * Includes <scope> tags and team/private qualifiers in examples.
- */
 export const TYPES_SECTION_COMBINED: readonly string[] = [
   '## Types of memory',
   '',
@@ -189,8 +185,8 @@ export const WHAT_NOT_TO_SAVE_SECTION: readonly string[] = [
   '- Anything already documented in CLAUDE.md files.',
   '- Ephemeral task details: in-progress work, temporary state, current conversation context.',
   '',
-  // H2: explicit-save gate. Eval-validated (memory-prompt-iteration case 3,
-  // 0/2 → 3/3): prevents "save this week's PR list" → activity-log noise.
+  // H2: explicit-save gate. Eval-validated (memory-prompt-iteration case 3):
+  // prevents "save this week's PR list" → activity-log noise.
   'These exclusions apply even when the user explicitly asks you to save. If they ask you to save a PR list or activity summary, ask what was *surprising* or *non-obvious* about it — that is the part worth keeping.',
 ]
 
@@ -204,14 +200,10 @@ export const MEMORY_DRIFT_CAVEAT =
 /**
  * `## When to access memories` section. Includes MEMORY_DRIFT_CAVEAT.
  *
- * H6 (branch-pollution evals #22856, case 5 1/3 on capy): the "ignore" bullet
- * is the delta. Failure mode: user says "ignore memory about X" → Claude reads
- * code correctly but adds "not Y as noted in memory" — treats "ignore" as
- * "acknowledge then override" rather than "don't reference at all." The bullet
- * names that anti-pattern explicitly.
- *
- * Token budget (H6a): merged old bullets 1+2, tightened both. Old 4 lines
- * were ~70 tokens; new 4 lines are ~73 tokens. Net ~+3.
+ * The "ignore" bullet's failure mode: user says "ignore memory about X" →
+ * Claude reads code correctly but adds "not Y as noted in memory" — treats
+ * "ignore" as "acknowledge then override" rather than "don't reference at
+ * all." The bullet names that anti-pattern explicitly.
  */
 export const WHEN_TO_ACCESS_SECTION: readonly string[] = [
   '## When to access memories',
@@ -225,23 +217,17 @@ export const WHEN_TO_ACCESS_SECTION: readonly string[] = [
  * `## Trusting what you recall` section. Heavier-weight guidance on HOW to
  * treat a memory once you've recalled it — separate from WHEN to access.
  *
- * Eval-validated (memory-prompt-iteration.eval.ts, 2026-03-17):
- *   H1 (verify function/file claims): 0/2 → 3/3 via appendSystemPrompt. When
- *      buried as a bullet under "When to access", dropped to 0/3 — position
- *      matters. The H1 cue is about what to DO with a memory, not when to
- *      look, so it needs its own section-level trigger context.
- *   H5 (read-side noise rejection): 0/2 → 3/3 via appendSystemPrompt, 2/3
- *      in-place as a bullet. Partial because "snapshot" is intuitively closer
- *      to "when to access" than H1 is.
+ * Eval-validated (memory-prompt-iteration.eval.ts): these bullets need their
+ * own section-level trigger context — buried as bullets under "When to
+ * access" they regress. Position matters.
  *
- * Known gap: H1 doesn't cover slash-command claims (0/3 on the /fork case —
- * slash commands aren't files or functions in the model's ontology).
+ * Known gap: the verify-claims bullet doesn't cover slash-command claims
+ * (slash commands aren't files or functions in the model's ontology).
  */
 export const TRUSTING_RECALL_SECTION: readonly string[] = [
   // Header wording matters: "Before recommending" (action cue at the decision
-  // point) tested better than "Trusting what you recall" (abstract). The
-  // appendSystemPrompt variant with this header went 3/3; the abstract header
-  // went 0/3 in-place. Same body text — only the header differed.
+  // point) tested better than the abstract "Trusting what you recall", with
+  // the body text unchanged.
   '## Before recommending from memory',
   '',
   'A memory that names a specific function, file, or flag is a claim that it existed *when the memory was written*. It was possibly renamed, removed, or never merged. Before recommending it:',

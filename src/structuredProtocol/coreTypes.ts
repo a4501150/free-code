@@ -8,7 +8,6 @@
 // Schemas are available in coreSchemas.ts for runtime validation but are not
 // part of the public API.
 
-// Re-export all generated types
 export * from './coreTypes.generated.js'
 
 // Re-export utility types that can't be expressed as Zod schemas

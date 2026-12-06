@@ -55,7 +55,6 @@ export type AgentMcpServerSpec =
   | string // Reference to existing server by name (e.g., "slack")
   | { [name: string]: McpServerConfig } // Inline definition as { name: config }
 
-// Zod schema for agent MCP server specs
 const AgentMcpServerSpecSchema = z.union([
   z.string(), // Reference by name
   z.record(z.string(), McpServerConfigSchema), // Inline as { name: config }
@@ -89,7 +88,6 @@ const AgentJsonSchema = z.object({
 
 const AgentsJsonSchema = z.record(z.string(), AgentJsonSchema)
 
-// Base type with common fields for all agents
 export type BaseAgentDefinition = {
   agentType: string
   whenToUse: string
@@ -149,13 +147,11 @@ export type PluginAgentDefinition = BaseAgentDefinition & {
   plugin: string
 }
 
-// Union type for all agent types
 export type AgentDefinition =
   | BuiltInAgentDefinition
   | CustomAgentDefinition
   | PluginAgentDefinition
 
-// Type guards for runtime type checking
 export function isBuiltInAgent(
   agent: AgentDefinition,
 ): agent is BuiltInAgentDefinition {
@@ -347,7 +343,6 @@ export const getAgentDefinitionsWithOverrides = memoize(
 
       const activeAgents = getActiveAgentsFromList(allAgentsList)
 
-      // Initialize colors for all active agents
       for (const agent of activeAgents) {
         if (agent.color) {
           setAgentColor(agent.agentType, agent.color)
@@ -380,9 +375,6 @@ export function clearAgentDefinitionsCache(): void {
   clearPluginAgentCache()
 }
 
-/**
- * Helper to determine the specific parsing error for an agent file
- */
 function getParseError(frontmatter: Record<string, unknown>): string {
   const agentType = frontmatter['name']
   const description = frontmatter['description']
@@ -398,12 +390,6 @@ function getParseError(frontmatter: Record<string, unknown>): string {
   return 'Unknown parsing error'
 }
 
-/**
- * Parse hooks from frontmatter using the HooksSchema
- * @param frontmatter The frontmatter object containing potential hooks
- * @param agentType The agent type for logging purposes
- * @returns Parsed hooks settings or undefined if invalid/missing
- */
 function parseHooksFromFrontmatter(
   frontmatter: Record<string, unknown>,
   agentType: string,
@@ -422,9 +408,6 @@ function parseHooksFromFrontmatter(
   return result.data
 }
 
-/**
- * Parses agent definition from JSON data
- */
 export function parseAgentFromJson(
   name: string,
   definition: unknown,
@@ -526,9 +509,6 @@ export function parseAgentFromJson(
   }
 }
 
-/**
- * Parses multiple agents from a JSON object
- */
 export function parseAgentsFromJson(
   agentsJson: unknown,
   source: SettingSource = 'flagSettings',
@@ -546,9 +526,6 @@ export function parseAgentsFromJson(
   }
 }
 
-/**
- * Parses agent definition from markdown file data
- */
 export function parseAgentFromMarkdown(
   filePath: string,
   baseDir: string,
@@ -583,7 +560,6 @@ export function parseAgentFromMarkdown(
       model = trimmed.toLowerCase() === 'inherit' ? 'inherit' : trimmed
     }
 
-    // Parse background flag
     const backgroundRaw = frontmatter['background']
 
     if (
@@ -608,7 +584,6 @@ export function parseAgentFromMarkdown(
       background = undefined
     }
 
-    // Parse memory scope
     const VALID_MEMORY_SCOPES: AgentMemoryScope[] = ['user', 'project', 'local']
     const memoryRaw = frontmatter['memory'] as string | undefined
     let memory: AgentMemoryScope | undefined
@@ -666,7 +641,6 @@ export function parseAgentFromMarkdown(
       )
     }
 
-    // Parse permissionMode from frontmatter
     const permissionModeRaw = frontmatter['permissionMode'] as
       | string
       | undefined
@@ -679,7 +653,6 @@ export function parseAgentFromMarkdown(
       logForDebugging(errorMsg)
     }
 
-    // Parse maxTurns from frontmatter
     const maxTurnsRaw = frontmatter['maxTurns']
     const maxTurns = parsePositiveIntFromFrontmatter(maxTurnsRaw)
     if (maxTurnsRaw !== undefined && maxTurns === undefined) {
@@ -688,10 +661,8 @@ export function parseAgentFromMarkdown(
       )
     }
 
-    // Extract filename without extension
     const filename = basename(filePath, '.md')
 
-    // Parse tools from frontmatter
     let tools = parseAgentToolsFromFrontmatter(frontmatter['tools'])
 
     // If memory is enabled, inject Write/Edit/Read tools for memory access
@@ -708,14 +679,12 @@ export function parseAgentFromMarkdown(
       }
     }
 
-    // Parse disallowedTools from frontmatter
     const disallowedToolsRaw = frontmatter['disallowedTools']
     const disallowedTools =
       disallowedToolsRaw !== undefined
         ? parseAgentToolsFromFrontmatter(disallowedToolsRaw)
         : undefined
 
-    // Parse skills from frontmatter
     const skills = parseSlashCommandToolsFromFrontmatter(frontmatter['skills'])
 
     const initialPromptRaw = frontmatter['initialPrompt']
@@ -724,7 +693,6 @@ export function parseAgentFromMarkdown(
         ? initialPromptRaw
         : undefined
 
-    // Parse mcpServers from frontmatter using same Zod validation as JSON agents
     const mcpServersRaw = frontmatter['mcpServers']
     let mcpServers: AgentMcpServerSpec[] | undefined
     if (Array.isArray(mcpServersRaw)) {
@@ -742,7 +710,6 @@ export function parseAgentFromMarkdown(
         .filter((item): item is AgentMcpServerSpec => item !== null)
     }
 
-    // Parse hooks from frontmatter
     const hooks = parseHooksFromFrontmatter(frontmatter, agentType)
 
     const systemPrompt = content.trim()

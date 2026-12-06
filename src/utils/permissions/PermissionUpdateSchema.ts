@@ -6,7 +6,6 @@
  * circular dependencies.
  */
 import z from 'zod/v4'
-// Types extracted to src/types/permissions.ts to break import cycles
 import type {
   PermissionUpdate,
   PermissionUpdateDestination,
@@ -17,22 +16,16 @@ import {
   permissionRuleValueSchema,
 } from './PermissionRule.js'
 
-// Re-export for backwards compatibility
 export type { PermissionUpdate, PermissionUpdateDestination }
 
 /**
  * PermissionUpdateDestination is where a new permission rule should be saved to.
  */
 export const permissionUpdateDestinationSchema = z.enum([
-  // User settings (global)
   'userSettings',
-  // Project settings (shared per-directory)
   'projectSettings',
-  // Local settings (gitignored)
   'localSettings',
-  // In-memory for the current session only
   'session',
-  // From the command line arguments
   'cliArg',
 ])
 

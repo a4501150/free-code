@@ -24,10 +24,6 @@ function shouldUseVCR(): boolean {
   return process.env.NODE_ENV === 'test'
 }
 
-/**
- * Generic fixture management helper
- * Handles caching, reading, writing fixtures for any data type
- */
 async function withFixture<T>(
   input: unknown,
   fixtureName: string,
@@ -37,7 +33,6 @@ async function withFixture<T>(
     return await f()
   }
 
-  // Create hash of input for fixture filename
   const hash = createHash('sha1')
     .update(jsonStringify(input))
     .digest('hex')
@@ -47,7 +42,6 @@ async function withFixture<T>(
     `fixtures/${fixtureName}-${hash}.json`,
   )
 
-  // Fetch cached fixture
   try {
     const cached = jsonParse(
       await readFile(filename, { encoding: 'utf8' }),
@@ -66,7 +60,6 @@ async function withFixture<T>(
     )
   }
 
-  // Create & write new fixture
   const result = await f()
 
   await mkdir(dirname(filename), { recursive: true })
@@ -106,7 +99,6 @@ export async function withVCR(
     `fixtures/${dehydratedInput.map(_ => createHash('sha1').update(jsonStringify(_)).digest('hex').slice(0, 6)).join('-')}.json`,
   )
 
-  // Fetch cached fixture
   try {
     const cached = jsonParse(
       await readFile(filename, { encoding: 'utf8' }),
@@ -128,7 +120,6 @@ export async function withVCR(
     )
   }
 
-  // Create & write new fixture
   const results = await f()
   if (env.isCI && !isEnvTruthy(process.env.VCR_RECORD)) {
     return results
@@ -251,14 +242,14 @@ function mapAssistantMessage(
                 ..._,
                 text: f(_.text) as string,
                 citations: _.citations || [],
-              } // Ensure citations
+              }
             case 'tool_use':
               return {
                 ..._,
                 input: mapValuesDeep(_.input as Record<string, unknown>, f),
               }
             default:
-              return _ // Handle other block types unchanged
+              return _
           }
         })
         .filter(Boolean) as unknown as DomainContentBlock[],
@@ -352,10 +343,8 @@ export async function* withStreamingVCR(
     return yield* f()
   }
 
-  // Compute and yield messages
   const buffer: (StreamEvent | AssistantMessage | SystemAPIErrorMessage)[] = []
 
-  // Record messages (or fetch from cache)
   const cachedBuffer = await withVCR(messages, async () => {
     for await (const message of f()) {
       buffer.push(message)

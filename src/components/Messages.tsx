@@ -260,7 +260,6 @@ type Props = {
   streamingThinking?: StreamingThinking | null
   /** Streaming text preview (rendered as last item so transition to final message is positionally seamless) */
   streamingText?: string | null
-  /** When true, only show Brief tool output (hide everything else) */
   isBriefOnly?: boolean
   /** Fullscreen-mode "─── N new ───" divider. Renders before the first
    *  renderableMessage derived from firstUnseenUuid (matched by the 24-char
@@ -323,11 +322,11 @@ const MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE = 30
 // The slice boundary is tracked as a UUID anchor, not a count-derived
 // index. Count-based slicing (slice(-200)) drops one message from the
 // front on every append, shifting scrollback content and forcing a full
-// terminal reset per turn (CC-941). Quantizing to 50-message steps
-// (CC-1154) helped but still shifted on compaction and collapse regrouping
+// terminal reset per turn. Quantizing to 50-message steps
+// helped but still shifted on compaction and collapse regrouping
 // since those change collapsed.length without adding messages. The UUID
 // anchor only advances when rendered count genuinely exceeds CAP+STEP —
-// immune to length churn from grouping/compaction (CC-1174).
+// immune to length churn from grouping/compaction.
 //
 // The anchor stores BOTH uuid and index. Some uuids are unstable between
 // renders: collapseHookSummaries derives the merged uuid from the first
@@ -342,7 +341,7 @@ const MESSAGE_CAP_STEP = 50
 
 export type SliceAnchor = { uuid: string; idx: number } | null
 
-/** Exported for testing. Mutates anchorRef when the window needs to advance. */
+/** Mutates anchorRef when the window needs to advance. */
 export function computeSliceStart(
   collapsed: ReadonlyArray<{ uuid: string }>,
   anchorRef: { current: SliceAnchor },
@@ -441,15 +440,11 @@ const MessagesImpl = ({
     if (!isStreamingThinkingVisible) setStreamingThinkingExpanded(false)
   }, [isStreamingThinkingVisible])
 
-  // Find the latest user bash output message (from ! commands)
-  // This allows us to show full output for the most recent bash command
   const latestBashOutputUUID = useMemo(() => {
-    // Iterate backwards to find the last user message with bash output
     for (let i = normalizedMessages.length - 1; i >= 0; i--) {
       const msg = normalizedMessages[i]
       if (msg?.type === 'user') {
         const content = msg.message.content
-        // Check if any text content is bash output
         for (const block of content) {
           if (block.type === 'text') {
             const text = block.text
@@ -491,7 +486,7 @@ const MessagesImpl = ({
         })
         // Override randomUUID with deterministic value derived from content
         // block ID to prevent React key changes on every memo recomputation.
-        // Same class of bug fixed in normalizeMessages (commit 383326e613):
+        // Same class of bug fixed in normalizeMessages:
         // fresh randomUUID → unstable React keys → component remounts →
         // Ink rendering corruption (overlapping text from stale DOM nodes).
         msg.uuid = deriveUUID(streamingToolUse.contentBlock.id as UUID, 0)
@@ -529,7 +524,7 @@ const MessagesImpl = ({
             (msg): msg is Exclude<NormalizedMessage, ProgressMessageType> =>
               msg.type !== 'progress',
           )
-          // CC-724: drop attachment messages that render as null
+          // drop attachment messages that render as null
           // (hook_success, hook_additional_context, hook_cancelled, etc.)
           // BEFORE counting/slicing so they don't inflate the "N messages"
           // count in ctrl-o or consume slots in the 200-message render cap.
@@ -903,12 +898,10 @@ const MessagesImpl = ({
 
   return (
     <>
-      {/* Logo */}
       {!hideLogo && !(renderRange && renderRange[0] > 0) && (
         <LogoHeader agentDefinitions={agentDefinitions} />
       )}
 
-      {/* Truncation indicator */}
       {hasTruncatedMessages && (
         <Divider
           title={`${toggleShowAllShortcut} to show ${chalk.bold(hiddenMessageCount)} previous messages`}
@@ -916,7 +909,6 @@ const MessagesImpl = ({
         />
       )}
 
-      {/* Show all indicator */}
       {isTranscriptMode && showAllInTranscript && hiddenMessageCount > 0 && (
         <Divider
           title={`${toggleShowAllShortcut} to hide ${chalk.bold(hiddenMessageCount)} previous messages`}
@@ -1072,8 +1064,6 @@ export const Messages = React.memo(MessagesImpl, (prev, next) => {
           continue
         }
       }
-      // streamingThinking changes frequently - always re-render when it changes
-      // (no special handling needed, default behavior is correct)
       return false
     }
   }

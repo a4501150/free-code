@@ -87,7 +87,6 @@ export function AddPermissionRules({
           destination,
         })
 
-        // Persist to settings
         persistPermissionUpdate({
           type: 'addRules',
           rules: ruleValues,
@@ -103,10 +102,8 @@ export function AddPermissionRules({
           source: destination,
         }))
 
-        // Check for unreachable rules among the ones we just added
         const allUnreachable = detectUnreachableRules(updatedContext)
 
-        // Filter to only rules we just added
         const newUnreachable = allUnreachable.filter(u =>
           ruleValues.some(
             rv =>

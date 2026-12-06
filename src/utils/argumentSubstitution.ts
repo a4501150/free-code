@@ -84,12 +84,7 @@ export function generateProgressiveArgumentHint(
 
 /**
  * Substitute $ARGUMENTS placeholders in content with actual argument values.
- *
- * @param content - The content containing placeholders
- * @param args - The raw arguments string (may be undefined/null)
- * @param appendIfNoPlaceholder - If true and no placeholders are found, appends "ARGUMENTS: {args}" to content
- * @param argumentNames - Optional array of named arguments (e.g., ["foo", "bar"]) that map to indexed positions
- * @returns The content with placeholders substituted
+ * Named arguments (e.g., ["foo", "bar"]) map to indexed positions.
  */
 export function substituteArguments(
   content: string,
@@ -120,19 +115,16 @@ export function substituteArguments(
     )
   }
 
-  // Replace indexed arguments ($ARGUMENTS[0], $ARGUMENTS[1], etc.)
   content = content.replace(/\$ARGUMENTS\[(\d+)\]/g, (_, indexStr: string) => {
     const index = parseInt(indexStr, 10)
     return parsedArgs[index] ?? ''
   })
 
-  // Replace shorthand indexed arguments ($0, $1, etc.)
   content = content.replace(/\$(\d+)(?!\w)/g, (_, indexStr: string) => {
     const index = parseInt(indexStr, 10)
     return parsedArgs[index] ?? ''
   })
 
-  // Replace $ARGUMENTS with the full arguments string
   content = content.replaceAll('$ARGUMENTS', args)
 
   // If no placeholders were found and appendIfNoPlaceholder is true, append

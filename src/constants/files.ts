@@ -111,15 +111,9 @@ export const BINARY_EXTENSIONS = new Set([
   '.data',
 ])
 
-/**
- * Check if a file path has a binary extension.
- */
 export function hasBinaryExtension(filePath: string): boolean {
   const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase()
   return BINARY_EXTENSIONS.has(ext)
 }
 
-/**
- * Number of bytes to read for binary content detection.
- */
 const BINARY_CHECK_SIZE = 8192

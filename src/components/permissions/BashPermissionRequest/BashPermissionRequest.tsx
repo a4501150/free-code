@@ -55,7 +55,6 @@ export function BashPermissionRequest(
     )
   }
 
-  // Regular bash command - render with hooks
   return (
     <BashPermissionRequestInner
       toolUseConfirm={toolUseConfirm}
@@ -109,7 +108,7 @@ function BashPermissionRequestInner({
     explainerVisible: explainerState.visible,
   })
   const [showPermissionDebug, setShowPermissionDebug] = useState(false)
-  // GH#11380: For compound commands (cd src && git status && npm test), the
+  // For compound commands (cd src && git status && npm test), the
   // backend already computed correct per-subcommand suggestions via tree-sitter
   // split + per-subcommand permission checks. decisionReason.type ===
   // 'subcommandResults' marks this path. The sync prefix heuristics below
@@ -222,7 +221,6 @@ function BashPermissionRequestInner({
     ],
   )
 
-  // Toggle permission debug info with keybinding
   const handleToggleDebug = useCallback(() => {
     setShowPermissionDebug(prev => !prev)
   }, [])
@@ -279,7 +277,6 @@ function BashPermissionRequestInner({
       case 'no': {
         const trimmedFeedback = rejectFeedback.trim()
 
-        // Process rejection (with or without feedback)
         handleReject(trimmedFeedback || undefined)
         break
       }

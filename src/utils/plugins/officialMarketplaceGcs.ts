@@ -23,7 +23,7 @@ type SafeString = string
 // binary ships from — nativeInstaller/download.ts:24 uses the raw GCS URL).
 // `{sha}.zip` is content-addressed so CDN can cache it indefinitely;
 // `latest` has Cache-Control: max-age=300 so CDN staleness is bounded.
-// Backend (anthropic#317037) populates this prefix.
+// Backend populates this prefix.
 const GCS_BASE =
   'https://downloads.claude.ai/claude-code-releases/plugins/claude-plugins-official'
 

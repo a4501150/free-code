@@ -209,7 +209,6 @@ export function IDECommandFlow({
   )
   const isFirstCheckRef = useRef(true)
 
-  // Watch for connection result
   useEffect(() => {
     if (!connectingIDE) return
     // Skip the first check — it reflects stale state from before the
@@ -226,7 +225,6 @@ export function IDECommandFlow({
     }
   }, [ideClient, connectingIDE, onDone])
 
-  // Timeout fallback
   useEffect(() => {
     if (!connectingIDE) return
     const timer = setTimeout(
@@ -248,7 +246,6 @@ export function IDECommandFlow({
         delete newConfig.ide
       }
       if (!selectedIDE) {
-        // Close the MCP transport and remove the client from state
         if (ideClient && ideClient.type === 'connected' && currentIDE) {
           // Null out onclose to prevent auto-reconnection
           ideClient.client.onclose = () => {}
@@ -302,10 +299,7 @@ export function IDECommandFlow({
 }
 
 /**
- * Formats workspace folders for display, stripping cwd and showing tail end of paths
- * @param folders Array of folder paths
- * @param maxLength Maximum total length of the formatted string
- * @returns Formatted string with folder paths
+ * Formats workspace folders for display, stripping cwd and showing tail end of paths.
  */
 export function formatWorkspaceFolders(
   folders: string[],
@@ -315,12 +309,10 @@ export function formatWorkspaceFolders(
 
   const cwd = getCwd()
 
-  // Only show first 2 workspaces
   const foldersToShow = folders.slice(0, 2)
   const hasMore = folders.length > 2
 
-  // Account for ", …" if there are more folders
-  const ellipsisOverhead = hasMore ? 3 : 0 // ", …"
+  const ellipsisOverhead = hasMore ? 3 : 0
 
   // Account for commas and spaces between paths (", " = 2 chars per separator)
   const separatorOverhead = (foldersToShow.length - 1) * 2
@@ -330,7 +322,6 @@ export function formatWorkspaceFolders(
 
   const cwdNFC = cwd.normalize('NFC')
   const formattedFolders = foldersToShow.map(folder => {
-    // Strip cwd from the beginning if present
     // Normalize both to NFC for consistent comparison (macOS uses NFD paths)
     const folderNFC = folder.normalize('NFC')
     if (folderNFC.startsWith(cwdNFC + path.sep)) {

@@ -40,9 +40,6 @@ type SuggestionSource =
   | McpResourceSuggestionSource
   | AgentSuggestionSource
 
-/**
- * Creates a unified suggestion item from a source
- */
 function createSuggestionFromSource(source: SuggestionSource): SuggestionItem {
   switch (source.type) {
     case 'file':
@@ -169,7 +166,6 @@ export async function generateUnifiedSuggestions(
     })
   }
 
-  // Score non-file sources with Fuse.js and add them
   if (nonFileSources.length > 0) {
     const fuse = new Fuse(nonFileSources, {
       includeScore: true,

@@ -76,7 +76,7 @@ const MAX_FILE_SIZE_BYTES = 250_000
 // limit from a structured 413's extra_details.max_entries.
 // Gateway body-size cap.  The API gateway rejects PUT bodies over ~256-512KB
 // with an unstructured (HTML) 413 before the request reaches the app server —
-// distinguishable from the app's structured entry-count 413 only by latency
+// (~750ms gateway vs ~2.3s app on comparable payloads).  With no
 // (~750ms gateway vs ~2.3s app on comparable payloads).  With no
 // client entry-count cap, cold pushes from heavy users sent 300KB-1.4MB
 // bodies and hit this.  200KB leaves headroom under the observed threshold
@@ -522,7 +522,7 @@ async function uploadTeamMemory(
     let serverErrorCode: 'team_memory_too_many_entries' | undefined
     let serverMaxEntries: number | undefined
     let serverReceivedEntries: number | undefined
-      // Parse structured 413. The server's
+    // Parse structured 413. The server's
     // RequestTooLargeException includes error_code + extra_details with
     // the effective max_entries (may be GB-tuned per-org). Cache it so
     // the next push trims to the right value.
@@ -609,8 +609,7 @@ async function readLocalTeamMemory(maxEntries: number | null): Promise<{
               }
 
               entries[relPath] = content
-            } catch {
-            }
+            } catch {}
           }
         }),
       )

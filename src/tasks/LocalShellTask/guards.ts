@@ -19,9 +19,7 @@ export type LocalShellTaskState = TaskStateBase & {
   shellCommand: ShellCommand | null
   unregisterCleanup?: () => void
   cleanupTimeoutId?: NodeJS.Timeout
-  // Track what we last reported for computing deltas (total lines from TaskOutput)
   lastReportedTotalLines: number
-  // Whether the task has been backgrounded (false = foreground running, true = backgrounded)
   isBackgrounded: boolean
   // Agent that spawned this task. Used to kill orphaned bash tasks when the
   // agent exits (see killShellTasksForAgent). Undefined = main thread.

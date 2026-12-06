@@ -62,9 +62,6 @@ export type TraceEvent = {
   scope?: string
 }
 
-/**
- * Agent info for tracking hierarchy
- */
 type AgentInfo = {
   agentId: string
   agentName: string
@@ -73,9 +70,6 @@ type AgentInfo = {
   threadId: number
 }
 
-/**
- * Pending span for tracking begin/end pairs
- */
 type PendingSpan = {
   name: string
   category: string
@@ -84,7 +78,6 @@ type PendingSpan = {
   args: Record<string, unknown>
 }
 
-// Global state for the Perfetto tracer
 let isEnabled = false
 let tracePath: string | null = null
 // Metadata events (ph: 'M' — process/thread names, parent links) are kept
@@ -103,29 +96,22 @@ const agentRegistry = new Map<string, AgentInfo>()
 let totalAgentCount = 0
 let startTimeMs = 0
 let spanIdCounter = 0
-let traceWritten = false // Flag to avoid double writes
+let traceWritten = false
 
 // Map agent IDs to numeric process IDs (Perfetto requires numeric IDs)
 let processIdCounter = 1
 const agentIdToProcessId = new Map<string, number>()
 
-// Periodic write interval handle
 let writeIntervalId: ReturnType<typeof setInterval> | null = null
 
-const STALE_SPAN_TTL_MS = 30 * 60 * 1000 // 30 minutes
-const STALE_SPAN_CLEANUP_INTERVAL_MS = 60 * 1000 // 1 minute
+const STALE_SPAN_TTL_MS = 30 * 60 * 1000
+const STALE_SPAN_CLEANUP_INTERVAL_MS = 60 * 1000
 let staleSpanCleanupId: ReturnType<typeof setInterval> | null = null
 
-/**
- * Convert a string to a numeric hash for use as thread ID
- */
 function stringToNumericHash(str: string): number {
   return Math.abs(djb2Hash(str)) || 1 // Ensure non-zero
 }
 
-/**
- * Get or create a numeric process ID for an agent
- */
 function getProcessIdForAgent(agentId: string): number {
   const existing = agentIdToProcessId.get(agentId)
   if (existing !== undefined) return existing
@@ -135,15 +121,11 @@ function getProcessIdForAgent(agentId: string): number {
   return processIdCounter
 }
 
-/**
- * Get current agent info
- */
 function getCurrentAgentInfo(): AgentInfo {
   const ctx = getAgentContext()
   const agentId = ctx?.agentId ?? getSessionId()
   const agentName = ctx?.subagentName ?? 'main'
 
-  // Check if we've already registered this agent
   const existing = agentRegistry.get(agentId)
   if (existing) return existing
 
@@ -166,9 +148,6 @@ function getTimestamp(): number {
   return (Date.now() - startTimeMs) * 1000
 }
 
-/**
- * Generate a unique span ID
- */
 function generateSpanId(): string {
   return `span_${++spanIdCounter}`
 }
@@ -179,7 +158,7 @@ function generateSpanId(): string {
  */
 function evictStaleSpans(): void {
   const now = getTimestamp()
-  const ttlUs = STALE_SPAN_TTL_MS * 1000 // Convert ms to microseconds
+  const ttlUs = STALE_SPAN_TTL_MS * 1000
   for (const [spanId, span] of pendingSpans) {
     if (now - span.startTime > ttlUs) {
       // Emit an end event so the span shows up in the trace as incomplete
@@ -201,9 +180,6 @@ function evictStaleSpans(): void {
   }
 }
 
-/**
- * Build the full trace document (Chrome Trace JSON format).
- */
 function buildTraceDocument(): string {
   return jsonStringify({
     traceEvents: [...metadataEvents, ...events],
@@ -239,13 +215,9 @@ function evictOldestEvents(): void {
   )
 }
 
-/**
- * Emit metadata events for a process/agent
- */
 function emitProcessMetadata(agentInfo: AgentInfo): void {
   if (!isEnabled) return
 
-  // Process name
   metadataEvents.push({
     name: 'process_name',
     cat: '__metadata',
@@ -256,7 +228,6 @@ function emitProcessMetadata(agentInfo: AgentInfo): void {
     args: { name: agentInfo.agentName },
   })
 
-  // Thread name (same as process for now)
   metadataEvents.push({
     name: 'thread_name',
     cat: '__metadata',
@@ -267,7 +238,6 @@ function emitProcessMetadata(agentInfo: AgentInfo): void {
     args: { name: agentInfo.agentName },
   })
 
-  // Add parent info if available
   if (agentInfo.parentAgentId) {
     metadataEvents.push({
       name: 'parent_agent',
@@ -283,9 +253,6 @@ function emitProcessMetadata(agentInfo: AgentInfo): void {
   }
 }
 
-/**
- * Check if Perfetto tracing is enabled
- */
 export function isPerfettoTracingEnabled(): boolean {
   return isEnabled
 }
@@ -324,13 +291,6 @@ export function unregisterAgent(agentId: string): void {
   agentIdToProcessId.delete(agentId)
 }
 
-// ---------------------------------------------------------------------------
-// Periodic write helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Stop the periodic write timer.
- */
 function stopWriteInterval(): void {
   if (staleSpanCleanupId) {
     clearInterval(staleSpanCleanupId)
@@ -342,9 +302,6 @@ function stopWriteInterval(): void {
   }
 }
 
-/**
- * Force-close any remaining open spans at session end.
- */
 function closeOpenSpans(): void {
   for (const [spanId, pending] of pendingSpans) {
     const endTime = getTimestamp()

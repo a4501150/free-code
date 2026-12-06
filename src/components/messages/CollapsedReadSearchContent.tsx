@@ -46,7 +46,6 @@ type Props = {
   isActiveGroup?: boolean
 }
 
-/** Render a single tool use in verbose mode */
 function VerboseToolUse({
   content,
   tools,
@@ -306,7 +305,6 @@ export function CollapsedReadSearchContent({
 
   const displayedHint = useMinDisplayTime(incomingHint, MIN_HINT_DISPLAY_MS)
 
-  // In verbose mode, render each tool use with its 1-line result summary
   if (verbose) {
     const toolUses: NormalizedAssistantMessage[] = []
     for (const msg of groupMessages) {

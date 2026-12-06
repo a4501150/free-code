@@ -53,7 +53,6 @@ export function usePluginInstallationStatus(): void {
       return
     }
 
-    // Add notification for failures
     logForDebugging(
       `Adding notification for ${totalFailed} failed installations`,
     )

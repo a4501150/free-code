@@ -209,7 +209,6 @@ export async function handlePromptSubmit(
         input: '/exit',
       })
     } else {
-      // Fallback to direct exit if exit command not found
       exit()
     }
     return
@@ -254,7 +253,6 @@ export async function handlePromptSubmit(
       immediateCommand.type === 'local-jsx' &&
       (queryGuard.isActive || isExternalLoading)
     ) {
-      // Clear input
       onInputChange('')
       setCursorOffset(0)
       setPastedContents({})
@@ -309,7 +307,6 @@ export async function handlePromptSubmit(
   }
 
   if (queryGuard.isActive || isExternalLoading) {
-    // Only allow prompt and bash mode commands to be queued
     if (mode !== 'prompt' && mode !== 'bash') {
       return
     }
@@ -345,7 +342,6 @@ export async function handlePromptSubmit(
     return
   }
 
-  // Start query profiling for this query
   startQueryProfile()
 
   // Construct a QueuedCommand from the direct user input so both paths

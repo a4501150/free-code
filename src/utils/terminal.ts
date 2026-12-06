@@ -3,7 +3,6 @@ import { ctrlOToExpand } from '../components/CtrlOToExpand.js'
 import { stringWidth } from '../ink/stringWidth.js'
 import sliceAnsi from './sliceAnsi.js'
 
-// Text rendering utilities for terminal display
 const MAX_LINES_TO_SHOW = 3
 // Account for MessageResponse prefix ("  ⎿ " = 5 chars) + parent width
 // reduction (columns - 5 in tool result rendering)
@@ -12,9 +11,6 @@ const PADDING_TO_PREVENT_OVERFLOW = 10
 /**
  * Inserts newlines in a string to wrap it at the specified width.
  * Uses ANSI-aware slicing to avoid splitting escape sequences.
- * @param text The text to wrap.
- * @param wrapWidth The width at which to wrap lines (in visible characters).
- * @returns The wrapped text.
  */
 function wrapText(
   text: string,
@@ -49,25 +45,16 @@ function wrapText(
         .slice(0, MAX_LINES_TO_SHOW + 1)
         .join('\n')
         .trimEnd(),
-      remainingLines: 0, // All lines are shown, nothing remaining
+      remainingLines: 0,
     }
   }
 
-  // Otherwise show the standard MAX_LINES_TO_SHOW
   return {
     aboveTheFold: wrappedLines.slice(0, MAX_LINES_TO_SHOW).join('\n').trimEnd(),
     remainingLines: Math.max(0, remainingLines),
   }
 }
 
-/**
- * Renders the content with line-based truncation for terminal display.
- * If the content exceeds the maximum number of lines, it truncates the content
- * and adds a message indicating the number of additional lines.
- * @param content The content to render.
- * @param terminalWidth Terminal width for wrapping lines.
- * @returns The rendered content with truncation if needed.
- */
 export function renderTruncatedContent(
   content: string,
   terminalWidth: number,

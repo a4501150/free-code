@@ -55,8 +55,6 @@ export function useTabStatus(kind: TabStatusKind | null): void {
   const prevKindRef = useRef<TabStatusKind | null>(null)
 
   useEffect(() => {
-    // When kind transitions from non-null to null (e.g. user toggles off
-    // showStatusInTerminalTab mid-session), clear the stale dot.
     if (kind === null) {
       if (prevKindRef.current !== null && writeRaw && supportsTabStatus()) {
         writeRaw(wrapForMultiplexer(CLEAR_TAB_STATUS))

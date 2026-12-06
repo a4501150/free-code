@@ -1,10 +1,3 @@
-/**
- * Shared helper functions for plugin installation
- *
- * This module contains common utilities used across the plugin installation
- * system to reduce code duplication and improve maintainability.
- */
-
 import { randomBytes } from 'crypto'
 import { rename, rm } from 'fs/promises'
 import { dirname, join, resolve, sep } from 'path'
@@ -58,9 +51,6 @@ export type PluginInstallationInfo = {
   version?: string
 }
 
-/**
- * Get current ISO timestamp
- */
 export function getCurrentTimestamp(): string {
   return new Date().toISOString()
 }
@@ -152,16 +142,12 @@ export async function cacheAndRegisterPlugin(
     cacheResult.gitCommitSha,
   )
 
-  // Move the cached plugin to the versioned path: cache/marketplace/plugin/version/
   const versionedPath = getVersionedCachePath(pluginId, version)
   let finalPath = cacheResult.path
 
-  // Only move if the paths are different and plugin was cached to a different location
   if (cacheResult.path !== versionedPath) {
-    // Create the versioned directory structure
     await getFsImplementation().mkdir(dirname(versionedPath))
 
-    // Remove existing versioned path if present (force: no-op if missing)
     await rm(versionedPath, { recursive: true, force: true })
 
     // Check if versionedPath is a subdirectory of cacheResult.path
@@ -185,13 +171,11 @@ export async function cacheAndRegisterPlugin(
       await getFsImplementation().mkdir(dirname(versionedPath))
       await rename(tempPath, versionedPath)
     } else {
-      // Move the cached plugin to the versioned location
       await rename(cacheResult.path, versionedPath)
     }
     finalPath = versionedPath
   }
 
-  // Zip cache mode: convert directory to ZIP and remove the directory
   if (isPluginZipCacheEnabled()) {
     const zipPath = getVersionedZipCachePath(pluginId, version)
     await convertDirectoryToZipInPlace(finalPath, zipPath)
@@ -365,7 +349,6 @@ export async function installResolvedPlugin({
     return { ok: false, reason: 'resolution-failed', resolution }
   }
 
-  // ── ACTION: write entire closure to settings in one call ──
   const closureEnabled: Record<string, true> = {}
   for (const id of resolution.closure) closureEnabled[id] = true
   const { error } = updateSettingsForSource(settingSource, {
@@ -382,7 +365,6 @@ export async function installResolvedPlugin({
     }
   }
 
-  // ── Materialize: cache each closure member ──
   const projectPath = scope !== 'user' ? getCwd() : undefined
   for (const id of resolution.closure) {
     let info = depInfo.get(id)
@@ -419,16 +401,10 @@ export async function installResolvedPlugin({
   return { ok: true, closure: resolution.closure, depNote }
 }
 
-/**
- * Result of a plugin installation operation
- */
 export type InstallPluginResult =
   | { success: true; message: string }
   | { success: false; error: string }
 
-/**
- * Parameters for installing a plugin from marketplace
- */
 export type InstallPluginParams = {
   pluginId: string
   entry: PluginMarketplaceEntry

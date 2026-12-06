@@ -59,7 +59,6 @@ export function AgentProgressLine({
   const treeChar = isLast ? '└─' : '├─'
   const isBackgrounded = isAsync && isResolved
 
-  // Determine the status text
   const getStatusText = (): string => {
     if (!isResolved) {
       const parts: string[] = [

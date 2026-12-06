@@ -1,8 +1,5 @@
 /**
- * Team Memory Sync Types
- *
  * Zod schemas and types for the repo-scoped team memory sync API.
- * Based on the backend API contract from anthropic/anthropic#250711.
  */
 
 import { z } from 'zod/v4'
@@ -13,9 +10,8 @@ import { z } from 'zod/v4'
  */
 export const TeamMemoryContentSchema = z.object({
   entries: z.record(z.string(), z.string()),
-  // Per-key SHA-256 of entry content (`sha256:<hex>`). Added in
-  // anthropic/anthropic#283027. Optional for forward-compat with older
-  // server deployments; empty map when entries is empty.
+  // Per-key SHA-256 of entry content (`sha256:<hex>`). Optional for
+  // forward-compat with older server deployments; empty map when entries is empty.
   entryChecksums: z.record(z.string(), z.string()).optional(),
 })
 
@@ -32,7 +28,7 @@ export const TeamMemoryDataSchema = z.object({
 })
 
 /**
- * Structured 413 error body from the server (anthropic/anthropic#293258).
+ * Structured 413 error body from the server.
  * The server's RequestTooLargeException serializes error_code and the
  * extra_details dict flattened into error.details. We only model the
  * too-many-entries case; entry-too-large is handled via MAX_FILE_SIZE_BYTES
@@ -63,9 +59,6 @@ export type SkippedSecretFile = {
   label: string
 }
 
-/**
- * Result from fetching team memory
- */
 export type TeamMemorySyncFetchResult = {
   success: boolean
   data?: TeamMemoryData
@@ -93,16 +86,13 @@ export type TeamMemoryHashesResult = {
   httpStatus?: number
 }
 
-/**
- * Result from uploading team memory with conflict info
- */
 export type TeamMemorySyncPushResult = {
   success: boolean
   filesUploaded: number
   checksum?: string
   conflict?: boolean // true if 412 Precondition Failed
   error?: string
-  /** Files skipped because they contain detected secrets (PSR M22174). */
+  /** Files skipped because they contain detected secrets. */
   skippedSecrets?: SkippedSecretFile[]
   errorType?:
     | 'auth'
@@ -115,9 +105,6 @@ export type TeamMemorySyncPushResult = {
   httpStatus?: number
 }
 
-/**
- * Result from uploading team memory
- */
 export type TeamMemorySyncUploadResult = {
   success: boolean
   checksum?: string
@@ -127,7 +114,7 @@ export type TeamMemorySyncUploadResult = {
   errorType?: 'auth' | 'timeout' | 'network' | 'unknown'
   httpStatus?: number
   /**
-   * Structured error_code from a parsed 413 body (anthropic/anthropic#293258).
+   * Structured error_code from a parsed 413 body.
    * Currently only 'team_memory_too_many_entries' is modelled; if the server
    * adds more (entry_too_large, total_bytes_exceeded) they'd extend this
    * union.  Passed straight through to the tengu_team_mem_sync_push event

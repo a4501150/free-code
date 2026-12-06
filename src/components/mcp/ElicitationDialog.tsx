@@ -221,7 +221,6 @@ function ElicitationFormDialog({
     number | undefined
   >(hasFields ? 0 : undefined)
   const [textInputValue, setTextInputValue] = useState(() => {
-    // Initialize from the first field's value if it's a text field
     const firstField = schemaFields[0]
     if (firstField && isTextField(firstField.schema)) {
       const val = formValues[firstField.name]
@@ -288,7 +287,6 @@ function ElicitationFormDialog({
   useRegisterOverlay('elicitation')
   useNotifyAfterTimeout('Claude Code needs your input', 'elicitation_dialog')
 
-  // Sync textInputValue when the focused field changes
   const syncTextInput = useCallback(
     (fieldIndex: number | undefined) => {
       if (fieldIndex === undefined) {
@@ -370,7 +368,6 @@ function ElicitationFormDialog({
       }
     }
 
-    // Fields + accept + decline
     const itemCount = schemaFields.length + 2
     const index =
       currentFieldIndex ??
@@ -931,7 +928,6 @@ function ElicitationFormDialog({
     const focusIdx = currentFieldIndex ?? total - 1
     let start = Math.max(0, focusIdx - Math.floor(maxVisibleFields / 2))
     const end = Math.min(start + maxVisibleFields, total)
-    // Adjust start if we hit the bottom
     start = Math.max(0, end - maxVisibleFields)
     return { start, end }
   }, [schemaFields.length, maxVisibleFields, currentFieldIndex])
@@ -978,7 +974,6 @@ function ElicitationFormDialog({
               <Text> </Text>
             )
 
-            // Selection color matches field status
             const selectionColor = error
               ? 'error'
               : hasValue
@@ -995,7 +990,6 @@ function ElicitationFormDialog({
               </Text>
             )
 
-            // Render the value portion based on field type
             let valueContent: React.ReactNode
             let accordionContent: React.ReactNode = null
 
@@ -1335,7 +1329,6 @@ function ElicitationURLDialog({
     return () => signal.removeEventListener('abort', handleAbort)
   }, [signal, onResponse])
 
-  // Parse URL to highlight the domain
   let domain = ''
   let urlBeforeDomain = ''
   let urlAfterDomain = ''
@@ -1379,7 +1372,6 @@ function ElicitationURLDialog({
         }
       }
     } else {
-      // waiting phase — cycle through buttons
       type ButtonName = 'accept' | 'decline' | 'open' | 'action' | 'cancel'
       const waitingButtons: readonly ButtonName[] = showCancel
         ? ['open', 'action', 'cancel']

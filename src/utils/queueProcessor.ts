@@ -14,9 +14,6 @@ type ProcessQueueResult = {
   processed: boolean
 }
 
-/**
- * Check if a queued command is a slash command (value starts with '/').
- */
 function isSlashCommand(cmd: QueuedCommand): boolean {
   if (typeof cmd.value === 'string') {
     return cmd.value.trim().startsWith('/')
@@ -65,15 +62,12 @@ export function processQueueIfReady({
     return { processed: false }
   }
 
-  // Slash commands and bash-mode commands are processed individually.
-  // Bash commands need per-command error isolation, exit codes, and progress UI.
   if (isSlashCommand(next) || next.mode === 'bash') {
     const cmd = dequeue(isMainThread)!
     void executeInput([cmd])
     return { processed: true }
   }
 
-  // Drain all non-slash-command items with the same mode at once.
   const targetMode = next.mode
   const commands = dequeueAllMatching(
     cmd => isMainThread(cmd) && !isSlashCommand(cmd) && cmd.mode === targetMode,
@@ -86,10 +80,6 @@ export function processQueueIfReady({
   return { processed: true }
 }
 
-/**
- * Checks if the queue has pending commands.
- * Use this to determine if queue processing should be triggered.
- */
 export function hasQueuedCommands(): boolean {
   return hasCommandsInQueue()
 }

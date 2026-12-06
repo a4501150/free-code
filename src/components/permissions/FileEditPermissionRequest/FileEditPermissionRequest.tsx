@@ -60,7 +60,6 @@ export function FileEditPermissionRequest(
   // we don't re-read the file on every render.
   const { oldContent, newContent } = useMemo(
     () => computeNewContent(parsed),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [props.toolUseConfirm.input],
   )
 

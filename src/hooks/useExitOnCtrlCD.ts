@@ -67,6 +67,7 @@ export function useExitOnCtrlCD(
   )
 
   const handleInterrupt = useCallback(() => {
+    if (onInterrupt?.()) return
     handleCtrlCDoublePress()
   }, [handleCtrlCDoublePress, onInterrupt])
 

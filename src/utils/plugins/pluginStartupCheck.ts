@@ -118,12 +118,10 @@ export function getPluginEditableScopes(): Map<string, ExtendedPluginScope> {
     }
 
     for (const [pluginId, value] of Object.entries(settings.enabledPlugins)) {
-      // Skip invalid format
       if (!pluginId.includes('@')) {
         continue
       }
 
-      // Log when a standard source overrides an --add-dir plugin
       if (pluginId in addDirPlugins && addDirPlugins[pluginId] !== value) {
         logForDebugging(
           `Plugin ${pluginId} from --add-dir (${addDirPlugins[pluginId]}) overridden by ${source} (${value})`,
@@ -131,10 +129,8 @@ export function getPluginEditableScopes(): Map<string, ExtendedPluginScope> {
       }
 
       if (value === true) {
-        // Plugin enabled at this scope
         result.set(pluginId, scope)
       } else if (value === false) {
-        // Explicitly disabled - remove from result
         result.delete(pluginId)
       }
       // Note: Other values (like version strings for future P2) are ignored for now
@@ -152,46 +148,26 @@ export function getPluginEditableScopes(): Map<string, ExtendedPluginScope> {
   return result
 }
 
-/**
- * Convert SettingSource to plugin scope.
- * @param source The settings source
- * @returns The corresponding plugin scope
- */
 export function settingSourceToScope(
   source: SettingSource,
 ): ExtendedPluginScope {
   return SETTING_SOURCE_TO_SCOPE[source]
 }
 
-/**
- * Result of plugin installation attempt
- */
 export type PluginInstallResult = {
   installed: string[]
   failed: Array<{ name: string; error: string }>
 }
 
-/**
- * Installation scope type for install functions
- */
 type InstallableScope = PluginScope
 
-/**
- * Installs the selected plugins
- * @param pluginsToInstall Array of plugin IDs to install
- * @param onProgress Optional callback for installation progress
- * @param scope Installation scope: user, project, or local (defaults to 'user')
- * @returns Installation results with succeeded and failed plugins
- */
 export async function installSelectedPlugins(
   pluginsToInstall: string[],
   onProgress?: (name: string, index: number, total: number) => void,
   scope: InstallableScope = 'user',
 ): Promise<PluginInstallResult> {
-  // Get projectPath for non-user scopes
   const projectPath = scope !== 'user' ? getCwd() : undefined
 
-  // Get the correct settings source for this scope
   const settingSource = scopeToSettingSource(scope)
   const settings = getSettingsForSource(settingSource)
   const updatedEnabledPlugins = { ...settings?.enabledPlugins }
@@ -216,13 +192,10 @@ export async function installSelectedPlugins(
         continue
       }
 
-      // Cache the plugin if it's from an external source
       const { entry, marketplaceInstallLocation } = pluginInfo
       if (!isLocalPluginSource(entry.source)) {
-        // External plugin - cache and register it with scope
         await cacheAndRegisterPlugin(pluginId, entry, scope, projectPath)
       } else {
-        // Local plugin - just register it with the install path and scope
         registerPluginInstallation(
           {
             pluginId,
@@ -234,7 +207,6 @@ export async function installSelectedPlugins(
         )
       }
 
-      // Mark as enabled in settings
       updatedEnabledPlugins[pluginId] = true
       installed.push(pluginId)
     } catch (error) {
@@ -245,7 +217,6 @@ export async function installSelectedPlugins(
     }
   }
 
-  // Update settings with newly enabled plugins using the correct settings source
   updateSettingsForSource(settingSource, {
     ...settings,
     enabledPlugins: updatedEnabledPlugins,

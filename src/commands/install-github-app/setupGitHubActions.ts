@@ -22,7 +22,6 @@ async function createWorkflowFile(
     secretExists?: boolean
   },
 ): Promise<void> {
-  // Check if workflow file already exists
   const checkFileResult = await execFileNoThrow('gh', [
     'api',
     `repos/${repoName}/contents/${workflowPath}`,
@@ -106,7 +105,6 @@ export async function setupGitHubActions(
   },
 ) {
   try {
-    // Check if repository exists
     const repoCheckResult = await execFileNoThrow('gh', [
       'api',
       `repos/${repoName}`,
@@ -119,7 +117,6 @@ export async function setupGitHubActions(
       )
     }
 
-    // Get default branch
     const defaultBranchResult = await execFileNoThrow('gh', [
       'api',
       `repos/${repoName}`,
@@ -133,7 +130,6 @@ export async function setupGitHubActions(
     }
     const defaultBranch = defaultBranchResult.stdout.trim()
 
-    // Get SHA of default branch
     const shaResult = await execFileNoThrow('gh', [
       'api',
       `repos/${repoName}/git/ref/heads/${defaultBranch}`,
@@ -149,7 +145,6 @@ export async function setupGitHubActions(
 
     if (!skipWorkflow) {
       updateProgress()
-      // Create new branch
       branchName = `add-claude-github-actions-${Date.now()}`
       const createBranchResult = await execFileNoThrow('gh', [
         'api',
@@ -166,7 +161,6 @@ export async function setupGitHubActions(
       }
 
       updateProgress()
-      // Create selected workflow files
       const workflows = []
 
       if (selectedWorkflows.includes('claude')) {
@@ -199,7 +193,6 @@ export async function setupGitHubActions(
     }
 
     updateProgress()
-    // Set the API key as a secret if provided
     if (apiKeyOrOAuthToken) {
       const setSecretResult = await execFileNoThrow('gh', [
         'secret',

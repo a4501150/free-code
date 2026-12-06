@@ -9,7 +9,6 @@ import type {
   PermissionResult,
 } from '../../types/permissions.js'
 
-// Re-export for backwards compatibility
 export type {
   PermissionAllowDecision,
   PermissionAskDecision,
@@ -20,7 +19,6 @@ export type {
   PermissionResult,
 }
 
-// Helper function to get the appropriate prose description for rule behavior
 export function getRuleBehaviorDescription(
   permissionResult: PermissionResult['behavior'],
 ): string {

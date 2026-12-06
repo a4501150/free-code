@@ -46,7 +46,6 @@ export function DiffDetailView({
     }
   }, [filePath])
 
-  // Handle untracked files
   if (isUntracked) {
     return (
       <Box flexDirection="column" width="100%">
@@ -67,7 +66,6 @@ export function DiffDetailView({
     )
   }
 
-  // Handle binary files
   if (isBinary) {
     return (
       <Box flexDirection="column" width="100%">
@@ -84,7 +82,6 @@ export function DiffDetailView({
     )
   }
 
-  // Handle large files
   if (isLargeFile) {
     return (
       <Box flexDirection="column" width="100%">

@@ -156,7 +156,6 @@ export async function processUserInput({
     return result
   }
 
-  // Execute UserPromptSubmit hooks and handle blocking
   queryCheckpoint('query_hooks_start')
   const inputMessage = getContentText(input) || ''
 
@@ -166,7 +165,6 @@ export async function processUserInput({
     context,
     context.requestPrompt,
   )) {
-    // We only care about the result
     if (hookResult.message?.type === 'progress') {
       continue
     }
@@ -207,7 +205,6 @@ export async function processUserInput({
       return result
     }
 
-    // Collect additional contexts
     if (
       hookResult.additionalContexts &&
       hookResult.additionalContexts.length > 0
@@ -291,7 +288,6 @@ async function processUserInputBase(
     DomainUserContentBlock | DomainUserContentBlock
   > = []
 
-  // Collect image metadata texts for isMeta message
   const imageMetadataTexts: string[] = []
 
   // Normalized view of `input` with image blocks resized. For string input
@@ -299,7 +295,7 @@ async function processUserInputBase(
   // this (not raw `input`) to processTextPrompt so resized/normalized image
   // blocks actually reach the API — otherwise the resize work above is
   // discarded for the regular prompt path. Also normalizes remote inputs
-  // where iOS may send `mediaType` instead of `media_type` (mobile-apps#5825).
+  // where iOS may send `mediaType` instead of `media_type`.
   let normalizedInput:
     | string
     | DomainUserContentBlock[]
@@ -316,7 +312,6 @@ async function processUserInputBase(
         const resized = await maybeResizeAndDownsampleImageBlock(
           block as DomainUserImageBlock,
         )
-        // Collect image metadata for isMeta message
         if (resized.dimensions) {
           const metadataText = createImageMetadataText(resized.dimensions)
           if (metadataText) {
@@ -330,8 +325,6 @@ async function processUserInputBase(
     }
     normalizedInput = processedBlocks
     queryCheckpoint('query_image_processing_end')
-    // Extract the input string from the last content block if it is text,
-    // and keep track of the preceding content blocks
     const lastBlock = processedBlocks[processedBlocks.length - 1]
     if (lastBlock?.type === 'text') {
       inputString = lastBlock.text
@@ -354,8 +347,6 @@ async function processUserInputBase(
     throw new Error(`Mode: ${mode} requires a string input.`)
   }
 
-  // Extract and convert image content to content blocks early
-  // Keep track of IDs in order for message storage
   const imageContents = pastedContents
     ? Object.values(pastedContents).filter(isValidImagePaste)
     : []
@@ -396,7 +387,6 @@ async function processUserInputBase(
     originalDimensions,
     sourcePath,
   } of imageProcessingResults) {
-    // Collect image metadata for isMeta message (prefer resized dimensions)
     if (resized.dimensions) {
       const metadataText = createImageMetadataText(
         resized.dimensions,
@@ -406,7 +396,6 @@ async function processUserInputBase(
         imageMetadataTexts.push(metadataText)
       }
     } else if (originalDimensions) {
-      // Fall back to original dimensions if resize didn't provide them
       const metadataText = createImageMetadataText(
         originalDimensions,
         sourcePath,
@@ -415,7 +404,6 @@ async function processUserInputBase(
         imageMetadataTexts.push(metadataText)
       }
     } else if (sourcePath) {
-      // If we have a source path but no dimensions, still add source info
       imageMetadataTexts.push(`[Image source: ${sourcePath}]`)
     }
     imageContentBlocks.push(resized.block)
@@ -452,7 +440,6 @@ async function processUserInputBase(
     : []
   queryCheckpoint('query_attachment_loading_end')
 
-  // Bash commands.
   if (inputString !== null && mode === 'bash') {
     return finalizeResult(
       await processBashCommand(
@@ -466,7 +453,6 @@ async function processUserInputBase(
     )
   }
 
-  // Slash commands
   if (
     inputString !== null &&
     !effectiveSkipSlash &&
@@ -486,7 +472,6 @@ async function processUserInputBase(
     return finalizeResult(slashResult, imageMetadataTexts)
   }
 
-  // Log agent mention queries for analysis
   if (inputString !== null && mode === 'prompt') {
     const trimmedInput = inputString.trim()
 
@@ -500,12 +485,9 @@ async function processUserInputBase(
       const isSubagentOnly = trimmedInput === agentMentionString
       const isPrefix =
         trimmedInput.startsWith(agentMentionString) && !isSubagentOnly
-
-      // Log whenever users use @agent-<name> syntax
     }
   }
 
-  // Regular user prompt
   return finalizeResult(
     processTextPrompt(
       normalizedInput,

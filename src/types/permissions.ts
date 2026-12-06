@@ -8,10 +8,6 @@
 
 import type { DomainUserContentBlock } from './domain.js'
 
-// ============================================================================
-// Permission Modes
-// ============================================================================
-
 export const EXTERNAL_PERMISSION_MODES = [
   'acceptEdits',
   'bypassPermissions',
@@ -36,15 +32,7 @@ export const INTERNAL_PERMISSION_MODES = [
 
 export const PERMISSION_MODES = INTERNAL_PERMISSION_MODES
 
-// ============================================================================
-// Permission Behaviors
-// ============================================================================
-
 export type PermissionBehavior = 'allow' | 'deny' | 'ask'
-
-// ============================================================================
-// Permission Rules
-// ============================================================================
 
 /**
  * Where a permission rule originated from.
@@ -59,30 +47,17 @@ export type PermissionRuleSource =
   | 'command'
   | 'session'
 
-/**
- * The value of a permission rule - specifies which tool and optional content
- */
 export type PermissionRuleValue = {
   toolName: string
   ruleContent?: string
 }
 
-/**
- * A permission rule with its source and behavior
- */
 export type PermissionRule = {
   source: PermissionRuleSource
   ruleBehavior: PermissionBehavior
   ruleValue: PermissionRuleValue
 }
 
-// ============================================================================
-// Permission Updates
-// ============================================================================
-
-/**
- * Where a permission update should be persisted
- */
 export type PermissionUpdateDestination =
   | 'userSettings'
   | 'projectSettings'
@@ -90,9 +65,6 @@ export type PermissionUpdateDestination =
   | 'session'
   | 'cliArg'
 
-/**
- * Update operations for permission configuration
- */
 export type PermissionUpdate =
   | {
       type: 'addRules'
@@ -135,17 +107,10 @@ export type PermissionUpdate =
  */
 export type WorkingDirectorySource = PermissionRuleSource
 
-/**
- * An additional directory included in permission scope
- */
 export type AdditionalWorkingDirectory = {
   path: string
   source: WorkingDirectorySource
 }
-
-// ============================================================================
-// Permission Decisions & Results
-// ============================================================================
 
 /**
  * Minimal command shape for permission metadata.
@@ -159,16 +124,10 @@ export type PermissionCommandMetadata = {
   [key: string]: unknown
 }
 
-/**
- * Metadata attached to permission decisions
- */
 export type PermissionMetadata =
   | { command: PermissionCommandMetadata }
   | undefined
 
-/**
- * Result when permission is granted
- */
 export type PermissionAllowDecision<
   Input extends { [key: string]: unknown } = { [key: string]: unknown },
 > = {
@@ -181,9 +140,6 @@ export type PermissionAllowDecision<
   contentBlocks?: DomainUserContentBlock[]
 }
 
-/**
- * Result when user should be prompted
- */
 export type PermissionAskDecision<
   Input extends { [key: string]: unknown } = { [key: string]: unknown },
 > = {
@@ -201,9 +157,6 @@ export type PermissionAskDecision<
   contentBlocks?: DomainUserContentBlock[]
 }
 
-/**
- * Result when permission is denied
- */
 export type PermissionDenyDecision = {
   behavior: 'deny'
   message: string
@@ -211,9 +164,6 @@ export type PermissionDenyDecision = {
   toolUseID?: string
 }
 
-/**
- * A permission decision - allow, ask, or deny
- */
 export type PermissionDecision<
   Input extends { [key: string]: unknown } = { [key: string]: unknown },
 > =
@@ -221,9 +171,6 @@ export type PermissionDecision<
   | PermissionAskDecision<Input>
   | PermissionDenyDecision
 
-/**
- * Permission result with additional passthrough option
- */
 export type PermissionResult<
   Input extends { [key: string]: unknown } = { [key: string]: unknown },
 > =
@@ -236,9 +183,6 @@ export type PermissionResult<
       blockedPath?: string
     }
 
-/**
- * Explanation of why a permission decision was made
- */
 export type PermissionDecisionReason =
   | {
       type: 'rule'
@@ -290,10 +234,6 @@ export type PermissionDecisionReason =
       reason: string
     }
 
-// ============================================================================
-// Auto Mode Classifier Types
-// ============================================================================
-
 export type ClassifierUsage = {
   inputTokens: number
   outputTokens: number
@@ -312,13 +252,9 @@ export type YoloClassifierResult = {
    * callers should fall back to normal prompting rather than retry/fail-closed.
    */
   transcriptTooLong?: boolean
-  /** The model used for this classifier call */
   model: string
-  /** Token usage from the classifier API call (for overhead telemetry) */
   usage?: ClassifierUsage
-  /** Duration of the classifier API call in ms */
   durationMs?: number
-  /** Character lengths of the prompt components sent to the classifier */
   promptLengths?: {
     systemPrompt: number
     toolCalls: number
@@ -349,19 +285,11 @@ export type YoloClassifierResult = {
    * prompt/completion in post-analysis.
    */
   stage1MsgId?: string
-  /** Token usage from stage 2 (thinking) when stage 2 was run */
   stage2Usage?: ClassifierUsage
-  /** Duration of stage 2 in ms when stage 2 was run */
   stage2DurationMs?: number
-  /** API request_id for stage 2 (set whenever stage 2 ran) */
   stage2RequestId?: string
-  /** API message id (msg_xxx) for stage 2 (set whenever stage 2 ran) */
   stage2MsgId?: string
 }
-
-// ============================================================================
-// Permission Explainer Types
-// ============================================================================
 
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
 
@@ -372,20 +300,11 @@ export type PermissionExplanation = {
   risk: string
 }
 
-// ============================================================================
-// Tool Permission Context
-// ============================================================================
-
-/**
- * Mapping of permission rules by their source
- */
 export type ToolPermissionRulesBySource = {
   [T in PermissionRuleSource]?: string[]
 }
 
 /**
- * Context needed for permission checking in tools
- * Note: Uses a simplified DeepImmutable approximation for this types-only file
  */
 export type ToolPermissionContext = {
   readonly mode: PermissionMode

@@ -64,7 +64,6 @@ function useCanUseTool(
           .then(async result => {
             // [ANT-ONLY] Log all tool permission decisions with tool name and args
 
-            // Has permissions to use tool, granted in config
             if (result.behavior === 'allow') {
               if (ctx.resolveIfAborted(resolve)) return
               // Track auto mode classifier approvals for UI display
@@ -98,7 +97,6 @@ function useCanUseTool(
 
             if (ctx.resolveIfAborted(resolve)) return
 
-            // Does not have permissions to use tool, check the behavior
             switch (result.behavior) {
               case 'deny': {
                 logPermissionDecision(

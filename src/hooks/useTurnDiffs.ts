@@ -71,7 +71,6 @@ function getUserPromptPreview(message: Message): string {
   if (message.type !== 'user') return ''
   const content = message.message.content
   const text = typeof content === 'string' ? content : ''
-  // Truncate to ~30 chars
   if (text.length <= 30) return text
   return text.slice(0, 29) + '…'
 }
@@ -116,12 +115,10 @@ export function useTurnDiffs(messages: Message[]): TurnDiff[] {
       c.lastTurnIndex = 0
     }
 
-    // Process only new messages
     for (let i = c.lastProcessedIndex; i < messages.length; i++) {
       const message = messages[i]
       if (!message || message.type !== 'user') continue
 
-      // Check if this is a user prompt (not a tool result)
       const isToolResult =
         message.toolUseResult ||
         (Array.isArray(message.message.content) &&
@@ -143,13 +140,11 @@ export function useTurnDiffs(messages: Message[]): TurnDiff[] {
           stats: { filesChanged: 0, linesAdded: 0, linesRemoved: 0 },
         }
       } else if (c.currentTurn && message.toolUseResult) {
-        // Collect file edits from tool results
         const result = message.toolUseResult
         if (isFileEditResult(result)) {
           const { filePath, structuredPatch } = result
           const isNewFile = 'type' in result && result.type === 'create'
 
-          // Get or create file entry
           let fileEntry = c.currentTurn.files.get(filePath)
           if (!fileEntry) {
             fileEntry = {
@@ -183,7 +178,6 @@ export function useTurnDiffs(messages: Message[]): TurnDiff[] {
             // Append hunks (same file may be edited multiple times in a turn)
             fileEntry.hunks.push(...structuredPatch)
 
-            // Update line counts
             const { added, removed } = countHunkLines(structuredPatch)
             fileEntry.linesAdded += added
             fileEntry.linesRemoved += removed
@@ -199,15 +193,12 @@ export function useTurnDiffs(messages: Message[]): TurnDiff[] {
 
     c.lastProcessedIndex = messages.length
 
-    // Build result: completed turns + current turn if it has files
     const result = [...c.completedTurns]
     if (c.currentTurn && c.currentTurn.files.size > 0) {
-      // Compute stats for current turn before including
       computeTurnStats(c.currentTurn)
       result.push(c.currentTurn)
     }
 
-    // Return in reverse order (most recent first)
     return result.reverse()
   }, [messages])
 }

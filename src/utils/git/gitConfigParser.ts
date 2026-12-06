@@ -47,12 +47,10 @@ export function parseConfigString(
   for (const line of lines) {
     const trimmed = line.trim()
 
-    // Skip empty lines and comment-only lines
     if (trimmed.length === 0 || trimmed[0] === '#' || trimmed[0] === ';') {
       continue
     }
 
-    // Section header
     if (trimmed[0] === '[') {
       inSection = matchesSectionHeader(trimmed, sectionLower, subsection)
       continue
@@ -62,7 +60,6 @@ export function parseConfigString(
       continue
     }
 
-    // Key-value line: find the key name
     const parsed = parseKeyValue(trimmed)
     if (parsed && parsed.key.toLowerCase() === keyLower) {
       return parsed.value
@@ -86,19 +83,16 @@ function parseKeyValue(line: string): { key: string; value: string } | null {
   }
   const key = line.slice(0, i)
 
-  // Skip whitespace
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
     i++
   }
 
-  // Must have '='
   if (i >= line.length || line[i] !== '=') {
     // Boolean key with no value — not relevant for our use cases
     return null
   }
-  i++ // skip '='
+  i++
 
-  // Skip whitespace after '='
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
     i++
   }
@@ -133,7 +127,6 @@ function parseValue(line: string, start: number): string {
     if (ch === '\\' && i + 1 < line.length) {
       const next = line[i + 1]!
       if (inQuote) {
-        // Inside quotes: recognize escape sequences
         switch (next) {
           case 'n':
             result += '\n'
@@ -200,10 +193,8 @@ function matchesSectionHeader(
   sectionLower: string,
   subsection: string | null,
 ): boolean {
-  // line starts with '['
   let i = 1
 
-  // Read section name
   while (
     i < line.length &&
     line[i] !== ']' &&
@@ -220,20 +211,17 @@ function matchesSectionHeader(
   }
 
   if (subsection === null) {
-    // Simple section: must end with ']'
     return i < line.length && line[i] === ']'
   }
 
-  // Skip whitespace before subsection quote
   while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
     i++
   }
 
-  // Must have opening quote
   if (i >= line.length || line[i] !== '"') {
     return false
   }
-  i++ // skip opening quote
+  i++
 
   // Read subsection — case-sensitive, handle \\ and \" escapes
   let foundSubsection = ''
@@ -254,11 +242,10 @@ function matchesSectionHeader(
     i++
   }
 
-  // Must have closing quote followed by ']'
   if (i >= line.length || line[i] !== '"') {
     return false
   }
-  i++ // skip closing quote
+  i++
 
   if (i >= line.length || line[i] !== ']') {
     return false

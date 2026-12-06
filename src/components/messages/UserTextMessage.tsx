@@ -61,7 +61,6 @@ export function UserTextMessage({
     return null
   }
 
-  // Plan to implement message (cleared context flow)
   if (planContent) {
     return <UserPlanMessage addMargin={addMargin} planContent={planContent} />
   }
@@ -75,7 +74,6 @@ export function UserTextMessage({
     return null
   }
 
-  // Show bash output
   if (
     param.text.startsWith('<bash-stdout') ||
     param.text.startsWith('<bash-stderr')
@@ -83,7 +81,6 @@ export function UserTextMessage({
     return <UserBashOutputMessage content={param.text} verbose={verbose} />
   }
 
-  // Show command output
   if (
     param.text.startsWith('<local-command-stdout') ||
     param.text.startsWith('<local-command-stderr')
@@ -91,7 +88,6 @@ export function UserTextMessage({
     return <UserLocalCommandOutputMessage content={param.text} />
   }
 
-  // Handle interruption messages specially
   if (
     param.text === INTERRUPT_MESSAGE ||
     param.text === INTERRUPT_MESSAGE_FOR_TOOL_USE
@@ -137,7 +133,6 @@ export function UserTextMessage({
     return <UserMemoryInputMessage addMargin={addMargin} text={param.text} />
   }
 
-  // Task notifications (agent completions, bash completions, etc.)
   if (isTaskNotificationText(param.text)) {
     return (
       <UserAgentNotificationMessage
@@ -149,7 +144,6 @@ export function UserTextMessage({
     )
   }
 
-  // MCP resource and polling update notifications
   if (
     param.text.includes('<mcp-resource-update') ||
     param.text.includes('<mcp-polling-update')
@@ -157,7 +151,6 @@ export function UserTextMessage({
     return <UserResourceUpdateMessage addMargin={addMargin} param={param} />
   }
 
-  // Inbound channel message (MCP server push).
   if (param.text.startsWith('<channel source="')) {
     const { UserChannelMessage } = userChannelNs
     return <UserChannelMessage addMargin={addMargin} param={param} />
@@ -196,7 +189,6 @@ export function UserTextMessage({
     }
   }
 
-  // User prompts>
   return (
     <UserPromptMessage
       addMargin={addMargin}

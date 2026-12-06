@@ -1,16 +1,7 @@
-/**
- * CSI (Control Sequence Introducer) Types
- *
- * Enums and types for CSI command parameters.
- */
-
 import { ESC, ESC_TYPE, SEP } from './ansi.js'
 
 export const CSI_PREFIX = ESC + String.fromCharCode(ESC_TYPE.CSI)
 
-/**
- * CSI parameter byte ranges
- */
 export const CSI_RANGE = {
   PARAM_START: 0x30,
   PARAM_END: 0x3f,
@@ -50,11 +41,7 @@ export function csi(...args: (string | number)[]): string {
   return `${CSI_PREFIX}${params.join(SEP)}${final}`
 }
 
-/**
- * CSI final bytes - the command identifier
- */
 export const CSI = {
-  // Cursor movement
   CUU: 0x41, // A - Cursor Up
   CUD: 0x42, // B - Cursor Down
   CUF: 0x43, // C - Cursor Forward
@@ -67,29 +54,23 @@ export const CSI = {
   VPA: 0x64, // d - Vertical Position Absolute
   HVP: 0x66, // f - Horizontal Vertical Position
 
-  // Erase
   ED: 0x4a, // J - Erase in Display
   EL: 0x4b, // K - Erase in Line
   ECH: 0x58, // X - Erase Character
 
-  // Insert/Delete
   IL: 0x4c, // L - Insert Lines
   DL: 0x4d, // M - Delete Lines
   ICH: 0x40, // @ - Insert Characters
   DCH: 0x50, // P - Delete Characters
 
-  // Scroll
   SU: 0x53, // S - Scroll Up
   SD: 0x54, // T - Scroll Down
 
-  // Modes
   SM: 0x68, // h - Set Mode
   RM: 0x6c, // l - Reset Mode
 
-  // SGR
   SGR: 0x6d, // m - Select Graphic Rendition
 
-  // Other
   DSR: 0x6e, // n - Device Status Report
   DECSCUSR: 0x71, // q - Set Cursor Style (with space intermediate)
   DECSTBM: 0x72, // r - Set Top and Bottom Margins
@@ -122,8 +103,6 @@ export const CURSOR_STYLES: Array<{ style: CursorStyle; blinking: boolean }> = [
   { style: 'bar', blinking: true }, // 5
   { style: 'bar', blinking: false }, // 6
 ]
-
-// Cursor movement generators
 
 /** Move cursor up n lines (CSI n A) */
 export function cursorUp(n = 1): string {
@@ -168,13 +147,12 @@ export const CURSOR_HOME = csi('H')
  */
 export function cursorMove(x: number, y: number): string {
   let result = ''
-  // Horizontal first (matches ansi-escapes behavior)
+  // Horizontal first
   if (x < 0) {
     result += cursorBack(-x)
   } else if (x > 0) {
     result += cursorForward(x)
   }
-  // Then vertical
   if (y < 0) {
     result += cursorUp(-y)
   } else if (y > 0) {
@@ -182,8 +160,6 @@ export function cursorMove(x: number, y: number): string {
   }
   return result
 }
-
-// Erase generators
 
 /** Erase from cursor to end of line (CSI K) */
 export function eraseToEndOfLine(): string {
@@ -215,8 +191,6 @@ export function eraseLines(n: number): string {
   result += CURSOR_LEFT
   return result
 }
-
-// Scroll
 
 /** Scroll up n lines (CSI n S) */
 export function scrollUp(n = 1): string {

@@ -14,7 +14,6 @@ export default function Link({
   url,
   fallback,
 }: Props): React.ReactNode {
-  // Use children if provided, otherwise display the URL
   const content = children ?? url
 
   if (supportsHyperlinks()) {

@@ -53,8 +53,6 @@ import {
   makeStreamingResponse,
 } from './native-fetch-helpers.js'
 
-// ── Auth ─────────────────────────────────────────────────────────────
-
 // One credential instance per process: it caches MSAL tokens internally,
 // so constructing per request would re-acquire from Entra every time.
 const getAzureFoundryToken = getBearerTokenProvider(
@@ -112,8 +110,6 @@ async function getFoundryAuth(
       })
   }
 }
-
-// ── Adapter ──────────────────────────────────────────────────────────
 
 export const foundryAdapter: ProviderAdapter = {
   providerType: 'foundry',

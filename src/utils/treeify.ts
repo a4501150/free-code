@@ -71,7 +71,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
       return
     }
 
-    // Check for circular references
     if (visited.has(node)) {
       lines.push(prefix + colorize('[Circular]', treeCharColors.value))
       return
@@ -89,7 +88,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
       const isLastKey = index === keys.length - 1
       const nodePrefix = depth === 0 && index === 0 ? '' : prefix
 
-      // Determine which tree character to use
       const treeChar = isLastKey
         ? DEFAULT_TREE_CHARS.lastBranch
         : DEFAULT_TREE_CHARS.branch
@@ -103,7 +101,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
       // Check if we should add a colon (not for empty/whitespace keys)
       const shouldAddColon = key.trim() !== ''
 
-      // Check for circular reference before recursing
       if (value && typeof value === 'object' && visited.has(value)) {
         const coloredValue = colorize('[Circular]', treeCharColors.value)
         lines.push(
@@ -111,7 +108,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
         )
       } else if (value && typeof value === 'object' && !Array.isArray(value)) {
         lines.push(line)
-        // Calculate the continuation prefix for nested items
         const continuationChar = isLastKey
           ? DEFAULT_TREE_CHARS.empty
           : DEFAULT_TREE_CHARS.line
@@ -122,7 +118,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
         const nextPrefix = nodePrefix + coloredContinuation + ' '
         growBranch(value, nextPrefix, isLastKey, depth + 1)
       } else if (Array.isArray(value)) {
-        // Handle arrays
         lines.push(
           line +
             (shouldAddColon ? ': ' : line ? ' ' : '') +
@@ -131,7 +126,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
             ')]',
         )
       } else if (showValues) {
-        // Add value if showValues is true
         const valueStr =
           typeof value === 'function' ? '[Function]' : String(value)
         const coloredValue = colorize(valueStr, treeCharColors.value)
@@ -143,7 +137,6 @@ export function treeify(obj: TreeNode, options: TreeifyOptions = {}): string {
     })
   }
 
-  // Start growing the tree
   const keys = Object.keys(obj)
   if (keys.length === 0) {
     return colorize('(empty)', treeCharColors.value)

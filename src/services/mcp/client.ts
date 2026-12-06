@@ -273,8 +273,7 @@ function setMcpAuthCacheEntry(serverId: string): void {
       // getMcpAuthCache() call will re-read the file with this entry present.
       authCachePromise = null
     })
-    .catch(() => {
-    })
+    .catch(() => {})
 }
 
 export function clearMcpAuthCache(): void {
@@ -458,7 +457,6 @@ export function wrapFetchWithTimeout(baseFetch: FetchLike): FetchLike {
     // Normalize headers and guarantee the Streamable-HTTP Accept value. new Headers()
     // accepts HeadersInit | undefined and copies from plain objects, tuple arrays,
     // and existing Headers instances — so whatever shape the SDK handed us, the
-    // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
     const headers = new Headers(init?.headers)
     if (!headers.has('accept')) {
       headers.set('accept', MCP_STREAMABLE_HTTP_ACCEPT)
@@ -753,7 +751,7 @@ export const connectToServer = memoize(
         // authProvider will set Authorization — don't override with the
         // session ingress token (SDK merges requestInit AFTER authProvider).
         // CCR proxy URLs (ccr_shttp_mcp) have no stored OAuth, so they still
-  // get the ingress token.
+        // get the ingress token.
         const hasOAuthTokens = !!(await authProvider.tokens())
 
         const proxyOptions = getProxyFetchOptions()
@@ -2741,7 +2739,6 @@ export async function callMCPToolWithUrlElicitationRetry({
           `Elicitation ${elicitationId} completed, retrying tool call`,
         )
       }
-
     }
   }
 }

@@ -11,7 +11,6 @@ function getPluginId(): string {
 }
 
 export async function call(): Promise<LocalCommandResult> {
-  // Get skill directory from installed plugins config
   const v2Data = loadInstalledPluginsV2()
   const pluginId = getPluginId()
   const installations = v2Data.plugins[pluginId]

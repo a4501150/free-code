@@ -1,20 +1,10 @@
-/**
- * Shared utilities for displaying task status across different task types.
- */
-
 import figures from 'figures'
 import type { TaskStatus } from 'src/Task.js'
 
-/**
- * Returns true if the given task status represents a terminal (finished) state.
- */
 export function isTerminalStatus(status: TaskStatus): boolean {
   return status === 'completed' || status === 'failed' || status === 'killed'
 }
 
-/**
- * Returns the appropriate icon for a task based on status and state flags.
- */
 export function getTaskStatusIcon(
   status: TaskStatus,
   options?: {
@@ -40,9 +30,6 @@ export function getTaskStatusIcon(
   return figures.bullet
 }
 
-/**
- * Returns the appropriate semantic color for a task based on status and state flags.
- */
 export function getTaskStatusColor(
   status: TaskStatus,
   options?: {

@@ -66,10 +66,6 @@ export const MACOS_RESERVED: ReservedShortcut[] = [
   { key: 'cmd+space', reason: 'macOS Spotlight', severity: 'error' },
 ]
 
-/**
- * Get all reserved shortcuts for the current platform.
- * Includes non-rebindable shortcuts and terminal-reserved shortcuts.
- */
 export function getReservedShortcuts(): ReservedShortcut[] {
   const platform = getPlatform()
   // Non-rebindable shortcuts first (highest priority)
@@ -112,7 +108,6 @@ function normalizeStep(step: string): string {
         'shift',
       ].includes(lower)
     ) {
-      // Normalize modifier names
       if (lower === 'control') modifiers.push('ctrl')
       else if (lower === 'option' || lower === 'opt') modifiers.push('alt')
       else if (lower === 'command' || lower === 'cmd') modifiers.push('cmd')

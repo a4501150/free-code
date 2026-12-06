@@ -341,7 +341,6 @@ export function isCustomTitleEnabled(): boolean {
 // (PostToolUse path, 5×/turn) + various save* functions. Input is a cwd
 // string; homedir/env/regex are all session-invariant so the result is
 // stable for a given input. Worktree switches just change the key — no
-// cache clear needed.
 export const getProjectDir = memoize((projectDir: string): string => {
   return join(getProjectsDir(), sanitizePath(projectDir))
 })
@@ -1252,8 +1251,7 @@ class Project {
     }
   }
 
-  private async persistToRemote(_sessionId: UUID, _entry: TranscriptMessage) {
-  }
+  private async persistToRemote(_sessionId: UUID, _entry: TranscriptMessage) {}
 }
 
 // Filter out already-recorded messages before passing to insertMessageChain.
@@ -1261,7 +1259,6 @@ class Project {
 // messages) are dedup-skipped by appendEntry but still advance the parentUuid
 // cursor in insertMessageChain, causing new messages to chain from pre-compact
 // UUIDs instead of the post-compact summary — orphaning the compact boundary.
-//
 // `startingParentUuidHint`: used by useLogMessages to pass the parent from
 // the previous incremental slice, avoiding an O(n) scan to rediscover it.
 //
@@ -1272,7 +1269,6 @@ class Project {
 //    parent chain for new messages.
 //  - Compaction (useLogMessages): new CB/summary appear FIRST, then recorded
 //    messagesToKeep → not a prefix → not tracked → CB gets parentUuid=null
-//    (correct: truncates --continue chain at compact boundary).
 export function recordTranscript(
   messages: Message[],
   startingParentUuidHint?: UUID,
@@ -3212,8 +3208,7 @@ export async function loadTranscriptFile(
         }
       }
     }
-  } catch {
-  }
+  } catch {}
 
   applyPreservedSegmentRelinks(messages)
 

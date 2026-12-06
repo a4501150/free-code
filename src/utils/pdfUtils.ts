@@ -1,4 +1,3 @@
-// Document extensions that are handled specially
 export const DOCUMENT_EXTENSIONS = new Set(['pdf'])
 
 /**
@@ -30,7 +29,6 @@ export function parsePDFPageRange(
 
   const dashIndex = trimmed.indexOf('-')
   if (dashIndex === -1) {
-    // Single page: "5"
     const page = parseInt(trimmed, 10)
     if (isNaN(page) || page < 1) {
       return null
@@ -38,7 +36,6 @@ export function parsePDFPageRange(
     return { firstPage: page, lastPage: page }
   }
 
-  // Range: "1-10"
   const first = parseInt(trimmed.slice(0, dashIndex), 10)
   const last = parseInt(trimmed.slice(dashIndex + 1), 10)
   if (isNaN(first) || isNaN(last) || first < 1 || last < 1 || last < first) {
@@ -55,10 +52,6 @@ export function isPDFSupported(): boolean {
   return true
 }
 
-/**
- * Check if a file extension is a PDF document.
- * @param ext File extension (with or without leading dot)
- */
 export function isPDFExtension(ext: string): boolean {
   const normalized = ext.startsWith('.') ? ext.slice(1) : ext
   return DOCUMENT_EXTENSIONS.has(normalized.toLowerCase())

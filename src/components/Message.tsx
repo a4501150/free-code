@@ -260,7 +260,7 @@ function MessageImpl({
     case 'collapsed_read_search':
       // OffscreenFreeze: the verb flips "Reading…"→"Read" when tools complete.
       // If the group has scrolled into scrollback by then, the update triggers
-      // a full terminal reset (CC-1155). This component is never marked static
+      // a full terminal reset. This component is never marked static
       // in prompt mode (shouldRenderStatically returns false to allow live
       // updates between API turns), so the memo can't help. Freeze when
       // offscreen — scrollback shows whatever state was visible when it left.
@@ -469,7 +469,6 @@ function AssistantMessageBlock({
   }
 }
 
-/** Exported for testing */
 export function areMessagePropsEqual(prev: Props, next: Props): boolean {
   if (prev.message.uuid !== next.message.uuid) return false
   // Verbose toggle changes thinking block visibility/expansion

@@ -30,9 +30,6 @@ export const SETTING_SOURCE_TO_SCOPE = {
   flagSettings: 'flag',
 } as const satisfies Record<SettingSource, ExtendedPluginScope>
 
-/**
- * Parsed plugin identifier with name and optional marketplace
- */
 export type ParsedPluginIdentifier = {
   name: string
   marketplace?: string
@@ -80,23 +77,13 @@ const SCOPE_TO_EDITABLE_SOURCE: Record<PluginScope, EditableSettingSource> = {
   local: 'localSettings',
 }
 
-/**
- * Convert a plugin scope to its corresponding editable setting source
- * @param scope The plugin installation scope
- * @returns The corresponding setting source for reading/writing settings
- */
 export function scopeToSettingSource(
   scope: PluginScope,
 ): EditableSettingSource {
   return SCOPE_TO_EDITABLE_SOURCE[scope]
 }
 
-/**
- * Convert an editable setting source to its corresponding plugin scope.
- * Derived from SETTING_SOURCE_TO_SCOPE to maintain a single source of truth.
- * @param source The setting source
- * @returns The corresponding plugin scope
- */
+// Inverse of SETTING_SOURCE_TO_SCOPE, derived so there is a single source of truth.
 export function settingSourceToScope(
   source: EditableSettingSource,
 ): PluginScope {

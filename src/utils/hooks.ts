@@ -1,8 +1,4 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-/**
- * Hooks are user-defined shell commands that can be executed at various points
- * in Claude Code's lifecycle.
- */
 import { basename } from 'path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { pathExists } from './file.js'
@@ -263,23 +259,10 @@ function executeInBackground({
 }
 
 /**
- * Checks if a hook should be skipped due to lack of workspace trust.
- *
- * ALL hooks require workspace trust because they execute arbitrary commands from
- * .freecode/freecode.json. This is a defense-in-depth security measure.
- *
- * Context: Hooks are captured via captureHooksConfigSnapshot() before the trust
- * dialog is shown. While most hooks won't execute until after trust is established
- * through normal program flow, enforcing trust for ALL hooks prevents:
- * - Future bugs where a hook might accidentally execute before trust
- * - Any codepath that might trigger hooks before trust dialog
- * - Security issues from hook execution in untrusted workspaces
- *
- * Historical vulnerabilities that prompted this check:
- * - SessionEnd hooks executing when user declines trust dialog
- * - SubagentStop hooks executing when subagent completes before trust
- *
- * @returns true if hook should be skipped, false if it should execute
+ * ALL hooks require workspace trust: they execute arbitrary commands from
+ * .freecode/freecode.json — defense-in-depth against any codepath that
+ * triggers a hook before the trust dialog (SessionEnd on decline, SubagentStop
+ * pre-trust have both regressed here).
  */
 export function shouldSkipHookDueToTrust(): boolean {
   // In non-interactive mode (SDK), trust is implicit - always execute
@@ -288,14 +271,10 @@ export function shouldSkipHookDueToTrust(): boolean {
     return false
   }
 
-  // In interactive mode, ALL hooks require trust
   const hasTrust = checkHasTrustDialogAccepted()
   return !hasTrust
 }
 
-/**
- * Creates the base hook input that's common to all hook types
- */
 export function createBaseHookInput(
   permissionMode?: string,
   sessionId?: string,
@@ -330,7 +309,6 @@ export interface HookBlockingError {
   command: string
 }
 
-/** Re-export ElicitResult from MCP SDK as ElicitationResponse for backward compat. */
 export type ElicitationResponse = ElicitResult
 
 export interface HookResult {
@@ -373,10 +351,6 @@ export type AggregatedHookResult = {
   retry?: boolean
 }
 
-/**
- * Parse and validate a JSON string against the hook output Zod schema.
- * Returns the validated output or formatted validation errors.
- */
 function validateHookJson(
   jsonString: string,
 ): { json: HookJSONOutput } | { validationError: string } {
@@ -410,7 +384,6 @@ function parseHookOutput(stdout: string): {
     if ('json' in result) {
       return result
     }
-    // For command hooks, include the schema hint in the error message
     const errorMessage = `${result.validationError}\n\nExpected schema:\n${jsonStringify(
       {
         continue: 'boolean (optional)',
@@ -509,10 +482,8 @@ function processHookJSONOutput({
 }): Partial<HookResult> {
   const result: Partial<HookResult> = {}
 
-  // At this point we know it's a sync response
   const syncJson = json
 
-  // Handle common elements
   if (syncJson.continue === false) {
     result.preventContinuation = true
     if (syncJson.stopReason) {
@@ -533,19 +504,16 @@ function processHookJSONOutput({
         }
         break
       default:
-        // Handle unknown decision types as errors
         throw new Error(
           `Unknown hook decision type: ${json.decision}. Valid types are: approve, block`,
         )
     }
   }
 
-  // Handle systemMessage field
   if (json.systemMessage) {
     result.systemMessage = json.systemMessage
   }
 
-  // Handle PreToolUse specific
   if (
     json.hookSpecificOutput?.hookEventName === 'PreToolUse' &&
     json.hookSpecificOutput.permissionDecision
@@ -565,7 +533,6 @@ function processHookJSONOutput({
         result.permissionBehavior = 'ask'
         break
       default:
-        // Handle unknown decision types as errors
         throw new Error(
           `Unknown hook permissionDecision type: ${json.hookSpecificOutput.permissionDecision}. Valid types are: allow, deny, ask`,
         )
@@ -575,9 +542,7 @@ function processHookJSONOutput({
     result.hookPermissionDecisionReason = json.reason
   }
 
-  // Handle hookSpecificOutput
   if (json.hookSpecificOutput) {
-    // Validate hook event name matches expected if provided
     if (
       expectedHookEvent &&
       json.hookSpecificOutput.hookEventName !== expectedHookEvent
@@ -612,11 +577,9 @@ function processHookJSONOutput({
         }
         result.hookPermissionDecisionReason =
           json.hookSpecificOutput.permissionDecisionReason
-        // Extract updatedInput if provided
         if (json.hookSpecificOutput.updatedInput) {
           result.updatedInput = json.hookSpecificOutput.updatedInput
         }
-        // Extract additionalContext if provided
         result.additionalContext = json.hookSpecificOutput.additionalContext
         break
       case 'UserPromptSubmit':
@@ -640,7 +603,6 @@ function processHookJSONOutput({
         break
       case 'PostToolUse':
         result.additionalContext = json.hookSpecificOutput.additionalContext
-        // Extract updatedMCPToolOutput if provided
         if (json.hookSpecificOutput.updatedMCPToolOutput) {
           result.updatedMCPToolOutput =
             json.hookSpecificOutput.updatedMCPToolOutput
@@ -653,7 +615,6 @@ function processHookJSONOutput({
         result.retry = json.hookSpecificOutput.retry
         break
       case 'PermissionRequest':
-        // Extract the permission request decision
         if (json.hookSpecificOutput.decision) {
           result.permissionRequestResult = json.hookSpecificOutput.decision
           // Also update permissionBehavior for consistency
@@ -742,7 +703,6 @@ function processHookJSONOutput({
  * (POSIX path conversion, .sh auto-prepend, shellPrefix setting).
  * See docs/design/ps-shell-selection.md §5.1.
  */
-// Exported for testing (tests/unit/hooksStdinEpipe.test.ts).
 export async function execCommandHook(
   hook: HookCommand & { type: 'command' },
   hookEvent: HookEvent | 'StatusLine' | 'FileSuggestion',
@@ -777,15 +737,9 @@ export async function execCommandHook(
 
   const isWindows = getPlatform() === 'windows'
 
-  // --
-  // Per-hook shell selection (phase 1 of docs/design/ps-shell-selection.md).
-  // Resolution order: hook.shell → DEFAULT_HOOK_SHELL. The defaultShell
-  // fallback (settings.defaultShell) is phase 2 — not wired yet.
-  //
-  // The bash path is the historical default and stays unchanged. The
-  // PowerShell path deliberately skips the Windows-specific bash
-  // accommodations (cygpath conversion, .sh auto-prepend, POSIX-quoted
-  // SHELL_PREFIX).
+  // Resolution order: hook.shell → DEFAULT_HOOK_SHELL. The PowerShell path
+  // skips the Windows-specific bash accommodations (cygpath conversion,
+  // .sh auto-prepend, POSIX-quoted SHELL_PREFIX).
   const shellType = hook.shell ?? DEFAULT_HOOK_SHELL
 
   const isPowerShell = shellType === 'powershell'
@@ -796,10 +750,6 @@ export async function execCommandHook(
   // This means every path we put into env vars or substitute into the command
   // string MUST be a POSIX path (/c/Users/foo), not a Windows path
   // (C:\Users\foo or C:/Users/foo). Git Bash cannot resolve Windows paths.
-  //
-  // windowsPathToPosixPath() is pure-JS regex conversion (no cygpath shell-out):
-  // C:\Users\foo -> /c/Users/foo, UNC preserved, slashes flipped. Memoized
-  // (LRU-500) so repeated calls are cheap.
   //
   // PowerShell path: use native paths — skip the conversion entirely.
   // PowerShell expects Windows paths on Windows (and native paths on
@@ -865,9 +815,8 @@ export async function execCommandHook(
   }
 
   // The shellPrefix setting wraps the command via POSIX quoting
-  // (formatShellPrefixCommand uses shell-quote). This makes no sense for
-  // PowerShell — see design §8.1. For now PS hooks ignore the prefix;
-  // a PowerShell-aware shellPrefix variant is a follow-up.
+  // (formatShellPrefixCommand uses shell-quote), which makes no sense for
+  // PowerShell — see design §8.1. PS hooks ignore the prefix.
   const shellPrefix = getInitialSettings().shellPrefix
   const finalCommand =
     !isPowerShell && shellPrefix
@@ -878,7 +827,6 @@ export async function execCommandHook(
     ? hook.timeout * 1000
     : TOOL_HOOK_EXECUTION_TIMEOUT_MS
 
-  // Build env vars — all paths go through toHookPath for Windows POSIX conversion
   const envVars: NodeJS.ProcessEnv = {
     ...subprocessEnv(),
     CLAUDE_PROJECT_DIR: toHookPath(projectDir),
@@ -897,9 +845,7 @@ export async function execCommandHook(
   // run the user's own code, same trust boundary as reading keychain directly.
   if (pluginOpts) {
     for (const [key, value] of Object.entries(pluginOpts)) {
-      // Sanitize non-identifier chars (bash can't ref $FOO-BAR). The schema
-      // at schemas.ts:611 now constrains keys to /^[A-Za-z_]\w*$/ so this is
-      // belt-and-suspenders, but cheap insurance if someone bypasses the schema.
+      // Sanitize non-identifier chars (bash can't ref $FOO-BAR).
       const envKey = key.replace(/[^A-Za-z0-9_]/g, '_').toUpperCase()
       envVars[`CLAUDE_PLUGIN_OPTION_${envKey}`] = String(value)
     }
@@ -947,13 +893,6 @@ export async function execCommandHook(
   //   '-Command', cmd]) — explicit argv, no shell option. -NoProfile
   //   skips user profile scripts (faster, deterministic).
   //   -NonInteractive fails fast instead of prompting.
-  //
-  // The Git Bash hard-exit in findGitBashPath() is still in place for
-  // bash hooks. PowerShell hooks never call it, so a Windows user with
-  // only pwsh and shell: 'powershell' on every hook could in theory run
-  // without Git Bash — but init.ts still calls setShellIfWindows() on
-  // startup, which will exit first. Relaxing that is phase 1 of the
-  // design's implementation order (separate PR).
   let child: ChildProcessWithoutNullStreams
   if (shellType === 'powershell') {
     const pwshPath = await getCachedPowerShellPath()
@@ -987,9 +926,7 @@ export async function execCommandHook(
   // the first response line to detect async hooks ({"async": true}).
   const hookTaskOutput = new TaskOutput(`hook_${child.pid}`, null)
   const shellCommand = wrapSpawn(child, signal, hookTimeoutMs, hookTaskOutput)
-  // Track whether shellCommand ownership was transferred (e.g., to async hook registry)
   let shellCommandTransferred = false
-  // Track whether stdin has already been written (to avoid "write after end" errors)
   let stdinWritten = false
 
   if ((hook.async || hook.asyncRewake) && !forceSyncExecution) {
@@ -999,10 +936,9 @@ export async function execCommandHook(
     )
 
     // Write stdin before backgrounding so the hook receives its input.
-    // The trailing newline matches the sync path (L1000). Without it,
-    // bash `read -r line` returns exit 1 (EOF before delimiter) — the
-    // variable IS populated but `if read -r line; then ...` skips the
-    // branch. See gh-30509 / CC-161.
+    // The trailing newline matches the sync path. Without it, bash
+    // `read -r line` returns exit 1 (EOF before delimiter) — the variable
+    // IS populated but `if read -r line; then ...` skips the branch.
     child.stdin.write(jsonInput + '\n', 'utf8')
     child.stdin.end()
     stdinWritten = true
@@ -1033,7 +969,6 @@ export async function execCommandHook(
   let stderr = ''
   let output = ''
 
-  // Set up output data collection with explicit UTF-8 encoding
   child.stdout.setEncoding('utf8')
   child.stderr.setEncoding('utf8')
 
@@ -1062,14 +997,12 @@ export async function execCommandHook(
   const processedPromptLines = new Set<string>()
   // Serialize async prompt handling so responses are sent in order
   let promptChain = Promise.resolve()
-  // Line buffer for detecting prompt requests in streaming output
   let lineBuffer = ''
 
   child.stdout.on('data', data => {
     stdout += data
     output += data
 
-    // When requestPrompt is provided, parse stdout line-by-line for prompt requests
     if (requestPrompt) {
       lineBuffer += data
       const lines = lineBuffer.split('\n')
@@ -1087,7 +1020,6 @@ export async function execCommandHook(
             logForDebugging(
               `Hooks: Detected prompt request from hook: ${trimmed}`,
             )
-            // Chain the async handling to serialize prompt responses
             const promptReq = validation.data
             const reqPrompt = requestPrompt
             promptChain = promptChain.then(async () => {
@@ -1103,9 +1035,7 @@ export async function execCommandHook(
             })
             continue
           }
-        } catch {
-          // Not JSON, just a normal line
-        }
+        } catch {}
       }
     }
 
@@ -1186,14 +1116,12 @@ export async function execCommandHook(
     child.stderr.on('end', () => resolve())
   })
 
-  // Write to stdin, making sure to handle EPIPE errors that can happen when
-  // the hook command exits before reading all input.
-  // Note: the promise below resolves synchronously, so an EPIPE that surfaces
-  // on the stream later rejects an already-settled promise and is swallowed —
-  // the hook result comes from the child's own exit, not the failed write.
-  // The EPIPE catch below still fires for write errors reported via the
-  // child 'error' event. Behavior pinned in tests/unit/hooksStdinEpipe.test.ts.
-  // Skip if stdin was already written (e.g., by config-based async hook path)
+  // Write to stdin, handling EPIPE when the hook command exits before
+  // reading all input. The promise below resolves synchronously, so an EPIPE
+  // that surfaces on the stream later rejects an already-settled promise and
+  // is swallowed — the hook result comes from the child's own exit, not the
+  // failed write. The EPIPE catch below still fires for write errors
+  // reported via the child 'error' event.
   const stdinWritePromise = stdinWritten
     ? Promise.resolve()
     : new Promise<void>((resolve, reject) => {
@@ -1208,22 +1136,17 @@ export async function execCommandHook(
             )
           }
         })
-        // Explicitly specify UTF-8 encoding to ensure proper handling of Unicode characters
         child.stdin.write(jsonInput + '\n', 'utf8')
-        // When requestPrompt is provided, keep stdin open for prompt responses
         if (!requestPrompt) {
           child.stdin.end()
         }
         resolve()
       })
 
-  // Create promise for child process error
   const childErrorPromise = new Promise<never>((_, reject) => {
     child.on('error', reject)
   })
 
-  // Create promise for child process close - but only resolve after streams end
-  // to ensure all output has been collected
   const childClosePromise = new Promise<{
     stdout: string
     stderr: string
@@ -1236,7 +1159,6 @@ export async function execCommandHook(
     child.on('close', code => {
       exitCode = code ?? 1
 
-      // Wait for both streams to end before resolving with the final output
       void Promise.all([stdoutEndPromise, stderrEndPromise]).then(() => {
         // Strip lines we processed as prompt requests so parseHookOutput
         // only sees the final hook result. Content-matching against the set
@@ -1261,7 +1183,6 @@ export async function execCommandHook(
     })
   })
 
-  // Race between stdin write, async detection, and process completion
   try {
     if (shouldEmitDiag) {
       logForDiagnosticsNoPII('info', 'hook_spawn_started', {
@@ -1271,19 +1192,16 @@ export async function execCommandHook(
     }
     await Promise.race([stdinWritePromise, childErrorPromise])
 
-    // Wait for any pending prompt responses before resolving
     const result = await Promise.race([
       childIsAsyncPromise,
       childClosePromise,
       childErrorPromise,
     ])
-    // Ensure all queued prompt responses have been sent
     await promptChain
     diagExitCode = result.status
     diagAborted = result.aborted ?? false
     return result
   } catch (error) {
-    // Handle errors from stdin write or child process
     const code = getErrnoCode(error)
     diagExitCode = 1
 
@@ -1329,7 +1247,6 @@ export async function execCommandHook(
       })
     }
     stopProgressInterval()
-    // Clean up stream resources unless ownership was transferred (e.g., to async hook registry)
     if (!shellCommandTransferred) {
       shellCommand.cleanup()
     }
@@ -1337,13 +1254,10 @@ export async function execCommandHook(
 }
 
 /**
- * Check if a match query matches a hook matcher pattern
- * @param matchQuery The query to match (e.g., 'Write', 'Edit', 'Bash')
- * @param matcher The matcher pattern - can be:
+ * Matcher pattern grammar:
  *   - Simple string for exact match (e.g., 'Write')
  *   - Pipe-separated list for multiple exact matches (e.g., 'Write|Edit')
  *   - Regex pattern (e.g., '^Write.*', '.*', '^(Write|Edit)$')
- * @returns true if the query matches the pattern
  */
 // Hook definitions are static for a session, so compiled matchers are cached;
 // null caches an invalid pattern so it is not recompiled (and re-thrown) per event.
@@ -1368,20 +1282,16 @@ function matchesPattern(matchQuery: string, matcher: string): boolean {
   if (!matcher || matcher === '*') {
     return true
   }
-  // Check if it's a simple string or pipe-separated list (no regex special chars except |)
   if (/^[a-zA-Z0-9_|]+$/.test(matcher)) {
-    // Handle pipe-separated exact matches
     if (matcher.includes('|')) {
       const patterns = matcher
         .split('|')
         .map(p => normalizeLegacyToolName(p.trim()))
       return patterns.includes(matchQuery)
     }
-    // Simple exact match
     return matchQuery === normalizeLegacyToolName(matcher)
   }
 
-  // Otherwise treat as regex
   const regex = getCompiledMatcher(matcher)
   if (!regex) {
     logForDebugging(`Invalid regex pattern in hook matcher: ${matcher}`)
@@ -1444,10 +1354,6 @@ type FunctionHookMatcher = {
   hooks: FunctionHook[]
 }
 
-/**
- * A hook paired with optional plugin context.
- * Used when returning matched hooks so we can apply plugin env vars at execution time.
- */
 type MatchedHook = {
   hook: HookCommand | HookCallback | FunctionHook
   pluginRoot?: string
@@ -1496,9 +1402,6 @@ function getPluginHookCounts(
   return counts
 }
 
-/**
- * Build a map of {hookType: count} from matched hooks.
- */
 function getHookTypeCounts(hooks: MatchedHook[]): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const h of hooks) {
@@ -1535,7 +1438,6 @@ function getHooksConfig(
   // and must be suppressed too.
   const hooksDisabled = areAllHooksDisabled()
 
-  // Process registered hooks (SDK callbacks and plugin native hooks)
   const registeredHooks = getRegisteredHooks()?.[hookEvent]
   if (registeredHooks) {
     for (const matcher of registeredHooks) {
@@ -1552,13 +1454,11 @@ function getHooksConfig(
   // to prevent hooks from one agent leaking to another (e.g., verification agent to main agent)
   // Skip session hooks entirely when disableAllHooks is set — this prevents
   // frontmatter hooks from agents/skills from bypassing the setting.
-  // Also skip if appState not provided (for backwards compatibility)
   if (!hooksDisabled && appState !== undefined) {
     const sessionHooks = getSessionHooks(appState, sessionId, hookEvent).get(
       hookEvent,
     )
     if (sessionHooks) {
-      // SessionDerivedHookMatcher already includes optional skillRoot
       for (const matcher of sessionHooks) {
         hooks.push(matcher)
       }
@@ -1607,14 +1507,6 @@ function hasHookForEvent(
   return false
 }
 
-/**
- * Get hook commands that match the given query
- * @param appState The current app state (optional for backwards compatibility)
- * @param sessionId The current session ID (main session or agent ID)
- * @param hookEvent The hook event
- * @param hookInput The hook input for matching
- * @returns Array of matched hooks with optional plugin context
- */
 export async function getMatchingHooks(
   appState: AppState | undefined,
   sessionId: string,
@@ -1688,7 +1580,6 @@ export async function getMatchingHooks(
       level: 'verbose',
     })
 
-    // Extract hooks with their plugin context (if any)
     const filteredMatchers = matchQuery
       ? hookMatchers.filter(
           matcher =>
@@ -1697,7 +1588,6 @@ export async function getMatchingHooks(
       : hookMatchers
 
     const matchedHooks: MatchedHook[] = filteredMatchers.flatMap(matcher => {
-      // Check if this is a PluginHookMatcher (has pluginRoot) or SkillHookMatcher (has skillRoot)
       const pluginRoot =
         'pluginRoot' in matcher ? matcher.pluginRoot : undefined
       const pluginId = 'pluginId' in matcher ? matcher.pluginId : undefined
@@ -1722,7 +1612,7 @@ export async function getMatchingHooks(
 
     // Deduplicate hooks by command/prompt/url within the same source context.
     // Key is namespaced by pluginRoot/skillRoot (see hookDedupKey above) so
-    // cross-plugin template collisions don't drop hooks (gh-29724).
+    // cross-plugin template collisions don't drop hooks.
     //
     // Note: new Map(entries) keeps the LAST entry on key collision, not first.
     // For settings hooks this means the last-merged scope wins; for
@@ -1805,7 +1695,6 @@ export async function getMatchingHooks(
       ).values(),
     )
     const callbackHooks = matchedHooks.filter(m => m.hook.type === 'callback')
-    // Function hooks don't need deduplication - each callback is unique
     const functionHooks = matchedHooks.filter(m => m.hook.type === 'function')
     const uniqueHooks = [
       ...uniqueCommandHooks,
@@ -1884,12 +1773,6 @@ export async function getMatchingHooks(
   }
 }
 
-/**
- * Format a list of blocking errors from a PreTool hook's configured commands.
- * @param hookName The name of the hook (e.g., 'PreToolUse:Write', 'PreToolUse:Edit', 'PreToolUse:Bash')
- * @param blockingErrors Array of blocking errors from hooks
- * @returns Formatted blocking message
- */
 export function getPreToolHookBlockingMessage(
   hookName: string,
   blockingError: HookBlockingError,
@@ -1897,36 +1780,15 @@ export function getPreToolHookBlockingMessage(
   return `${hookName} hook error: ${blockingError.blockingError}`
 }
 
-/**
- * Format a list of blocking errors from a Stop hook's configured commands.
- * @param blockingErrors Array of blocking errors from hooks
- * @returns Formatted message to give feedback to the model
- */
 export function getStopHookMessage(blockingError: HookBlockingError): string {
   return `Stop hook feedback:\n${blockingError.blockingError}`
 }
 
-/**
- * Format a list of blocking errors from a UserPromptSubmit hook's configured commands.
- * @param blockingErrors Array of blocking errors from hooks
- * @returns Formatted blocking message
- */
 export function getUserPromptSubmitHookBlockingMessage(
   blockingError: HookBlockingError,
 ): string {
   return `UserPromptSubmit operation blocked by hook:\n${blockingError.blockingError}`
 }
-/**
- * Common logic for executing hooks
- * @param hookInput The structured hook input that will be validated and converted to JSON
- * @param toolUseID The ID for tracking this hook execution
- * @param matchQuery The query to match against hook matchers
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @param toolUseContext Optional ToolUseContext for prompt-based hooks (required if using prompt hooks)
- * @param messages Optional conversation history for prompt/function hooks
- * @returns Async generator that yields progress messages and hook results
- */
 async function* executeHooks({
   hookInput,
   toolUseID,
@@ -1977,7 +1839,6 @@ async function* executeHooks({
   }
 
   const appState = toolUseContext ? toolUseContext.getAppState() : undefined
-  // Use the agent's session ID if available, otherwise fall back to main session
   const sessionId = toolUseContext?.agentId ?? getSessionId()
   const matchingHooks = await getMatchingHooks(
     appState,
@@ -2020,12 +1881,10 @@ async function* executeHooks({
     return
   }
 
-  // Collect hook definitions for beta tracing telemetry
   const hookDefinitionsJson = isBetaTracingEnabled()
     ? jsonStringify(getHookDefinitionsForTelemetry(matchingHooks))
     : '[]'
 
-  // Log hook execution start to OTEL (only for beta tracing)
   if (isBetaTracingEnabled()) {
     void logOTelEvent('hook_execution_start', {
       hook_event: hookEvent,
@@ -2035,7 +1894,6 @@ async function* executeHooks({
     })
   }
 
-  // Start hook span for beta tracing
   const hookSpan = startHookSpan(
     hookEvent,
     hookName,
@@ -2043,7 +1901,6 @@ async function* executeHooks({
     hookDefinitionsJson,
   )
 
-  // Yield progress messages for each hook before execution
   for (const { hook } of matchingHooks) {
     yield {
       message: {
@@ -2067,7 +1924,6 @@ async function* executeHooks({
     }
   }
 
-  // Track wall-clock time for the entire hook batch
   const batchStartTime = Date.now()
 
   // Lazy-once stringify of hookInput. Shared across all command/prompt/agent/http
@@ -2091,7 +1947,6 @@ async function* executeHooks({
     }
   }
 
-  // Run all hooks in parallel with individual timeouts
   const hookPromises = matchingHooks.map(async function* (
     { hook, pluginRoot, pluginId, skillRoot },
     hookIndex,
@@ -2145,7 +2000,6 @@ async function* executeHooks({
       return
     }
 
-    // Command and prompt hooks need jsonInput
     const commandTimeoutMs = hook.timeout ? hook.timeout * 1000 : timeoutMs
     const { signal: abortSignal, cleanup } = createCombinedAbortSignal(signal, {
       timeoutMs: commandTimeoutMs,
@@ -2191,7 +2045,6 @@ async function* executeHooks({
           messages,
           toolUseID,
         )
-        // Inject timing fields for hook visibility
         if (promptResult.message?.type === 'attachment') {
           const att = promptResult.message.attachment
           if (
@@ -2231,7 +2084,6 @@ async function* executeHooks({
             ? (hookInput.agent_type as string)
             : undefined,
         )
-        // Inject timing fields for hook visibility
         if (agentResult.message?.type === 'attachment') {
           const att = agentResult.message.attachment
           if (
@@ -2314,7 +2166,6 @@ async function* executeHooks({
           return
         }
 
-        // HTTP hooks must return JSON — parse and validate through Zod
         const { json: httpJson, validationError: httpValidationError } =
           parseHttpHookOutput(httpResult.body)
 
@@ -2346,7 +2197,6 @@ async function* executeHooks({
         }
 
         if (httpJson && isAsyncHookJSONOutput(httpJson)) {
-          // Async response: treat as success (no further processing)
           emitHookResponse({
             hookId,
             hookName,
@@ -2450,7 +2300,6 @@ async function* executeHooks({
         return
       }
 
-      // Try JSON parsing first
       const { json, plainText, validationError } = parseHookOutput(
         result.stdout,
       )
@@ -2485,7 +2334,6 @@ async function* executeHooks({
       }
 
       if (json) {
-        // Async responses were already backgrounded during execution
         if (isAsyncHookJSONOutput(json)) {
           yield {
             outcome: 'success' as const,
@@ -2494,7 +2342,6 @@ async function* executeHooks({
           return
         }
 
-        // Process JSON output
         const processed = processHookJSONOutput({
           json,
           command: hookCommand,
@@ -2508,14 +2355,12 @@ async function* executeHooks({
           durationMs,
         })
 
-        // Handle suppressOutput (skip for async responses)
         if (
           isSyncHookJSONOutput(json) &&
           !json.suppressOutput &&
           plainText &&
           result.status === 0
         ) {
-          // Still show non-JSON output if not suppressed
           const content = `${chalk.bold(hookName)} completed`
           emitHookResponse({
             hookId,
@@ -2567,7 +2412,6 @@ async function* executeHooks({
         return
       }
 
-      // Fall back to existing logic for non-JSON output
       if (result.status === 0) {
         emitHookResponse({
           hookId,
@@ -2650,7 +2494,6 @@ async function* executeHooks({
       }
       return
     } catch (error) {
-      // Clean up on error
       cleanup?.()
 
       const errorMessage =
@@ -2684,7 +2527,6 @@ async function* executeHooks({
     }
   })
 
-  // Track outcomes for logging
   const outcomes = {
     success: 0,
     blocking: 0,
@@ -2694,11 +2536,9 @@ async function* executeHooks({
 
   let permissionBehavior: PermissionResult['behavior'] | undefined
 
-  // Run all hooks in parallel and wait for all to complete
   for await (const result of all(hookPromises)) {
     outcomes[result.outcome]++
 
-    // Check for preventContinuation early
     if (result.preventContinuation) {
       logForDebugging(
         `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) requested preventContinuation`,
@@ -2709,7 +2549,6 @@ async function* executeHooks({
       }
     }
 
-    // Handle different result types
     if (result.blockingError) {
       yield {
         blockingError: result.blockingError,
@@ -2720,7 +2559,6 @@ async function* executeHooks({
       yield { message: result.message }
     }
 
-    // Yield system message separately if present
     if (result.systemMessage) {
       yield {
         message: createAttachmentMessage({
@@ -2733,7 +2571,6 @@ async function* executeHooks({
       }
     }
 
-    // Collect additional context from hooks
     if (result.additionalContext) {
       logForDebugging(
         `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) provided additionalContext (${result.additionalContext.length} chars)`,
@@ -2761,7 +2598,6 @@ async function* executeHooks({
       }
     }
 
-    // Yield updatedMCPToolOutput if provided (from PostToolUse hooks)
     if (result.updatedMCPToolOutput) {
       logForDebugging(
         `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) replaced MCP tool output`,
@@ -2776,31 +2612,25 @@ async function* executeHooks({
       logForDebugging(
         `Hook ${hookEvent} (${getHookDisplayText(result.hook)}) returned permissionDecision: ${result.permissionBehavior}${result.hookPermissionDecisionReason ? ` (reason: ${result.hookPermissionDecisionReason})` : ''}`,
       )
-      // Apply precedence rules
       switch (result.permissionBehavior) {
         case 'deny':
-          // deny always takes precedence
           permissionBehavior = 'deny'
           break
         case 'ask':
-          // ask takes precedence over allow but not deny
           if (permissionBehavior !== 'deny') {
             permissionBehavior = 'ask'
           }
           break
         case 'allow':
-          // allow only if no other behavior set
           if (!permissionBehavior) {
             permissionBehavior = 'allow'
           }
           break
         case 'passthrough':
-          // passthrough doesn't set permission behavior
           break
       }
     }
 
-    // Yield permission behavior and updatedInput if provided (from allow or ask behavior)
     if (permissionBehavior !== undefined) {
       const updatedInput =
         result.updatedInput &&
@@ -2832,32 +2662,27 @@ async function* executeHooks({
         updatedInput: result.updatedInput,
       }
     }
-    // Yield permission request result if provided (from PermissionRequest hooks)
     if (result.permissionRequestResult) {
       yield {
         permissionRequestResult: result.permissionRequestResult,
       }
     }
-    // Yield retry flag if provided (from PermissionDenied hooks)
     if (result.retry) {
       yield {
         retry: result.retry,
       }
     }
-    // Yield elicitation response if provided (from Elicitation hooks)
     if (result.elicitationResponse) {
       yield {
         elicitationResponse: result.elicitationResponse,
       }
     }
-    // Yield elicitation result response if provided (from ElicitationResult hooks)
     if (result.elicitationResultResponse) {
       yield {
         elicitationResultResponse: result.elicitationResultResponse,
       }
     }
 
-    // Invoke session hook callback if this is a command/prompt/function hook (not a callback hook)
     if (appState && result.hook.type !== 'callback') {
       const sessionId = getSessionId()
       // Use empty string as matcher when matchQuery is undefined (e.g., for Stop hooks)
@@ -2869,7 +2694,6 @@ async function* executeHooks({
         matcher,
         result.hook,
       )
-      // Invoke onHookSuccess only on success outcome
       if (hookEntry?.onHookSuccess && result.outcome === 'success') {
         try {
           hookEntry.onHookSuccess(result.hook, result as AggregatedHookResult)
@@ -2886,7 +2710,6 @@ async function* executeHooks({
   getStatsStore()?.observe('hook_duration_ms', totalDurationMs)
   addToTurnHookDuration(totalDurationMs)
 
-  // Log hook execution completion to OTEL (only for beta tracing)
   if (isBetaTracingEnabled()) {
     const hookDefinitionsComplete =
       getHookDefinitionsForTelemetry(matchingHooks)
@@ -2903,7 +2726,6 @@ async function* executeHooks({
     })
   }
 
-  // End hook span for beta tracing
   endHookSpan(hookSpan, {
     numSuccess: outcomes.success,
     numBlocking: outcomes.blocking,
@@ -2933,13 +2755,6 @@ export function hasBlockingResult(results: HookOutsideReplResult[]): boolean {
  * with --debug). Callers that need to surface errors to users should handle
  * the returned results appropriately (e.g. executeSessionEndHooks writes to
  * stderr during shutdown).
- *
- * @param getAppState Optional function to get the current app state (for session hooks)
- * @param hookInput The structured hook input that will be validated and converted to JSON
- * @param matchQuery The query to match against hook matchers
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Array of HookOutsideReplResult objects containing command, succeeded, and output
  */
 async function executeHooksOutsideREPL({
   getAppState,
@@ -2977,7 +2792,6 @@ async function executeHooksOutsideREPL({
   }
 
   const appState = getAppState ? getAppState() : undefined
-  // Use main session ID for outside-REPL hooks
   const sessionId = getSessionId()
   const matchingHooks = await getMatchingHooks(
     appState,
@@ -2999,7 +2813,6 @@ async function executeHooksOutsideREPL({
     const hookTypeCounts = getHookTypeCounts(userHooks)
   }
 
-  // Validate and stringify the hook input
   let jsonInput: string
   try {
     jsonInput = jsonStringify(hookInput)
@@ -3008,15 +2821,12 @@ async function executeHooksOutsideREPL({
     return []
   }
 
-  // ToolUseContext for prompt/agent hooks, which need model access.
   const hookToolUseContext = buildOutsideReplHookContext(
     appState ?? getDefaultAppState(),
   )
 
-  // Run all hooks in parallel with individual timeouts
   const hookPromises = matchingHooks.map(
     async ({ hook, pluginRoot, pluginId }, hookIndex) => {
-      // Handle callback hooks
       if (hook.type === 'callback') {
         const callbackTimeoutMs = hook.timeout ? hook.timeout * 1000 : timeoutMs
         const { signal: abortSignal, cleanup } = createCombinedAbortSignal(
@@ -3082,8 +2892,6 @@ async function executeHooksOutsideREPL({
         }
       }
 
-      // Prompt and agent hooks run against a minimal ToolUseContext built
-      // from the caller's app state (see buildOutsideReplHookContext).
       if (hook.type === 'prompt' || hook.type === 'agent') {
         if (!hookToolUseContext) {
           return {
@@ -3162,7 +2970,6 @@ async function executeHooksOutsideREPL({
         }
       }
 
-      // Handle HTTP hooks (no toolUseContext needed - just HTTP POST).
       // execHttpHook handles its own timeout internally via hook.timeout or
       // DEFAULT_HTTP_HOOK_TIMEOUT_MS, so we pass signal directly.
       if (hook.type === 'http') {
@@ -3253,7 +3060,6 @@ async function executeHooksOutsideREPL({
         }
       }
 
-      // Handle command hooks
       const commandTimeoutMs = hook.timeout ? hook.timeout * 1000 : timeoutMs
       const { signal: abortSignal, cleanup } = createCombinedAbortSignal(
         signal,
@@ -3272,7 +3078,6 @@ async function executeHooksOutsideREPL({
           pluginId,
         )
 
-        // Clear timeout if hook completes
         cleanup?.()
 
         if (result.aborted) {
@@ -3289,10 +3094,8 @@ async function executeHooksOutsideREPL({
           `${hookName} [${hook.command}] completed with status ${result.status}`,
         )
 
-        // Parse JSON for any messages to print out.
         const { json, validationError } = parseHookOutput(result.stdout)
         if (validationError) {
-          // Validation error is logged via logForDebugging and returned in output
           throw new Error(validationError)
         }
         if (json && !isAsyncHookJSONOutput(json)) {
@@ -3302,7 +3105,6 @@ async function executeHooksOutsideREPL({
           )
         }
 
-        // Blocked if exit code 2 or JSON decision: 'block'
         const jsonBlocked =
           json &&
           !isAsyncHookJSONOutput(json) &&
@@ -3310,7 +3112,6 @@ async function executeHooksOutsideREPL({
           json.decision === 'block'
         const blocked = result.status === 2 || !!jsonBlocked
 
-        // For successful hooks (exit code 0), use stdout; for failed hooks, use stderr
         const output =
           result.status === 0 ? result.stdout || '' : result.stderr || ''
 
@@ -3334,7 +3135,6 @@ async function executeHooksOutsideREPL({
           systemMessage,
         }
       } catch (error) {
-        // Clean up on error
         cleanup?.()
 
         const errorMessage =
@@ -3353,7 +3153,6 @@ async function executeHooksOutsideREPL({
     },
   )
 
-  // Wait for all hooks to complete and collect results
   return await Promise.all(hookPromises)
 }
 
@@ -3436,17 +3235,6 @@ function outsideReplResultFromHookResult(
   }
 }
 
-/**
- * Execute pre-tool hooks if configured
- * @param toolName The name of the tool (e.g., 'Write', 'Edit', 'Bash')
- * @param toolUseID The ID of the tool use
- * @param toolInput The input that will be passed to the tool
- * @param permissionMode Optional permission mode from toolPermissionContext
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @param toolUseContext Optional ToolUseContext for prompt-based hooks
- * @returns Async generator that yields progress messages and returns blocking errors
- */
 export async function* executePreToolHooks<ToolInput>(
   toolName: string,
   toolUseID: string,
@@ -3491,18 +3279,6 @@ export async function* executePreToolHooks<ToolInput>(
   })
 }
 
-/**
- * Execute post-tool hooks if configured
- * @param toolName The name of the tool (e.g., 'Write', 'Edit', 'Bash')
- * @param toolUseID The ID of the tool use
- * @param toolInput The input that was passed to the tool
- * @param toolResponse The response from the tool
- * @param toolUseContext ToolUseContext for prompt-based hooks
- * @param permissionMode Optional permission mode from toolPermissionContext
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Async generator that yields progress messages and blocking errors for automated feedback
- */
 export async function* executePostToolHooks<ToolInput, ToolResponse>(
   toolName: string,
   toolUseID: string,
@@ -3532,19 +3308,6 @@ export async function* executePostToolHooks<ToolInput, ToolResponse>(
   })
 }
 
-/**
- * Execute post-tool-use-failure hooks if configured
- * @param toolName The name of the tool (e.g., 'Write', 'Edit', 'Bash')
- * @param toolUseID The ID of the tool use
- * @param toolInput The input that was passed to the tool
- * @param error The error message from the failed tool call
- * @param toolUseContext ToolUseContext for prompt-based hooks
- * @param isInterrupt Whether the tool was interrupted by user
- * @param permissionMode Optional permission mode from toolPermissionContext
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Async generator that yields progress messages and blocking errors
- */
 export async function* executePostToolUseFailureHooks<ToolInput>(
   toolName: string,
   toolUseID: string,
@@ -3617,12 +3380,6 @@ export async function* executePermissionDeniedHooks<ToolInput>(
   })
 }
 
-/**
- * Execute notification hooks if configured
- * @param notificationData The notification data to pass to hooks
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Promise that resolves when all hooks complete
- */
 export async function executeNotificationHooks(
   notificationData: {
     message: string
@@ -3682,16 +3439,6 @@ export async function executeStopFailureHooks(
   })
 }
 
-/**
- * Execute stop hooks if configured
- * @param toolUseContext ToolUseContext for prompt-based hooks
- * @param permissionMode permission mode from toolPermissionContext
- * @param signal AbortSignal to cancel hook execution
- * @param stopHookActive Whether this call is happening within another stop hook
- * @param isSubagent Whether the current execution context is a subagent
- * @param messages Optional conversation history for prompt/function hooks
- * @returns Async generator that yields progress messages and blocking errors
- */
 export async function* executeStopHooks(
   permissionMode?: string,
   signal?: AbortSignal,
@@ -3740,7 +3487,6 @@ export async function* executeStopHooks(
         last_assistant_message: lastAssistantText,
       }
 
-  // Trust check is now centralized in executeHooks()
   yield* executeHooks({
     hookInput,
     toolUseID: randomUUID(),
@@ -3752,13 +3498,6 @@ export async function* executeStopHooks(
   })
 }
 
-/**
- * Execute start hooks if configured
- * @param prompt The user prompt that will be passed to the tool
- * @param permissionMode Permission mode from toolPermissionContext
- * @param toolUseContext ToolUseContext for prompt-based hooks
- * @returns Async generator that yields progress messages and hook results
- */
 export async function* executeUserPromptSubmitHooks(
   prompt: string,
   permissionMode: string,
@@ -3790,16 +3529,6 @@ export async function* executeUserPromptSubmitHooks(
   })
 }
 
-/**
- * Execute session start hooks if configured
- * @param source The source of the session start (startup, resume, clear)
- * @param sessionId Optional The session id to use as hook input
- * @param agentType Optional The agent type (from --agent flag) running this session
- * @param model Optional The model being used for this session
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Async generator that yields progress messages and hook results
- */
 export async function* executeSessionStartHooks(
   source: 'startup' | 'resume' | 'clear' | 'compact',
   sessionId?: string,
@@ -3827,14 +3556,6 @@ export async function* executeSessionStartHooks(
   })
 }
 
-/**
- * Execute setup hooks if configured
- * @param trigger The trigger type ('init' or 'maintenance')
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @param forceSyncExecution If true, async hooks will not be backgrounded
- * @returns Async generator that yields progress messages and hook results
- */
 export async function* executeSetupHooks(
   trigger: 'init' | 'maintenance',
   signal?: AbortSignal,
@@ -3857,14 +3578,6 @@ export async function* executeSetupHooks(
   })
 }
 
-/**
- * Execute subagent start hooks if configured
- * @param agentId The unique identifier for the subagent
- * @param agentType The type/name of the subagent being started
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Async generator that yields progress messages and hook results
- */
 export async function* executeSubagentStartHooks(
   agentId: string,
   agentType: string,
@@ -3887,13 +3600,6 @@ export async function* executeSubagentStartHooks(
   })
 }
 
-/**
- * Execute pre-compact hooks if configured
- * @param compactData The compact data to pass to hooks
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Object with optional newCustomInstructions and userDisplayMessage
- */
 export async function executePreCompactHooks(
   compactData: {
     trigger: 'manual' | 'auto'
@@ -3923,12 +3629,10 @@ export async function executePreCompactHooks(
     return {}
   }
 
-  // Extract custom instructions from successful hooks with non-empty output
   const successfulOutputs = results
     .filter(result => result.succeeded && result.output.trim().length > 0)
     .map(result => result.output.trim())
 
-  // Build user display messages with command info
   const displayMessages: string[] = []
   for (const result of results) {
     if (result.succeeded) {
@@ -3960,13 +3664,6 @@ export async function executePreCompactHooks(
   }
 }
 
-/**
- * Execute post-compact hooks if configured
- * @param compactData The compact data to pass to hooks, including the summary
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Object with optional userDisplayMessage
- */
 export async function executePostCompactHooks(
   compactData: {
     trigger: 'manual' | 'auto'
@@ -4024,12 +3721,6 @@ export async function executePostCompactHooks(
   }
 }
 
-/**
- * Execute session end hooks if configured
- * @param reason The reason for ending the session
- * @param options Optional parameters including app state functions and signal
- * @returns Promise that resolves when all hooks complete
- */
 export async function executeSessionEndHooks(
   reason: ExitReason,
   options?: {
@@ -4069,7 +3760,6 @@ export async function executeSessionEndHooks(
     }
   }
 
-  // Clear session hooks after execution
   if (setAppState) {
     const sessionId = getSessionId()
     clearSessionHooks(setAppState, sessionId)
@@ -4077,18 +3767,8 @@ export async function executeSessionEndHooks(
 }
 
 /**
- * Execute permission request hooks if configured
- * These hooks are called when a permission dialog would be displayed to the user.
- * Hooks can approve or deny the permission request programmatically.
- * @param toolName The name of the tool requesting permission
- * @param toolUseID The ID of the tool use
- * @param toolInput The input that would be passed to the tool
- * @param toolUseContext ToolUseContext for the request
- * @param permissionMode Optional permission mode from toolPermissionContext
- * @param permissionSuggestions Optional permission suggestions (the "always allow" options)
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Async generator that yields progress messages and returns aggregated result
+ * Called when a permission dialog would be displayed to the user; hooks can
+ * approve or deny the request programmatically.
  */
 export async function* executePermissionRequestHooks<ToolInput>(
   toolName: string,
@@ -4134,13 +3814,8 @@ export type ConfigChangeSource =
   | 'skills'
 
 /**
- * Execute config change hooks when configuration files change during a session.
- * Fired by file watchers when settings, skills, or commands change on disk.
- * Enables auditing/logging of configuration changes.
- *
- * @param source The type of config that changed
- * @param filePath Optional path to the changed file
- * @param timeoutMs Optional timeout in milliseconds for hook execution
+ * Fired by file watchers when settings, skills, or commands change on disk
+ * during a session.
  */
 export async function executeConfigChangeHooks(
   source: ConfigChangeSource,
@@ -4331,7 +4006,6 @@ function parseElicitationHookOutput(
     return {}
   }
 
-  // Try to parse JSON output for structured elicitation response
   const trimmed = result.output.trim()
   if (!trimmed.startsWith('{')) {
     return {}
@@ -4499,20 +4173,12 @@ export async function executeElicitationResultHooks({
   return { elicitationResultResponse, blockingError }
 }
 
-/**
- * Execute status line command if configured
- * @param statusLineInput The structured status input that will be converted to JSON
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns The status line text to display, or undefined if no command configured
- */
 export async function executeStatusLineCommand(
   statusLineInput: StatusLineCommandInput,
   signal?: AbortSignal,
-  timeoutMs: number = 5000, // Short timeout for status line
+  timeoutMs: number = 5000,
   logResult: boolean = false,
 ): Promise<string | undefined> {
-  // Check if all hooks (including statusLine) are disabled
   if (areAllHooksDisabled()) {
     return undefined
   }
@@ -4540,11 +4206,9 @@ export async function executeStatusLineCommand(
     return undefined
   }
 
-  // Use provided signal or create a default one
   const abortSignal = signal || AbortSignal.timeout(timeoutMs)
 
   try {
-    // Convert status input to JSON
     const jsonInput = jsonStringify(statusLineInput)
 
     const result = await execCommandHook(
@@ -4560,9 +4224,7 @@ export async function executeStatusLineCommand(
       return undefined
     }
 
-    // For successful hooks (exit code 0), use stdout
     if (result.status === 0) {
-      // Trim and split output into lines, then join with newlines
       const output = result.stdout
         .trim()
         .split('\n')
@@ -4591,19 +4253,11 @@ export async function executeStatusLineCommand(
   }
 }
 
-/**
- * Execute file suggestion command if configured
- * @param fileSuggestionInput The structured input that will be converted to JSON
- * @param signal Optional AbortSignal to cancel hook execution
- * @param timeoutMs Optional timeout in milliseconds for hook execution
- * @returns Array of file paths, or empty array if no command configured
- */
 export async function executeFileSuggestionCommand(
   fileSuggestionInput: FileSuggestionCommandInput,
   signal?: AbortSignal,
-  timeoutMs: number = 5000, // Short timeout for typeahead suggestions
+  timeoutMs: number = 5000,
 ): Promise<string[]> {
-  // Check if all hooks are disabled
   if (areAllHooksDisabled()) {
     return []
   }
@@ -4623,7 +4277,6 @@ export async function executeFileSuggestionCommand(
     return []
   }
 
-  // Use provided signal or create a default one
   const abortSignal = signal || AbortSignal.timeout(timeoutMs)
 
   try {
@@ -4679,7 +4332,6 @@ async function executeFunctionHook({
   })
 
   try {
-    // Check if already aborted
     if (abortSignal.aborted) {
       cleanup()
       return {
@@ -4688,13 +4340,10 @@ async function executeFunctionHook({
       }
     }
 
-    // Execute callback with abort signal
     const passed = await new Promise<boolean>((resolve, reject) => {
-      // Handle abort signal
       const onAbort = () => reject(new Error('Function hook cancelled'))
       abortSignal.addEventListener('abort', onAbort)
 
-      // Execute callback
       Promise.resolve(hook.callback(messages, abortSignal))
         .then(result => {
           abortSignal.removeEventListener('abort', onAbort)
@@ -4725,7 +4374,6 @@ async function executeFunctionHook({
   } catch (error) {
     cleanup()
 
-    // Handle cancellation
     if (
       error instanceof Error &&
       (error.message === 'Function hook cancelled' ||
@@ -4737,7 +4385,6 @@ async function executeFunctionHook({
       }
     }
 
-    // Log for monitoring
     logError(error)
     return {
       message: createAttachmentMessage({
@@ -4777,7 +4424,6 @@ async function executeHookCallback({
   pluginRoot?: string
   pluginId?: string
 }): Promise<HookResult> {
-  // Create context for callbacks that need state access
   const context = toolUseContext
     ? {
         getAppState: toolUseContext.getAppState,
@@ -4809,7 +4455,6 @@ async function executeHookCallback({
     toolUseID,
     hookEvent,
     expectedHookEvent: hookEvent,
-    // Callbacks don't have stdout/stderr/exitCode
     stdout: undefined,
     stderr: undefined,
     exitCode: undefined,
@@ -4865,7 +4510,6 @@ export async function executeWorktreeCreateHook(
     timeoutMs: TOOL_HOOK_EXECUTION_TIMEOUT_MS,
   })
 
-  // Find the first successful result with non-empty output
   const successfulResult = results.find(
     r => r.succeeded && r.output.trim().length > 0,
   )
@@ -4883,13 +4527,7 @@ export async function executeWorktreeCreateHook(
   return { worktreePath }
 }
 
-/**
- * Execute WorktreeRemove hooks if configured.
- * Returns true if hooks were configured and ran, false if no hooks are configured.
- *
- * Checks both settings-file hooks (getHooksConfigFromSnapshot) and registered
- * hooks (plugin hooks + SDK callback hooks via registerHookCallbacks).
- */
+/** Returns true if hooks were configured and ran, false if none are configured. */
 export async function executeWorktreeRemoveHook(
   worktreePath: string,
 ): Promise<boolean> {

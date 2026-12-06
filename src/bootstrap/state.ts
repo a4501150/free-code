@@ -1254,6 +1254,7 @@ export function addToInMemoryErrorLog(errorInfo: {
 }): void {
   const MAX_IN_MEMORY_ERRORS = 100
   if (S().inMemoryErrorLog.length >= MAX_IN_MEMORY_ERRORS) {
+    S().inMemoryErrorLog.shift()
   }
   S().inMemoryErrorLog.push(errorInfo)
 }

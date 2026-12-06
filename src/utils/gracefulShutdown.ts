@@ -103,9 +103,7 @@ function cleanupTerminalModes(): void {
     writeSync(1, DISABLE_KITTY_KEYBOARD)
     // Disable focus events (DECSET 1004)
     writeSync(1, DFE)
-    // Disable bracketed paste mode
     writeSync(1, DBP)
-    // Show cursor
     writeSync(1, SHOW_CURSOR)
     // Clear iTerm2 progress bar - prevents lingering progress indicator
     // that can cause bell sounds when returning to the terminal tab
@@ -130,16 +128,11 @@ function cleanupTerminalModes(): void {
 
 let resumeHintPrinted = false
 
-/**
- * Print a hint about how to resume the session.
- * Only shown for interactive sessions with persistence enabled.
- */
 function printResumeHint(): void {
   // Only print once (failsafe timer may call this again after normal shutdown)
   if (resumeHintPrinted) {
     return
   }
-  // Only show with TTY, interactive sessions, and persistence
   if (
     process.stdout.isTTY &&
     getIsInteractive() &&
@@ -153,10 +146,8 @@ function printResumeHint(): void {
       }
       const customTitle = getCurrentSessionTitle(sessionId)
 
-      // Use custom title if available, otherwise fall back to session ID
       let resumeArg: string
       if (customTitle) {
-        // Wrap in double quotes, escape backslashes first then quotes
         const escaped = customTitle.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
         resumeArg = `"${escaped}"`
       } else {
@@ -170,9 +161,7 @@ function printResumeHint(): void {
         ),
       )
       resumeHintPrinted = true
-    } catch {
-      // Ignore write errors
-    }
+    } catch {}
   }
 }
 /* eslint-enable custom-rules/no-sync-fs */
@@ -184,7 +173,6 @@ function printResumeHint(): void {
  * In that case, fall back to SIGKILL which always works.
  */
 function forceExit(exitCode: number): never {
-  // Clear failsafe timer since we're exiting now
   if (failsafeTimer !== undefined) {
     clearTimeout(failsafeTimer)
     failsafeTimer = undefined
@@ -211,7 +199,6 @@ function forceExit(exitCode: number): never {
     if ((process.env.NODE_ENV as string) === 'test') {
       throw e
     }
-    // Fall back to SIGKILL which doesn't try to flush anything.
     process.kill(process.pid, 'SIGKILL')
   }
   // In tests, process.exit may be mocked to return instead of exiting.
@@ -219,14 +206,9 @@ function forceExit(exitCode: number): never {
   if ((process.env.NODE_ENV as string) !== 'test') {
     throw new Error('unreachable')
   }
-  // TypeScript trick: cast to never since we know this only happens in tests
-  // where the mock returns instead of exiting
   return undefined as never
 }
 
-/**
- * Set up global signal handlers for graceful shutdown
- */
 export const setupGracefulShutdown = memoize(() => {
   // Work around a Bun bug where process.removeListener(sig, fn) resets the
   // kernel sigaction for that signal even when other JS listeners remain —
@@ -284,8 +266,8 @@ export const setupGracefulShutdown = memoize(() => {
           })
           void gracefulShutdown(129)
         }
-      }, 30_000) // Check every 30 seconds
-      orphanCheckInterval.unref() // Don't keep process alive just for this check
+      }, 30_000)
+      orphanCheckInterval.unref()
     }
   }
 
@@ -298,7 +280,6 @@ export const setupGracefulShutdown = memoize(() => {
     })
   })
 
-  // Log unhandled promise rejections for container observability and analytics
   process.on('unhandledRejection', reason => {
     const errorName =
       reason instanceof Error
@@ -348,12 +329,10 @@ let failsafeTimer: ReturnType<typeof setTimeout> | undefined
 let orphanCheckInterval: ReturnType<typeof setInterval> | undefined
 let pendingShutdown: Promise<void> | undefined
 
-/** Check if graceful shutdown is in progress */
 export function isShuttingDown(): boolean {
   return shutdownInProgress
 }
 
-// Graceful shutdown function that drains the event loop
 export async function gracefulShutdown(
   exitCode = 0,
   reason: ExitReason = 'other',
@@ -371,7 +350,7 @@ export async function gracefulShutdown(
 
   // Resolve the SessionEnd hook budget before arming the failsafe so the
   // failsafe can scale with it. Without this, a user-configured 10s hook
-  // budget is silently truncated by the 5s failsafe (gh-32712 follow-up).
+  // budget is silently truncated by the 5s failsafe.
   const sessionEndTimeoutMs = getSessionEndHookTimeoutMs()
 
   // Failsafe: guarantee process exits even if cleanup hangs (e.g., MCP connections).
@@ -388,7 +367,6 @@ export async function gracefulShutdown(
   )
   failsafeTimer.unref()
 
-  // Set the exit code that will be used when process naturally exits
   process.exitCode = exitCode
 
   // Exit alt screen and print resume hint FIRST, before any async operations.
@@ -408,9 +386,7 @@ export async function gracefulShutdown(
     const cleanupPromise = (async () => {
       try {
         await runCleanupFunctions()
-      } catch {
-        // Silently ignore cleanup errors
-      }
+      } catch {}
     })()
 
     await Promise.race([
@@ -425,7 +401,6 @@ export async function gracefulShutdown(
     ])
     clearTimeout(cleanupTimeoutId)
   } catch {
-    // Silently handle timeout and other errors
     clearTimeout(cleanupTimeoutId)
   }
 
@@ -438,16 +413,11 @@ export async function gracefulShutdown(
       signal: AbortSignal.timeout(sessionEndTimeoutMs),
       timeoutMs: sessionEndTimeoutMs,
     })
-  } catch {
-    // Ignore SessionEnd hook exceptions (including AbortError on timeout)
-  }
+  } catch {}
 
-  // Log startup perf before analytics shutdown flushes/cancels timers
   try {
     profileReport()
-  } catch {
-    // Ignore profiling errors during shutdown
-  }
+  } catch {}
 
   if (options?.finalMessage) {
     try {

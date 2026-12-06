@@ -87,11 +87,9 @@ async function loadAgentFromFile(
     const baseAgentName =
       (frontmatter.name as string) || basename(filePath).replace(/\.md$/, '')
 
-    // Apply namespace prefixing like we do for commands
     const nameParts = [pluginName, ...namespace, baseAgentName]
     const agentType = nameParts.join(':')
 
-    // Parse agent metadata from frontmatter
     const whenToUse =
       coerceDescriptionToString(frontmatter.description, agentType) ??
       coerceDescriptionToString(frontmatter['when-to-use'], agentType) ??
@@ -131,7 +129,6 @@ async function loadAgentFromFile(
       )
     }
 
-    // Parse memory scope
     const memoryRaw = frontmatter.memory as string | undefined
     let memory: AgentMemoryScope | undefined
     if (memoryRaw !== undefined) {
@@ -151,7 +148,6 @@ async function loadAgentFromFile(
       memory = undefined
     }
 
-    // Parse isolation mode
     const isolationRaw = frontmatter.isolation as string | undefined
     let isolation: 'worktree' | undefined =
       isolationRaw === 'worktree' ? ('worktree' as const) : undefined
@@ -163,7 +159,6 @@ async function loadAgentFromFile(
       isolation = undefined
     }
 
-    // Parse effort (string level or integer)
     const effortRaw = frontmatter.effort
     const effort =
       effortRaw !== undefined ? parseEffortValue(effortRaw) : undefined
@@ -180,7 +175,7 @@ async function loadAgentFromFile(
     // where the user explicitly wrote the frontmatter. (Note: plugins can
     // still ship hooks and MCP servers at the manifest level — that's the
     // install-time trust boundary. Per-agent declarations would let a single
-    // agent file buried in agents/ silently add them.) See PR #22558 review.
+    // agent file buried in agents/ silently add them.)
     for (const field of ['permissionMode', 'hooks', 'mcpServers'] as const) {
       if (frontmatter[field] !== undefined) {
         logForDebugging(
@@ -190,7 +185,6 @@ async function loadAgentFromFile(
       }
     }
 
-    // Parse maxTurns
     const maxTurnsRaw = frontmatter.maxTurns
     const maxTurns = parsePositiveIntFromFrontmatter(maxTurnsRaw)
     if (maxTurnsRaw !== undefined && maxTurns === undefined) {
@@ -199,7 +193,6 @@ async function loadAgentFromFile(
       )
     }
 
-    // Parse disallowedTools
     const disallowedTools =
       frontmatter.disallowedTools !== undefined
         ? parseAgentToolsFromFrontmatter(frontmatter.disallowedTools)
@@ -253,7 +246,6 @@ async function loadAgentFromFile(
 
 export const loadPluginAgents = memoize(
   async (): Promise<AgentDefinition[]> => {
-    // Only load agents from enabled plugins
     const { enabled, errors } = await loadAllPluginsCacheOnly()
 
     if (errors.length > 0) {
@@ -269,7 +261,6 @@ export const loadPluginAgents = memoize(
         const loadedPaths = new Set<string>()
         const pluginAgents: AgentDefinition[] = []
 
-        // Load agents from default agents directory
         if (plugin.agentsPath) {
           try {
             const agents = await loadAgentsFromDirectory(
@@ -295,7 +286,6 @@ export const loadPluginAgents = memoize(
           }
         }
 
-        // Load agents from additional paths specified in manifest
         if (plugin.agentsPaths) {
           // Process all agentsPaths in parallel. isDuplicatePath is synchronous
           // (check-and-add), so concurrent access to loadedPaths is safe.
@@ -307,7 +297,6 @@ export const loadPluginAgents = memoize(
                   const stats = await fs.stat(agentPath)
 
                   if (stats.isDirectory()) {
-                    // Load all .md files from directory
                     const agents = await loadAgentsFromDirectory(
                       agentPath,
                       plugin.name,
@@ -324,7 +313,6 @@ export const loadPluginAgents = memoize(
                     }
                     return agents
                   } else if (stats.isFile() && agentPath.endsWith('.md')) {
-                    // Load single agent file
                     const agent = await loadAgentFromFile(
                       agentPath,
                       plugin.name,

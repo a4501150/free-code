@@ -103,12 +103,10 @@ export function usePermissionExplainerUI(
   const [promise, setPromise] =
     useState<Promise<PermissionExplanationType | null> | null>(null)
 
-  // Use keybinding for ctrl+e toggle (configurable via keybindings.json)
   useKeybinding(
     'confirm:toggleExplanation',
     () => {
       if (!visible) {
-        // Only create the promise on first toggle (lazy loading)
         if (!promise) {
           setPromise(createExplanationPromise(props))
         }

@@ -39,7 +39,6 @@ export function isHookEqual(
 ): boolean {
   if (a.type !== b.type) return false
 
-  // Use switch for exhaustive type checking
   // Note: We only compare command/prompt content, not timeout
   // `if` is part of identity: same command with different `if` conditions
   // are distinct hooks (e.g., setup.sh if=Bash(git *) vs if=Bash(npm *)).
@@ -62,16 +61,13 @@ export function isHookEqual(
     case 'http':
       return b.type === 'http' && a.url === b.url && sameIf(a, b)
     case 'function':
-      // Function hooks can't be compared (no stable identifier)
       return false
   }
 }
 
-/** Get the display text for a hook */
 export function getHookDisplayText(
   hook: HookCommand | { type: 'callback' | 'function'; statusMessage?: string },
 ): string {
-  // Return custom status message if provided
   if ('statusMessage' in hook && hook.statusMessage) {
     return hook.statusMessage
   }
@@ -95,7 +91,6 @@ export function getHookDisplayText(
 export function getAllHooks(appState: AppState): IndividualHookConfig[] {
   const hooks: IndividualHookConfig[] = []
 
-  // Get hooks from all editable sources
   const sources = [
     'userSettings',
     'projectSettings',
@@ -136,7 +131,6 @@ export function getAllHooks(appState: AppState): IndividualHookConfig[] {
     }
   }
 
-  // Get session hooks
   const sessionId = getSessionId()
   const sessionHooks = getSessionHooks(appState, sessionId)
   for (const [event, matchers] of sessionHooks.entries()) {
@@ -259,7 +253,6 @@ export function sortMatchersByPriority(
       return aHighestPriority - bHighestPriority
     }
 
-    // If same priority, sort by matcher name
     return a.localeCompare(b)
   })
 }

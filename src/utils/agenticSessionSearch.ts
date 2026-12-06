@@ -7,7 +7,6 @@ import { isLiteLog, loadFullLog } from './sessionStorage.js'
 import { sideQuery } from './sideQuery.js'
 import { jsonParse } from './slowOperations.js'
 
-// Limits for transcript extraction
 const MAX_TRANSCRIPT_CHARS = 2000 // Max chars of transcript per session
 const MAX_MESSAGES_TO_SCAN = 100 // Max messages to scan from start/end
 const MAX_SESSIONS_TO_SEARCH = 100 // Max sessions to send to the API
@@ -51,9 +50,6 @@ type AgenticSearchResult = {
   relevant_indices: number[]
 }
 
-/**
- * Extracts searchable text content from a message.
- */
 function extractMessageText(message: SerializedMessage): string {
   if (message.type !== 'user' && message.type !== 'assistant') {
     return ''
@@ -80,9 +76,6 @@ function extractMessageText(message: SerializedMessage): string {
   return ''
 }
 
-/**
- * Extracts a truncated transcript from session messages.
- */
 function extractTranscript(messages: SerializedMessage[]): string {
   if (messages.length === 0) return ''
 
@@ -107,30 +100,21 @@ function extractTranscript(messages: SerializedMessage[]): string {
     : text
 }
 
-/**
- * Checks if a log contains the query term in any searchable field.
- */
 function logContainsQuery(log: LogOption, queryLower: string): boolean {
-  // Check title
   const title = getLogDisplayTitle(log).toLowerCase()
   if (title.includes(queryLower)) return true
 
-  // Check custom title
   if (log.customTitle?.toLowerCase().includes(queryLower)) return true
 
-  // Check tag
   if (log.tag?.toLowerCase().includes(queryLower)) return true
 
-  // Check branch
   if (log.gitBranch?.toLowerCase().includes(queryLower)) return true
 
-  // Check summary
   if (log.summary?.toLowerCase().includes(queryLower)) return true
 
-  // Check first prompt
   if (log.firstPrompt?.toLowerCase().includes(queryLower)) return true
 
-  // Check transcript (more expensive, do last)
+  // Transcript (more expensive, do last)
   if (log.messages && log.messages.length > 0) {
     const transcript = extractTranscript(log.messages).toLowerCase()
     if (transcript.includes(queryLower)) return true
@@ -139,10 +123,6 @@ function logContainsQuery(log: LogOption, queryLower: string): boolean {
   return false
 }
 
-/**
- * Performs an agentic search using Claude to find relevant sessions
- * based on semantic understanding of the query.
- */
 export async function agenticSessionSearch(
   query: string,
   logs: LogOption[],
@@ -174,13 +154,11 @@ export async function agenticSessionSearch(
     ]
   }
 
-  // Debug: log what data we have
   logForDebugging(
     `Agentic search: ${logsToSearch.length}/${logs.length} logs, query="${query}", ` +
       `matching: ${matchingLogs.length}, with messages: ${count(logsToSearch, l => l.messages?.length > 0)}`,
   )
 
-  // Load full logs for lite logs to get transcript content
   const logsWithTranscriptsPromises = logsToSearch.map(async log => {
     if (isLiteLog(log)) {
       try {
@@ -204,36 +182,29 @@ export async function agenticSessionSearch(
     .map((log, index) => {
       const parts: string[] = [`${index}:`]
 
-      // Title (display title, may be custom or from first prompt)
       const displayTitle = getLogDisplayTitle(log)
       parts.push(displayTitle)
 
-      // Custom title if different from display title
       if (log.customTitle && log.customTitle !== displayTitle) {
         parts.push(`[custom title: ${log.customTitle}]`)
       }
 
-      // Tag
       if (log.tag) {
         parts.push(`[tag: ${log.tag}]`)
       }
 
-      // Git branch
       if (log.gitBranch) {
         parts.push(`[branch: ${log.gitBranch}]`)
       }
 
-      // Summary
       if (log.summary) {
         parts.push(`- Summary: ${log.summary}`)
       }
 
-      // First prompt content (truncated)
       if (log.firstPrompt && log.firstPrompt !== 'No prompt') {
         parts.push(`- First message: ${log.firstPrompt.slice(0, 300)}`)
       }
 
-      // Transcript excerpt (if messages are available)
       if (log.messages && log.messages.length > 0) {
         const transcript = extractTranscript(log.messages)
         if (transcript) {
@@ -252,7 +223,6 @@ Search query: "${query}"
 
 Find the sessions that are most relevant to this query.`
 
-  // Debug: log first part of the session list
   logForDebugging(
     `Agentic search prompt (first 500 chars): ${userMessage.slice(0, 500)}...`,
   )
@@ -269,17 +239,14 @@ Find the sessions that are most relevant to this query.`
       querySource: 'session_search',
     })
 
-    // Extract the text content from the response
     const textContent = response.content.find(block => block.type === 'text')
     if (!textContent || textContent.type !== 'text') {
       logForDebugging('No text content in agentic search response')
       return []
     }
 
-    // Debug: log the response
     logForDebugging(`Agentic search response: ${textContent.text}`)
 
-    // Parse the JSON response
     const jsonMatch = textContent.text.match(/\{[\s\S]*\}/)
     if (!jsonMatch) {
       logForDebugging('Could not find JSON in agentic search response')

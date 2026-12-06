@@ -1,12 +1,3 @@
-/**
- * Shared permission rule matching utilities for shell tools.
- *
- * Extracts common logic for:
- * - Parsing permission rules (exact, prefix, wildcard)
- * - Matching commands against rules
- * - Generating permission suggestions
- */
-
 import type { PermissionUpdate } from './PermissionUpdateSchema.js'
 
 // Null-byte sentinel placeholders for wildcard pattern escaping — module-level
@@ -19,9 +10,6 @@ const ESCAPED_BACKSLASH_PLACEHOLDER_RE = new RegExp(
   'g',
 )
 
-/**
- * Parsed permission rule discriminated union.
- */
 export type ShellPermissionRule =
   | {
       type: 'exact'
@@ -61,14 +49,12 @@ export function hasWildcards(pattern: string): boolean {
   // or if it's preceded by an even number of backslashes (escaped backslashes)
   for (let i = 0; i < pattern.length; i++) {
     if (pattern[i] === '*') {
-      // Count backslashes before this asterisk
       let backslashCount = 0
       let j = i - 1
       while (j >= 0 && pattern[j] === '\\') {
         backslashCount++
         j--
       }
-      // If even number of backslashes (including 0), the asterisk is unescaped
       if (backslashCount % 2 === 0) {
         return true
       }
@@ -92,26 +78,21 @@ export function matchWildcardPattern(
   command: string,
   caseInsensitive = false,
 ): boolean {
-  // Trim leading/trailing whitespace from pattern
   const trimmedPattern = pattern.trim()
 
-  // Process the pattern to handle escape sequences: \* and \\
   let processed = ''
   let i = 0
 
   while (i < trimmedPattern.length) {
     const char = trimmedPattern[i]
 
-    // Handle escape sequences
     if (char === '\\' && i + 1 < trimmedPattern.length) {
       const nextChar = trimmedPattern[i + 1]
       if (nextChar === '*') {
-        // \* -> literal asterisk placeholder
         processed += ESCAPED_STAR_PLACEHOLDER
         i += 2
         continue
       } else if (nextChar === '\\') {
-        // \\ -> literal backslash placeholder
         processed += ESCAPED_BACKSLASH_PLACEHOLDER
         i += 2
         continue
@@ -153,9 +134,6 @@ export function matchWildcardPattern(
   return regex.test(command)
 }
 
-/**
- * Parse a permission rule string into a structured rule object.
- */
 export function parsePermissionRule(
   permissionRule: string,
 ): ShellPermissionRule {
@@ -168,7 +146,6 @@ export function parsePermissionRule(
     }
   }
 
-  // Check for new wildcard syntax (contains * but not :* at end)
   if (hasWildcards(permissionRule)) {
     return {
       type: 'wildcard',
@@ -176,16 +153,12 @@ export function parsePermissionRule(
     }
   }
 
-  // Otherwise, it's an exact match
   return {
     type: 'exact',
     command: permissionRule,
   }
 }
 
-/**
- * Generate permission update suggestion for an exact command match.
- */
 export function suggestionForExactCommand(
   toolName: string,
   command: string,
@@ -205,9 +178,6 @@ export function suggestionForExactCommand(
   ]
 }
 
-/**
- * Generate permission update suggestion for a prefix match.
- */
 export function suggestionForPrefix(
   toolName: string,
   prefix: string,

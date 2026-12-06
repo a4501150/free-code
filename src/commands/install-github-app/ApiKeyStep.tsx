@@ -36,10 +36,8 @@ export function ApiKeyStep({
 
   const handlePrevious = useCallback(() => {
     if (selectedOption === 'new' && onCreateOAuthToken) {
-      // From 'new' go up to 'oauth'
       onSelectOption?.('oauth')
     } else if (selectedOption === 'oauth' && existingApiKey) {
-      // From 'oauth' go up to 'existing' (only if it exists)
       onSelectOption?.('existing')
       onToggleUseExistingKey(true)
     }
@@ -53,11 +51,9 @@ export function ApiKeyStep({
 
   const handleNext = useCallback(() => {
     if (selectedOption === 'existing') {
-      // From 'existing' go down to 'oauth' (if available) or 'new'
       onSelectOption?.(onCreateOAuthToken ? 'oauth' : 'new')
       onToggleUseExistingKey(false)
     } else if (selectedOption === 'oauth') {
-      // From 'oauth' go down to 'new'
       onSelectOption?.('new')
     }
   }, [

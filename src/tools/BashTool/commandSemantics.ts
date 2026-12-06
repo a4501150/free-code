@@ -25,9 +25,6 @@ const DEFAULT_SEMANTIC: CommandSemantic = (exitCode, _stdout, _stderr) => ({
     exitCode !== 0 ? `Command failed with exit code ${exitCode}` : undefined,
 })
 
-/**
- * Command-specific semantics
- */
 const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
   // grep: 0=matches found, 1=no matches, 2+=error
   [
@@ -88,9 +85,6 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
   // so we use default semantics
 ])
 
-/**
- * Get the semantic interpretation for a command
- */
 function getCommandSemantic(command: string): CommandSemantic {
   // Extract the base command (first word, handling pipes)
   const baseCommand = heuristicallyExtractBaseCommand(command)
@@ -98,9 +92,6 @@ function getCommandSemantic(command: string): CommandSemantic {
   return semantic !== undefined ? semantic : DEFAULT_SEMANTIC
 }
 
-/**
- * Extract just the command name (first word) from a single command string.
- */
 function extractBaseCommand(command: string): string {
   return command.trim().split(/\s+/)[0] || ''
 }
@@ -118,9 +109,6 @@ function heuristicallyExtractBaseCommand(command: string): string {
   return extractBaseCommand(lastCommand)
 }
 
-/**
- * Interpret command result based on semantic rules
- */
 export function interpretCommandResult(
   command: string,
   exitCode: number,

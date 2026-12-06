@@ -48,9 +48,6 @@ import { isWorktreeModeEnabled } from './utils/worktreeModeEnabled.js'
 const getPowerShellTool = () =>
   isPowerShellToolEnabled() ? powerShellMod.PowerShellTool : null
 
-/**
- * Predefined tool presets that can be used with --tools flag
- */
 export const TOOL_PRESETS = ['default'] as const
 
 export type ToolPreset = (typeof TOOL_PRESETS)[number]
@@ -145,7 +142,6 @@ export const getTools = (permissionContext: ToolPermissionContext): Tools => {
 
   const tools = getAllBaseTools().filter(tool => !specialTools.has(tool.name))
 
-  // Filter out tools that are denied by the deny rules
   let allowedTools = filterToolsByDenyRules(tools, permissionContext)
 
   const isEnabled = allowedTools.map(_ => _.isEnabled())

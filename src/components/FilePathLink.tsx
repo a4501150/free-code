@@ -3,7 +3,6 @@ import { pathToFileURL } from 'url'
 import Link from '../ink/components/Link.js'
 
 type Props = {
-  /** The absolute file path */
   filePath: string
   /** Optional display text (defaults to filePath) */
   children?: React.ReactNode

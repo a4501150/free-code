@@ -20,10 +20,6 @@ export function collapseHomePath(path: string): string {
   return path
 }
 
-/**
- * Formats a byte count to a human-readable string (KB, MB, GB).
- * @example formatFileSize(1536) → "1.5KB"
- */
 export function formatFileSize(sizeInBytes: number): string {
   const kb = sizeInBytes / 1024
   if (kb < 1) {
@@ -54,11 +50,9 @@ export function formatDuration(
   options?: { hideTrailingZeros?: boolean; mostSignificantOnly?: boolean },
 ): string {
   if (ms < 60000) {
-    // Special case for 0
     if (ms === 0) {
       return '0s'
     }
-    // For durations < 1s, show 1 decimal place (e.g., 0.5s)
     if (ms < 1) {
       const s = (ms / 1000).toFixed(1)
       return `${s}s`
@@ -175,10 +169,8 @@ export function formatRelativeTime(
 ): string {
   const { style = 'narrow', numeric = 'always', now = new Date() } = options
   const diffInMs = date.getTime() - now.getTime()
-  // Use Math.trunc to truncate towards zero for both positive and negative values
   const diffInSeconds = Math.trunc(diffInMs / 1000)
 
-  // Define time intervals with custom short units
   const intervals = [
     { unit: 'year', seconds: 31536000, shortUnit: 'y' },
     { unit: 'month', seconds: 2592000, shortUnit: 'mo' },
@@ -189,11 +181,9 @@ export function formatRelativeTime(
     { unit: 'second', seconds: 1, shortUnit: 's' },
   ] as const
 
-  // Find the appropriate unit
   for (const { unit, seconds: intervalSeconds, shortUnit } of intervals) {
     if (Math.abs(diffInSeconds) >= intervalSeconds) {
       const value = Math.trunc(diffInSeconds / intervalSeconds)
-      // For short style, use custom format
       if (style === 'narrow') {
         return diffInSeconds < 0
           ? `${Math.abs(value)}${shortUnit} ago`
@@ -204,7 +194,6 @@ export function formatRelativeTime(
     }
   }
 
-  // For values less than 1 second
   if (style === 'narrow') {
     return diffInSeconds <= 0 ? '0s ago' : 'in 0s'
   }
@@ -225,9 +214,6 @@ export function formatRelativeTimeAgo(
   return formatRelativeTime(date, { ...restOptions, numeric: 'always', now })
 }
 
-/**
- * Formats log metadata for display (time, size or message count, branch, tag, PR)
- */
 export function formatLogMetadata(log: {
   modified: Date
   messageCount: number
@@ -274,12 +260,9 @@ export function formatResetTime(
   const now = new Date()
   const minutes = date.getMinutes()
 
-  // Calculate hours until reset
   const hoursUntilReset = (date.getTime() - now.getTime()) / (1000 * 60 * 60)
 
-  // If reset is more than 24 hours away, show the date as well
   if (hoursUntilReset > 24) {
-    // Show date and time for resets more than a day away
     const dateOptions: Intl.DateTimeFormatOptions = {
       month: 'short',
       day: 'numeric',
@@ -288,28 +271,24 @@ export function formatResetTime(
       hour12: showTime ? true : undefined,
     }
 
-    // Add year if it's not the current year
     if (date.getFullYear() !== now.getFullYear()) {
       dateOptions.year = 'numeric'
     }
 
     const dateString = date.toLocaleString('en-US', dateOptions)
 
-    // Remove the space before AM/PM and make it lowercase
     return (
       dateString.replace(/ ([AP]M)/i, (_match, ampm) => ampm.toLowerCase()) +
       (showTimezone ? ` (${getTimeZone()})` : '')
     )
   }
 
-  // For resets within 24 hours, show just the time (existing behavior)
   const timeString = date.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: minutes === 0 ? undefined : '2-digit',
     hour12: true,
   })
 
-  // Remove the space before AM/PM and make it lowercase, then add timezone
   return (
     timeString.replace(/ ([AP]M)/i, (_match, ampm) => ampm.toLowerCase()) +
     (showTimezone ? ` (${getTimeZone()})` : '')

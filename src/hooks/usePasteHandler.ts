@@ -136,7 +136,6 @@ export function usePasteHandler({
                   pastedText,
                 )
 
-              // Process all image paths
               void Promise.all(
                 imagePaths.map(imagePath => tryReadImageFromPath(imagePath)),
               )
@@ -146,7 +145,6 @@ export function usePasteHandler({
                   )
 
                   if (validImages.length > 0) {
-                    // Successfully read at least one image
                     for (const imageData of validImages) {
                       const filename = basename(imageData.path)
                       onImagePaste(
@@ -193,11 +191,9 @@ export function usePasteHandler({
               return { chunks: [], timeoutId: null }
             }
 
-            // Handle regular paste
             if (onPaste) {
               onPaste(pastedText)
             }
-            // Reset isPasting state after paste is complete
             setIsPasting(false)
             return { chunks: [], timeoutId: null }
           })
@@ -226,7 +222,6 @@ export function usePasteHandler({
     // The keypress parser sets isPasted=true for content within bracketed paste.
     const isFromPaste = event.keypress.isPasted
 
-    // If this is pasted content, set isPasting state for UI feedback
     if (isFromPaste) {
       setIsPasting(true)
     }
@@ -260,12 +255,10 @@ export function usePasteHandler({
     // with empty input.
     if (isFromPaste && input.length === 0 && isMacOS && onImagePaste) {
       checkClipboardForImage()
-      // Reset isPasting since there's no text content to process
       setIsPasting(false)
       return
     }
 
-    // Check if we should handle as paste (from bracketed paste, large input, or continuation)
     const shouldHandleAsPaste =
       onPaste &&
       (input.length > PASTE_THRESHOLD ||

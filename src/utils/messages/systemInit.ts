@@ -48,7 +48,6 @@ export function buildSystemInitMessage(inputs: SystemInitInputs): SDKMessage {
     slash_commands: inputs.commands
       .filter(c => c.userInvocable !== false)
       .map(c => c.name),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     apiKeySource: getAnthropicApiKeyWithSource().source as any,
     betas: getSdkBetas(),
     claude_code_version: MACRO.VERSION,

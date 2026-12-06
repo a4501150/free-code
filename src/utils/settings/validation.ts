@@ -46,27 +46,18 @@ function isTooSmallIssue(issue: ZodIssue): issue is ZodIssue & {
 export type FieldPath = string
 
 export type ValidationError = {
-  /** Relative file path */
   file?: string
-  /** Field path in dot notation */
   path: FieldPath
-  /** Human-readable error message */
   message: string
-  /** Expected value or type */
   expected?: string
-  /** The actual invalid value that was provided */
   invalidValue?: unknown
-  /** Suggestion for fixing the error */
   suggestion?: string
-  /** Link to relevant documentation */
   docLink?: string
   /** MCP-specific metadata - only present for MCP configuration errors */
   mcpErrorMetadata?: {
-    /** Which configuration scope this error came from */
     scope: ConfigScope
     /** The server name if error is specific to a server */
     serverName?: string
-    /** Severity of the error */
     severity?: 'fatal' | 'warning'
   }
 }
@@ -76,12 +67,6 @@ export type SettingsWithErrors = {
   errors: ValidationError[]
 }
 
-/**
- * Format a Zod validation error into human-readable validation errors
- */
-/**
- * Get the type string for an unknown value (for error messages)
- */
 function getReceivedType(value: unknown): string {
   if (value === null) return 'null'
   if (value === undefined) return 'undefined'
@@ -173,8 +158,7 @@ export function formatZodError(
 }
 
 /**
- * Validates that settings file content conforms to the SettingsSchema.
- * This is used during file edits to ensure the resulting file is valid.
+ * Used during file edits to ensure the resulting file is valid.
  */
 export function validateSettingsFileContent(content: string):
   | {
@@ -186,17 +170,14 @@ export function validateSettingsFileContent(content: string):
       fullSchema: string
     } {
   try {
-    // Parse the JSON first
     const jsonData = jsonParse(content)
 
-    // Validate against SettingsSchema in strict mode
     const result = SettingsSchema().strict().safeParse(jsonData)
 
     if (result.success) {
       return { isValid: true }
     }
 
-    // Format the validation error in a helpful way
     const errors = formatZodError(result.error, 'settings')
     const errorMessage =
       'Settings validation failed:\n' +

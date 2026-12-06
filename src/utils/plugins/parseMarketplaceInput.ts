@@ -38,9 +38,7 @@ export async function parseMarketplaceInput(
     return ref ? { source: 'git', url, ref } : { source: 'git', url }
   }
 
-  // Handle URLs
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    // Extract fragment (ref) from URL if present
     const fragmentMatch = trimmed.match(/^([^#]+)(#(.+))?$/)
     const urlWithoutFragment = fragmentMatch?.[1] || trimmed
     const ref = fragmentMatch?.[3]
@@ -52,7 +50,7 @@ export async function parseMarketplaceInput(
     // TF401019 "repo does not exist"). Without this check, an ADO URL falls
     // through to source:'url' below, which tries to fetch it as a raw
     // marketplace.json — the HTML response parses as "expected object,
-    // received string". (gh-31256 / CC-299)
+    // received string".
     if (
       urlWithoutFragment.endsWith('.git') ||
       urlWithoutFragment.includes('/_git/')
@@ -61,7 +59,6 @@ export async function parseMarketplaceInput(
         ? { source: 'git', url: urlWithoutFragment, ref }
         : { source: 'git', url: urlWithoutFragment }
     }
-    // Parse URL to check hostname
     let url: URL
     try {
       url = new URL(urlWithoutFragment)
@@ -147,16 +144,13 @@ export async function parseMarketplaceInput(
     if (trimmed.includes(':')) {
       return null
     }
-    // Extract ref if present (either #ref or @ref)
     const fragmentMatch = trimmed.match(/^([^#@]+)(?:[#@](.+))?$/)
     const repo = fragmentMatch?.[1] || trimmed
     const ref = fragmentMatch?.[2]
-    // Assume it's a GitHub repo
     return ref ? { source: 'github', repo, ref } : { source: 'github', repo }
   }
 
   // NPM packages not yet implemented
-  // Returning null for unrecognized input
 
   return null
 }

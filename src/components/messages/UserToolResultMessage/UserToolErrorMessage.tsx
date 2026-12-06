@@ -55,7 +55,6 @@ export function UserToolErrorMessage({
     typeof param.content === 'string' &&
     param.content.startsWith(PLAN_REJECTION_PREFIX)
   ) {
-    // Extract the plan content from the error message
     const planContent = param.content.substring(PLAN_REJECTION_PREFIX.length)
     return <RejectedPlanMessage plan={planContent} />
   }

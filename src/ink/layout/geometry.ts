@@ -10,7 +10,6 @@ export type Size = {
 
 export type Rectangle = Point & Size
 
-/** Edge insets (padding, margin, border) */
 export type Edges = {
   top: number
   right: number
@@ -18,7 +17,6 @@ export type Edges = {
   left: number
 }
 
-/** Create uniform edges */
 export function edges(all: number): Edges
 export function edges(vertical: number, horizontal: number): Edges
 export function edges(

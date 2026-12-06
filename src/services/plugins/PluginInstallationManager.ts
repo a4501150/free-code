@@ -23,9 +23,6 @@ import { refreshActivePlugins } from '../../utils/plugins/refresh.js'
 
 type SetAppState = (f: (prevState: AppState) => AppState) => void
 
-/**
- * Update marketplace installation status in app state
- */
 function updateMarketplaceStatus(
   setAppState: SetAppState,
   name: string,

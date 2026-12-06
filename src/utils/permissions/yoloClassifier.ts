@@ -146,9 +146,7 @@ async function maybeDumpAutoMode(
   _response: unknown,
   _timestamp: number,
   _suffix?: string,
-): Promise<void> {
-  // No-op in external builds
-}
+): Promise<void> {}
 
 const yoloClassifierResponseSchema = z.object({
   thinking: z.string(),
@@ -997,8 +995,6 @@ async function classifyYoloActionXml(
   const overallStart = Date.now()
   const [disableThinking, thinkingPadding] = getClassifierThinkingConfig(model)
 
-  // Wrap transcript entries in <transcript> tags for the XML classifier.
-  // Wrap all content (transcript + action) in <transcript> tags.
   // The action is the final tool_use block in the transcript.
   const wrappedContent: Array<ClassifierTextBlock | ClassifierImageBlock> = [
     { type: 'text' as const, text: '<transcript>\n' },
@@ -1052,7 +1048,6 @@ async function classifyYoloActionXml(
 
       void maybeDumpAutoMode(stage1Opts, stage1Raw, stage1Start, 'stage1')
 
-      // If stage 1 says allow, return immediately (fast path)
       if (stage1Block === false) {
         logAutoModeOutcome('success', model, {
           classifierType,
@@ -1071,7 +1066,6 @@ async function classifyYoloActionXml(
         }
       }
 
-      // In fast-only mode, stage 1 is final — handle block + unparseable here.
       if (mode === 'fast') {
         if (stage1Block === null) {
           logAutoModeOutcome('parse_failure', model, { classifierType })
@@ -1087,7 +1081,6 @@ async function classifyYoloActionXml(
             stage1MsgId,
           }
         }
-        // stage1Block === true
         logAutoModeOutcome('success', model, {
           classifierType,
           durationMs: stage1DurationMs,
@@ -1325,7 +1318,6 @@ export async function classifyYoloAction(
     )
   }
 
-  // Dispatch to 2-stage XML classifier if enabled via config
   if (isTwoStageClassifierEnabled()) {
     return classifyYoloActionXml(
       prefixMessages,
@@ -1390,7 +1382,6 @@ export async function classifyYoloAction(
     const stage1RequestId = extractRequestId(result)
     const stage1MsgId = result.id
 
-    // Extract usage for overhead telemetry
     const usage = {
       inputTokens: result.usage.input_tokens,
       outputTokens: result.usage.output_tokens,
@@ -1415,7 +1406,6 @@ export async function classifyYoloAction(
       )
     }
 
-    // Extract the tool use result using shared utility
     const toolUseBlock = extractToolUseBlock(
       result.content,
       YOLO_CLASSIFIER_TOOL_NAME,
@@ -1438,7 +1428,6 @@ export async function classifyYoloAction(
       }
     }
 
-    // Parse response using shared utility
     const parsed = parseClassifierResponse(
       toolUseBlock,
       yoloClassifierResponseSchema,

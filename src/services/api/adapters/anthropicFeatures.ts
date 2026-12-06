@@ -31,16 +31,11 @@ import { modelSupportsEffort } from 'src/utils/effort.js'
 import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
 import type { DomainMessageRequest } from '../domain-transport.js'
 
-/** Provider-neutral intent the core passes for one request. */
 export type RequestFeatureIntent = {
   isAgenticQuery: boolean
-  /** Auto (AFK) mode is active and the user is away from the prompt. */
   afkModeActive: boolean
-  /** The user asked for fast mode on this request. */
   fastModeWanted: boolean
-  /** The caller requested a structured output format. */
   hasOutputFormat: boolean
-  /** The caller passed a task budget. */
   hasTaskBudget: boolean
 }
 

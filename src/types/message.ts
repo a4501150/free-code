@@ -160,9 +160,6 @@ export type AttachmentMessage<A extends Attachment = Attachment> = {
   attachment: A
 }
 
-// ---------------------------------------------------------------------------
-// System-message variants. All share the same header shape and differ by
-
 type SystemBase = {
   type: 'system'
   uuid: UUID

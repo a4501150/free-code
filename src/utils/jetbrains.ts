@@ -5,7 +5,6 @@ import type { IdeType } from './ide.js'
 
 const PLUGIN_PREFIX = 'claude-code-jetbrains-plugin'
 
-// Map of IDE names to their directory patterns
 const ideNameToDirMap: { [key: string]: string[] } = {
   pycharm: ['PyCharm'],
   intellij: ['IntelliJIdea', 'IdeaIC'],
@@ -24,7 +23,6 @@ const ideNameToDirMap: { [key: string]: string[] } = {
   androidstudio: ['AndroidStudio'],
 }
 
-// Build plugin directory paths
 // https://www.jetbrains.com/help/pycharm/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html#plugins-directory
 function buildCommonPluginDirectoryPaths(ideName: string): string[] {
   const homeDir = homedir()
@@ -81,7 +79,6 @@ function buildCommonPluginDirectoryPaths(ideName: string): string[] {
   return directories
 }
 
-// Find all actual plugin directories that exist
 async function detectPluginDirectories(ideName: string): Promise<string[]> {
   const foundDirectories: string[] = []
   const fs = getFsImplementation()
@@ -115,9 +112,7 @@ async function detectPluginDirectories(ideName: string): Promise<string[]> {
           try {
             await fs.stat(pluginDir)
             foundDirectories.push(pluginDir)
-          } catch {
-            // Plugin directory doesn't exist, skip
-          }
+          } catch {}
         }
       }
     } catch {
@@ -140,9 +135,7 @@ export async function isJetBrainsPluginInstalled(
     try {
       await getFsImplementation().stat(pluginPath)
       return true
-    } catch {
-      // Plugin not found in this directory, continue
-    }
+    } catch {}
   }
   return false
 }

@@ -3,9 +3,6 @@ import { EventEmitter } from '../events/emitter.js'
 import type { TerminalQuerier } from '../terminal-querier.js'
 
 export type Props = {
-  /**
-   * Stdin stream passed to `render()` in `options.stdin` or `process.stdin` by default. Useful if your app needs to handle user input.
-   */
   readonly stdin: NodeJS.ReadStream
 
   /**
@@ -27,10 +24,6 @@ export type Props = {
    *  Null only in the never-reached default context value. */
   readonly internal_querier: TerminalQuerier | null
 }
-
-/**
- * `StdinContext` is a React context, which exposes input stream.
- */
 
 const StdinContext = createContext<Props>({
   stdin: process.stdin,

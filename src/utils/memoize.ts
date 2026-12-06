@@ -39,7 +39,7 @@ type LRUMemoizedFunction<Args extends unknown[], Result> = {
  */
 export function memoizeWithTTL<Args extends unknown[], Result>(
   f: (...args: Args) => Result,
-  cacheLifetimeMs: number = 5 * 60 * 1000, // Default 5 minutes
+  cacheLifetimeMs: number = 5 * 60 * 1000,
 ): MemoizedFunction<Args, Result> {
   const cache = new Map<string, CacheEntry<Result>>()
 
@@ -48,7 +48,6 @@ export function memoizeWithTTL<Args extends unknown[], Result>(
     const cached = cache.get(key)
     const now = Date.now()
 
-    // Populate cache
     if (!cached) {
       const value = f(...args)
       cache.set(key, {
@@ -59,13 +58,11 @@ export function memoizeWithTTL<Args extends unknown[], Result>(
       return value
     }
 
-    // If we have a stale cache entry and it's not already refreshing
     if (
       cached &&
       now - cached.timestamp > cacheLifetimeMs &&
       !cached.refreshing
     ) {
-      // Mark as refreshing to prevent multiple parallel refreshes
       cached.refreshing = true
 
       // Schedule async refresh (non-blocking). Both .then and .catch are
@@ -91,14 +88,12 @@ export function memoizeWithTTL<Args extends unknown[], Result>(
           }
         })
 
-      // Return the stale value immediately
       return cached.value
     }
 
     return cache.get(key)!.value
   }
 
-  // Add cache clear method
   memoized.cache = {
     clear: () => cache.clear(),
   }
@@ -106,20 +101,10 @@ export function memoizeWithTTL<Args extends unknown[], Result>(
   return memoized
 }
 
-/**
- * Creates a memoized async function that returns cached values while refreshing in parallel.
- * This implements a write-through cache pattern for async functions:
- * - If cache is fresh, return immediately
- * - If cache is stale, return the stale value but refresh it in the background
- * - If no cache exists, block and compute the value
- *
- * @param f The async function to memoize
- * @param cacheLifetimeMs The lifetime of cached values in milliseconds
- * @returns A memoized version of the async function
- */
+// Async counterpart of memoizeWithTTL — same write-through semantics.
 export function memoizeWithTTLAsync<Args extends unknown[], Result>(
   f: (...args: Args) => Promise<Result>,
-  cacheLifetimeMs: number = 5 * 60 * 1000, // Default 5 minutes
+  cacheLifetimeMs: number = 5 * 60 * 1000,
 ): ((...args: Args) => Promise<Result>) & { cache: { clear: () => void } } {
   const cache = new Map<string, CacheEntry<Result>>()
   // In-flight cold-miss dedup. The old memoizeWithTTL (sync) accidentally
@@ -128,7 +113,7 @@ export function memoizeWithTTLAsync<Args extends unknown[], Result>(
   // variant awaits before cache.set, so concurrent cold-miss callers would
   // each invoke f() independently without this map. For
   // refreshAndGetAwsCredentials that means N concurrent `aws sso login`
-  // spawns. Same pattern as pending401Handlers in auth.ts:1171.
+  // refreshAndGetAwsCredentials that means N concurrent `aws sso login` spawns.
   const inFlight = new Map<string, Promise<Result>>()
 
   const memoized = async (...args: Args): Promise<Result> => {
@@ -162,13 +147,11 @@ export function memoizeWithTTLAsync<Args extends unknown[], Result>(
       }
     }
 
-    // If we have a stale cache entry and it's not already refreshing
     if (
       cached &&
       now - cached.timestamp > cacheLifetimeMs &&
       !cached.refreshing
     ) {
-      // Mark as refreshing to prevent multiple parallel refreshes
       cached.refreshing = true
 
       // Schedule async refresh (non-blocking). Both .then and .catch are
@@ -195,7 +178,6 @@ export function memoizeWithTTLAsync<Args extends unknown[], Result>(
           }
         })
 
-      // Return the stale value immediately
       return cached.value
     }
 
@@ -223,13 +205,6 @@ export function memoizeWithTTLAsync<Args extends unknown[], Result>(
  * Creates a memoized function with LRU (Least Recently Used) eviction policy.
  * This prevents unbounded memory growth by evicting the least recently used entries
  * when the cache reaches its maximum size.
- *
- * Note: Cache size for memoized message processing functions
- * Chosen to prevent unbounded memory growth (was 300MB+ with lodash memoize)
- * while maintaining good cache hit rates for typical conversations.
- *
- * @param f The function to memoize
- * @returns A memoized version of the function with cache management methods
  */
 export function memoizeWithLRU<
   Args extends unknown[],
@@ -255,7 +230,6 @@ export function memoizeWithLRU<
     return result
   }
 
-  // Add cache management methods
   memoized.cache = {
     clear: () => cache.clear(),
     size: () => cache.size,

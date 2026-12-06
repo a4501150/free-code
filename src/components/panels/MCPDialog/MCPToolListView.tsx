@@ -43,7 +43,6 @@ export function MCPToolListView({
     const fullDisplayName = tool.userFacingName
       ? tool.userFacingName({})
       : toolName
-    // Extract just the tool display name without server prefix
     const displayName = extractMcpToolDisplayName(fullDisplayName)
 
     const isReadOnly = tool.isReadOnly?.({}) ?? false

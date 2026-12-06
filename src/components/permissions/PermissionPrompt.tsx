@@ -34,16 +34,6 @@ const DEFAULT_PLACEHOLDERS: Record<FeedbackType, string> = {
   reject: 'tell Claude what to do differently',
 }
 
-/**
- * Shared component for permission prompts with optional feedback input.
- *
- * Handles:
- * - "Do you want to proceed?" question with optional Tab hint
- * - Feature flag check for feedback capability
- * - Input mode toggling (Tab to expand feedback input)
- * - Analytics events for feedback interactions
- * - Transforming options to Select-compatible format
- */
 export function PermissionPrompt<T extends string>({
   options,
   onSelect,
@@ -62,21 +52,17 @@ export function PermissionPrompt<T extends string>({
   const [rejectFeedbackModeEntered, setRejectFeedbackModeEntered] =
     useState(false)
 
-  // Find which option is focused and whether it has feedback config
   const focusedOption = options.find(opt => opt.value === focusedValue)
   const focusedFeedbackType = focusedOption?.feedbackConfig?.type
 
-  // Show Tab hint when focused on a feedback-enabled option that's not already in input mode
   const showTabHint =
     (focusedFeedbackType === 'accept' && !acceptInputMode) ||
     (focusedFeedbackType === 'reject' && !rejectInputMode)
 
-  // Transform options to Select-compatible format
   const selectOptions = useMemo((): OptionWithDescription<T>[] => {
     return options.map(opt => {
       const { value, label, feedbackConfig } = opt
 
-      // No feedback config = simple option
       if (!feedbackConfig) {
         return {
           label,
@@ -89,7 +75,6 @@ export function PermissionPrompt<T extends string>({
       const onChange = type === 'accept' ? setAcceptFeedback : setRejectFeedback
       const defaultPlaceholder = DEFAULT_PLACEHOLDERS[type]
 
-      // When in input mode, show input field
       if (isInputMode) {
         return {
           type: 'input' as const,
@@ -101,7 +86,6 @@ export function PermissionPrompt<T extends string>({
         }
       }
 
-      // Not in input mode - show simple option
       return {
         label,
         value,
@@ -109,7 +93,6 @@ export function PermissionPrompt<T extends string>({
     })
   }, [options, acceptInputMode, rejectInputMode])
 
-  // Handle Tab key to toggle input mode
   const handleInputModeToggle = useCallback(
     (value: T) => {
       const option = options.find(opt => opt.value === value)
@@ -140,13 +123,11 @@ export function PermissionPrompt<T extends string>({
     [options, acceptInputMode, rejectInputMode, toolAnalyticsContext],
   )
 
-  // Handle selection
   const handleSelect = useCallback(
     (value: T) => {
       const option = options.find(opt => opt.value === value)
       if (!option) return
 
-      // Get feedback if applicable
       let feedback: string | undefined
       if (option.feedbackConfig) {
         const rawFeedback =
@@ -159,7 +140,6 @@ export function PermissionPrompt<T extends string>({
           feedback = trimmedFeedback
         }
 
-        // Log accept/reject submission with feedback context
         const analyticsProps = {
           toolName: toolAnalyticsContext?.toolName,
           isMcp: toolAnalyticsContext?.isMcp ?? false,
@@ -185,7 +165,6 @@ export function PermissionPrompt<T extends string>({
     ],
   )
 
-  // Register keybinding handlers for options that have a keybinding set
   const keybindingHandlers = useMemo(() => {
     const handlers: Record<string, () => void> = {}
     for (const opt of options) {

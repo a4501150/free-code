@@ -488,6 +488,7 @@ function PromptInput({
   const isCursorOnFirstLine = useMemo(() => {
     const firstNewlineIndex = input.indexOf('\n')
     if (firstNewlineIndex === -1) {
+      return true
     }
     return cursorOffset <= firstNewlineIndex
   }, [input, cursorOffset])
@@ -495,6 +496,7 @@ function PromptInput({
   const isCursorOnLastLine = useMemo(() => {
     const lastNewlineIndex = input.lastIndexOf('\n')
     if (lastNewlineIndex === -1) {
+      return true
     }
     return cursorOffset > lastNewlineIndex
   }, [input, cursorOffset])
@@ -620,6 +622,7 @@ function PromptInput({
   const slashCommandTriggers = useMemo(() => {
     const positions = findSlashCommandPositions(displayedValue)
     return positions.filter(pos => {
+      const commandName = displayedValue.slice(pos.start + 1, pos.end)
       return hasCommand(commandName, commands)
     })
   }, [displayedValue, commands])

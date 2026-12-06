@@ -1,10 +1,6 @@
 /**
  * Codex (OpenAI Responses API) adapter.
  *
- * Implements native domain transport: converts DomainMessageRequest → OpenAI
- * Responses API JSON, makes the HTTP request directly, parses OpenAI Responses
- * SSE events, and yields DomainStreamEvents — no Anthropic SDK intermediary.
- *
  * Same tokenizer path as OpenAI Chat Completions — Codex uses the o-series
  * encoding (`o200k_base`). `gpt-tokenizer` is dynamic-imported so bundles
  * without a Codex provider don't pay the cost.
@@ -63,12 +59,8 @@ import {
 } from './native-fetch-helpers.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
 
-// ── Tokenizer ──────────────────────────────────────────────────────
-
 import type { GptTokenizerModule } from './openai-tokenization.js'
 import { serializeForTokenization } from './openai-tokenization.js'
-
-// ── Constants ──────────────────────────────────────────────────────
 
 const DEFAULT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex'
 const CODEX_STREAM_FIRST_CHUNK_TIMEOUT_MS = 300_000
@@ -111,8 +103,6 @@ function parseRetryAfterFromMessage(
   return Math.round(value * 1000)
 }
 
-// ── JWT helpers ────────────────────────────────────────────────────
-
 const JWT_CLAIM_PATH = 'https://api.openai.com/auth'
 
 function extractAccountId(token: string): string {
@@ -127,8 +117,6 @@ function extractAccountId(token: string): string {
     throw new Error('Failed to extract account ID from Codex token')
   }
 }
-
-// ── Auth resolution ────────────────────────────────────────────────
 
 async function resolveCodexAuth(config: ProviderConfig): Promise<{
   accessToken: string
@@ -164,8 +152,6 @@ async function resolveCodexAuth(config: ProviderConfig): Promise<{
 }
 
 import { toPresentedToolSchema } from './strictPresentedSchema.js'
-
-// ── Domain → Codex request translation ─────────────────────────────
 
 function domainToolsToCodex(
   tools: DomainToolDefinition[],
@@ -407,8 +393,6 @@ function domainRequestToCodexBody(
   return codexBody
 }
 
-// ── Codex SSE helpers ──────────────────────────────────────────────
-
 type CodexStreamItem = Record<string, unknown>
 
 type StreamItemState = {
@@ -541,8 +525,6 @@ function harvestMessageCitations(
     }
   }
 }
-
-// ── Codex SSE → DomainStreamEvent ──────────────────────────────────
 
 async function* parseCodexStream(
   codexResponse: Response,
@@ -1304,7 +1286,6 @@ async function* parseCodexStream(
         }
       }
 
-      // Flush all queued events
       while (yieldQueue.length > 0) {
         yield yieldQueue.shift()!
       }
@@ -1312,7 +1293,6 @@ async function* parseCodexStream(
       if (done || sawResponseCompleted) break
     }
   } catch (error) {
-    // Flush any remaining queued events
     while (yieldQueue.length > 0) {
       yield yieldQueue.shift()!
     }
@@ -1339,7 +1319,6 @@ async function* parseCodexStream(
     renderWebSearchDone(state, state.finalItem)
   }
 
-  // Flush final events
   while (yieldQueue.length > 0) {
     yield yieldQueue.shift()!
   }
@@ -1384,8 +1363,6 @@ async function* parseCodexStream(
 
   yield { type: 'message_stop' }
 }
-
-// ── Adapter ────────────────────────────────────────────────────────
 
 export const codexAdapter: ProviderAdapter = {
   providerType: 'openai-responses',
@@ -1670,8 +1647,6 @@ export const codexAdapter: ProviderAdapter = {
     return reclassifyByCode(base)
   },
 }
-
-// ── Non-streaming response parsing ─────────────────────────────────
 
 function parseCodexNonStreamingResponse(
   body: Record<string, unknown>,

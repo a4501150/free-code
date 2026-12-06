@@ -81,7 +81,6 @@ export function PluginOptionsFlow({
   const [steps] = React.useState<ConfigStep[]>(() => {
     const result: ConfigStep[] = []
 
-    // Top-level manifest.userConfig
     const unconfigured = getUnconfiguredOptions(plugin)
     if (Object.keys(unconfigured).length > 0) {
       result.push({
@@ -95,7 +94,6 @@ export function PluginOptionsFlow({
       })
     }
 
-    // Per-channel userConfig (assistant-mode channels)
     const channels: UnconfiguredChannel[] = getUnconfiguredChannels(plugin)
     for (const channel of channels) {
       result.push({

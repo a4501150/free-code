@@ -36,19 +36,13 @@ export async function isPathGitignored(
   return code === 0
 }
 
-/**
- * Gets the path to the global gitignore file (.config/git/ignore)
- * @returns The path to the global gitignore file
- */
 export function getGlobalGitignorePath(): string {
   return join(homedir(), '.config', 'git', 'ignore')
 }
 
 /**
  * Adds a file pattern to the global gitignore file (.config/git/ignore)
- * if it's not already ignored by existing patterns in any gitignore file
- * @param filename The filename to add to gitignore
- * @param cwd The current working directory (optional)
+ * if it's not already ignored by existing patterns in any gitignore file.
  */
 export async function addFileGlobRuleToGitignore(
   filename: string,
@@ -59,7 +53,6 @@ export async function addFileGlobRuleToGitignore(
       return
     }
 
-    // First check if the pattern is already ignored by any gitignore file (including global)
     const gitignoreEntry = `**/${filename}`
     // For directory patterns (ending with /), check with a sample file inside
     const testPath = filename.endsWith('/')
@@ -70,14 +63,11 @@ export async function addFileGlobRuleToGitignore(
       return
     }
 
-    // Use the global gitignore file in .config/git/ignore
     const globalGitignorePath = getGlobalGitignorePath()
 
-    // Create the directory if it doesn't exist
     const configGitDir = dirname(globalGitignorePath)
     await mkdir(configGitDir, { recursive: true })
 
-    // Add the entry to the global gitignore
     try {
       const content = await readFile(globalGitignorePath, { encoding: 'utf-8' })
       if (content.includes(gitignoreEntry)) {

@@ -78,9 +78,6 @@ import {
   validateOfficialNameSource,
 } from './schemas.js'
 
-/**
- * Result of loading and caching a marketplace
- */
 type LoadedPluginMarketplace = {
   marketplace: PluginMarketplace
   cachePath: string
@@ -102,21 +99,11 @@ export function getMarketplacesCacheDir(): string {
   return join(getPluginsDirectory(), 'marketplaces')
 }
 
-/**
- * Memoized inner function to get marketplace data.
- * This caches the marketplace in memory after loading from disk or network.
- */
-
-/**
- * Clear all cached marketplace data (for testing)
- */
+/** Clear all cached marketplace data (for testing) */
 export function clearMarketplacesCache(): void {
   getMarketplace.cache?.clear?.()
 }
 
-/**
- * Configuration for known marketplaces
- */
 export type KnownMarketplacesConfig = KnownMarketplacesFile
 
 /**
@@ -191,8 +178,6 @@ export function getDeclaredMarketplaces(): Record<string, DeclaredMarketplace> {
 export function getMarketplaceDeclaringSource(
   name: string,
 ): 'userSettings' | 'projectSettings' | 'localSettings' | null {
-  // Check highest-precedence editable sources first — the one that wins
-  // in the merged view is the one we should write back to.
   const editableSources: Array<
     'localSettings' | 'projectSettings' | 'userSettings'
   > = ['localSettings', 'projectSettings', 'userSettings']
@@ -261,7 +246,6 @@ export async function loadKnownMarketplacesConfig(): Promise<KnownMarketplacesCo
       encoding: 'utf-8',
     })
     const data = jsonParse(content)
-    // Validate against schema
     const parsed = KnownMarketplacesFileSchema.safeParse(data)
     if (!parsed.success) {
       const errorMsg = `Marketplace configuration file is corrupted: ${parsed.error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`
@@ -278,11 +262,9 @@ export async function loadKnownMarketplacesConfig(): Promise<KnownMarketplacesCo
     if (isENOENT(error)) {
       return {}
     }
-    // If it's already a ConfigParseError, re-throw it
     if (error instanceof ConfigParseError) {
       throw error
     }
-    // For JSON parse errors or I/O errors, throw with helpful message
     const errorMsg = `Failed to load marketplace configuration: ${errorMessage(error)}`
     logForDebugging(errorMsg, {
       level: 'error',
@@ -321,7 +303,6 @@ export async function loadKnownMarketplacesConfigSafe(): Promise<KnownMarketplac
 export async function saveKnownMarketplacesConfig(
   config: KnownMarketplacesConfig,
 ): Promise<void> {
-  // Validate before saving
   const parsed = KnownMarketplacesFileSchema.safeParse(config)
   const configFile = getKnownMarketplacesFile()
 
@@ -334,7 +315,6 @@ export async function saveKnownMarketplacesConfig(
   }
 
   const fs = getFsImplementation()
-  // Get directory from config file path to ensure consistency
   const dir = join(configFile, '..')
   await fs.mkdir(dir)
   writeFileSync_DEPRECATED(configFile, jsonStringify(parsed.data, null, 2), {
@@ -410,7 +390,6 @@ export async function registerSeedMarketplaces(): Promise<boolean> {
         autoUpdate: false,
       }
 
-      // Skip if primary already matches — idempotent no-op, no write.
       if (isEqual(primary[name], desired)) continue
 
       // Seed wins — admin-managed. Overwrite any existing primary entry.
@@ -475,7 +454,7 @@ async function findSeedMarketplaceLocation(
       await readCachedMarketplace(candidate)
       return candidate
     } catch {
-      // Try next candidate
+      // ignore
     }
   }
   return null
@@ -576,7 +555,7 @@ export async function gitPull(
  * pointer would advance while the working dir stayed at the old commit,
  * making plugin sources in submodules unresolvable after marketplace update.
  * Non-fatal: a failed submodule update logs a warning; most marketplaces
- * don't use submodules at all. (gh-30696)
+ * don't use submodules at all.
  *
  * Skipped for sparse clones — gitClone's sparse path intentionally omits
  * --recurse-submodules to preserve partial-clone bandwidth savings, and
@@ -632,9 +611,6 @@ async function gitSubmoduleUpdate(
   }
 }
 
-/**
- * Enhance error messages for git pull failures
- */
 function enhanceGitPullErrorMessages(result: {
   code: number
   stderr: string
@@ -672,7 +648,6 @@ function enhanceGitPullErrorMessages(result: {
     }
   }
 
-  // Detect SSH authentication failures
   if (
     result.stderr.includes('Permission denied (publickey)') ||
     result.stderr.includes('Could not read from remote repository')
@@ -683,7 +658,6 @@ function enhanceGitPullErrorMessages(result: {
     }
   }
 
-  // Detect network issues
   if (
     result.stderr.includes('timed out') ||
     result.stderr.includes('Could not resolve host')
@@ -711,8 +685,6 @@ function enhanceGitPullErrorMessages(result: {
  */
 async function isGitHubSshLikelyConfigured(): Promise<boolean> {
   try {
-    // Quick SSH connection test with 2 second timeout
-    // This fails fast if SSH isn't configured
     const result = await execFileNoThrow(
       'ssh',
       [
@@ -726,7 +698,7 @@ async function isGitHubSshLikelyConfigured(): Promise<boolean> {
         'git@github.com',
       ],
       {
-        timeout: 3000, // 3 second total timeout
+        timeout: 3000,
       },
     )
 
@@ -903,7 +875,6 @@ export async function gitClone(
     }
   }
 
-  // Enhance error messages for common scenarios
   if (result.stderr) {
     // Host key verification failure — check FIRST, before the generic
     // 'Could not read from remote repository' catch (that string appears
@@ -956,11 +927,10 @@ export async function gitClone(
     }
   }
 
-  // Fallback for empty stderr — gh-28373: user saw "Failed to clone
-  // marketplace repository:" with nothing after the colon. Git CAN fail
-  // without writing to stderr (stdout instead, or output swallowed by
-  // credential helper / signal). execa's error field has the execa-level
-  // message (command, exit code, signal); exit code is the minimum.
+  // Fallback for empty stderr — Git CAN fail without writing to stderr
+  // (stdout instead, or output swallowed by credential helper / signal).
+  // execa's error field has the execa-level message (command, exit code,
+  // signal); exit code is the minimum.
   if (!result.stderr) {
     return {
       code: result.code,
@@ -1118,7 +1088,6 @@ async function cacheMarketplaceFromGit(
 
   try {
     await fs.rm(cachePath, { recursive: true })
-    // rm succeeded — a stale or partially-cloned directory existed; log for diagnostics
     logForDebugging(
       `Found stale marketplace directory at ${cachePath}, cleaning up to allow re-clone`,
       { level: 'warn' },
@@ -1137,7 +1106,6 @@ async function cacheMarketplaceFromGit(
     // ENOENT — cachePath didn't exist, this is a fresh install, nothing to clean up
   }
 
-  // Clone the repository (one attempt — no internal retry loop)
   const refMessage = ref ? ` (ref: ${ref})` : ''
   safeCallProgress(
     onProgress,
@@ -1303,7 +1271,6 @@ async function cacheMarketplaceFromUrl(
   }
 
   safeCallProgress(onProgress, 'Validating marketplace data')
-  // Validate the response is a valid marketplace
   const result = PluginMarketplaceSchema.safeParse(response.data)
   if (!result.success) {
     logPluginFetch(
@@ -1327,20 +1294,15 @@ async function cacheMarketplaceFromUrl(
   )
 
   safeCallProgress(onProgress, 'Saving marketplace to cache')
-  // Ensure cache directory exists
   const cacheDir = join(cachePath, '..')
   await fs.mkdir(cacheDir)
 
-  // Write the validated marketplace file
   writeFileSync_DEPRECATED(cachePath, jsonStringify(result.data, null, 2), {
     encoding: 'utf-8',
     flush: true,
   })
 }
 
-/**
- * Generate a cache path for a marketplace source
- */
 function getCachePathForSource(source: MarketplaceSource): string {
   const tempName =
     source.source === 'github'
@@ -1355,9 +1317,6 @@ function getCachePathForSource(source: MarketplaceSource): string {
   return tempName
 }
 
-/**
- * Parse and validate JSON file with a Zod schema
- */
 async function parseFileWithSchema<T>(
   filePath: string,
   schema: {
@@ -1427,20 +1386,17 @@ async function loadAndCacheMarketplace(
   const fs = getFsImplementation()
   const cacheDir = getMarketplacesCacheDir()
 
-  // Ensure cache directory exists
   await fs.mkdir(cacheDir)
 
   let temporaryCachePath: string
   let marketplacePath: string
   let cleanupNeeded = false
 
-  // Generate a temp name for the cache path
   const tempName = getCachePathForSource(source)
 
   try {
     switch (source.source) {
       case 'url': {
-        // Direct URL to marketplace.json
         temporaryCachePath = join(cacheDir, `${tempName}.json`)
         cleanupNeeded = true
         await cacheMarketplaceFromUrl(
@@ -1467,7 +1423,6 @@ async function loadAndCacheMarketplace(
         const sshConfigured = await isGitHubSshLikelyConfigured()
 
         if (sshConfigured) {
-          // SSH looks good, try it first
           safeCallProgress(onProgress, `Cloning via SSH: ${sshUrl}`)
           try {
             await cacheMarketplaceFromGit(
@@ -1480,10 +1435,8 @@ async function loadAndCacheMarketplace(
           } catch (err) {
             lastError = toError(err)
 
-            // Log SSH failure for monitoring
             logError(lastError)
 
-            // SSH failed despite being configured, try HTTPS fallback
             safeCallProgress(
               onProgress,
               `SSH clone failed, retrying with HTTPS: ${httpsUrl}`,
@@ -1494,10 +1447,8 @@ async function loadAndCacheMarketplace(
               { level: 'info' },
             )
 
-            // Clean up failed SSH attempt if it created anything
             await fs.rm(temporaryCachePath, { recursive: true, force: true })
 
-            // Try HTTPS
             try {
               await cacheMarketplaceFromGit(
                 httpsUrl,
@@ -1506,17 +1457,14 @@ async function loadAndCacheMarketplace(
                 source.sparsePaths,
                 onProgress,
               )
-              lastError = null // Success!
+              lastError = null
             } catch (httpsErr) {
-              // HTTPS also failed - use HTTPS error as the final error
               lastError = toError(httpsErr)
 
-              // Log HTTPS failure for monitoring (both SSH and HTTPS failed)
               logError(lastError)
             }
           }
         } else {
-          // SSH not configured, go straight to HTTPS
           safeCallProgress(
             onProgress,
             `SSH not configured, cloning via HTTPS: ${httpsUrl}`,
@@ -1539,10 +1487,8 @@ async function loadAndCacheMarketplace(
             lastError = toError(err)
 
             // Always try SSH as fallback for ANY HTTPS failure
-            // Log HTTPS failure for monitoring
             logError(lastError)
 
-            // HTTPS failed, try SSH as fallback
             safeCallProgress(
               onProgress,
               `HTTPS clone failed, retrying with SSH: ${sshUrl}`,
@@ -1553,10 +1499,8 @@ async function loadAndCacheMarketplace(
               { level: 'info' },
             )
 
-            // Clean up failed HTTPS attempt if it created anything
             await fs.rm(temporaryCachePath, { recursive: true, force: true })
 
-            // Try SSH
             try {
               await cacheMarketplaceFromGit(
                 sshUrl,
@@ -1565,18 +1509,15 @@ async function loadAndCacheMarketplace(
                 source.sparsePaths,
                 onProgress,
               )
-              lastError = null // Success!
+              lastError = null
             } catch (sshErr) {
-              // SSH also failed - use SSH error as the final error
               lastError = toError(sshErr)
 
-              // Log SSH failure for monitoring (both HTTPS and SSH failed)
               logError(lastError)
             }
           }
         }
 
-        // If we still have an error, throw it
         if (lastError) {
           throw lastError
         }
@@ -1689,7 +1630,6 @@ async function loadAndCacheMarketplace(
         throw new Error(`Unsupported marketplace source type`)
     }
 
-    // Load and validate the marketplace
     logForDebugging(`Reading marketplace from ${marketplacePath}`)
     let marketplace: PluginMarketplace
     try {
@@ -1706,7 +1646,6 @@ async function loadAndCacheMarketplace(
       )
     }
 
-    // Now rename the cache path to use the marketplace's actual name
     const finalCachePath = join(cacheDir, marketplace.name)
     // Defense-in-depth: the schema rejects path separators, .., and . in marketplace.name,
     // but verify the computed path is a strict subdirectory of cacheDir before fs.rm.
@@ -1719,13 +1658,11 @@ async function loadAndCacheMarketplace(
         `Marketplace name '${marketplace.name}' resolves to a path outside the cache directory`,
       )
     }
-    // Don't rename if it's a local file or directory, or already has the right name
     if (
       temporaryCachePath !== finalCachePath &&
       !isLocalMarketplaceSource(source)
     ) {
       try {
-        // Remove the destination if it already exists, then rename
         try {
           onProgress?.('Cleaning up old marketplace cache…')
         } catch (callbackError) {
@@ -1735,10 +1672,9 @@ async function loadAndCacheMarketplace(
           )
         }
         await fs.rm(finalCachePath, { recursive: true, force: true })
-        // Rename temp cache to final name
         await fs.rename(temporaryCachePath, finalCachePath)
         temporaryCachePath = finalCachePath
-        cleanupNeeded = false // Successfully renamed, no cleanup needed
+        cleanupNeeded = false
       } catch (error) {
         const errorMsg = errorMessage(error)
         throw new Error(
@@ -1749,7 +1685,6 @@ async function loadAndCacheMarketplace(
 
     return { marketplace, cachePath: temporaryCachePath }
   } catch (error) {
-    // Clean up any temporary files/directories on error
     if (
       cleanupNeeded &&
       temporaryCachePath! &&
@@ -1805,13 +1740,11 @@ export async function addMarketplaceSource(
     }
   }
 
-  // Load and cache the marketplace to validate it and get its name
   const { marketplace, cachePath } = await loadAndCacheMarketplace(
     resolvedSource,
     onProgress,
   )
 
-  // Validate that reserved names come from official sources
   const sourceValidationError = validateOfficialNameSource(
     marketplace.name,
     resolvedSource,
@@ -1846,10 +1779,10 @@ export async function addMarketplaceSource(
     // genuinely differ (the only case where there's a stale dir to clean).
     //
     // Defensively validate the stored path before rm: a corrupted
-    // installLocation (gh-32793, gh-32661) could point at the user's project
-    // dir. If it's outside the cache dir, skip cleanup — the stale dir (if
-    // any) is harmless, and blocking the re-add would prevent the user from
-    // fixing the corruption.
+    // installLocation could point at the user's project dir. If it's
+    // outside the cache dir, skip cleanup — the stale dir (if any) is
+    // harmless, and blocking the re-add would prevent the user from fixing
+    // the corruption.
     if (!isLocalMarketplaceSource(oldEntry.source)) {
       const cacheDir = resolve(getMarketplacesCacheDir())
       const resolvedOld = resolve(oldEntry.installLocation)
@@ -1874,7 +1807,6 @@ export async function addMarketplaceSource(
     }
   }
 
-  // Update config using the marketplace's actual name
   config[marketplace.name] = {
     source: resolvedSource,
     installLocation: cachePath,
@@ -1918,11 +1850,9 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
     )
   }
 
-  // Remove from config
   delete config[name]
   await saveKnownMarketplacesConfig(config)
 
-  // Clean up cached files (both directory and JSON formats)
   const fs = getFsImplementation()
   const cacheDir = getMarketplacesCacheDir()
   const cachePath = join(cacheDir, name)
@@ -1930,10 +1860,6 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
   const jsonCachePath = join(cacheDir, `${name}.json`)
   await fs.rm(jsonCachePath, { force: true })
 
-  // Clean up freecode.json - remove marketplace from extraKnownMarketplaces
-  // and remove related plugin entries from enabledPlugins
-
-  // Check each editable settings source
   const editableSources: Array<
     'userSettings' | 'projectSettings' | 'localSettings'
   > = ['userSettings', 'projectSettings', 'localSettings']
@@ -1948,7 +1874,6 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
       enabledPlugins?: typeof settings.enabledPlugins
     } = {}
 
-    // Remove from extraKnownMarketplaces if present
     if (settings.extraKnownMarketplaces?.[name]) {
       const updatedMarketplaces: Partial<
         SettingsJson['extraKnownMarketplaces']
@@ -1960,7 +1885,6 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
       needsUpdate = true
     }
 
-    // Remove related plugins from enabledPlugins (format: "plugin@marketplace")
     if (settings.enabledPlugins) {
       const marketplaceSuffix = `@${name}`
       const updatedPlugins = { ...settings.enabledPlugins }
@@ -1979,7 +1903,6 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
       }
     }
 
-    // Update settings if changes were made
     if (needsUpdate) {
       const result = updateSettingsForSource(source, updates)
       if (result.error) {
@@ -2096,7 +2019,7 @@ export const getMarketplace = memoize(
       )
     }
 
-    // Legacy entries (pre-#19708) may have relative paths in global config.
+    // Legacy entries may have relative paths in global config.
     // These are meaningless outside the project that wrote them — resolving
     // against process.cwd() produces the wrong path. Give actionable guidance
     // instead of a misleading ENOENT.
@@ -2112,11 +2035,9 @@ export const getMarketplace = memoize(
       )
     }
 
-    // Try to read from disk cache
     try {
       return await readCachedMarketplace(entry.installLocation)
     } catch (error) {
-      // Log cache corruption before re-fetching
       logForDebugging(
         `Cache corrupted or missing for marketplace ${name}, re-fetching from source: ${errorMessage(error)}`,
         {
@@ -2125,7 +2046,6 @@ export const getMarketplace = memoize(
       )
     }
 
-    // Cache doesn't exist or is invalid, fetch from source
     let marketplace: PluginMarketplace
     try {
       ;({ marketplace } = await loadAndCacheMarketplace(entry.source))
@@ -2207,13 +2127,11 @@ export async function getPluginById(pluginId: string): Promise<{
   entry: PluginMarketplaceEntry
   marketplaceInstallLocation: string
 } | null> {
-  // Try cache-only first (fast path)
   const cached = await getPluginByIdCacheOnly(pluginId)
   if (cached) {
     return cached
   }
 
-  // Cache miss - try fetching from source
   const { name: pluginName, marketplace: marketplaceName } =
     parsePluginIdentifier(pluginId)
   if (!pluginName || !marketplaceName) {
@@ -2277,8 +2195,8 @@ export async function refreshAllMarketplaces(): Promise<void> {
     if (entry.source.source === 'settings') {
       continue
     }
-    // inc-5046: same GCS intercept as refreshMarketplace() — bulk update
-    // hits this path on `claude plugin marketplace update` (no name arg).
+    // Same GCS intercept as refreshMarketplace() — bulk update hits this
+    // path on `claude plugin marketplace update` (no name arg).
     if (name === OFFICIAL_MARKETPLACE_NAME) {
       const sha = await fetchOfficialMarketplaceFromGcs(
         entry.installLocation,
@@ -2333,7 +2251,6 @@ export async function refreshMarketplace(
     )
   }
 
-  // Clear the memoization cache for this specific marketplace
   getMarketplace.cache?.delete?.(name)
 
   // settings-sourced marketplaces have no upstream to pull. Edits to the
@@ -2347,7 +2264,6 @@ export async function refreshMarketplace(
   }
 
   try {
-    // For updates, use the existing installLocation directly (in-place update)
     const installLocation = entry.installLocation
     const source = entry.source
 
@@ -2363,11 +2279,11 @@ export async function refreshMarketplace(
     }
 
     // For remote sources (github/git/url), installLocation must be inside the
-    // marketplaces cache dir. A corrupted value (gh-32793, gh-32661 — e.g.
-    // Windows path read on WSL, literal tilde, manual edit) can point at the
-    // user's project. cacheMarketplaceFromGit would then run git ops with that
-    // cwd (git walks up to the user's .git) and fs.rm it on pull failure.
-    // Refuse instead of auto-fixing so the user knows their state is corrupted.
+    // marketplaces cache dir. A corrupted value (e.g. Windows path read on
+    // WSL, literal tilde, manual edit) can point at the user's project.
+    // cacheMarketplaceFromGit would then run git ops with that cwd (git walks
+    // up to the user's .git) and fs.rm it on pull failure. Refuse instead of
+    // auto-fixing so the user knows their state is corrupted.
     if (!isLocalMarketplaceSource(source)) {
       const cacheDir = resolve(getMarketplacesCacheDir())
       const resolvedLoc = resolve(installLocation)
@@ -2382,10 +2298,10 @@ export async function refreshMarketplace(
       }
     }
 
-    // inc-5046: official marketplace fetches from a GCS mirror instead of
-    // git-cloning GitHub. Special-cased by NAME (not a new source type) so
-    // no data migration is needed — existing known_marketplaces.json entries
-    // still say source:'github', which is true (GCS is a mirror).
+    // Official marketplace fetches from a GCS mirror instead of git-cloning
+    // GitHub. Special-cased by NAME (not a new source type) so no data
+    // migration is needed — existing known_marketplaces.json entries still
+    // say source:'github', which is true (GCS is a mirror).
     if (name === OFFICIAL_MARKETPLACE_NAME) {
       const sha = await fetchOfficialMarketplaceFromGcs(
         installLocation,
@@ -2402,9 +2318,7 @@ export async function refreshMarketplace(
       // ...falls through to source.source === 'github' branch below
     }
 
-    // Update based on source type
     if (source.source === 'github' || source.source === 'git') {
-      // Git sources: do in-place git pull
       if (source.source === 'github') {
         // Same SSH/HTTPS fallback as loadAndCacheMarketplace: if the pull
         // succeeds the remote URL in .git/config is used, but a re-clone
@@ -2471,7 +2385,6 @@ export async function refreshMarketplace(
         )
       }
     } else if (source.source === 'url') {
-      // URL sources: re-download to existing file
       await cacheMarketplaceFromUrl(
         source.url,
         installLocation,
@@ -2497,13 +2410,11 @@ export async function refreshMarketplace(
     } else if (isLocalMarketplaceSource(source)) {
       // Local sources: no remote to update from, but validate the file still exists and is valid
       safeCallProgress(onProgress, 'Validating local marketplace')
-      // Read and validate to ensure the marketplace file is still valid
       await readCachedMarketplace(installLocation)
     } else {
       throw new Error(`Unsupported marketplace source type for refresh`)
     }
 
-    // Update lastUpdated timestamp
     config[name]!.lastUpdated = new Date().toISOString()
     await saveKnownMarketplacesConfig(config)
 
@@ -2552,7 +2463,6 @@ export async function setMarketplaceAutoUpdate(
     )
   }
 
-  // Only update if the value is actually changing
   if (entry.autoUpdate === autoUpdate) {
     return
   }

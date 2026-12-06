@@ -38,7 +38,6 @@ interface ExtendedMemoryFileInfo extends MemoryFileInfo {
   exists: boolean
 }
 
-/** Remember last selected path */
 let lastSelectedPath: string | undefined
 
 const OPEN_FOLDER_PREFIX = '__open_folder__'
@@ -74,7 +73,6 @@ export function MemoryFileSelector({
   const userMemoryPath = join(getClaudeConfigHomeDir(), 'CLAUDE.md')
   const projectMemoryPath = join(getOriginalCwd(), 'CLAUDE.md')
 
-  // Check if these are already in the existing files
   const hasUserMemory = existingMemoryFiles.some(f => f.path === userMemoryPath)
   const hasProjectMemory = existingMemoryFiles.some(
     f => f.path === projectMemoryPath,
@@ -87,7 +85,6 @@ export function MemoryFileSelector({
     ...existingMemoryFiles
       .filter(f => f.type !== 'AutoMem' && f.type !== 'TeamMem')
       .map(f => ({ ...f, exists: true })),
-    // Add User memory if it doesn't exist
     ...(hasUserMemory
       ? []
       : [
@@ -98,7 +95,6 @@ export function MemoryFileSelector({
             exists: false,
           },
         ]),
-    // Add Project memory if it doesn't exist
     ...(hasProjectMemory
       ? []
       : [
@@ -113,17 +109,14 @@ export function MemoryFileSelector({
 
   const depths = new Map<string, number>()
 
-  // Create options for the select component
   const memoryOptions = allMemoryFiles.map(file => {
     const displayPath = getDisplayPath(file.path)
     const existsLabel = file.exists ? '' : ' (new)'
 
-    // Calculate depth based on parent
     const depth = file.parent ? (depths.get(file.parent) ?? 0) + 1 : 0
     depths.set(file.path, depth)
     const indent = depth > 0 ? '  '.repeat(depth - 1) : ''
 
-    // Format label based on type
     let label: string
     if (
       file.type === 'User' &&
@@ -138,14 +131,11 @@ export function MemoryFileSelector({
     ) {
       label = `Project memory`
     } else if (depth > 0) {
-      // For child nodes (imported files), show indented with L
       label = `${indent}L ${displayPath}${existsLabel}`
     } else {
-      // For other memory files, just show the path
       label = `${displayPath}`
     }
 
-    // Create description based on type - keep the original descriptions for built-in types
     let description: string
     const isGit = projectIsInGitRepo(getOriginalCwd())
 
@@ -158,10 +148,8 @@ export function MemoryFileSelector({
     ) {
       description = `${isGit ? 'Checked in at' : 'Saved in'} ./CLAUDE.md`
     } else if (file.parent) {
-      // For imported files (with @-import)
       description = '@-imported'
     } else if (file.isNested) {
-      // For nested files (dynamically loaded)
       description = 'dynamically loaded'
     } else {
       description = ''
@@ -174,7 +162,6 @@ export function MemoryFileSelector({
     }
   })
 
-  // Add "Open folder" options for auto-memory and agent memory directories
   const folderOptions: Array<{
     label: string
     value: string
@@ -182,7 +169,6 @@ export function MemoryFileSelector({
   }> = []
 
   if (isAutoMemoryEnabled()) {
-    // Always show auto-memory folder option
     folderOptions.push({
       label: 'Open auto-memory folder',
       value: `${OPEN_FOLDER_PREFIX}${getAutoMemPath()}`,
@@ -198,7 +184,6 @@ export function MemoryFileSelector({
       })
     }
 
-    // Add agent memory folders for agents that have memory configured
     for (const agent of agentDefinitions.activeAgents) {
       if (agent.memory) {
         const agentDir = getAgentMemoryDir(agent.agentType, agent.memory)
@@ -213,7 +198,6 @@ export function MemoryFileSelector({
 
   memoryOptions.push(...folderOptions)
 
-  // Initialize with last selected path if it's still in the options, otherwise use first option
   const initialPath =
     lastSelectedPath &&
     memoryOptions.some(opt => opt.value === lastSelectedPath)
@@ -332,13 +316,13 @@ export function MemoryFileSelector({
           if (value.startsWith(OPEN_FOLDER_PREFIX)) {
             const folderPath = value.slice(OPEN_FOLDER_PREFIX.length)
             // Ensure folder exists before opening (idempotent; swallow
-            // permission errors to match previous behavior)
+            // permission errors)
             void mkdir(folderPath, { recursive: true })
               .catch(() => {})
               .then(() => openPath(folderPath))
             return
           }
-          lastSelectedPath = value // Remember the selection
+          lastSelectedPath = value
           onSelect(value)
         }}
         onCancel={onCancel}

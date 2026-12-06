@@ -56,7 +56,6 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
 
   const exitState = useExitOnCtrlCDWithKeybindings()
 
-  // Define all onboarding steps
   const themeStep = (
     <Box marginX={1}>
       <ThemePicker
@@ -104,7 +103,6 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
   )
 
   const preflightStep = <PreflightStep onSuccess={goToNextStep} />
-  // Create the steps array - determine which steps to include based on reAuth and oauthEnabled
   const steps: OnboardingStep[] = []
   if (oauthEnabled) {
     steps.push({ id: 'preflight', component: preflightStep })

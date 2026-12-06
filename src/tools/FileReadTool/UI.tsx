@@ -21,7 +21,6 @@ function getAgentOutputTaskId(filePath: string): string | null {
   const suffix = '.output'
   if (filePath.startsWith(prefix) && filePath.endsWith(suffix)) {
     const taskId = filePath.slice(prefix.length, -suffix.length)
-    // Validate it looks like a task ID (alphanumeric, reasonable length)
     if (
       taskId.length > 0 &&
       taskId.length <= 20 &&
@@ -76,7 +75,6 @@ export function renderToolUseTag({
 }: Partial<Input>): React.ReactNode {
   const agentTaskId = file_path ? getAgentOutputTaskId(file_path) : null
 
-  // Show agent task ID for Read tool when reading agent output
   if (!agentTaskId) {
     return null
   }
@@ -262,7 +260,6 @@ export function getToolUseSummary(
   if (!input?.file_path) {
     return null
   }
-  // For agent output files, just show the task ID
   const agentTaskId = getAgentOutputTaskId(input.file_path)
   if (agentTaskId) {
     return agentTaskId

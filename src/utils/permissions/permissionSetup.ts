@@ -77,49 +77,39 @@ export function isDangerousBashPermission(
   toolName: string,
   ruleContent: string | undefined,
 ): boolean {
-  // Only check Bash rules
   if (toolName !== BASH_TOOL_NAME) {
     return false
   }
 
-  // Tool-level allow (Bash with no content, or Bash(*)) - allows ALL commands
   if (ruleContent === undefined || ruleContent === '') {
     return true
   }
 
   const content = ruleContent.trim().toLowerCase()
 
-  // Standalone wildcard (*) matches everything
   if (content === '*') {
     return true
   }
 
-  // Check for dangerous patterns with prefix syntax (e.g., "python:*")
-  // or wildcard syntax (e.g., "python*")
   for (const pattern of DANGEROUS_BASH_PATTERNS) {
     const lowerPattern = pattern.toLowerCase()
 
-    // Exact match to the pattern itself (e.g., "python" as a rule)
     if (content === lowerPattern) {
       return true
     }
 
-    // Prefix syntax: "python:*" allows any python command
     if (content === `${lowerPattern}:*`) {
       return true
     }
 
-    // Wildcard at end: "python*" matches python, python3, etc.
     if (content === `${lowerPattern}*`) {
       return true
     }
 
-    // Wildcard with space: "python *" would match "python script.py"
     if (content === `${lowerPattern} *`) {
       return true
     }
 
-    // Check for patterns like "python -*" which would match "python -c 'code'"
     if (content.startsWith(`${lowerPattern} -`) && content.endsWith('*')) {
       return true
     }
@@ -144,14 +134,12 @@ export function isDangerousPowerShellPermission(
     return false
   }
 
-  // Tool-level allow (PowerShell with no content, or PowerShell(*)) - allows ALL commands
   if (ruleContent === undefined || ruleContent === '') {
     return true
   }
 
   const content = ruleContent.trim().toLowerCase()
 
-  // Standalone wildcard (*) matches everything
   if (content === '*') {
     return true
   }
@@ -182,16 +170,15 @@ export function isDangerousPowerShellPermission(
     'register-wmievent',
     'register-scheduledjob',
     'new-pssession',
-    'nsn', // alias
+    'nsn',
     'enter-pssession',
-    'etsn', // alias
+    'etsn',
     // .NET escape hatches
     'add-type', // Add-Type -TypeDefinition '<C#>' → P/Invoke
     'new-object', // New-Object -ComObject WScript.Shell → .Run()
   ]
 
   for (const pattern of patterns) {
-    // patterns stored lowercase; content lowercased above
     if (content === pattern) return true
     if (content === `${pattern}:*`) return true
     if (content === `${pattern}*`) return true
@@ -240,9 +227,7 @@ function formatPermissionSource(source: PermissionRuleSource): string {
 export type DangerousPermissionInfo = {
   ruleValue: PermissionRuleValue
   source: PermissionRuleSource
-  /** The permission rule formatted for display, e.g. "Bash(*)" or "Bash(python:*)" */
   ruleDisplay: string
-  /** The source formatted for display, e.g. a file path or "--allowed-tools" */
   sourceDisplay: string
 }
 
@@ -262,21 +247,12 @@ function isDangerousClassifierPermission(
   )
 }
 
-/**
- * Finds all dangerous permissions from rules loaded from disk and CLI arguments.
- * Returns structured info about each dangerous permission found.
- *
- * Checks Bash permissions (wildcard/interpreter patterns), PowerShell permissions
- * (wildcard/iex/Start-Process patterns), and Agent permissions (any allow rule
- * bypasses the classifier's sub-agent evaluation).
- */
 export function findDangerousClassifierPermissions(
   rules: PermissionRule[],
   cliAllowedTools: string[],
 ): DangerousPermissionInfo[] {
   const dangerous: DangerousPermissionInfo[] = []
 
-  // Check rules loaded from settings
   for (const rule of rules) {
     if (
       rule.ruleBehavior === 'allow' &&
@@ -297,9 +273,7 @@ export function findDangerousClassifierPermissions(
     }
   }
 
-  // Check CLI --allowed-tools arguments
   for (const toolSpec of cliAllowedTools) {
-    // Parse tool spec: "Bash" or "Bash(pattern)" or "Agent" or "Agent(subagent_type)"
     const match = toolSpec.match(/^([^(]+)(?:\(([^)]*)\))?$/)
     if (match) {
       const toolName = match[1]!.trim()
@@ -319,10 +293,6 @@ export function findDangerousClassifierPermissions(
   return dangerous
 }
 
-/**
- * Type guard to check if a PermissionRuleSource is a valid PermissionUpdateDestination.
- * Sources like 'flagSettings' and 'command' are not valid destinations.
- */
 function isPermissionUpdateDestination(
   source: PermissionRuleSource,
 ): source is PermissionUpdateDestination {
@@ -335,21 +305,15 @@ function isPermissionUpdateDestination(
   ].includes(source)
 }
 
-/**
- * Removes dangerous permissions from the in-memory context, and optionally
- * persists the removal to settings files on disk.
- */
 export function removeDangerousPermissions(
   context: ToolPermissionContext,
   dangerousPermissions: DangerousPermissionInfo[],
 ): ToolPermissionContext {
-  // Group dangerous rules by their source (destination for updates)
   const rulesBySource = new Map<
     PermissionUpdateDestination,
     PermissionRuleValue[]
   >()
   for (const perm of dangerousPermissions) {
-    // Skip sources that can't be persisted (flagSettings, command)
     if (!isPermissionUpdateDestination(perm.source)) {
       continue
     }
@@ -490,7 +454,7 @@ export function transitionPermissionMode(
   const fromUsesClassifier =
     fromMode === 'auto' ||
     (fromMode === 'plan' && autoModeStateNs.isAutoModeActive())
-  const toUsesClassifier = toMode === 'auto' // plan entry handled above
+  const toUsesClassifier = toMode === 'auto'
 
   if (toUsesClassifier && !fromUsesClassifier) {
     if (!isAutoModeGateEnabled()) {
@@ -512,12 +476,7 @@ export function transitionPermissionMode(
   return context
 }
 
-/**
- * Parse base tools specification from CLI
- * Handles both preset names (default, none) and custom tool lists
- */
 export function parseBaseToolsFromCLI(baseTools: string[]): string[] {
-  // Join all array elements and check if it's a single preset name
   const joinedInput = baseTools.join(' ').trim()
   const preset = parseToolPreset(joinedInput)
 
@@ -525,15 +484,11 @@ export function parseBaseToolsFromCLI(baseTools: string[]): string[] {
     return getToolsForDefaultPreset()
   }
 
-  // Parse as a custom tool list using the same parsing logic as allowedTools/disallowedTools
   const parsedTools = parseToolListFromCLI(baseTools)
 
   return parsedTools
 }
 
-/**
- * Check if processPwd is a symlink that resolves to originalCwd
- */
 function isSymlinkTo({
   processPwd,
   originalCwd,
@@ -541,7 +496,6 @@ function isSymlinkTo({
   processPwd: string
   originalCwd: string
 }): boolean {
-  // Use safeResolvePath to check if processPwd is a symlink and get its resolved path
   const { resolvedPath: resolvedProcessPwd, isSymlink: isProcessPwdSymlink } =
     safeResolvePath(getFsImplementation(), processPwd)
 
@@ -550,9 +504,6 @@ function isSymlinkTo({
     : false
 }
 
-/**
- * Safely convert CLI flags to a PermissionMode
- */
 export function initialPermissionModeFromCLI({
   permissionModeCli,
   dangerouslySkipPermissions,
@@ -565,7 +516,6 @@ export function initialPermissionModeFromCLI({
   const disableBypassPermissionsMode =
     settings.permissions?.disableBypassPermissionsMode === 'disable'
 
-  // Modes in order of priority
   const orderedModes: PermissionMode[] = []
   let notification: string | undefined
 
@@ -587,10 +537,10 @@ export function initialPermissionModeFromCLI({
         level: 'warn',
       })
       notification = 'Bypass permissions mode was disabled by settings'
-      continue // Skip this mode if it's disabled
+      continue
     }
 
-    result = { mode, notification } // Use the first valid mode
+    result = { mode, notification }
     break
   }
 
@@ -616,14 +566,12 @@ export function parseToolListFromCLI(tools: string[]): string[] {
 
   const result: string[] = []
 
-  // Process each string in the array
   for (const toolString of tools) {
     if (!toolString) continue
 
     let current = ''
     let isInParens = false
 
-    // Parse each character in the string
     for (const char of toolString) {
       switch (char) {
         case '(':
@@ -638,7 +586,6 @@ export function parseToolListFromCLI(tools: string[]): string[] {
           if (isInParens) {
             current += char
           } else {
-            // Comma separator - push current tool and start new one
             if (current.trim()) {
               result.push(current.trim())
             }
@@ -649,7 +596,6 @@ export function parseToolListFromCLI(tools: string[]): string[] {
           if (isInParens) {
             current += char
           } else if (current.trim()) {
-            // Space separator - push current tool and start new one
             result.push(current.trim())
             current = ''
           }
@@ -659,7 +605,6 @@ export function parseToolListFromCLI(tools: string[]): string[] {
       }
     }
 
-    // Push any remaining tool
     if (current.trim()) {
       result.push(current.trim())
     }
@@ -688,7 +633,6 @@ export async function initializeToolPermissionContext({
   dangerousPermissions: DangerousPermissionInfo[]
   overlyBroadBashPermissions: DangerousPermissionInfo[]
 }> {
-  // Parse comma-separated allowed and disallowed tools if provided
   // Normalize legacy tool names (e.g., 'Task' → 'Agent') so that in-memory
   // rule removal in stripDangerousPermissionsForAutoMode matches correctly.
   const parsedAllowedToolsCli = parseToolListFromCLI(allowedToolsCli).map(
@@ -726,14 +670,12 @@ export async function initializeToolPermissionContext({
     })
   }
 
-  // Check if bypassPermissions mode is available (not disabled by settings)
   const settings = getSettings_DEPRECATED() || {}
   const isBypassPermissionsModeAvailable =
     (permissionMode === 'bypassPermissions' ||
       allowDangerouslySkipPermissions) &&
     settings.permissions?.disableBypassPermissionsMode !== 'disable'
 
-  // Load all permission rules from disk
   const rulesFromDisk = loadAllPermissionRulesFromDisk()
 
   const overlyBroadBashPermissions: DangerousPermissionInfo[] = []
@@ -762,7 +704,6 @@ export async function initializeToolPermissionContext({
     rulesFromDisk,
   )
 
-  // Add directories from settings and --add-dir
   const allAdditionalDirectories = [
     ...(settings.permissions?.additionalDirectories || []),
     ...addDirs,
@@ -856,7 +797,6 @@ export async function verifyAutoModeGateAccess(
     `[auto-mode] verifyAutoModeGateAccess: disabledBySettings=${disabledBySettings} canEnterAuto=${canEnterAuto}`,
   )
 
-  // Capture CLI-flag intent now (doesn't depend on context).
   const autoModeFlagCli = autoModeStateNs.getAutoModeFlagCli()
 
   // Return a transform function that re-evaluates context-dependent conditions
@@ -938,7 +878,6 @@ export async function verifyAutoModeGateAccess(
   // (Side effects and mode mutation are decided inside the transform above,
   // against the fresh ctx.)
   const wasInAuto = currentContext.mode === 'auto'
-  // Auto was used during plan: entered from auto or opt-in auto active
   const autoActiveDuringPlan =
     currentContext.mode === 'plan' &&
     (currentContext.prePlanMode === 'auto' ||
@@ -967,9 +906,6 @@ export async function verifyAutoModeGateAccess(
   }
 }
 
-/**
- * Core logic to check if bypassPermissions should be disabled based on Statsig gate
- */
 export async function shouldDisableBypassPermissions(): Promise<boolean> {
   const settings = getSettings_DEPRECATED() || {}
   return settings.permissions?.disableBypassPermissionsMode === 'disable'
@@ -995,10 +931,6 @@ function isAutoModeDisabledBySettings(): boolean {
   return isAutoModeDisabledInSettings(getSettings_DEPRECATED() || {})
 }
 
-/**
- * Checks if auto mode can be entered: settings have not disabled it.
- * Synchronous.
- */
 export function isAutoModeGateEnabled(): boolean {
   return !isAutoModeDisabledBySettings()
 }
@@ -1011,17 +943,11 @@ export function getAutoModeUnavailableReason(): AutoModeUnavailableReason | null
   return isAutoModeDisabledBySettings() ? 'settings' : null
 }
 
-/**
- * Checks if bypassPermissions mode is currently disabled by settings.
- */
 export function isBypassPermissionsModeDisabled(): boolean {
   const settings = getSettings_DEPRECATED() || {}
   return settings.permissions?.disableBypassPermissionsMode === 'disable'
 }
 
-/**
- * Creates an updated context with bypassPermissions disabled
- */
 export function createDisabledBypassPermissionsContext(
   currentContext: ToolPermissionContext,
 ): ToolPermissionContext {
@@ -1040,14 +966,9 @@ export function createDisabledBypassPermissionsContext(
   }
 }
 
-/**
- * Asynchronously checks if the bypassPermissions mode should be disabled based on Statsig gate
- * and returns an updated toolPermissionContext if needed
- */
 export async function checkAndDisableBypassPermissions(
   currentContext: ToolPermissionContext,
 ): Promise<void> {
-  // Only proceed if bypassPermissions mode is available
   if (!currentContext.isBypassPermissionsModeAvailable) {
     return
   }
@@ -1057,7 +978,6 @@ export async function checkAndDisableBypassPermissions(
     return
   }
 
-  // Gate is enabled, need to disable bypassPermissions mode
   logForDebugging(
     'bypassPermissions mode is being disabled by Statsig gate (async check)',
     { level: 'warn' },

@@ -27,7 +27,6 @@ export function getBindingDisplayText(
   context: KeybindingContextName,
   bindings: ParsedBinding[],
 ): string | undefined {
-  // Find the last binding for this action in this context
   const binding = bindings.findLast(
     b => b.action === action && b.context === context,
   )
@@ -57,9 +56,6 @@ function getDefaultBindingDisplay(
   return defaultDisplayCache.get(`${action}:${context}`)
 }
 
-/**
- * Build a ParsedKeystroke from Ink's input/key.
- */
 function buildKeystroke(input: string, key: Key): ParsedKeystroke | null {
   const keyName = getKeyName(input, key)
   if (!keyName) return null
@@ -98,9 +94,6 @@ export function keystrokesEqual(
   )
 }
 
-/**
- * Check if a chord prefix matches the beginning of a binding's chord.
- */
 function chordPrefixMatches(
   prefix: ParsedKeystroke[],
   binding: ParsedBinding,
@@ -115,9 +108,6 @@ function chordPrefixMatches(
   return true
 }
 
-/**
- * Check if a full chord matches a binding's chord.
- */
 function chordExactlyMatches(
   chord: ParsedKeystroke[],
   binding: ParsedBinding,
@@ -133,16 +123,8 @@ function chordExactlyMatches(
 }
 
 /**
- * Resolve a key with chord state support.
- *
- * This function handles multi-keystroke chord bindings like "ctrl+k ctrl+s".
- *
- * @param input - The character input from Ink
- * @param key - The Key object from Ink with modifier flags
- * @param activeContexts - Array of currently active contexts
- * @param bindings - All parsed bindings
- * @param pending - Current chord state (null if not in a chord)
- * @returns Resolution result with chord state
+ * Resolve a key with chord state support — handles multi-keystroke chord
+ * bindings like "ctrl+k ctrl+s".
  */
 export function resolveKeyWithChordState(
   input: string,
@@ -151,12 +133,10 @@ export function resolveKeyWithChordState(
   bindings: ParsedBinding[],
   pending: ParsedKeystroke[] | null,
 ): ChordResolveResult {
-  // Cancel chord on escape
   if (key.escape && pending !== null) {
     return { type: 'chord_cancelled' }
   }
 
-  // Build current keystroke
   const currentKeystroke = buildKeystroke(input, key)
   if (!currentKeystroke) {
     if (pending !== null) {
@@ -165,7 +145,6 @@ export function resolveKeyWithChordState(
     return { type: 'none' }
   }
 
-  // Build the full chord sequence to test
   const testChord = pending
     ? [...pending, currentKeystroke]
     : [currentKeystroke]
@@ -201,7 +180,6 @@ export function resolveKeyWithChordState(
     return { type: 'chord_started', pending: testChord }
   }
 
-  // Check for exact matches (last one wins)
   let exactMatch: ParsedBinding | undefined
   for (const binding of contextBindings) {
     if (chordExactlyMatches(testChord, binding)) {
@@ -216,7 +194,6 @@ export function resolveKeyWithChordState(
     return { type: 'match', action: exactMatch.action }
   }
 
-  // No match and no potential longer chords
   if (pending !== null) {
     return { type: 'chord_cancelled' }
   }

@@ -41,14 +41,12 @@ async function loadHistoryEntries(
     await pendingLoad
   }
 
-  // Start a new load
   pendingLoadTarget = target
   pendingLoadModeFilter = modeFilter
   pendingLoad = (async () => {
     const entries: HistoryEntry[] = []
     let loaded = 0
     for await (const entry of getHistory()) {
-      // If mode filter is specified, only include entries that match the mode
       if (modeFilter) {
         const entryMode = getModeFromInput(entry.display)
         if (entryMode !== modeFilter) {
@@ -96,9 +94,7 @@ export function useArrowKeyHistory(
   const hasShownSearchHintRef = useRef(false)
   const { addNotification, removeNotification } = useNotifications()
 
-  // Cache loaded history entries
   const historyCache = useRef<HistoryEntry[]>([])
-  // Track which mode filter the cache was loaded with
   const historyCacheModeFilter = useRef<HistoryMode | undefined>(undefined)
 
   // Synchronous tracker for history index to avoid stale closure issues
@@ -192,16 +188,14 @@ export function useArrowKeyHistory(
     const modeFilter = initialModeFilterRef.current
 
     void (async () => {
-      const neededCount = targetIndex + 1 // How many entries we need
+      const neededCount = targetIndex + 1
 
-      // If mode filter changed, invalidate cache
       if (historyCacheModeFilter.current !== modeFilter) {
         historyCache.current = []
         historyCacheModeFilter.current = modeFilter
         historyIndexRef.current = 0
       }
 
-      // Load more entries if needed
       if (historyCache.current.length < neededCount) {
         // Batches concurrent requests - rapid keypresses share a single disk read
         const entries = await loadHistoryEntries(neededCount, modeFilter)
@@ -212,7 +206,6 @@ export function useArrowKeyHistory(
         }
       }
 
-      // Check if we can navigate
       if (targetIndex >= historyCache.current.length) {
         // Rollback the ref since we can't navigate
         historyIndexRef.current--
@@ -233,7 +226,6 @@ export function useArrowKeyHistory(
   }, [updateInput, showSearchHint])
 
   const onHistoryDown = useCallback((): boolean => {
-    // Use the ref for consistent reads
     const currentIndex = historyIndexRef.current
     if (currentIndex > 1) {
       historyIndexRef.current--
@@ -243,7 +235,6 @@ export function useArrowKeyHistory(
       historyIndexRef.current = 0
       setHistoryIndex(0)
       if (lastShownHistoryEntry) {
-        // Restore the draft with its saved mode if available
         const savedMode = lastShownHistoryEntry.mode
         if (savedMode) {
           setInputWithCursor(

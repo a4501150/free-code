@@ -155,7 +155,6 @@ export function renderToolResultMessage(
           </Box>
         )
       }
-      // For text blocks and any other block types, extract text if available
       const textContent =
         item.type === 'text' &&
         'text' in item &&
@@ -166,7 +165,6 @@ export function renderToolResultMessage(
       return <MCPTextOutput key={i} content={textContent} verbose={verbose} />
     })
 
-    // Wrap array content in a column layout
     contentElement = (
       <Box flexDirection="column" width="100%">
         {contentBlocks}

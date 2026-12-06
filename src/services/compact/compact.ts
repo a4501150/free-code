@@ -584,9 +584,9 @@ export async function compactConversation(
       }),
     ]
 
-      // This is the
+    // This is the
     // compact API call's total usage (input_tokens ≈ preCompactTokenCount),
-      // NOT the size of the resulting context.
+    // NOT the size of the resulting context.
     const compactionCallTotalTokens = tokenCountFromLastAPIResponse([
       summaryResponse,
     ])
@@ -754,7 +754,7 @@ export async function partialCompactConversation(
     }
 
     // 'up_to' prefix hits cache directly; 'from' sends all (tail wouldn't cache).
-      // PTL retry breaks the cache prefix but unblocks the user.
+    // PTL retry breaks the cache prefix but unblocks the user.
     let apiMessages = direction === 'up_to' ? messagesToSummarize : allMessages
     let retryCacheSafeParams =
       direction === 'up_to'
@@ -1492,8 +1492,7 @@ function shouldExcludeFromPostCompactRestore(
     if (normalizedFilename === planFilePath) {
       return true
     }
-  } catch {
-  }
+  } catch {}
 
   // Exclude all types of claude.md files, including child directory memory
   // files (.freecode/rules/*.md, etc.)

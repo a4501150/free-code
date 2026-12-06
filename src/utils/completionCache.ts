@@ -78,7 +78,6 @@ export async function setupShellCompletion(theme: ThemeName): Promise<string> {
     return ''
   }
 
-  // Ensure the cache directory exists
   try {
     await mkdir(dirname(shell.cacheFile), { recursive: true })
   } catch (e: unknown) {
@@ -100,7 +99,6 @@ export async function setupShellCompletion(theme: ThemeName): Promise<string> {
     return `${EOL}${color('warning', theme)(`Could not generate ${shell.name} shell completions`)}${EOL}${chalk.dim(`Run manually: claude completion ${shell.shellFlag} > ${shell.cacheFile}`)}${EOL}`
   }
 
-  // Check if rc file already sources completions
   let existing = ''
   try {
     existing = await readFile(shell.rcFile, { encoding: 'utf-8' })
@@ -117,7 +115,6 @@ export async function setupShellCompletion(theme: ThemeName): Promise<string> {
     }
   }
 
-  // Append source line to rc file
   try {
     const configDir = dirname(shell.rcFile)
     await mkdir(configDir, { recursive: true })

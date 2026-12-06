@@ -6,7 +6,6 @@ import type {
   PermissionRuleSource,
   PermissionRuleValue,
 } from '../../types/permissions.js'
-// Re-export for backwards compatibility
 export type {
   PermissionBehavior,
   PermissionRule,
@@ -24,9 +23,7 @@ export const permissionBehaviorSchema = z.enum(['allow', 'deny', 'ask'])
 
 /**
  * PermissionRuleValue is the content of a permission rule.
- * @param toolName - The name of the tool this rule applies to
- * @param ruleContent - The optional content of the rule.
- *   Each tool may implement custom handling in `checkPermissions()`
+ * Each tool may implement custom handling in `checkPermissions()`.
  */
 export const permissionRuleValueSchema = z.object({
   toolName: z.string(),

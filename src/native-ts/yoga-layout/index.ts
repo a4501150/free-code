@@ -1603,7 +1603,6 @@ function layoutNode(
   const paddingBorderWidth = pad[0] + pad[2] + bor[0] + bor[2]
   const paddingBorderHeight = pad[1] + pad[3] + bor[1] + bor[3]
 
-  // Resolve style dimensions
   const styleWidth = forceWidth ? NaN : resolveValue(style.width, ownerWidth)
   const styleHeight = forceHeight
     ? NaN
@@ -1627,7 +1626,6 @@ function layoutNode(
   width = boundAxis(style, true, width, ownerWidth, ownerHeight)
   height = boundAxis(style, false, height, ownerWidth, ownerHeight)
 
-  // Measure-func leaf node
   if (node.measureFunc && node.children.length === 0) {
     // Inner sizes are clamped and floored to integers for the key (official
     // 277): fractional available widths from flex math wrap identically once
@@ -1809,7 +1807,6 @@ function layoutNode(
     ? Math.max(0, crossSize - crossPadBorder)
     : NaN
 
-  // Resolve gap
   const gapMain = resolveGap(
     style,
     isMainRow ? Gutter.Column : Gutter.Row,
@@ -2635,7 +2632,6 @@ function computeFlexBasis(
     )
   }
 
-  // Need to measure the child to get its natural size
   const crossStyleDim = isMainRow ? cs.height : cs.width
   const crossOwner = isMainRow ? ownerHeight : ownerWidth
   let crossConstraint = resolveValue(crossStyleDim, crossOwner)

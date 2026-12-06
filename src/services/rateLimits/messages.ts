@@ -1,8 +1,3 @@
-/**
- * Centralized rate limit message generation
- * Single source of truth for all rate limit-related messages
- */
-
 import {
   getOauthAccountInfo,
   getSubscriptionType,
@@ -24,9 +19,6 @@ export const RATE_LIMIT_ERROR_PREFIXES = [
   "You're out of extra usage",
 ] as const
 
-/**
- * Check if a message is a rate limit error
- */
 export function isRateLimitErrorMessage(text: string): boolean {
   return RATE_LIMIT_ERROR_PREFIXES.some(prefix => text.startsWith(prefix))
 }
@@ -36,10 +28,6 @@ export type RateLimitMessage = {
   severity: 'error' | 'warning'
 }
 
-/**
- * Get the appropriate rate limit message based on limit state
- * Returns null if no message should be shown
- */
 export function getRateLimitMessage(
   limits: ClaudeAILimits,
   model: string,
@@ -47,7 +35,6 @@ export function getRateLimitMessage(
   // Check overage scenarios first (when subscription is rejected but overage is available)
   // getUsingOverageText is rendered separately from warning.
   if (limits.isUsingOverage) {
-    // Show warning if approaching overage spending limit
     if (limits.overageStatus === 'allowed_warning') {
       return {
         message: "You're close to your extra usage spending limit",
@@ -57,12 +44,10 @@ export function getRateLimitMessage(
     return null
   }
 
-  // ERROR STATES - when limits are rejected
   if (limits.status === 'rejected') {
     return { message: getLimitReachedText(limits, model), severity: 'error' }
   }
 
-  // WARNING STATES - when approaching limits with early warning
   if (limits.status === 'allowed_warning') {
     // Only show warnings when utilization is above threshold (70%)
     // This prevents false warnings after week reset when API may send
@@ -97,21 +82,15 @@ export function getRateLimitMessage(
     }
   }
 
-  // No message needed
   return null
 }
 
-/**
- * Get error message for API errors (used in errors.ts)
- * Returns the message string or null if no error message should be shown
- */
 export function getRateLimitErrorMessage(
   limits: ClaudeAILimits,
   model: string,
 ): string | null {
   const message = getRateLimitMessage(limits, model)
 
-  // Only return error messages, not warnings
   if (message && message.severity === 'error') {
     return message.message
   }
@@ -119,10 +98,6 @@ export function getRateLimitErrorMessage(
   return null
 }
 
-/**
- * Get warning message for UI footer
- * Returns the warning message string or null if no warning should be shown
- */
 export function getRateLimitWarning(
   limits: ClaudeAILimits,
   model: string,
@@ -134,7 +109,6 @@ export function getRateLimitWarning(
     return message.message
   }
 
-  // Don't show errors in the footer
   return null
 }
 
@@ -148,10 +122,8 @@ function getLimitReachedText(limits: ClaudeAILimits, model: string): string {
 
   // if BOTH subscription (checked before this method) and overage are exhausted
   if (limits.overageStatus === 'rejected') {
-    // Show the earliest reset time to indicate when user can resume
     let overageResetMessage = ''
     if (resetsAt && limits.overageResetsAt) {
-      // Both timestamps present - use the earlier one
       if (resetsAt < limits.overageResetsAt) {
         overageResetMessage = ` · resets ${resetTime}`
       } else {
@@ -224,7 +196,6 @@ function getEarlyWarningText(limits: ClaudeAILimits): string | null {
     ? formatResetTime(limits.resetsAt, true)
     : undefined
 
-  // Get upsell command based on subscription type and limit type
   const upsell = getWarningUpsellText(limits.rateLimitType)
 
   if (used && resetTime) {
@@ -263,7 +234,6 @@ function getWarningUpsellText(
   const hasExtraUsageEnabled =
     getOauthAccountInfo()?.hasExtraUsageEnabled === true
 
-  // 5-hour session limit warning
   if (rateLimitType === 'five_hour') {
     // Teams/Enterprise with overages disabled: prompt to request extra usage
     // Only show if overage provisioning is allowed for this org type (e.g., not AWS marketplace)
@@ -271,17 +241,14 @@ function getWarningUpsellText(
       if (!hasExtraUsageEnabled && isOverageProvisioningAllowed()) {
         return '/extra-usage to request more'
       }
-      // Teams/Enterprise with overages enabled or unsupported billing type don't need upsell
       return null
     }
 
-    // Pro/Max users: prompt to upgrade
     if (subscriptionType === 'pro' || subscriptionType === 'max') {
       return '/upgrade to keep using Claude Code'
     }
   }
 
-  // Overage warning (approaching spending limit)
   if (rateLimitType === 'overage') {
     if (subscriptionType === 'team' || subscriptionType === 'enterprise') {
       if (!hasExtraUsageEnabled && isOverageProvisioningAllowed()) {
@@ -294,10 +261,6 @@ function getWarningUpsellText(
   return null
 }
 
-/**
- * Get notification text for overage mode transitions
- * Used for transient notifications when entering overage mode
- */
 export function getUsingOverageText(limits: ClaudeAILimits): string {
   const resetTime = limits.resetsAt
     ? formatResetTime(limits.resetsAt, true)
@@ -314,7 +277,6 @@ export function getUsingOverageText(limits: ClaudeAILimits): string {
     const subscriptionType = getSubscriptionType()
     const isProOrEnterprise =
       subscriptionType === 'pro' || subscriptionType === 'enterprise'
-    // For pro and enterprise, Sonnet limit is the same as weekly
     limitName = isProOrEnterprise ? 'weekly limit' : 'Sonnet limit'
   }
 

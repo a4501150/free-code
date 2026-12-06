@@ -100,7 +100,6 @@ export function MessageSelector({
   const [error, setError] = useState<string | undefined>(undefined)
   const isFileHistoryEnabled = fileHistoryEnabled()
 
-  // Add current prompt as a virtual message
   const currentUUID = useMemo(randomUUID, [])
   const messageOptions = useMemo(
     () => [
@@ -158,7 +157,6 @@ export function MessageSelector({
   const [summarizeFromFeedback, setSummarizeFromFeedback] = useState('')
   const [summarizeUpToFeedback, setSummarizeUpToFeedback] = useState('')
 
-  // Generate options with summarize as input type for inline context
   function getRestoreOptions(
     canRestoreCode: boolean,
   ): OptionWithDescription<RestoreOption>[] {
@@ -191,7 +189,6 @@ export function MessageSelector({
   // Log when selector is opened
   useEffect(() => {}, [])
 
-  // Helper to restore conversation without confirmation
   async function restoreConversationDirectly(message: UserMessage) {
     onPreRestore()
     setIsRestoring(true)
@@ -210,7 +207,6 @@ export function MessageSelector({
     const index = messages.indexOf(message)
     const indexFromEnd = messages.length - 1 - index
 
-    // Do nothing if the message is not found
     if (!messages.includes(message)) {
       onClose()
       return
@@ -292,7 +288,6 @@ export function MessageSelector({
     setIsRestoring(false)
     setMessageToRestore(undefined)
 
-    // Handle errors
     if (conversationError && codeError) {
       setError(
         `Failed to restore the conversation and code:\n${conversationError}\n${codeError}`,
@@ -302,7 +297,6 @@ export function MessageSelector({
     } else if (codeError) {
       setError(`Failed to restore the code:\n${codeError}`)
     } else {
-      // Success - close the selector
       onClose()
     }
   }
@@ -345,7 +339,6 @@ export function MessageSelector({
     isActive: !messageToRestore,
   })
 
-  // Message selector navigation keybindings
   useKeybindings(
     {
       'messageSelector:up': moveUp,
@@ -370,7 +363,6 @@ export function MessageSelector({
       if (!isFileHistoryEnabled) {
         return
       }
-      // Load file snapshot metadata
       void Promise.all(
         messageOptions.map(async (userMessage, itemIndex) => {
           if (userMessage.uuid !== currentUUID) {
@@ -746,7 +738,6 @@ function UserMessageOption({
     )
   }
 
-  // Bash inputs
   if (messageText.includes('<bash-input>')) {
     const input = extractTag(messageText, 'bash-input')
     if (input) {
@@ -762,7 +753,6 @@ function UserMessageOption({
     }
   }
 
-  // Skills and slash commands
   if (messageText.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
     const commandMessage = extractTag(messageText, COMMAND_MESSAGE_TAG)
     const args = extractTag(messageText, 'command-args')
@@ -790,7 +780,6 @@ function UserMessageOption({
     }
   }
 
-  // User prompts
   return (
     <Box flexDirection="row" width="100%">
       <Text color={color} dimColor={dimColor}>
@@ -802,9 +791,6 @@ function UserMessageOption({
   )
 }
 
-/**
- * Computes the diff stats for all the file edits in-between two messages.
- */
 function computeDiffStatsBetweenMessages(
   messages: Message[],
   fromMessageId: UUID,

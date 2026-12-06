@@ -1,8 +1,3 @@
-/**
- * Frontmatter parser for markdown files
- * Extracts and parses YAML frontmatter between --- delimiters
- */
-
 import { logForDebugging } from './debug.js'
 import type { HooksSettings } from './settings/types.js'
 import { parseYaml } from './yaml.js'
@@ -88,7 +83,6 @@ function quoteProblematicValues(frontmatterText: string): string {
   const result: string[] = []
 
   for (const line of lines) {
-    // Match simple key: value lines (not indented, not list items, not block scalars)
     const match = line.match(/^([a-zA-Z_-]+):\s+(.+)$/)
     if (match) {
       const [, key, value] = match
@@ -97,7 +91,6 @@ function quoteProblematicValues(frontmatterText: string): string {
         continue
       }
 
-      // Skip if already quoted
       if (
         (value.startsWith('"') && value.endsWith('"')) ||
         (value.startsWith("'") && value.endsWith("'"))
@@ -106,9 +99,7 @@ function quoteProblematicValues(frontmatterText: string): string {
         continue
       }
 
-      // Quote if contains special YAML characters
       if (YAML_SPECIAL_CHARS.test(value)) {
-        // Use double quotes and escape any existing double quotes
         const escaped = value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
         result.push(`${key}: "${escaped}"`)
         continue
@@ -135,7 +126,6 @@ export function parseFrontmatter(
   const match = markdown.match(FRONTMATTER_REGEX)
 
   if (!match) {
-    // No frontmatter found
     return {
       frontmatter: {},
       content: markdown,
@@ -209,7 +199,6 @@ export function splitPathInFrontmatter(input: string | string[]): string[] {
       braceDepth--
       current += char
     } else if (char === ',' && braceDepth === 0) {
-      // Split here - we're at a comma outside of braces
       const trimmed = current.trim()
       if (trimmed) {
         parts.push(trimmed)
@@ -220,13 +209,11 @@ export function splitPathInFrontmatter(input: string | string[]): string[] {
     }
   }
 
-  // Add the last part
   const trimmed = current.trim()
   if (trimmed) {
     parts.push(trimmed)
   }
 
-  // Expand brace patterns in each part
   return parts
     .filter(p => p.length > 0)
     .flatMap(pattern => expandBraces(pattern))
@@ -239,11 +226,9 @@ export function splitPathInFrontmatter(input: string | string[]): string[] {
  * expandBraces("{a,b}/{c,d}") // returns ["a/c", "a/d", "b/c", "b/d"]
  */
 function expandBraces(pattern: string): string[] {
-  // Find the first brace group
   const braceMatch = pattern.match(/^([^{]*)\{([^}]+)\}(.*)$/)
 
   if (!braceMatch) {
-    // No braces found, return pattern as-is
     return [pattern]
   }
 
@@ -251,14 +236,11 @@ function expandBraces(pattern: string): string[] {
   const alternatives = braceMatch[2] || ''
   const suffix = braceMatch[3] || ''
 
-  // Split alternatives by comma and expand each one
   const parts = alternatives.split(',').map(alt => alt.trim())
 
-  // Recursively expand remaining braces in suffix
   const expanded: string[] = []
   for (const part of parts) {
     const combined = prefix + part + suffix
-    // Recursively handle additional brace groups
     const furtherExpanded = expandBraces(combined)
     expanded.push(...furtherExpanded)
   }
@@ -316,7 +298,6 @@ export function coerceDescriptionToString(
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value)
   }
-  // Non-scalar descriptions (arrays, objects) are invalid — log and omit
   const source = pluginName
     ? `${pluginName}:${componentName}`
     : (componentName ?? 'unknown')
@@ -334,9 +315,6 @@ export function parseBooleanFrontmatter(value: unknown): boolean {
   return value === true || value === 'true'
 }
 
-/**
- * Shell values accepted in `shell:` frontmatter for .md `!`-block execution.
- */
 export type FrontmatterShell = 'bash' | 'powershell'
 
 const FRONTMATTER_SHELLS: readonly FrontmatterShell[] = ['bash', 'powershell']

@@ -341,9 +341,7 @@ function logToolUseToolResultMismatch(
           break
       }
     }
-
-  } catch (_) {
-  }
+  } catch (_) {}
 }
 
 export function isValidAPIMessage(

@@ -89,7 +89,6 @@ export function PreviewQuestionView({
   // Only real options — no "Other" for preview questions
   const allOptions = question.options
 
-  // Track which option is focused (for preview display)
   const [focusedIndex, setFocusedIndex] = useState(0)
 
   // Preview scrolling: offset into the focused option's rendered preview lines,
@@ -97,7 +96,6 @@ export function PreviewQuestionView({
   const [scrollOffset, setScrollOffset] = useState(0)
   const [maxScrollOffset, setMaxScrollOffset] = useState(0)
 
-  // Reset focusedIndex and region when navigating to a different question
   const prevQuestionText = useRef(questionText)
   if (prevQuestionText.current !== questionText) {
     prevQuestionText.current = questionText
@@ -163,7 +161,6 @@ export function PreviewQuestionView({
     [focusedIndex, allOptions.length, isInNotesInput],
   )
 
-  // Handle ctrl+g to open external editor for notes
   useKeybinding(
     'chat:externalEditor',
     async () => {
@@ -291,7 +288,6 @@ export function PreviewQuestionView({
       }
 
       if (isInNotesInput) {
-        // In notes input mode, handle escape to exit back to option navigation
         if (e.key === 'escape') {
           e.preventDefault()
           handleNotesExit()
@@ -299,7 +295,6 @@ export function PreviewQuestionView({
         return
       }
 
-      // Handle option navigation (vertical)
       if (e.key === 'up' || (e.ctrl && e.key === 'p')) {
         e.preventDefault()
         if (focusedIndex > 0) {
@@ -308,7 +303,6 @@ export function PreviewQuestionView({
       } else if (e.key === 'down' || (e.ctrl && e.key === 'n')) {
         e.preventDefault()
         if (focusedIndex === allOptions.length - 1) {
-          // At bottom of options, go to footer
           focusFooter()
         } else {
           handleNavigate('down')
@@ -317,7 +311,6 @@ export function PreviewQuestionView({
         e.preventDefault()
         handleSelectOption(focusedIndex)
       } else if (e.key === 'n' && !e.ctrl && !e.meta) {
-        // Press 'n' to focus the notes input
         e.preventDefault()
         setIsInNotesInput(true)
         setRegion('options')
@@ -401,9 +394,7 @@ export function PreviewQuestionView({
         <PermissionRequestTitle title={question.question} color={'text'} />
 
         <Box flexDirection="column" minHeight={minContentHeight}>
-          {/* Side-by-side layout: options on left, preview on right */}
           <Box marginTop={1} flexDirection="row" gap={4}>
-            {/* Left panel: vertical option list */}
             <Box flexDirection="column" width={30} onClick={focusOptions}>
               {allOptions.map((option, index) => {
                 const isFocused = focusedIndex === index && region === 'options'
@@ -444,7 +435,6 @@ export function PreviewQuestionView({
               })}
             </Box>
 
-            {/* Right panel: preview + notes */}
             <Box flexDirection="column" flexGrow={1}>
               <Box flexDirection="column" onClick={focusPreview}>
                 <PreviewBox
@@ -487,7 +477,6 @@ export function PreviewQuestionView({
             </Box>
           </Box>
 
-          {/* Footer section */}
           <Box flexDirection="column" marginTop={1}>
             <Divider color="inactive" />
             <Box

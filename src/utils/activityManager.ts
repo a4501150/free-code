@@ -18,6 +18,8 @@ export class ActivityManager {
 
   private isCLIActive: boolean = false
 
+  private readonly USER_ACTIVITY_TIMEOUT_MS = 5000
+
   private readonly getNow: () => number
   private readonly getActiveTimeCounter: typeof getActiveTimeCounterImpl
 

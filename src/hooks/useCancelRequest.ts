@@ -55,10 +55,6 @@ type CancelRequestHandlerProps = {
   streamMode?: SpinnerMode
 }
 
-/**
- * Component that handles cancel requests via keybinding.
- * Renders null but registers the 'chat:cancel' keybinding handler.
- */
 export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
   const {
     setToolUseConfirmQueue,
@@ -234,14 +230,12 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
     const now = Date.now()
     const elapsed = now - lastKillAgentsPressRef.current
     if (elapsed <= KILL_AGENTS_CONFIRM_WINDOW_MS) {
-      // Second press within window -- kill all background agents
       lastKillAgentsPressRef.current = 0
       removeNotification('kill-agents-confirm')
       clearCommandQueue()
       killAllAgentsAndNotify()
       return
     }
-    // First press -- show confirmation hint in status bar
     lastKillAgentsPressRef.current = now
     const shortcut = getShortcutDisplay('chat:killAgents', 'Chat')
     addNotification({

@@ -82,7 +82,6 @@ export function PermissionRequest({
   verbose,
   setStickyFooter,
 }: PermissionRequestProps): React.ReactNode {
-  // Handle Ctrl+C (app:interrupt) to reject
   useKeybinding(
     'app:interrupt',
     () => {

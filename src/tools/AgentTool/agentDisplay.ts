@@ -54,8 +54,6 @@ export function resolveAgentOverrides(
   const seen = new Set<string>()
   const resolved: ResolvedAgent[] = []
 
-  // Iterate allAgents, annotating each with override info from activeAgents.
-  // Deduplicate by (agentType, source) to handle git worktree duplicates.
   for (const agent of allAgents) {
     const key = `${agent.agentType}:${agent.source}`
     if (seen.has(key)) continue
@@ -90,9 +88,6 @@ export function getOverrideSourceLabel(source: AgentSource): string {
   return getSourceDisplayName(source).toLowerCase()
 }
 
-/**
- * Compare agents alphabetically by name (case-insensitive).
- */
 export function compareAgentsByName(
   a: AgentDefinition,
   b: AgentDefinition,

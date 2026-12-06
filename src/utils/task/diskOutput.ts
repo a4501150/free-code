@@ -31,7 +31,7 @@ export const MAX_TASK_OUTPUT_BYTES_DISPLAY = '5GB'
  * clobber each other's output files. Startup cleanup in one session previously
  * unlinked in-flight output files from other sessions — the writing process's fd
  * keeps the inode alive but reads via path fail ENOENT, and getStdout() returned
- * empty string (inc-4586 / boris-20260309-060423).
+ * empty string.
  *
  * The session ID is captured at FIRST CALL, not re-read on every invocation.
  * /clear calls regenerateSessionId(), which would otherwise cause
@@ -47,22 +47,16 @@ export function getTaskOutputDir(): string {
   return _taskOutputDir
 }
 
-/**
- * Ensure the task output directory exists
- */
 async function ensureOutputDir(): Promise<void> {
   await mkdir(getTaskOutputDir(), { recursive: true })
 }
 
-/**
- * Get the output file path for a task
- */
 export function getTaskOutputPath(taskId: string): string {
   return join(getTaskOutputDir(), `${taskId}.output`)
 }
 
 // Tracks fire-and-forget promises (initTaskOutput, initTaskOutputAsSymlink,
-// evictTaskOutput, #drain) so tests can drain before teardown. Prevents the
+// async-ENOENT-after-teardown flake class: a voided async
 // async-ENOENT-after-teardown flake class (#24957, #25065): a voided async
 // resumes after preload's afterEach nuked the temp dir → ENOENT → unhandled
 // rejection → flaky test failure. allSettled so a rejection doesn't short-
@@ -338,9 +332,6 @@ export async function getTaskOutput(
   }
 }
 
-/**
- * Clean up a task's output file and write queue.
- */
 export async function cleanupTaskOutput(taskId: string): Promise<void> {
   const output = outputs.get(taskId)
   if (output) {
@@ -359,10 +350,6 @@ export async function cleanupTaskOutput(taskId: string): Promise<void> {
   }
 }
 
-/**
- * Initialize output file for a new task.
- * Creates an empty file to ensure the path exists.
- */
 export function initTaskOutput(taskId: string): Promise<string> {
   return track(
     (async () => {

@@ -44,7 +44,6 @@ export function useStalledAnimation(
     ? Math.min((timeSinceLastToken - 3000) / 2000, 1) // Fade over 2 seconds
     : 0
 
-  // Smooth intensity transition driven by animation frame ticks
   if (!reducedMotion && (intensity > 0 || stalledIntensityRef.current > 0)) {
     const dt = time - lastSmoothTime.current
     if (dt >= 50) {
@@ -66,7 +65,6 @@ export function useStalledAnimation(
     lastSmoothTime.current = time
   }
 
-  // When reducedMotion is enabled, use instant intensity change
   const effectiveIntensity = reducedMotion
     ? intensity
     : stalledIntensityRef.current

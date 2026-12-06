@@ -100,7 +100,6 @@ export function useReplDialogs({
   inputMode: PromptInputMode
   screen: any
 }) {
-  // ── Permission queues ──
   const [toolUseConfirmQueue, setToolUseConfirmQueue] = useState<
     ToolUseConfirm[]
   >([])
@@ -124,7 +123,6 @@ export function useReplDialogs({
     promptQueue.length > 0 ||
     elicitation.queue.length > 0
 
-  // ── Dialog focus ──
   function getFocusedInputDialog():
     | 'message-selector'
     | 'tool-permission'
@@ -221,7 +219,6 @@ export function useReplDialogs({
     prevLocalJSXRef.current = now
   }, [isShowingLocalJSXCommand, repinScroll])
 
-  // ── Cancel handler ──
   function onCancel() {
     if (focusedInputDialog === 'elicitation') return
 
@@ -291,7 +288,6 @@ export function useReplDialogs({
     streamMode,
   }
 
-  // ── Permission context ──
   const setToolPermissionContext = useCallback(
     (context: ToolPermissionContext, options?: { preserveMode?: boolean }) => {
       setAppState(prev => ({

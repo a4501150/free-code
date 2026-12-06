@@ -165,8 +165,7 @@ function parseJSONLBuffer<T>(buf: Buffer): T[] {
     if (!line) continue
     try {
       results.push(JSON.parse(line) as T)
-    } catch {
-    }
+    } catch {}
   }
   return results
 }
@@ -186,8 +185,7 @@ function parseJSONLString<T>(data: string): T[] {
     if (!line) continue
     try {
       results.push(JSON.parse(line) as T)
-    } catch {
-    }
+    } catch {}
   }
   return results
 }
@@ -273,8 +271,7 @@ export function addItemToJSONCArray(content: string, newItem: unknown): string {
       }
 
       return applyEdits(cleanContent, edits)
-    }
-    else {
+    } else {
       return jsonStringify([newItem], null, 4)
     }
   } catch (e) {

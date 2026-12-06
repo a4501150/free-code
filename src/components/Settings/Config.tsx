@@ -64,9 +64,6 @@ export function Config({
   const toggleMcpServer = useMcpToggleEnabled()
 
   // AppState fields Config may modify — snapshot once at mount. The original
-  // component read it imperatively via store.getState() in its first render;
-  // the adapter mounts in the same commit, so the snapshot values are
-  // identical to what revertChanges used to restore from.
   const store = useAppStateStore()
   const [initialAppState] = useState(() => {
     const s = store.getState()

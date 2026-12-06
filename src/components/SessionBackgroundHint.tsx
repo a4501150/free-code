@@ -43,6 +43,7 @@ export function SessionBackgroundHint({
   const handleDoublePress = useDoublePress(
     setShowSessionHint,
     onBackgroundSession,
+    () => {},
   )
 
   const handleBackground = useCallback(() => {

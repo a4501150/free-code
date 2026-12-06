@@ -45,7 +45,6 @@ const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
     warning: 'Note: may clear content of multiple files',
   },
 
-  // Format-Volume and Clear-Disk
   {
     pattern: /\bFormat-Volume\b/i,
     warning: 'Note: may format a disk volume',
@@ -74,13 +73,11 @@ const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
     warning: 'Note: may permanently remove stashed changes',
   },
 
-  // Database operations
   {
     pattern: /\b(DROP|TRUNCATE)\s+(TABLE|DATABASE|SCHEMA)\b/i,
     warning: 'Note: may drop or truncate database objects',
   },
 
-  // System operations
   {
     pattern: /\bStop-Computer\b/i,
     warning: 'Note: will shut down the computer',
@@ -95,10 +92,6 @@ const DESTRUCTIVE_PATTERNS: DestructivePattern[] = [
   },
 ]
 
-/**
- * Checks if a PowerShell command matches known destructive patterns.
- * Returns a human-readable warning string, or null if no destructive pattern is detected.
- */
 export function getDestructiveCommandWarning(command: string): string | null {
   for (const { pattern, warning } of DESTRUCTIVE_PATTERNS) {
     if (pattern.test(command)) {

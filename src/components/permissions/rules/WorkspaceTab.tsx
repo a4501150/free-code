@@ -69,7 +69,6 @@ export function WorkspaceTab({
     [onExit],
   )
 
-  // Main list view options
   const options = React.useMemo(() => {
     const opts = additionalDirectories.map(dir => ({
       label: dir.path,
@@ -84,7 +83,6 @@ export function WorkspaceTab({
     return opts
   }, [additionalDirectories])
 
-  // Main list view
   return (
     <Box flexDirection="column" marginBottom={1}>
       {/* Current working directory section */}

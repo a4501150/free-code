@@ -119,7 +119,7 @@ export function Status({
   // Sections are synchronous — compute in render so they're never empty.
   // diagnosticsPromise is created once in Settings.tsx so it resolves once
   // per pane invocation instead of re-fetching on every tab switch (Tab
-  // unmounts children when not selected, which was causing the flash).
+  // unmounts children when not selected).
   const sections = React.useMemo(
     () => [
       buildPrimarySection(),

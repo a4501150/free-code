@@ -25,7 +25,6 @@ function generatePlaceholders(): {
   ESCAPED_OPEN_PAREN: string
   ESCAPED_CLOSE_PAREN: string
 } {
-  // Generate 8 random bytes as hex (16 characters) for salt
   const salt = randomBytes(8).toString('hex')
   return {
     SINGLE_QUOTE: `__SINGLE_QUOTE_${salt}__`,
@@ -41,9 +40,6 @@ export type { CommandPrefixResult, CommandSubcommandPrefixResult }
 export function splitCommandWithOperators(command: string): string[] {
   const parts: (ParseEntry | null)[] = []
 
-  // Generate unique placeholders for this parse to prevent injection attacks
-  // Security: Using random salt prevents malicious commands from containing
-  // literal placeholder strings that would be replaced during parsing
   const placeholders = generatePlaceholders()
 
   // Extract heredocs before parsing - shell-quote parses << incorrectly
@@ -94,7 +90,6 @@ export function splitCommandWithOperators(command: string): string[] {
     return match
   })
 
-  // Try to parse the command to detect malformed syntax
   const parseResult = tryParseShellCommand(
     commandWithContinuationsJoined
       .replaceAll('"', `"${placeholders.DOUBLE_QUOTE}`) // parse() strips out quotes :P
@@ -117,7 +112,6 @@ export function splitCommandWithOperators(command: string): string[] {
 
   const parsed = parseResult.tokens
 
-  // If parse returned empty array (empty command)
   if (parsed.length === 0) {
     // Special case: empty or whitespace-only string should return empty array
     return []
@@ -194,7 +188,6 @@ export function splitCommandWithOperators(command: string): string[] {
         .replaceAll(placeholders.ESCAPED_CLOSE_PAREN, '\\)')
     })
 
-    // Restore heredocs that were extracted before parsing
     return restoreHeredocs(quotedParts, heredocs)
   } catch (_error) {
     // If shell-quote fails to parse (e.g., malformed variable substitutions),
@@ -224,7 +217,6 @@ export function splitCommandWithOperators(command: string): string[] {
 export function isHelpCommand(command: string): boolean {
   const trimmed = command.trim()
 
-  // Check if command ends with --help
   if (!trimmed.endsWith('--help')) {
     return false
   }
@@ -234,7 +226,6 @@ export function isHelpCommand(command: string): boolean {
     return false
   }
 
-  // Parse the command to check for other flags
   const parseResult = tryParseShellCommand(trimmed)
   if (!parseResult.success) {
     return false
@@ -248,13 +239,10 @@ export function isHelpCommand(command: string): boolean {
 
   for (const token of tokens) {
     if (typeof token === 'string') {
-      // Check if this token is a flag (starts with -)
       if (token.startsWith('-')) {
-        // Only allow --help
         if (token === '--help') {
           foundHelp = true
         } else {
-          // Found another flag, not a simple help command
           return false
         }
       } else {
@@ -267,7 +255,6 @@ export function isHelpCommand(command: string): boolean {
     }
   }
 
-  // If we found a help flag and no other flags, it's a help command
   return foundHelp
 }
 

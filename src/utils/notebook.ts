@@ -187,7 +187,8 @@ export async function readNotebook(
 }
 
 /**
- * Maps notebook cell data to tool result block parameters with sophisticated text block merging
+ * Maps notebook cell data to tool result block parameters, merging
+ * adjacent text blocks.
  */
 export function mapNotebookCellsToToolResult(
   data: NotebookCellSource[],
@@ -195,7 +196,6 @@ export function mapNotebookCellsToToolResult(
 ): DomainToolResultBlockParam {
   const allResults = data.flatMap(getToolResultFromCell)
 
-  // Merge adjacent text blocks
   return {
     tool_use_id: toolUseID,
     type: 'tool_result' as const,
@@ -205,7 +205,6 @@ export function mapNotebookCellsToToolResult(
 
         const prev = acc[acc.length - 1]
         if (prev && prev.type === 'text' && curr.type === 'text') {
-          // Merge the text blocks
           prev.text += '\n' + curr.text
           return acc
         }

@@ -17,7 +17,6 @@ export function MemoryUsageIndicator(): React.ReactNode {
 
   const { heapUsed, status } = memoryUsage
 
-  // Only show indicator when memory usage is high or critical
   if (status === 'normal') {
     return null
   }

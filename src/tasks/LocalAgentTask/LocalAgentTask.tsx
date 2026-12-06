@@ -50,9 +50,7 @@ export type ToolActivity = {
   input: Record<string, unknown>
   /** Pre-computed activity description from the tool, e.g. "Reading src/foo.ts" */
   activityDescription?: string
-  /** Pre-computed: true if this is a search operation (Grep, Glob, etc.) */
   isSearch?: boolean
-  /** Pre-computed: true if this is a read operation (Read, cat, etc.) */
   isRead?: boolean
 }
 
@@ -91,11 +89,6 @@ export function getTokenCountFromTracker(tracker: ProgressTracker): number {
   return tracker.peakInputTokens + tracker.cumulativeOutputTokens
 }
 
-/**
- * Resolver function that returns a human-readable activity description
- * for a given tool name and input. Used to pre-compute descriptions
- * from Tool.getActivityDescription() at recording time.
- */
 export type ActivityDescriptionResolver = (
   toolName: string,
   input: Record<string, unknown>,
@@ -123,7 +116,6 @@ export function updateProgressFromUsage(
   tracker: ProgressTracker,
   usage: ProgressUsage,
 ): void {
-  // Peak input (it's cumulative in the API), sum outputs
   tracker.peakInputTokens = Math.max(
     tracker.peakInputTokens,
     (usage.input_tokens ?? 0) +
@@ -150,7 +142,6 @@ export function updateProgressFromMessage(
   // path is unaffected. Non-Anthropic updates flow through
   // updateProgressFromUsage on message_delta stream events.
   if (usage.input_tokens > 0 || usage.output_tokens > 0) {
-    // Peak input (it's cumulative in the API), sum outputs
     tracker.peakInputTokens = Math.max(
       tracker.peakInputTokens,
       usage.input_tokens +
@@ -205,10 +196,6 @@ export function getProgressUpdate(tracker: ProgressTracker): AgentProgress {
   }
 }
 
-/**
- * Creates an ActivityDescriptionResolver from a tools list.
- * Looks up the tool by name and calls getActivityDescription if available.
- */
 export function createActivityDescriptionResolver(
   tools: Tools,
 ): ActivityDescriptionResolver {
@@ -235,10 +222,8 @@ export type LocalAgentTaskState = TaskStateBase & {
   progress?: AgentProgress
   retrieved: boolean
   messages?: Message[]
-  // Track what we last reported for computing deltas
   lastReportedToolCount: number
   lastReportedTokenCount: number
-  // Whether the task has been backgrounded (false = foreground running, true = backgrounded)
   isBackgrounded: boolean
   // Messages queued mid-turn via SendMessage, drained at tool-round boundaries
   pendingMessages: string[]
@@ -272,11 +257,8 @@ export type LocalAgentTaskState = TaskStateBase & {
 }
 
 export type AgentCompactingInfo = {
-  /** Spinner verb for the current phase (e.g. "Compacting conversation"). */
   label: string
-  /** Ms timestamp of the first in-flight progress event; drives the bar. */
   startedAt: number
-  /** True while a Pre/PostCompact hook phase is running (spinner blue). */
   hooksActive: boolean
 }
 
@@ -387,9 +369,6 @@ export function drainPendingMessages(
   return drained
 }
 
-/**
- * Enqueue an agent notification to the message queue.
- */
 export function enqueueAgentNotification({
   taskId,
   description,
@@ -475,9 +454,6 @@ export function enqueueAgentNotification({
 
 /**
  * LocalAgentTask - Handles background agent execution.
- *
- * Replaces the AsyncAgent implementation from src/tools/AgentTool/asyncAgentUtils.ts
- * with a unified Task interface.
  */
 export const LocalAgentTask: Task = {
   name: 'LocalAgentTask',
@@ -488,9 +464,6 @@ export const LocalAgentTask: Task = {
   },
 }
 
-/**
- * Kill an agent task. No-op if already killed/completed.
- */
 export function killAsyncAgent(taskId: string, setAppState: SetAppState): void {
   let killed = false
   updateTaskState<LocalAgentTaskState>(taskId, setAppState, task => {
@@ -550,10 +523,6 @@ export function setAgentAbortController(
   )
 }
 
-/**
- * Kill all running agent tasks.
- * Used by ESC cancellation in coordinator mode to stop all subagents.
- */
 export function killAllRunningAgentTasks(
   tasks: Record<string, TaskState>,
   setAppState: SetAppState,
@@ -669,10 +638,6 @@ export function updateAgentCompactStatus(
   })
 }
 
-/**
- * Update the background summary for an agent task.
- * Called by the periodic summarization service to store a 1-2 sentence progress summary.
- */
 export function updateAgentSummary(
   taskId: string,
   summary: string,
@@ -725,9 +690,6 @@ export function updateAgentSummary(
   }
 }
 
-/**
- * Complete an agent task with result.
- */
 export function completeAgentTask(
   result: AgentToolResult,
   setAppState: SetAppState,
@@ -753,7 +715,6 @@ export function completeAgentTask(
     }
   })
   void evictTaskOutput(taskId)
-  // Note: Notification is sent by AgentTool via enqueueAgentNotification
 }
 
 /**
@@ -784,7 +745,6 @@ export function failAgentTask(
     }
   })
   void evictTaskOutput(taskId)
-  // Note: Notification is sent by AgentTool via enqueueAgentNotification
 }
 
 /**
@@ -821,7 +781,6 @@ export function registerAsyncAgent({
     getAgentTranscriptPath(asAgentId(agentId)),
   )
 
-  // Create abort controller - if parent provided, create child that auto-aborts with parent
   const abortController = parentAbortController
     ? createChildAbortController(parentAbortController)
     : createAbortController()
@@ -840,34 +799,25 @@ export function registerAsyncAgent({
     retrieved: false,
     lastReportedToolCount: 0,
     lastReportedTokenCount: 0,
-    isBackgrounded: true, // registerAsyncAgent immediately backgrounds
+    isBackgrounded: true,
     pendingMessages: [],
     retain: false,
     diskLoaded: false,
   }
 
-  // Register cleanup handler
   const unregisterCleanup = registerCleanup(async () => {
     killAsyncAgent(agentId, setAppState)
   })
 
   taskState.unregisterCleanup = unregisterCleanup
 
-  // Register task in AppState
   registerTask(taskState, setAppState)
 
   return taskState
 }
 
-// Map of taskId -> resolve function for background signals
-// When backgroundAgentTask is called, it resolves the corresponding promise
 const backgroundSignalResolvers = new Map<string, () => void>()
 
-/**
- * Register a foreground agent task that could be backgrounded later.
- * Called when an agent has been running long enough to show the BackgroundHint.
- * @returns object with taskId and backgroundSignal promise
- */
 export function registerAgentForeground({
   agentId,
   description,
@@ -919,13 +869,12 @@ export function registerAgentForeground({
     retrieved: false,
     lastReportedToolCount: 0,
     lastReportedTokenCount: 0,
-    isBackgrounded: false, // Not yet backgrounded - running in foreground
+    isBackgrounded: false,
     pendingMessages: [],
     retain: false,
     diskLoaded: false,
   }
 
-  // Create background signal promise
   let resolveBackgroundSignal: () => void
   const backgroundSignal = new Promise<void>(resolve => {
     resolveBackgroundSignal = resolve
@@ -934,12 +883,10 @@ export function registerAgentForeground({
 
   registerTask(taskState, setAppState)
 
-  // Auto-background after timeout if configured
   let cancelAutoBackground: (() => void) | undefined
   if (autoBackgroundMs !== undefined && autoBackgroundMs > 0) {
     const timer = setTimeout(
       (setAppState, agentId) => {
-        // Mark task as backgrounded and resolve the signal
         setAppState(prev => {
           const prevTask = prev.tasks[agentId]
           if (!isLocalAgentTask(prevTask) || prevTask.isBackgrounded) {
@@ -969,10 +916,6 @@ export function registerAgentForeground({
   return { taskId: agentId, backgroundSignal, cancelAutoBackground }
 }
 
-/**
- * Background a specific foreground agent task.
- * @returns true if backgrounded successfully, false otherwise
- */
 export function backgroundAgentTask(
   taskId: string,
   getAppState: () => AppState,
@@ -984,7 +927,6 @@ export function backgroundAgentTask(
     return false
   }
 
-  // Update state to mark as backgrounded
   setAppState(prev => {
     const prevTask = prev.tasks[taskId]
     if (!isLocalAgentTask(prevTask)) {
@@ -999,7 +941,6 @@ export function backgroundAgentTask(
     }
   })
 
-  // Resolve the background signal to interrupt the agent loop
   const resolver = backgroundSignalResolvers.get(taskId)
   if (resolver) {
     resolver()
@@ -1009,32 +950,25 @@ export function backgroundAgentTask(
   return true
 }
 
-/**
- * Unregister a foreground agent task when the agent completes without being backgrounded.
- */
 export function unregisterAgentForeground(
   taskId: string,
   setAppState: SetAppState,
 ): void {
-  // Clean up the background signal resolver
   backgroundSignalResolvers.delete(taskId)
 
   let cleanupFn: (() => void) | undefined
 
   setAppState(prev => {
     const task = prev.tasks[taskId]
-    // Only remove if it's a foreground task (not backgrounded)
     if (!isLocalAgentTask(task) || task.isBackgrounded) {
       return prev
     }
 
-    // Capture cleanup function to call outside of updater
     cleanupFn = task.unregisterCleanup
 
     const { [taskId]: removed, ...rest } = prev.tasks
     return { ...prev, tasks: rest }
   })
 
-  // Call cleanup outside of the state updater (avoid side effects in updater)
   cleanupFn?.()
 }

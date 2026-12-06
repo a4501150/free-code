@@ -29,7 +29,6 @@ type MockHeaders = {
   'anthropic-ratelimit-unified-fallback'?: 'available'
   'anthropic-ratelimit-unified-fallback-percentage'?: string
   'retry-after'?: string
-  // Early warning utilization headers
   'anthropic-ratelimit-unified-5h-utilization'?: string
   'anthropic-ratelimit-unified-5h-reset'?: string
   'anthropic-ratelimit-unified-5h-surpassed-threshold'?: string
@@ -46,10 +45,8 @@ let mockHeaderless429Message: string | null = null
 let mockSubscriptionType: SubscriptionType | null = null
 let mockFastModeRateLimitDurationMs: number | null = null
 let mockFastModeRateLimitExpiresAt: number | null = null
-// Default subscription type for mock testing
 const DEFAULT_MOCK_SUBSCRIPTION: SubscriptionType = 'max'
 
-// Track individual exceeded limits with their reset times
 type ExceededLimit = {
   type: 'five_hour' | 'seven_day' | 'seven_day_opus' | 'seven_day_sonnet'
   resetsAt: number // Unix timestamp
@@ -57,7 +54,6 @@ type ExceededLimit = {
 
 let exceededLimits: ExceededLimit[] = []
 
-// Helper to update retry-after based on current state
 function updateRetryAfter(): void {
   const status = mockHeaders['anthropic-ratelimit-unified-status']
   const overageStatus =
@@ -69,7 +65,6 @@ function updateRetryAfter(): void {
     (!overageStatus || overageStatus === 'rejected') &&
     reset
   ) {
-    // Calculate seconds until reset
     const resetTimestamp = Number(reset)
     const secondsUntilReset = Math.max(
       0,
@@ -81,7 +76,6 @@ function updateRetryAfter(): void {
   }
 }
 
-// Update the representative claim based on exceeded limits
 function updateRepresentativeClaim(): void {
   if (exceededLimits.length === 0) {
     delete mockHeaders['anthropic-ratelimit-unified-representative-claim']
@@ -90,12 +84,10 @@ function updateRepresentativeClaim(): void {
     return
   }
 
-  // Find the limit with the furthest reset time
   const furthest = exceededLimits.reduce((prev, curr) =>
     curr.resetsAt > prev.resetsAt ? curr : prev,
   )
 
-  // Set the representative claim (appears for both warning and rejected)
   mockHeaders['anthropic-ratelimit-unified-representative-claim'] =
     furthest.type
   mockHeaders['anthropic-ratelimit-unified-reset'] = String(furthest.resetsAt)
@@ -105,7 +97,6 @@ function updateRepresentativeClaim(): void {
     const overageStatus =
       mockHeaders['anthropic-ratelimit-unified-overage-status']
     if (!overageStatus || overageStatus === 'rejected') {
-      // Calculate seconds until reset
       const secondsUntilReset = Math.max(
         0,
         furthest.resetsAt - Math.floor(Date.now() / 1000),
@@ -139,11 +130,9 @@ export function applyMockHeaders(
     return headers
   }
 
-  // Create a new Headers object with original headers
   // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
   const newHeaders = new globalThis.Headers(headers)
 
-  // Apply mock headers (overwriting originals)
   Object.entries(mock).forEach(([key, value]) => {
     if (value !== undefined) {
       newHeaders.set(key, value)
@@ -166,11 +155,9 @@ export function getMockSubscriptionType(): SubscriptionType | null {
   if (!mockEnabled || !(getInitialSettings()?.mockRateLimits ?? false)) {
     return null
   }
-  // Return the explicitly set subscription type, or default to 'max'
   return mockSubscriptionType || DEFAULT_MOCK_SUBSCRIPTION
 }
 
-// Export a function that checks if we should use mock subscription
 export function shouldUseMockSubscription(): boolean {
   return (
     mockEnabled &&

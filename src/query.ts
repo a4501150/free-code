@@ -92,12 +92,10 @@ function* yieldMissingToolResultBlocks(
   errorMessage: string,
 ) {
   for (const assistantMessage of assistantMessages) {
-    // Extract all tool use blocks from this assistant message
     const toolUseBlocks = assistantMessage.message.content.filter(
       content => content.type === 'tool_use',
     ) as DomainToolUseBlock[]
 
-    // Emit an interruption message for each tool use
     for (const toolUse of toolUseBlocks) {
       yield createUserMessage({
         content: [
@@ -116,17 +114,10 @@ function* yieldMissingToolResultBlocks(
 }
 
 /**
- * The rules of thinking are lengthy and fortuitous. They require plenty of thinking
- * of most long duration and deep meditation for a wizard to wrap one's noggin around.
- *
  * The rules follow:
  * 1. A message that contains a thinking or redacted_thinking block must be part of a query whose max_thinking_length > 0
  * 2. A thinking block may not be the last message in a block
  * 3. Thinking blocks must be preserved for the duration of an assistant trajectory (a single turn, or if that turn includes a tool_use block then also its subsequent tool_result and the following assistant message)
- *
- * Heed these rules well, young wizard. For they are the rules of thinking, and
- * the rules of thinking are the rules of the universe. If ye does not heed these
- * rules, ye will be punished with an entire day of debugging and hair pulling.
  */
 export type QueryParams = {
   messages: Message[]
@@ -151,9 +142,6 @@ export type QueryParams = {
   deps?: QueryDeps
 }
 
-// -- query loop state
-
-// Mutable state carried between loop iterations
 type State = {
   messages: Message[]
   toolUseContext: ToolUseContext
@@ -270,12 +258,10 @@ async function* queryLoop(
 
     queryCheckpoint('query_fn_entry')
 
-    // Record query start for headless latency tracking (skip for subagents)
     if (!toolUseContext.agentId) {
       headlessProfilerCheckpoint('query_started')
     }
 
-    // Initialize or increment query chain tracking
     const queryTracking = toolUseContext.queryTracking
       ? {
           chainId: toolUseContext.queryTracking.chainId,
@@ -346,7 +332,7 @@ async function* queryLoop(
       // task_budget: capture pre-compact final context window before
       // messagesForQuery is replaced with postCompactMessages below.
       // iterations[-1] is the authoritative final window (post server tool
-      // loops); see #304930.
+      // loops).
       if (params.taskBudget) {
         const preCompactContext =
           finalContextTokensFromLastResponse(messagesForQuery)
@@ -373,7 +359,6 @@ async function* queryLoop(
         yield message
       }
 
-      // Continue on with the current query call using the post compact messages
       messagesForQuery = postCompactMessages
     } else if (consecutiveFailures !== undefined) {
       // Autocompact failed — propagate failure count so the circuit breaker
@@ -735,7 +720,6 @@ async function* queryLoop(
       const errorMessage =
         error instanceof Error ? error.message : String(error)
 
-      // Handle image size/resize errors with user-friendly messages
       if (
         error instanceof ImageSizeError ||
         error instanceof ImageResizeError
@@ -760,12 +744,10 @@ async function* queryLoop(
         content: errorMessage,
       })
 
-      // To help track down bugs, log loudly for ants
       logAntError('Query error', error)
       return { reason: 'model_error', error }
     }
 
-    // Execute post-sampling hooks after model response is complete
     if (assistantMessages.length > 0 && !streamingRecoveryOccured) {
       void executePostSamplingHooks(
         [...messagesForQuery, ...assistantMessages],
@@ -919,7 +901,6 @@ async function* queryLoop(
       !toolUseContext.abortController.signal.aborted &&
       !toolUseContext.agentId // subagents don't surface in mobile UI — skip the Haiku call
     ) {
-      // Extract the last assistant text block for context
       const lastAssistantMessage = assistantMessages.at(-1)
       let lastAssistantText: string | undefined
       if (lastAssistantMessage) {
@@ -934,10 +915,8 @@ async function* queryLoop(
         }
       }
 
-      // Collect tool info for summary generation
       const toolUseIds = toolUseBlocks.map(block => block.id)
       const toolInfoForSummary = toolUseBlocks.map(block => {
-        // Find the corresponding tool result
         const toolResult = toolResults.find(
           result =>
             result.type === 'user' &&
@@ -982,7 +961,6 @@ async function* queryLoop(
         .catch(() => null)
     }
 
-    // We were aborted during tool calls
     if (toolUseContext.abortController.signal.aborted) {
       // Skip the interruption message for submit-interrupts — the queued
       // user message that follows provides sufficient context.
@@ -1003,7 +981,6 @@ async function* queryLoop(
       return { reason: 'aborted_tools' }
     }
 
-    // If a hook indicated to prevent continuation, stop here
     if (shouldPreventContinuation) {
       return { reason: 'hook_stopped' }
     }
@@ -1024,8 +1001,6 @@ async function* queryLoop(
 
     // Be careful to do this after tool calls are done, because the API
     // will error if we interleave tool_result messages with regular user messages.
-
-    // Instrumentation: Track message count before attachments
 
     // Get queued commands snapshot before processing attachments.
     // These will be sent as attachments so Claude can respond to them in the current turn.
@@ -1111,7 +1086,6 @@ async function* queryLoop(
       removeFromQueue(consumedCommands)
     }
 
-    // Instrumentation: Track file change attachments after they're added
     const fileChangeAttachmentCount = count(
       toolResults,
       tr =>
@@ -1140,7 +1114,6 @@ async function* queryLoop(
     // Each time we have tool results and are about to recurse, that's a turn
     const nextTurnCount = streamingRecoveryOccured ? turnCount : turnCount + 1
 
-    // Check if we've reached the max turns limit
     if (maxTurns && !streamingRecoveryOccured && nextTurnCount > maxTurns) {
       yield createAttachmentMessage({
         type: 'max_turns_reached',

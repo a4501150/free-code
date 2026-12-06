@@ -69,7 +69,6 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
       toolUseContext.abortController.signal,
     )) {
       try {
-        // Check if we were aborted during hook execution
         // IMPORTANT: We emit a cancelled event per hook
         if (
           result.message?.type === 'attachment' &&
@@ -89,7 +88,7 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
         // For JSON {decision:"block"} hooks, executeHooks yields two results:
         // {blockingError} and {message: hook_blocking_error attachment}. The
         // blockingError path below creates that same attachment, so skip it
-        // here to avoid displaying the block reason twice (#31301). The
+        // here to avoid displaying the block reason twice. The
         // exit-code-2 path only yields {blockingError}, so it's unaffected.
         if (
           result.message &&
@@ -113,7 +112,6 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
           }
         }
 
-        // If hook indicated to prevent continuation, yield a stop reason message
         if (result.preventContinuation) {
           yield {
             message: createAttachmentMessage({
@@ -141,7 +139,6 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
           }
         }
 
-        // If hooks provided updatedMCPToolOutput, yield it if this is an MCP tool
         if (result.updatedMCPToolOutput && isMcpTool(tool)) {
           toolOutput = result.updatedMCPToolOutput as Output
           yield {
@@ -213,7 +210,7 @@ export async function* runPostToolUseFailureHooks<Input extends AnyObject>(
         }
 
         // Skip hook_blocking_error in result.message — blockingError path
-        // below creates the same attachment (see #31301 / PostToolUse above).
+        // below creates the same attachment (see PostToolUse above).
         if (
           result.message &&
           !(
@@ -270,7 +267,7 @@ export async function* runPostToolUseFailureHooks<Input extends AnyObject>(
  * Resolve a PreToolUse hook's permission result into a final PermissionDecision.
  *
  * Encapsulates the invariant that hook 'allow' does NOT bypass freecode.json
- * deny/ask rules — checkRuleBasedPermissions still applies (inc-4788 analog).
+ * deny/ask rules — checkRuleBasedPermissions still applies.
  * Also handles the requiresUserInteraction/requireCanUseTool guards and the
  * 'ask' forceDecision passthrough.
  *
@@ -402,7 +399,6 @@ export async function* runPreToolUseHooks(
       type: 'additionalContext'
       message: MessageUpdateLazy<AttachmentMessage>
     }
-  // stop execution
   | { type: 'stop' }
 > {
   const hookStartTime = Date.now()
@@ -416,7 +412,7 @@ export async function* runPreToolUseHooks(
       toolUseContext,
       appState.toolPermissionContext.mode,
       toolUseContext.abortController.signal,
-      undefined, // timeoutMs - use default
+      undefined,
       toolUseContext.requestPrompt,
       tool.getToolUseSummary?.(processedInput),
     )) {
@@ -442,7 +438,6 @@ export async function* runPreToolUseHooks(
             },
           }
         }
-        // Check if hook wants to prevent continuation
         if (result.preventContinuation) {
           yield {
             type: 'preventContinuation',
@@ -452,7 +447,6 @@ export async function* runPreToolUseHooks(
             yield { type: 'stopReason', stopReason: result.stopReason }
           }
         }
-        // Check for hook-defined permission behavior
         if (result.permissionBehavior !== undefined) {
           logForDebugging(
             `Hook result has permissionBehavior=${result.permissionBehavior}`,

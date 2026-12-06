@@ -28,7 +28,6 @@ export function ClickableImageRef({
   const imagePath = getStoredImagePath(imageId)
   const displayText = `[Image #${imageId}]`
 
-  // If we have a stored image and terminal supports hyperlinks, make it clickable
   if (imagePath && supportsHyperlinks()) {
     const fileUrl = pathToFileURL(imagePath).href
 
@@ -52,7 +51,6 @@ export function ClickableImageRef({
     )
   }
 
-  // Fallback: styled but not clickable
   return (
     <Text backgroundColor={backgroundColor} inverse={isSelected}>
       {displayText}

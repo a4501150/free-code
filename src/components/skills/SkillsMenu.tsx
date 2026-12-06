@@ -76,7 +76,6 @@ function getSourceSubtitle(
 }
 
 export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
-  // Filter commands for skills and cast to SkillCommand
   const skills = useMemo(() => {
     return commands.filter(
       (cmd): cmd is SkillCommand =>

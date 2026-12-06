@@ -40,7 +40,6 @@ export function useSessionBackgrounding({
 
   const handleBackgroundSession = useCallback(() => {
     if (foregroundedTaskId) {
-      // Re-background the foregrounded task
       setAppState(prev => {
         const taskId = prev.foregroundedTaskId
         if (!taskId) return prev
@@ -76,7 +75,6 @@ export function useSessionBackgrounding({
   // Sync foregrounded task's messages and loading state to the main view
   useEffect(() => {
     if (!foregroundedTaskId) {
-      // Reset when no foregrounded task
       lastSyncedMessagesLengthRef.current = 0
       return
     }

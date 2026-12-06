@@ -32,8 +32,6 @@ import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 const KEEPALIVE_MSG = '{"type":"KeepAlive"}'
 const CLOSE_STREAM_MSG = '{"type":"CloseStream"}'
 
-// ─── Constants ───────────────────────────────────────────────────────
-
 const VOICE_STREAM_PATH = '/api/ws/speech_to_text/voice_stream'
 
 const KEEPALIVE_INTERVAL_MS = 8_000
@@ -47,8 +45,6 @@ export const FINALIZE_TIMEOUTS_MS = {
   noData: 1_500,
 }
 
-// ─── Types ──────────────────────────────────────────────────────────
-
 export type VoiceStreamCallbacks = {
   onTranscript: (text: string, isFinal: boolean) => void
   onError: (error: string, opts?: { fatal?: boolean }) => void
@@ -57,7 +53,7 @@ export type VoiceStreamCallbacks = {
 }
 
 // How finalize() resolved. `no_data_timeout` means zero server messages
-// after CloseStream — the silent-drop signature (anthropics/anthropic#287008).
+// after CloseStream — the silent-drop signature.
 export type FinalizeSource =
   | 'post_closestream_endpoint'
   | 'no_data_timeout'
@@ -72,7 +68,6 @@ export type VoiceStreamConnection = {
   isConnected: () => boolean
 }
 
-// The voice_stream endpoint returns transcript chunks and endpoint markers.
 type VoiceStreamTranscriptText = {
   type: 'TranscriptText'
   data: string
@@ -94,8 +89,6 @@ type VoiceStreamMessage =
   | VoiceStreamTranscriptError
   | { type: 'error'; message?: string }
 
-// ─── Availability ──────────────────────────────────────────────────────
-
 export function isVoiceStreamAvailable(): boolean {
   // voice_stream uses the same OAuth as Claude Code — available when the
   // user is authenticated with Anthropic (Claude.ai subscriber or has
@@ -106,8 +99,6 @@ export function isVoiceStreamAvailable(): boolean {
   const tokens = getClaudeAIOAuthTokens()
   return tokens !== null && tokens.accessToken !== null
 }
-
-// ─── Connection ────────────────────────────────────────────────────────
 
 export async function connectVoiceStream(
   callbacks: VoiceStreamCallbacks,
@@ -126,7 +117,7 @@ export async function connectVoiceStream(
   // the api.anthropic.com listener (service_definitions.yaml private-api:
   // visibility.external: true). We target that host instead of claude.ai
   // because the claude.ai CF zone uses TLS fingerprinting and challenges
-  // non-browser clients (anthropics/claude-code#34094). Same private-api
+  // non-browser clients. Same private-api
   // pod, same OAuth Bearer auth — just a CF zone that doesn't block us.
   // Desktop dictation still uses claude.ai (Swift URLSession has a
   // browser-class JA3 fingerprint, so CF lets it through).
@@ -228,7 +219,6 @@ export async function connectVoiceStream(
     },
     finalize(): Promise<FinalizeSource> {
       if (finalizing || finalized) {
-        // Already finalized or WebSocket already closed — resolve immediately.
         return Promise.resolve('ws_already_closed')
       }
       finalizing = true
@@ -269,7 +259,6 @@ export async function connectVoiceStream(
           resolve(source)
         }
 
-        // If the WebSocket is already closed, resolve immediately.
         if (
           ws.readyState === WebSocket.CLOSED ||
           ws.readyState === WebSocket.CLOSING
@@ -476,7 +465,7 @@ export async function connectVoiceStream(
   ws.on('unexpected-response', (req: ClientRequest, res: IncomingMessage) => {
     const status = res.statusCode ?? 0
     // Bun's ws implementation on Windows can fire this event for a
-    // successful 101 Switching Protocols response (anthropics/claude-code#40510).
+    // successful 101 Switching Protocols response.
     // 101 is never a rejection — bail before we destroy a working upgrade.
     if (status === 101) {
       logForDebugging(

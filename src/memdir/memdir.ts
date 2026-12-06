@@ -21,9 +21,6 @@ import {
 } from './memoryTypes.js'
 
 export const ENTRYPOINT_NAME = 'MEMORY.md'
-// Defaults raised from 200 / 25k — the prior caps silently dropped the bulk
-// of larger memory indexes. Users can still tighten with
-// `maxMemoryEntrypointLines` / `maxMemoryEntrypointBytes` in freecode.json.
 export const MAX_ENTRYPOINT_LINES_DEFAULT = 2000
 export const MAX_ENTRYPOINT_BYTES_DEFAULT = 200_000
 
@@ -54,8 +51,7 @@ export type EntrypointTruncation = {
  * that names which cap fired. Line-truncates first (natural boundary), then
  * byte-truncates at the last newline before the cap so we don't cut mid-line.
  *
- * Shared by buildMemoryPrompt and claudemd getMemoryFiles (previously
- * duplicated the line-only logic).
+ * Shared by buildMemoryPrompt and claudemd getMemoryFiles.
  */
 export function truncateEntrypointContent(raw: string): EntrypointTruncation {
   const trimmed = raw.trim()
@@ -172,9 +168,7 @@ function logMemoryDirCounts(
         }
       }
     },
-    () => {
-      // Directory unreadable — log without counts
-    },
+    () => {},
   )
 }
 
@@ -290,7 +284,6 @@ export function buildMemoryPrompt(params: {
   // Read existing memory entrypoint (sync: prompt building is synchronous)
   let entrypointContent = ''
   try {
-    // eslint-disable-next-line custom-rules/no-sync-fs
     entrypointContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' })
   } catch {
     // No memory file yet
@@ -394,9 +387,6 @@ export function buildAssistantDailyLogBlock(): string {
   ].join('\n')
 }
 
-/**
- * Build the "Searching past context" section if the feature gate is enabled.
- */
 export function buildSearchingPastContextSection(
   autoMemDir: string,
   useEnvPathReference = false,

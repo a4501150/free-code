@@ -74,7 +74,6 @@ function RateLimitOptionsMenu({
 
       // Hide for non-admin Team/Enterprise users when org spend cap is depleted
       if (needsToRequestFromAdmin && isOrgSpendCapDepleted) {
-        // Don't show extra-usage option
       } else {
         const isOverageState =
           claudeAiLimits.overageStatus === 'rejected' ||

@@ -79,14 +79,10 @@ let testOverrides: {
   chokidarInterval?: number
 } | null = null
 
-/**
- * Initialize file watching for skill directories
- */
 export async function initialize(): Promise<void> {
   if (initialized || disposed) return
   initialized = true
 
-  // Register callback for when dynamic skills are loaded (only once)
   if (!dynamicSkillsCallbackRegistered) {
     dynamicSkillsCallbackRegistered = true
     onDynamicSkillsLoaded(() => {
@@ -95,7 +91,6 @@ export async function initialize(): Promise<void> {
       // because clearCommandsCache would call clearSkillCaches which
       // wipes out the dynamic skills we just loaded
       clearCommandMemoizationCaches()
-      // Notify listeners that skills changed
       skillsChanged.emit()
     })
   }
@@ -121,7 +116,6 @@ export async function initialize(): Promise<void> {
     // and will error with EOPNOTSUPP on macOS. Only allow regular files and directories.
     ignored: (path, stats) => {
       if (stats && !stats.isFile() && !stats.isDirectory()) return true
-      // Ignore .git directories
       return path.split(platformPath.sep).some(dir => dir === '.git')
     },
     ignorePermissionErrors: true,
@@ -140,9 +134,6 @@ export async function initialize(): Promise<void> {
   })
 }
 
-/**
- * Clean up file watcher
- */
 export function dispose(): Promise<void> {
   disposed = true
   if (unregisterCleanup) {
@@ -163,70 +154,50 @@ export function dispose(): Promise<void> {
   return closePromise
 }
 
-/**
- * Subscribe to skill changes
- */
 export const subscribe = skillsChanged.subscribe
 
 async function getWatchablePaths(): Promise<string[]> {
   const fs = getFsImplementation()
   const paths: string[] = []
 
-  // User skills directory (~/.freecode/skills)
   const userSkillsPath = getSkillsPath('userSettings', 'skills')
   if (userSkillsPath) {
     try {
       await fs.stat(userSkillsPath)
       paths.push(userSkillsPath)
-    } catch {
-      // Path doesn't exist, skip it
-    }
+    } catch {}
   }
 
-  // User commands directory (~/.freecode/commands)
   const userCommandsPath = getSkillsPath('userSettings', 'commands')
   if (userCommandsPath) {
     try {
       await fs.stat(userCommandsPath)
       paths.push(userCommandsPath)
-    } catch {
-      // Path doesn't exist, skip it
-    }
+    } catch {}
   }
 
-  // Project skills directories (.claude/skills and .freecode/skills)
   for (const projectSkillsPath of getProjectConfigRelativePaths('skills')) {
     try {
-      // For project settings, resolve to absolute path
       const absolutePath = platformPath.resolve(projectSkillsPath)
       await fs.stat(absolutePath)
       paths.push(absolutePath)
-    } catch {
-      // Path doesn't exist, skip it
-    }
+    } catch {}
   }
 
-  // Project commands directories (.claude/commands and .freecode/commands)
   for (const projectCommandsPath of getProjectConfigRelativePaths('commands')) {
     try {
-      // For project settings, resolve to absolute path
       const absolutePath = platformPath.resolve(projectCommandsPath)
       await fs.stat(absolutePath)
       paths.push(absolutePath)
-    } catch {
-      // Path doesn't exist, skip it
-    }
+    } catch {}
   }
 
-  // Additional directories (--add-dir) skills
   for (const dir of getAdditionalDirectoriesForClaudeMd()) {
     for (const additionalSkillsPath of getProjectConfigPaths(dir, 'skills')) {
       try {
         await fs.stat(additionalSkillsPath)
         paths.push(additionalSkillsPath)
-      } catch {
-        // Path doesn't exist, skip it
-      }
+      } catch {}
     }
   }
 

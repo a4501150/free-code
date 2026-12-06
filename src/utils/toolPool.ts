@@ -12,11 +12,6 @@ import type { Tool, ToolPermissionContext, Tools } from '../Tool.js'
  *
  * Coordinator mode does NOT filter this pool — it runs the normal pool and
  * carries its delegation guidance on the `coordinator_mode` attachment.
- *
- * @param initialTools - Extra tools to include (built-in + startup MCP from props).
- * @param assembled - Tools from assembleToolPool (built-in + MCP, deduped).
- * @param mode - The permission context mode.
- * @returns Merged, deduplicated tool array.
  */
 export function mergeAndFilterTools(
   initialTools: Tools,

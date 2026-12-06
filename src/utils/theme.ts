@@ -59,8 +59,7 @@ export type Theme = {
   messageActionsBackground: string
   /** Text-selection highlight background (alt-screen mouse selection). Solid
    *  bg that REPLACES the cell's bg while preserving its fg — matches native
-   *  terminal selection. Previously SGR-7 inverse (swapped fg/bg per cell),
-   *  which fragmented badly over syntax highlighting. */
+   *  terminal selection. */
   selectionBg: string
   bashMessageBackgroundColor: string
 
@@ -622,13 +621,10 @@ export function getTheme(themeName: ThemeName): Theme {
 // Create a chalk instance with 256-color level for Apple Terminal
 // Apple Terminal doesn't handle 24-bit color escape sequences well
 const chalkForChart =
-  env.terminal === 'Apple_Terminal'
-    ? new Chalk({ level: 2 }) // 256 colors
-    : chalk
+  env.terminal === 'Apple_Terminal' ? new Chalk({ level: 2 }) : chalk
 
 /**
  * Converts a theme color to an ANSI escape sequence for use with asciichart.
- * Uses chalk to generate the escape codes, with 256-color mode for Apple Terminal.
  */
 export function themeColorToAnsi(themeColor: string): string {
   const rgbMatch = themeColor.match(/rgb\(\s?(\d+),\s?(\d+),\s?(\d+)\s?\)/)

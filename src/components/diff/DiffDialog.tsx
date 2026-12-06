@@ -91,7 +91,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
     }
   }, [sources.length, sourceIndex])
 
-  // Reset file selection when source changes
   const prevSourceIndex = useRef(sourceIndex)
   useEffect(() => {
     if (prevSourceIndex.current !== sourceIndex) {
@@ -116,7 +115,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
   // defaultBindings.ts is kept for useShortcutDisplay to show the "esc close" hint.
   useKeybindings(
     {
-      // Left arrow: in detail mode goes back, in list mode switches source
       'diff:previousSource': () => {
         if (viewMode === 'detail') {
           setViewMode('list')
@@ -168,7 +166,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
     </Text>
   ) : null
 
-  // Build header based on current source
   const headerTitle = currentTurn
     ? `Turn ${currentTurn.turnIndex}`
     : 'Uncommitted changes'
@@ -178,7 +175,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
       : ''
     : '(git diff HEAD)'
 
-  // Source selector pills
   const sourceSelector =
     sources.length > 1 ? (
       <Box>
@@ -199,7 +195,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
     ) : null
 
   const dismissShortcut = useShortcutDisplay('diff:dismiss', 'DiffDialog')
-  // Determine the appropriate message when no files are shown
   const emptyMessage = (() => {
     if (diffData.loading) {
       return 'Loading diff…'
@@ -207,7 +202,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
     if (currentTurn) {
       return 'No file changes in this turn'
     }
-    // Check if we have stats but no files (too many files case)
     if (
       diffData.stats &&
       diffData.stats.filesCount > 0 &&
@@ -218,7 +212,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
     return 'Working tree is clean'
   })()
 
-  // Build title with header subtitle inline
   const title = (
     <Text>
       {headerTitle}

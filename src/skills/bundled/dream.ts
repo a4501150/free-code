@@ -33,7 +33,6 @@ export function registerDreamSkill(): void {
     async getPromptForCommand(args) {
       const memRoot = getAutoMemPath()
 
-      // Transcript directory: either session-specific or general
       const transcriptDir = join(getClaudeConfigHomeDir(), 'sessions')
 
       // Check for daily logs directory (assistant-mode layout)

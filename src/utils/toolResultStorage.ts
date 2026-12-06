@@ -1,7 +1,3 @@
-/**
- * Utility for persisting large tool results to disk instead of truncating them.
- */
-
 import type { DomainToolResultBlockParam } from '../types/domain.js'
 import { mkdir, writeFile } from 'fs/promises'
 import { join } from 'path'
@@ -22,10 +18,8 @@ import { logError } from './log.js'
 import { getProjectDir } from './sessionStorage.js'
 import { jsonStringify } from './slowOperations.js'
 
-// Subdirectory name for tool results within a session
 export const TOOL_RESULTS_SUBDIR = 'tool-results'
 
-// XML tag used to wrap persisted output messages
 export const PERSISTED_OUTPUT_TAG = '<persisted-output>'
 export const PERSISTED_OUTPUT_CLOSING_TAG = '</persisted-output>'
 
@@ -51,7 +45,6 @@ export function getPersistenceThreshold(
   return Math.min(declaredMaxResultSizeChars, globalCap)
 }
 
-// Result of persisting a tool result to disk
 export type PersistedToolResult = {
   filepath: string
   originalSize: number
@@ -60,61 +53,37 @@ export type PersistedToolResult = {
   hasMore: boolean
 }
 
-// Error result when persistence fails
 export type PersistToolResultError = {
   error: string
 }
 
-/**
- * Get the session directory (projectDir/sessionId)
- */
 function getSessionDir(): string {
   return join(getProjectDir(getOriginalCwd()), getSessionId())
 }
 
-/**
- * Get the tool results directory for this session (projectDir/sessionId/tool-results)
- */
 export function getToolResultsDir(): string {
   return join(getSessionDir(), TOOL_RESULTS_SUBDIR)
 }
 
-// Preview size in bytes for the reference message
 export const PREVIEW_SIZE_BYTES = 2000
 
-/**
- * Get the filepath where a tool result would be persisted.
- */
 export function getToolResultPath(id: string, isJson: boolean): string {
   const ext = isJson ? 'json' : 'txt'
   return join(getToolResultsDir(), `${id}.${ext}`)
 }
 
-/**
- * Ensure the session-specific tool results directory exists
- */
 export async function ensureToolResultsDir(): Promise<void> {
   try {
     await mkdir(getToolResultsDir(), { recursive: true })
-  } catch {
-    // Directory may already exist
-  }
+  } catch {}
 }
 
-/**
- * Persist a tool result to disk and return information about the persisted file
- *
- * @param content - The tool result content to persist (string or array of content blocks)
- * @param toolUseId - The ID of the tool use that produced the result
- * @returns Information about the persisted file including filepath and preview
- */
 export async function persistToolResult(
   content: NonNullable<DomainToolResultBlockParam['content']>,
   toolUseId: string,
 ): Promise<PersistedToolResult | PersistToolResultError> {
   const isJson = Array.isArray(content)
 
-  // Check for non-text content - we can only persist text blocks
   if (isJson) {
     const hasNonTextContent = content.some(block => block.type !== 'text')
     if (hasNonTextContent) {
@@ -145,7 +114,6 @@ export async function persistToolResult(
     // EEXIST: already persisted on a prior turn, fall through to preview
   }
 
-  // Generate a preview
   const { preview, hasMore } = generatePreview(contentStr, PREVIEW_SIZE_BYTES)
 
   return {
@@ -157,9 +125,6 @@ export async function persistToolResult(
   }
 }
 
-/**
- * Build a message for large tool results with preview
- */
 export function buildLargeToolResultMessage(
   result: PersistedToolResult,
 ): string {
@@ -172,10 +137,6 @@ export function buildLargeToolResultMessage(
   return message
 }
 
-/**
- * Process a tool result for inclusion in a message.
- * Maps the result to the API format and persists large results to disk.
- */
 export async function processToolResultBlock<T>(
   tool: {
     name: string
@@ -199,10 +160,6 @@ export async function processToolResultBlock<T>(
   )
 }
 
-/**
- * Process a pre-mapped tool result block. Applies persistence for large results
- * without re-calling mapToolResultToToolResultBlockParam.
- */
 export async function processPreMappedToolResultBlock(
   toolResultBlock: DomainToolResultBlockParam,
   toolName: string,
@@ -238,20 +195,14 @@ export function isToolResultContentEmpty(
   )
 }
 
-/**
- * Handle large tool results by persisting to disk instead of truncating.
- * Returns the original block if no persistence needed, or a modified block
- * with the content replaced by a reference to the persisted file.
- */
 async function maybePersistLargeToolResult(
   toolResultBlock: DomainToolResultBlockParam,
   toolName: string,
   persistenceThreshold?: number,
 ): Promise<DomainToolResultBlockParam> {
-  // Check size first before doing any async work - most tool results are small
   const content = toolResultBlock.content
 
-  // inc-4586: Empty tool_result content at the prompt tail causes some models
+  // Empty tool_result content at the prompt tail causes some models
   // (notably capybara) to emit the \n\nHuman: stop sequence and end their turn
   // with zero output. The server renderer inserts no \n\nAssistant: marker after
   // tool results, so a bare </function_results>\n\n pattern-matches to a turn
@@ -264,7 +215,6 @@ async function maybePersistLargeToolResult(
       content: `(${toolName} completed with no output)`,
     }
   }
-  // Narrow after the emptiness guard — content is non-nullish past this point.
   if (!content) {
     return toolResultBlock
   }
@@ -287,15 +237,11 @@ async function maybePersistLargeToolResult(
     return toolResultBlock
   }
 
-  // Persist the entire content as a unit
   const result = await persistToolResult(content, toolResultBlock.tool_use_id)
   if (isPersistError(result)) {
-    // If persistence failed, return the original block unchanged
     return toolResultBlock
   }
 
-  // Surface persistence events to --debug-to-stderr so power users can see
-  // when the harness is mutating tool output. Hidden in normal runs.
   logForDebugging(
     `[toolResultStorage] Persisted tool_result to disk: tool=${toolName} tool_use_id=${toolResultBlock.tool_use_id} size=${formatFileSize(size)} threshold=${formatFileSize(threshold)} path=${result.filepath}`,
   )
@@ -343,9 +289,6 @@ export function generatePreview(
   return { preview: head + marker + tail, hasMore: true }
 }
 
-/**
- * Type guard to check if persist result is an error
- */
 export function isPersistError(
   result: PersistedToolResult | PersistToolResultError,
 ): result is PersistToolResultError {
@@ -528,12 +471,6 @@ function buildToolNameMap(messages: Message[]): Map<string, string> {
   return map
 }
 
-/**
- * Extract candidate tool_result blocks from a single user message: blocks
- * that are non-empty, non-image, and not already compacted by tag (i.e. by
- * the per-tool limit, or an earlier iteration of this same query call).
- * Returns [] for messages with no eligible blocks.
- */
 function collectCandidatesFromMessage(message: Message): ToolResultCandidate[] {
   if (message.type !== 'user' || !Array.isArray(message.message.content)) {
     return []
@@ -671,11 +608,6 @@ function selectFreshToReplace(
   return selected
 }
 
-/**
- * Return a new Message[] where each tool_result block whose id appears in
- * replacementMap has its content replaced. Messages and blocks with no
- * replacements are passed through by reference.
- */
 function replaceToolResultContents(
   messages: Message[],
   replacementMap: Map<string, string>,
@@ -957,7 +889,6 @@ export function reconstructContentReplacementState(
  * parentState is undefined; otherwise reconstructs from sidechain records with
  * parent's live replacements filling gaps for fork-inherited mustReapply entries.
  *
- * Kept out of AgentTool.tsx so both resume paths share the same logic.
  */
 export function reconstructForSubagentResume(
   parentState: ContentReplacementState | undefined,

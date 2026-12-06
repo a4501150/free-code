@@ -7,7 +7,6 @@ import {
   DomainConnectionError,
 } from '../../services/api/domain-errors.js'
 
-// Cache valid models to avoid repeated API calls
 const validModelCache = new Map<string, boolean>()
 
 /**
@@ -18,7 +17,6 @@ export async function validateModel(
 ): Promise<{ valid: boolean; error?: string }> {
   const normalizedModel = model.trim()
 
-  // Empty model is invalid
   if (!normalizedModel) {
     return { valid: false, error: 'Model name cannot be empty' }
   }
@@ -30,12 +28,10 @@ export async function validateModel(
     return { valid: true }
   }
 
-  // Check cache first
   if (validModelCache.has(normalizedModel)) {
     return { valid: true }
   }
 
-  // Try to make an actual API call with minimal parameters
   try {
     await sideQuery({
       model: normalizedModel,
@@ -58,7 +54,6 @@ export async function validateModel(
       ],
     })
 
-    // If we got here, the model is valid
     validModelCache.set(normalizedModel, true)
     return { valid: true }
   } catch (error) {
@@ -109,11 +104,9 @@ function handleValidationError(
       return { valid: false, error: `Model '${modelName}' not found` }
     }
 
-    // Generic API error
     return { valid: false, error: `API error: ${error.message}` }
   }
 
-  // For unknown errors, be safe and reject
   const errorMessage = error instanceof Error ? error.message : String(error)
   return {
     valid: false,

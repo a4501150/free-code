@@ -42,10 +42,8 @@ function makeXaaFetch(abortSignal?: AbortSignal): FetchLike {
   return (url, init) => {
     const timeout = AbortSignal.timeout(XAA_REQUEST_TIMEOUT_MS)
     const signal = abortSignal
-      ? // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
-        AbortSignal.any([timeout, abortSignal])
+      ? AbortSignal.any([timeout, abortSignal])
       : timeout
-    // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
     return fetch(url, { ...init, signal })
   }
 }
@@ -95,8 +93,6 @@ function redactTokens(raw: unknown): string {
   return s.replace(SENSITIVE_TOKEN_RE, (_, k) => `"${k}":"[REDACTED]"`)
 }
 
-// ─── Zod Schemas ────────────────────────────────────────────────────────────
-
 const TokenExchangeResponseSchema = z.object({
   access_token: z.string().optional(),
   issued_token_type: z.string().optional(),
@@ -115,8 +111,6 @@ const JwtBearerResponseSchema = z.object({
   scope: z.string().optional(),
   refresh_token: z.string().optional(),
 })
-
-// ─── Layer 2: Discovery ─────────────────────────────────────────────────────
 
 export type ProtectedResourceMetadata = {
   resource: string
@@ -204,8 +198,6 @@ export async function discoverAuthorizationServer(
       meta.token_endpoint_auth_methods_supported,
   }
 }
-
-// ─── Layer 2: Exchange ──────────────────────────────────────────────────────
 
 export type JwtAuthGrantResult = {
   /** The ID-JAG (Identity Assertion Authorization Grant) */
@@ -412,8 +404,6 @@ export async function exchangeJwtAuthGrant(opts: {
   return tokensParsed.data
 }
 
-// ─── Layer 3: Orchestrator ──────────────────────────────────────────────────
-
 /**
  * Config needed to run the full XAA orchestrator.
  * Mirrors the conformance test context shape (see ClientConformanceContextSchema).
@@ -443,9 +433,6 @@ export type XaaConfig = {
  * Thin composition of the four Layer-2 ops. Used by performMCPXaaAuth,
  * ClaudeAuthProvider.xaaRefresh, and the try-xaa*.ts debug scripts.
  *
- * @param serverUrl The MCP server URL (e.g. `https://mcp.example.com/mcp`)
- * @param config IdP + AS credentials
- * @param serverName Server name for debug logging
  */
 export async function performCrossAppAccess(
   serverUrl: string,

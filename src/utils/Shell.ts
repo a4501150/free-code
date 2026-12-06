@@ -51,7 +51,7 @@ import type { ShellProvider, ShellType } from './shell/shellProvider.js'
 import { subprocessEnv } from './subprocessEnv.js'
 import { posixPathToWindowsPath } from './windowsPaths.js'
 
-const DEFAULT_TIMEOUT = 30 * 60 * 1000 // 30 minutes
+const DEFAULT_TIMEOUT = 30 * 60 * 1000
 
 export type ShellConfig = {
   provider: ShellProvider
@@ -77,14 +77,9 @@ function isExecutable(shellPath: string): boolean {
   }
 }
 
-/**
- * Determines the best available shell to use.
- */
 export async function findSuitableShell(): Promise<string> {
-  // Check for explicit shell override first
   const shellOverride = getInitialSettings().shellPath
   if (shellOverride) {
-    // Validate it's a supported shell type
     const isSupported =
       shellOverride.includes('bash') || shellOverride.includes('zsh')
     if (isSupported && isExecutable(shellOverride)) {
@@ -98,27 +93,21 @@ export async function findSuitableShell(): Promise<string> {
     }
   }
 
-  // Check user's preferred shell from environment
   const env_shell = process.env.SHELL
   // Only consider SHELL if it's bash or zsh
   const isEnvShellSupported =
     env_shell && (env_shell.includes('bash') || env_shell.includes('zsh'))
   const preferBash = env_shell?.includes('bash')
 
-  // Try to locate shells using which (uses Bun.which when available)
   const [zshPath, bashPath] = await Promise.all([which('zsh'), which('bash')])
 
-  // Populate shell paths from which results and fallback locations
   const shellPaths = ['/bin', '/usr/bin', '/usr/local/bin', '/opt/homebrew/bin']
 
-  // Order shells based on user preference
   const shellOrder = preferBash ? ['bash', 'zsh'] : ['zsh', 'bash']
   const supportedShells = shellOrder.flatMap(shell =>
     shellPaths.map(path => `${path}/${shell}`),
   )
 
-  // Add discovered paths to the beginning of our search list
-  // Put the user's preferred shell type first
   if (preferBash) {
     if (bashPath) supportedShells.unshift(bashPath)
     if (zshPath) supportedShells.push(zshPath)
@@ -127,14 +116,12 @@ export async function findSuitableShell(): Promise<string> {
     if (bashPath) supportedShells.push(bashPath)
   }
 
-  // Always prioritize SHELL env variable if it's a supported shell type
   if (isEnvShellSupported && isExecutable(env_shell)) {
     supportedShells.unshift(env_shell)
   }
 
   const shellPath = supportedShells.find(shell => shell && isExecutable(shell))
 
-  // If no valid shell found, throw a helpful error
   if (!shellPath) {
     const errorMsg =
       'No suitable shell found. Claude CLI requires a Posix shell environment. ' +
@@ -204,10 +191,6 @@ export type ExecOptions = {
   interactive?: { cols: number; rows: number }
 }
 
-/**
- * Execute a shell command using the environment snapshot
- * Creates a new shell process for each command execution
- */
 export async function exec(
   command: string,
   abortSignal: AbortSignal,
@@ -452,7 +435,6 @@ export async function exec(
           }
         } catch {}
       }
-      // Clean up the temp file used for cwd tracking
       try {
         unlinkSync(nativeCwdFilePath)
       } catch {
@@ -466,9 +448,7 @@ export async function exec(
     if (outputHandle !== undefined) {
       try {
         await outputHandle.close()
-      } catch {
-        // May already be closed
-      }
+      } catch {}
     }
     // A PTY child registered before the failing call would otherwise be
     // orphaned with a permanent registry entry stealing foreground input.
@@ -487,9 +467,6 @@ export async function exec(
   }
 }
 
-/**
- * Set the current working directory
- */
 export function setCwd(path: string, relativeTo?: string): void {
   const resolved = isAbsolute(path)
     ? path

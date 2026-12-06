@@ -21,7 +21,6 @@ export function useFastModeNotification(): void {
   const isFastMode = useAppState(s => s.fastMode)
   const setAppState = useSetAppState()
 
-  // Notify when org fast mode status changes
   useEffect(() => {
     if (!isFastModeEnabled()) {
       return
@@ -48,7 +47,6 @@ export function useFastModeNotification(): void {
     })
   }, [addNotification, isFastMode, setAppState])
 
-  // Notify when fast mode is rejected due to overage/extra usage issues
   useEffect(() => {
     if (!isFastModeEnabled()) return
 

@@ -50,9 +50,7 @@ export function WorktreeExitDialog({
         setChanges(changeLines)
       }
 
-      // Check for commits to eject
       if (worktreeSession) {
-        // Get commits in worktree that are not in original branch
         const { stdout: commitsStr } = await execFileNoThrow('git', [
           'rev-list',
           '--count',
@@ -218,7 +216,6 @@ export function WorktreeExitDialog({
 
   function handleCancel() {
     if (onCancel) {
-      // Abort exit and return to the session
       onCancel()
       return
     }

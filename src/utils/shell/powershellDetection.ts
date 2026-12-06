@@ -58,10 +58,6 @@ export async function findPowerShell(): Promise<string | null> {
 
 let cachedPowerShellPath: Promise<string | null> | null = null
 
-/**
- * Gets the cached PowerShell path. Returns a memoized promise that
- * resolves to the PowerShell executable path or null.
- */
 export function getCachedPowerShellPath(): Promise<string | null> {
   if (!cachedPowerShellPath) {
     cachedPowerShellPath = findPowerShell()

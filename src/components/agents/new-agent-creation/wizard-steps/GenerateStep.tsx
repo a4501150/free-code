@@ -24,7 +24,6 @@ export function GenerateStep(): ReactNode {
   const model = useMainLoopModel()
   const abortControllerRef = useRef<AbortController | null>(null)
 
-  // Cancel generation when escape pressed during generation
   const handleCancelGeneration = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
@@ -53,7 +52,6 @@ export function GenerateStep(): ReactNode {
     isActive: !isGenerating,
   })
 
-  // Go back when escape pressed while not generating
   const handleGoBack = useCallback(() => {
     updateWizardData({
       generationPrompt: '',
@@ -88,7 +86,6 @@ export function GenerateStep(): ReactNode {
       isGenerating: true,
     })
 
-    // Create abort controller for this generation
     const controller = createAbortController()
     abortControllerRef.current = controller
 
@@ -109,12 +106,10 @@ export function GenerateStep(): ReactNode {
         wasGenerated: true,
       })
 
-      // Skip directly to ToolsStep (index 6) - matching original flow
       goToStep(6)
     } catch (err) {
       // Don't show error if it was cancelled (already set in escape handler)
       if (isAbortError(err)) {
-        // User cancelled - no error to show
       } else if (
         err instanceof Error &&
         !err.message.includes('No assistant message found')

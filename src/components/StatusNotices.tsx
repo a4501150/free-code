@@ -13,8 +13,8 @@ type Props = {
 }
 
 /**
- * StatusNotices contains the information displayed to users at startup. We have
- * moved neutral or positive status to src/components/Status.tsx instead, which
+ * StatusNotices contains the information displayed to users at startup;
+ * Neutral or positive status lives in src/components/Status.tsx, which
  * users can access through /status.
  */
 export function StatusNotices({

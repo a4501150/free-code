@@ -27,21 +27,18 @@ export type ElementNames =
 
 export type NodeNames = ElementNames | TextName
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
 export type DOMElement = {
   nodeName: ElementNames
   attributes: Record<string, DOMNodeAttribute>
   childNodes: DOMNode[]
   textStyles?: TextStyles
 
-  // Internal properties
   onComputeLayout?: () => void
   onRender?: () => void
   onImmediateRender?: () => void
   // Used to skip empty renders during React 19's effect double-invoke in test mode
   hasRenderedContent?: boolean
 
-  // When true, this node needs re-rendering
   dirty: boolean
   // Set by the reconciler's hideInstance/unhideInstance; survives style updates.
   isHidden?: boolean
@@ -123,7 +120,6 @@ export type TextNode = {
   nodeValue: string
 } & InkNode
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
 export type DOMNode<T = { nodeName: NodeNames }> = T extends {
   nodeName: infer U
 }
@@ -132,7 +128,6 @@ export type DOMNode<T = { nodeName: NodeNames }> = T extends {
     : DOMElement
   : never
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
 export type DOMNodeAttribute = boolean | string | number
 
 export const createNode = (nodeName: ElementNames): DOMElement => {
@@ -283,7 +278,6 @@ export const setAttribute = (
   if (key === 'children') {
     return
   }
-  // Skip if unchanged
   if (node.attributes[key] === value) {
     return
   }
@@ -324,18 +318,14 @@ function shallowEqual<T extends object>(
   a: T | undefined,
   b: T | undefined,
 ): boolean {
-  // Fast path: same object reference (or both undefined)
   if (a === b) return true
   if (a === undefined || b === undefined) return false
 
-  // Get all keys from both objects
   const aKeys = Object.keys(a) as (keyof T)[]
   const bKeys = Object.keys(b) as (keyof T)[]
 
-  // Different number of properties
   if (aKeys.length !== bKeys.length) return false
 
-  // Compare each property
   for (const key of aKeys) {
     if (a[key] !== b[key]) return false
   }
@@ -371,7 +361,6 @@ const measureTextNode = function (
 
   const dimensions = measureText(text, width)
 
-  // Text fits into container, no need to wrap
   if (dimensions.width <= width) {
     return dimensions
   }
@@ -455,7 +444,6 @@ export const setTextNodeValue = (node: TextNode, text: string): void => {
     text = String(text)
   }
 
-  // Skip if unchanged
   if (node.nodeValue === text) {
     return
   }

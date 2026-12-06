@@ -28,10 +28,6 @@ function toComparable(p: string): string {
   return IS_WINDOWS ? posixForm.toLowerCase() : posixForm
 }
 
-/**
- * Detects if a file path is a session-related file under ~/.freecode.
- * Returns the type of session file or null if not a session file.
- */
 export function detectSessionFileType(
   filePath: string,
 ): 'session_memory' | 'session_transcript' | null {
@@ -53,10 +49,7 @@ export function detectSessionFileType(
   return null
 }
 
-/**
- * Checks if a glob/pattern string indicates session file access intent.
- * Used for Grep/Glob tools where we check patterns, not actual file paths.
- */
+// Used by Grep/Glob tools where we check patterns, not actual file paths.
 export function detectSessionPatternType(
   pattern: string,
 ): 'session_memory' | 'session_transcript' | null {
@@ -76,9 +69,6 @@ export function detectSessionPatternType(
   return null
 }
 
-/**
- * Check if a file path is within the memdir directory.
- */
 export function isAutoMemFile(filePath: string): boolean {
   if (isAutoMemoryEnabled()) {
     return isAutoMemPath(filePath)
@@ -86,9 +76,6 @@ export function isAutoMemFile(filePath: string): boolean {
   return false
 }
 
-/**
- * Check if a file path is within an agent memory directory.
- */
 function isAgentMemFile(filePath: string): boolean {
   if (isAutoMemoryEnabled()) {
     return isAgentMemoryPath(filePath)
@@ -121,7 +108,6 @@ export function isAutoManagedMemoryFile(filePath: string): boolean {
 
 // Check if a directory path is a memory-related directory.
 // Used by Grep/Glob which take a directory `path` rather than a specific file.
-// Checks both configDir and memoryBaseDir to handle custom memory dir paths.
 export function isMemoryDirectory(dirPath: string): boolean {
   // SECURITY: Normalize to prevent path traversal bypasses via .. segments.
   // On Windows this produces backslashes; toComparable flips them back for
@@ -192,10 +178,8 @@ export function isMemoryDirectory(dirPath: string): boolean {
 }
 
 /**
- * Check if a shell command string (Bash or PowerShell) targets memory files
- * by extracting absolute path tokens and checking them against memory
- * detection functions. Used for Bash/PowerShell grep/search commands in the
- * collapse logic.
+ * Check if a shell command string (Bash or PowerShell) targets memory files.
+ * Used for Bash/PowerShell grep/search commands in the collapse logic.
  */
 export function isShellCommandTargetingMemory(command: string): boolean {
   const configDir = getClaudeConfigHomeDir()
@@ -257,8 +241,6 @@ export function isShellCommandTargetingMemory(command: string): boolean {
 
 // Check if a glob/pattern targets auto-managed memory files only.
 // Excludes CLAUDE.md, CLAUDE.local.md, .freecode/rules/ (user-managed).
-// Used for collapse badge logic where user-managed files should not be
-// counted as "memory" operations.
 export function isAutoManagedMemoryPattern(pattern: string): boolean {
   if (detectSessionPatternType(pattern) !== null) {
     return true

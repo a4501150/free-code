@@ -75,13 +75,11 @@ export async function gracefulRestart(ctx: {
     )
   }
 
-  // Wait for the new daemon to bind the control socket.
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100)
     if (await sendDaemonControl({ kind: 'web.status' }, 2000)) break
   }
 
-  // Tell the new daemon to start its gateway and tunnel.
   const result = await sendDaemonControl({ kind: 'web.start', options }, 60_000)
 
   const publicUrl = result?.ok ? (result.status.publicUrl ?? null) : null

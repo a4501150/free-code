@@ -14,18 +14,12 @@ export type DateTimeParseResult =
  * - "tomorrow at 3pm" → "2025-10-15T15:00:00-07:00"
  * - "next Monday" → "2025-10-20"
  * - "in 2 hours" → "2025-10-14T12:30:00-07:00"
- *
- * @param input The natural language date/time string from the user
- * @param format Whether to parse as 'date' (YYYY-MM-DD) or 'date-time' (full ISO 8601 with time)
- * @param signal AbortSignal for cancellation
- * @returns Parsed ISO 8601 string or error message
  */
 export async function parseNaturalLanguageDateTime(
   input: string,
   format: 'date' | 'date-time',
   signal: AbortSignal,
 ): Promise<DateTimeParseResult> {
-  // Get current datetime with timezone for context
   const now = new Date()
   const currentDateTime = now.toISOString()
   const timezoneOffset = -now.getTimezoneOffset() // minutes, inverted sign
@@ -35,7 +29,6 @@ export async function parseNaturalLanguageDateTime(
   const timezone = `${tzSign}${String(tzHours).padStart(2, '0')}:${String(tzMinutes).padStart(2, '0')}`
   const dayOfWeek = now.toLocaleDateString('en-US', { weekday: 'long' })
 
-  // Build system prompt with context
   const systemPrompt = asSystemPrompt([
     'You are a date/time parser that converts natural language into ISO 8601 format.',
     'You MUST respond with ONLY the ISO 8601 formatted string, with no explanation or additional text.',
@@ -47,7 +40,6 @@ export async function parseNaturalLanguageDateTime(
     'Examples of valid natural language: "tomorrow", "next Monday", "jan 1st 2025", "in 2 hours", "yesterday".',
   ])
 
-  // Build user prompt with rich context
   const formatDescription =
     format === 'date'
       ? 'YYYY-MM-DD (date only, no time)'
@@ -78,10 +70,8 @@ Parse the user's input into ISO 8601 format. Return ONLY the formatted string, o
       },
     })
 
-    // Extract text from result
     const parsedText = extractTextContent(result.message.content).trim()
 
-    // Validate that we got something usable
     if (!parsedText || parsedText === 'INVALID') {
       return {
         success: false,

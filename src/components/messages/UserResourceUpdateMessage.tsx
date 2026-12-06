@@ -16,7 +16,6 @@ type ParsedUpdate = {
   reason?: string
 }
 
-// Parse resource and polling updates from XML format
 function parseUpdates(text: string): ParsedUpdate[] {
   const updates: ParsedUpdate[] = []
 

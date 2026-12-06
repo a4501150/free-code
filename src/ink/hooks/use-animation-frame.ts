@@ -17,13 +17,6 @@ import { useTerminalViewport } from './use-terminal-viewport.js'
  * @param intervalMs - How often to update, or null to pause
  * @returns [ref, time] - Ref to attach to element, elapsed time in ms
  *
- * @example
- * function Spinner() {
- *   const [ref, time] = useAnimationFrame(120)
- *   const frame = Math.floor(time / 120) % FRAMES.length
- *   return <Box ref={ref}>{FRAMES[frame]}</Box>
- * }
- *
  * The clock automatically slows when the terminal is blurred,
  * so consumers don't need to handle focus state.
  */

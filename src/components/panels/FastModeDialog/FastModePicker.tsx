@@ -23,16 +23,13 @@ export type Props = {
     options?: { display?: CommandResultDisplay },
   ) => void
   unavailableReason: string | null
-  /** The current main-loop model (host-side `AppState.mainLoopModel`). */
   model: ModelSetting
-  /** The fast mode flag at mount (host-side `AppState.fastMode`). */
   initialFastMode: boolean | undefined
   /**
    * Applies a fast mode choice host-side (clears cooldown, persists the
    * setting, flips the flag, and switches the model when needed).
    */
   onApplyFastMode: (enable: boolean) => void
-  /** Host-side `setAppState(prev => ({ ...prev, fastMode: false }))`. */
   onSetFastModeOff: () => void
 }
 

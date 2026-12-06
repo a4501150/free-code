@@ -84,9 +84,6 @@ function stripLegacyAdvisorBlocksFromAssistant(message: Message): Message {
   return { ...message, message: { ...message.message, content: filtered } }
 }
 
-/**
- * Transforms legacy attachment types to current types for backward compatibility
- */
 function migrateLegacyAttachmentTypes(message: Message): Message {
   if (message.type !== 'attachment') {
     return message
@@ -95,9 +92,8 @@ function migrateLegacyAttachmentTypes(message: Message): Message {
   const attachment = message.attachment as {
     type: string
     [key: string]: unknown
-  } // Handle legacy types not in current type system
+  }
 
-  // Transform legacy attachment types
   if (attachment.type === 'new_file') {
     return {
       ...message,
@@ -106,7 +102,7 @@ function migrateLegacyAttachmentTypes(message: Message): Message {
         type: 'file',
         displayPath: relative(getCwd(), attachment.filename as string),
       },
-    } as SerializedMessage // Cast entire message since we know the structure is correct
+    } as SerializedMessage
   }
 
   if (attachment.type === 'new_directory') {
@@ -117,10 +113,9 @@ function migrateLegacyAttachmentTypes(message: Message): Message {
         type: 'directory',
         displayPath: relative(getCwd(), attachment.path as string),
       },
-    } as SerializedMessage // Cast entire message since we know the structure is correct
+    } as SerializedMessage
   }
 
-  // Backfill displayPath for attachments from old sessions
   if (!('displayPath' in attachment)) {
     const path =
       'filename' in attachment
@@ -153,12 +148,6 @@ export type DeserializeResult = {
   turnInterruptionState: TurnInterruptionState
 }
 
-/**
- * Deserializes messages from a log file into the format expected by the REPL.
- * Filters unresolved tool uses, orphaned thinking messages, and appends a
- * synthetic assistant sentinel when the last message is from the user.
- * @internal Exported for testing - use loadConversationForResume instead
- */
 export function deserializeMessages(serializedMessages: Message[]): Message[] {
   return deserializeMessagesWithInterruptDetection(serializedMessages).messages
 }
@@ -173,8 +162,6 @@ export function deserializeMessagesWithInterruptDetection(
   serializedMessages: Message[],
 ): DeserializeResult {
   try {
-    // Transform legacy attachment types and strip legacy server-side advisor
-    // blocks before processing — both are wire formats no longer understood.
     const migratedMessages = serializedMessages
       .map(migrateLegacyAttachmentTypes)
       .map(stripLegacyAdvisorBlocksFromAssistant)
@@ -317,7 +304,7 @@ function detectTurnInterruption(
       return { kind: 'none' }
     }
     if (isToolUseResultMessage(lastMessage)) {
-      // Brief mode (#20467) drops the trailing assistant text block, so a
+      // Brief mode drops the trailing assistant text block, so a
       // completed brief-mode turn legitimately ends on SendUserMessage's
       // tool_result. Without this check, resume misclassifies every
       // brief-mode session as interrupted mid-turn and injects a phantom
@@ -328,7 +315,6 @@ function detectTurnInterruption(
       }
       return { kind: 'interrupted_turn' }
     }
-    // Plain text user prompt — CC hadn't started responding
     return { kind: 'interrupted_prompt', message: lastMessage }
   }
 
@@ -344,8 +330,7 @@ function detectTurnInterruption(
 /**
  * Is this tool_result the output of a tool that legitimately terminates a
  * turn? SendUserMessage is the canonical case: in brief mode, calling it is
- * the turn's final act — there is no follow-up assistant text (#20467
- * removed it). A transcript ending here means the turn COMPLETED, not that
+ * the turn's final act — brief mode removed the follow-up text.
  * it was killed mid-tool.
  *
  * Walks back to find the assistant tool_use that this result belongs to and
@@ -484,7 +469,6 @@ export async function loadConversationForResume(
   fileHistorySnapshots?: FileHistorySnapshot[]
   contentReplacements?: ContentReplacementRecord[]
   sessionId: UUID | undefined
-  // Session metadata for restoring agent context
   agentName?: string
   agentColor?: string
   agentSetting?: string
@@ -496,7 +480,6 @@ export async function loadConversationForResume(
   prNumber?: number
   prUrl?: string
   prRepository?: string
-  // Full path to the session file (for cross-directory resume)
   fullPath?: string
 } | null> {
   try {
@@ -505,7 +488,6 @@ export async function loadConversationForResume(
     let sessionId: UUID | undefined
 
     if (source === undefined) {
-      // --continue: most recent session.
       const logs = await loadMessageLogs()
       log = logs[0] ?? null
     } else if (sourceJsonlFile) {
@@ -516,11 +498,9 @@ export async function loadConversationForResume(
       messages = loaded.messages
       sessionId = loaded.sessionId
     } else if (typeof source === 'string') {
-      // Load specific session by ID
       log = await getLastSessionLog(source as UUID)
       sessionId = source as UUID
     } else {
-      // Already have a LogOption
       log = source
     }
 
@@ -529,12 +509,10 @@ export async function loadConversationForResume(
     }
 
     if (log) {
-      // Load full messages for lite logs
       if (isLiteLog(log)) {
         log = await loadFullLog(log)
       }
 
-      // Determine sessionId first so we can pass it to copy functions
       if (!sessionId) {
         sessionId = getSessionIdFromLog(log) as UUID
       }
@@ -554,25 +532,19 @@ export async function loadConversationForResume(
         await copyPlanForResume(log, asSessionId(sessionId))
       }
 
-      // Copy file history for resume
       void copyFileHistoryForResume(log)
 
       messages = log.messages
       checkResumeConsistency(messages)
     }
 
-    // Restore skill state from invoked_skills attachments before deserialization.
-    // This ensures skills survive multiple compaction cycles after resume.
     restoreSkillStateFromMessages(messages!)
 
-    // Deserialize messages to handle unresolved tool uses and ensure proper format
     const deserialized = deserializeMessagesWithInterruptDetection(messages!)
     messages = deserialized.messages
 
-    // Process session start hooks for resume
     const hookMessages = await processSessionStartHooks('resume', { sessionId })
 
-    // Append hook messages to the conversation
     messages.push(...hookMessages)
 
     return {
@@ -581,7 +553,6 @@ export async function loadConversationForResume(
       fileHistorySnapshots: log?.fileHistorySnapshots,
       contentReplacements: log?.contentReplacements,
       sessionId,
-      // Include session metadata for restoring agent context on resume
       agentName: log?.agentName,
       agentColor: log?.agentColor,
       agentSetting: log?.agentSetting,
@@ -593,7 +564,6 @@ export async function loadConversationForResume(
       prNumber: log?.prNumber,
       prUrl: log?.prUrl,
       prRepository: log?.prRepository,
-      // Include full path for cross-directory resume
       fullPath: log?.fullPath,
     }
   } catch (error) {

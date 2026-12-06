@@ -5,7 +5,6 @@ import { getCwd } from 'src/utils/cwd.js'
 import { getFsImplementation } from 'src/utils/fsOperations.js'
 import { logError } from 'src/utils/log.js'
 import { expandPath } from 'src/utils/path.js'
-// Types
 export type DirectoryEntry = {
   name: string
   path: string
@@ -33,30 +32,23 @@ type ParsedPath = {
   prefix: string
 }
 
-// Cache configuration
 const CACHE_SIZE = 500
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
-// Initialize LRU cache for directory scans
 const directoryCache = new LRUCache<string, DirectoryEntry[]>({
   max: CACHE_SIZE,
   ttl: CACHE_TTL,
 })
 
-// Initialize LRU cache for path scans (files and directories)
 const pathCache = new LRUCache<string, PathEntry[]>({
   max: CACHE_SIZE,
   ttl: CACHE_TTL,
 })
 
-/**
- * Parses a partial path into directory and prefix components
- */
 export function parsePartialPath(
   partialPath: string,
   basePath?: string,
 ): ParsedPath {
-  // Handle empty input
   if (!partialPath) {
     const directory = basePath || getCwd()
     return { directory, prefix: '' }
@@ -70,28 +62,21 @@ export function parsePartialPath(
     return { directory: resolved, prefix: '' }
   }
 
-  // Split into directory and prefix
   const directory = dirname(resolved)
   const prefix = basename(partialPath)
 
   return { directory, prefix }
 }
 
-/**
- * Scans a directory and returns subdirectories
- * Uses LRU cache to avoid repeated filesystem calls
- */
 export async function scanDirectory(
   dirPath: string,
 ): Promise<DirectoryEntry[]> {
-  // Check cache first
   const cached = directoryCache.get(dirPath)
   if (cached) {
     return cached
   }
 
   try {
-    // Read directory contents
     const fs = getFsImplementation()
     const entries = await fs.readdir(dirPath)
 
@@ -103,9 +88,8 @@ export async function scanDirectory(
         path: join(dirPath, entry.name),
         type: 'directory' as const,
       }))
-      .slice(0, 100) // Limit results for MVP
+      .slice(0, 100) // Limit results
 
-    // Cache the results
     directoryCache.set(dirPath, directories)
 
     return directories
@@ -115,9 +99,6 @@ export async function scanDirectory(
   }
 }
 
-/**
- * Main function to get directory completion suggestions
- */
 export async function getDirectoryCompletions(
   partialPath: string,
   options: CompletionOptions = {},
@@ -139,9 +120,6 @@ export async function getDirectoryCompletions(
   }))
 }
 
-/**
- * Checks if a string looks like a path (starts with path-like prefixes)
- */
 export function isPathLikeToken(token: string): boolean {
   return (
     token.startsWith('~/') ||
@@ -154,10 +132,6 @@ export function isPathLikeToken(token: string): boolean {
   )
 }
 
-/**
- * Scans a directory and returns both files and subdirectories
- * Uses LRU cache to avoid repeated filesystem calls
- */
 export async function scanDirectoryForPaths(
   dirPath: string,
   includeHidden = false,
@@ -195,9 +169,6 @@ export async function scanDirectoryForPaths(
   }
 }
 
-/**
- * Get path completion suggestions for files and directories
- */
 export async function getPathCompletions(
   partialPath: string,
   options: PathCompletionOptions = {},
@@ -227,7 +198,6 @@ export async function getPathCompletions(
   const hasSeparator = partialPath.includes('/') || partialPath.includes(sep)
   let dirPortion = ''
   if (hasSeparator) {
-    // Find the last separator (either / or platform-specific)
     const lastSlash = partialPath.lastIndexOf('/')
     const lastSep = partialPath.lastIndexOf(sep)
     const lastSeparatorPos = Math.max(lastSlash, lastSep)

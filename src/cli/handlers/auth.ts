@@ -72,7 +72,6 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
   // Clear old state before saving new credentials
   await performLogout({ clearOnboarding: false })
 
-  // Reuse pre-fetched profile if available, otherwise fetch fresh
   const profile =
     tokens.profile ?? (await getOauthProfileFromOauthToken(tokens.accessToken))
   if (profile) {
@@ -107,7 +106,6 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
   )
 
   if (shouldUseClaudeAIAuth(tokens.scopes)) {
-    // No additional post-login fetches needed for Claude AI auth
   } else if (hasAnyAnthropicScope(tokens.scopes)) {
     // API key creation is critical for Console users — let it throw.
     const apiKey = await createAndStoreApiKey(tokens.accessToken)
@@ -302,7 +300,6 @@ export async function authStatus(opts: {
   let loggedIn =
     hasToken || apiKeySource !== 'none' || hasApiKeyEnvVar || using3P
 
-  // Determine auth method
   let authMethod: string = 'none'
   const loginState = getActiveLoginState()
   if (loginState.mode === 'configured') {

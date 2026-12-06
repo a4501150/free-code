@@ -16,8 +16,6 @@ async function whichNodeAsync(command: string): Promise<string | null> {
     return result.stdout.trim().split(/\r?\n/)[0] || null
   }
 
-  // On POSIX systems (macOS, Linux, WSL), use which
-  // Cross-platform safe: Windows is handled above
   // eslint-disable-next-line custom-rules/no-cross-platform-process-issues
   const result = await execa(`which ${command}`, {
     shell: true,
@@ -72,11 +70,5 @@ export const which: (command: string) => Promise<string | null> = bunWhich
   ? async command => bunWhich(command)
   : whichNodeAsync
 
-/**
- * Synchronous version of `which`.
- *
- * @param command - The command name to look up
- * @returns The full path to the command, or null if not found
- */
 export const whichSync: (command: string) => string | null =
   bunWhich ?? whichNodeSync

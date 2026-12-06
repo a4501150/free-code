@@ -4,8 +4,6 @@ import type { ContextData } from './analyzeContext.js'
 import { getDisplayPath } from './file.js'
 import { formatTokens } from './format.js'
 
-// --
-
 export type SuggestionSeverity = 'info' | 'warning'
 
 export type ContextSuggestion = {
@@ -16,15 +14,12 @@ export type ContextSuggestion = {
   savingsTokens?: number
 }
 
-// Thresholds for triggering suggestions
 const LARGE_TOOL_RESULT_PERCENT = 15 // tool results > 15% of context
 const LARGE_TOOL_RESULT_TOKENS = 10_000
 const READ_BLOAT_PERCENT = 5 // Read results > 5% of context
 const NEAR_CAPACITY_PERCENT = 80
 const MEMORY_HIGH_PERCENT = 5
 const MEMORY_HIGH_TOKENS = 5_000
-
-// --
 
 export function generateContextSuggestions(
   data: ContextData,
@@ -37,7 +32,6 @@ export function generateContextSuggestions(
   checkMemoryBloat(data, suggestions)
   checkAutoCompactDisabled(data, suggestions)
 
-  // Sort: warnings first, then by savings descending
   suggestions.sort((a, b) => {
     if (a.severity !== b.severity) {
       return a.severity === 'warning' ? -1 : 1
@@ -47,8 +41,6 @@ export function generateContextSuggestions(
 
   return suggestions
 }
-
-// --
 
 function checkNearCapacity(
   data: ContextData,

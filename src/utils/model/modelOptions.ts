@@ -22,9 +22,6 @@ export type ModelOption = {
   descriptionForModel?: string
 }
 
-/**
- * Build the "Default (recommended)" option shown at the top of the picker.
- */
 function getDefaultOptionForUser(): ModelOption {
   if (isClaudeAISubscriber()) {
     return {
@@ -34,7 +31,6 @@ function getDefaultOptionForUser(): ModelOption {
     }
   }
 
-  // PAYG — show the resolved default model and pricing
   const registry = getProviderRegistry()
   const defaultModelId = getDefaultMainLoopModelSetting()
   const resolved = registry.getProviderForModel(defaultModelId)
@@ -82,9 +78,6 @@ function buildPricingSuffix(model: ProviderModelConfig): string {
   })}`
 }
 
-/**
- * Build a ModelOption from a provider model config.
- */
 function buildModelOption(
   model: ProviderModelConfig,
   providerName: string,
@@ -126,9 +119,6 @@ function getKnownModelOption(model: string): ModelOption | null {
   }
 }
 
-/**
- * Return a flat list of all model options. Used by print.
- */
 export function getModelOptions(fastMode = false): ModelOption[] {
   return getGroupedModelOptions(fastMode).flatMap(g => g.options)
 }
@@ -176,7 +166,6 @@ export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
   )
   ;(defaultGroup ?? groups[0])?.options.unshift(getDefaultOptionForUser())
 
-  // If no providers at all, create a minimal group with just the default
   if (groups.length === 0) {
     groups.push({
       provider: 'Anthropic',
@@ -184,7 +173,6 @@ export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
     })
   }
 
-  // --- handle custom model (from --model or settings) ---
   let customModel: ModelSetting = null
   const currentMainLoopModel = getUserSpecifiedModelSetting()
   const initialMainLoopModel = getInitialMainLoopModel()

@@ -106,12 +106,10 @@ function deserializeLogEntry(line: string): LogEntry {
 async function* makeLogEntryReader(): AsyncGenerator<LogEntry> {
   const currentSession = getSessionId()
 
-  // Start with entries that have yet to be flushed to disk
   for (let i = pendingEntries.length - 1; i >= 0; i--) {
     yield pendingEntries[i]!
   }
 
-  // Read from global history file (shared across all projects)
   const historyPath = join(getClaudeConfigHomeDir(), 'history.jsonl')
 
   try {
@@ -194,7 +192,6 @@ export async function* getHistory(): AsyncGenerator<HistoryEntry> {
   let yielded = 0
 
   for await (const entry of makeLogEntryReader()) {
-    // Skip malformed entries (corrupted file, old format, or invalid JSON structure)
     if (!entry || typeof entry.project !== 'string') continue
     if (entry.project !== currentProject) continue
 
@@ -205,7 +202,7 @@ export async function* getHistory(): AsyncGenerator<HistoryEntry> {
       otherSessionEntries.push(entry)
     }
 
-    // Same MAX_HISTORY_ITEMS window as before — just reordered within it.
+    // Bounded by the same MAX_HISTORY_ITEMS window.
     if (yielded + otherSessionEntries.length >= MAX_HISTORY_ITEMS) break
   }
 
@@ -230,7 +227,6 @@ type LogEntry = {
 async function resolveStoredPastedContent(
   stored: StoredPastedContent,
 ): Promise<PastedContent | null> {
-  // If we have inline content, use it directly
   if (stored.content) {
     return {
       id: stored.id,
@@ -241,7 +237,6 @@ async function resolveStoredPastedContent(
     }
   }
 
-  // If we have a hash reference, fetch from paste store
   if (stored.contentHash) {
     const content = await retrievePastedText(stored.contentHash)
     if (content) {
@@ -255,13 +250,9 @@ async function resolveStoredPastedContent(
     }
   }
 
-  // Content not available
   return null
 }
 
-/**
- * Convert LogEntry to HistoryEntry by resolving paste store references.
- */
 async function logEntryToHistoryEntry(entry: LogEntry): Promise<HistoryEntry> {
   const pastedContents: Record<number, PastedContent> = {}
 
@@ -288,7 +279,6 @@ let lastAddedEntry: LogEntry | null = null
 // pending buffer. Session-scoped (module state resets on process restart).
 const skippedTimestamps = new Set<number>()
 
-// Core flush logic - writes pending entries to disk
 async function immediateFlushHistory(): Promise<void> {
   if (pendingEntries.length === 0) {
     return
@@ -368,7 +358,6 @@ async function addToPromptHistory(
         continue
       }
 
-      // For small text content, store inline
       if (content.content.length <= MAX_PASTED_CONTENT_LENGTH) {
         storedPastedContents[Number(id)] = {
           id: content.id,
@@ -415,15 +404,12 @@ export function addToHistory(command: HistoryEntry | string): void {
     return
   }
 
-  // Register cleanup on first use
   if (!cleanupRegistered) {
     cleanupRegistered = true
     registerCleanup(async () => {
-      // If there's an in-progress flush, wait for it
       if (currentFlushPromise) {
         await currentFlushPromise
       }
-      // If there are still pending entries after the flush completed, do one final flush
       if (pendingEntries.length > 0) {
         await immediateFlushHistory()
       }

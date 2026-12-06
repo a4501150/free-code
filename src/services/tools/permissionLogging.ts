@@ -37,7 +37,6 @@ async function buildCodeEditToolAttributes(
   decision: 'accept' | 'reject',
   source: string,
 ): Promise<Record<string, string>> {
-  // Derive language from file path if the tool exposes one (e.g., Edit, Write)
   let language: string | undefined
   if (tool.getPath && input) {
     const parseResult = tool.inputSchema.safeParse(input)
@@ -57,7 +56,6 @@ async function buildCodeEditToolAttributes(
   }
 }
 
-// Flattens structured source into a string label for analytics/OTel events
 function sourceToString(
   source: PermissionApprovalSource | PermissionRejectionSource,
 ): string {
@@ -99,7 +97,6 @@ function logApprovalEvent(
   waitMs: number | undefined,
 ): void {
   if (source === 'config') {
-    // Auto-approved by allowlist in settings -- no user wait time
     return
   }
   if (source.type === 'classifier') {
@@ -123,7 +120,6 @@ function logRejectionEvent(
   waitMs: number | undefined,
 ): void {
   if (source === 'config') {
-    // Denied by denylist in settings
     return
   }
 }
@@ -144,7 +140,6 @@ function logPermissionDecision(
       ? Date.now() - permissionPromptStartTimeMs
       : undefined
 
-  // Log the analytics event
   if (args.decision === 'accept') {
     logApprovalEvent(
       tool,
@@ -163,14 +158,12 @@ function logPermissionDecision(
 
   const sourceString = source === 'config' ? 'config' : sourceToString(source)
 
-  // Track code editing tool metrics
   if (isCodeEditingTool(tool.name)) {
     void buildCodeEditToolAttributes(tool, input, decision, sourceString).then(
       attributes => getCodeEditToolDecisionCounter()?.add(1, attributes),
     )
   }
 
-  // Persist decision on the context so downstream code can inspect what happened
   if (!toolUseContext.toolDecisions) {
     toolUseContext.toolDecisions = new Map()
   }

@@ -9,9 +9,6 @@ export const PolicyLimitsResponseSchema = z.object({
 
 export type PolicyLimitsResponse = z.infer<typeof PolicyLimitsResponseSchema>
 
-/**
- * Result of fetching policy limits
- */
 export type PolicyLimitsFetchResult = {
   success: boolean
   restrictions?: PolicyLimitsResponse['restrictions'] | null // null means 304 Not Modified (cache is valid)

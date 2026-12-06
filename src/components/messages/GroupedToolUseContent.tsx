@@ -34,7 +34,6 @@ export function GroupedToolUseContent({
     return null
   }
 
-  // Build a map from tool_use_id to result data
   const resultsByToolUseId = new Map<
     string,
     { param: DomainToolResultBlockParam; output: unknown }

@@ -18,7 +18,6 @@ export const getPlatform = memoize((): Platform => {
     }
 
     if (process.platform === 'linux') {
-      // Check if running in WSL (Windows Subsystem for Linux)
       try {
         const procVersion = getFsImplementation().readFileSync(
           '/proc/version',
@@ -35,11 +34,9 @@ export const getPlatform = memoize((): Platform => {
         logError(error)
       }
 
-      // Regular Linux
       return 'linux'
     }
 
-    // Unknown platform
     return 'unknown'
   } catch (error) {
     logError(error)

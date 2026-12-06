@@ -37,9 +37,6 @@ export type ViewState =
   | { type: 'help' }
   | { type: 'validate'; path: string }
 
-/**
- * Props for the top-level `<PluginSettings>` component.
- */
 export type PluginSettingsProps = {
   onComplete: (result?: string) => void
   args: string[]

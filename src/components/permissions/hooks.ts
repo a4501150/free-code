@@ -76,9 +76,6 @@ function decisionReasonToString(
   }
 }
 
-/**
- * Tracks permission request dialog lifetime state.
- */
 export function usePermissionRequestLogging(
   toolUseConfirm: ToolUseConfirm,
   permissionEvent: PermissionRequestEvent,

@@ -1,11 +1,3 @@
-/**
- * Provider Registry
- *
- * Single source of truth for all provider/model resolution.
- * Single source of truth for model identity, capabilities, and provider config.
- * with a unified config-driven lookup.
- */
-
 import { getInitialSettings } from '../settings/settings.js'
 import type {
   ProviderAuthConfig,
@@ -22,8 +14,6 @@ import {
 } from './bedrockInferenceProfiles.js'
 import { stripContextSuffix } from './parseModelString.js'
 
-// ── Capability defaults by provider type ──────────────────────────────
-
 const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   eagerInputStreaming: false,
   clientRequestId: false,
@@ -37,7 +27,6 @@ const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   enrichModelIdErrors: false,
   webSearch: false,
   customSyspromptPrefix: true,
-  // Granular decomposition defaults (false when firstPartyFeatures is false)
   supportsFastMode: false,
   supportsOAuthProfile: false,
   supportsPolicyLimits: false,
@@ -87,7 +76,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     enrichModelIdErrors: false,
     webSearch: true,
     customSyspromptPrefix: true,
-    // All first-party features enabled on native Anthropic.
     supportsFastMode: true,
     supportsOAuthProfile: true,
     supportsPolicyLimits: true,
@@ -161,10 +149,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
   },
 }
 
-/**
- * Check if an Anthropic provider config points to the official API URL.
- * Used to distinguish native Anthropic from proxy setups.
- */
 export function isOfficialAnthropicBaseUrl(
   baseUrl: string | undefined,
 ): boolean {
@@ -176,11 +160,6 @@ export function isOfficialAnthropicBaseUrl(
   }
 }
 
-/**
- * Derive fully-resolved capabilities for a provider config.
- * Starts from type-based defaults, adjusts for Anthropic proxies,
- * then merges any explicit config.capabilities overrides.
- */
 export function deriveCapabilities(
   config: ProviderConfig,
 ): Required<ProviderCapabilities> {
@@ -202,7 +181,6 @@ export function deriveCapabilities(
     }
   }
 
-  // Merge explicit overrides from config.capabilities
   if (config.capabilities) {
     for (const [key, value] of Object.entries(config.capabilities)) {
       if (value !== undefined) {
@@ -213,8 +191,6 @@ export function deriveCapabilities(
 
   return base
 }
-
-// ── Types ────────────────────────────────────────────────────────────
 
 export interface ResolvedProvider {
   providerName: string
@@ -227,8 +203,6 @@ export interface ConfiguredModel {
   config: ProviderConfig
   model: ProviderModelConfig
 }
-
-// ── Registry ─────────────────────────────────────────────────────────
 
 let _instance: ProviderRegistry | null = null
 
@@ -244,7 +218,6 @@ export class ProviderRegistry {
     string,
     Required<ProviderCapabilities>
   >
-  /** Set of all provider names (lowercased) for the parser */
   private readonly providerNames: Set<string>
 
   /** Provider-qualified default model from freecode.json (e.g. "anthropic:claude-opus-4-6") */
@@ -319,19 +292,10 @@ export class ProviderRegistry {
     }
   }
 
-  // ── Core lookups ─────────────────────────────────────────────────
-
-  /**
-   * Get the set of registered provider names (lowercased).
-   * Used by parseModelString() to identify provider prefixes.
-   */
   getProviderNames(): Set<string> {
     return this.providerNames
   }
 
-  /**
-   * Get the name of the default (first) provider.
-   */
   getDefaultProviderName(): string | null {
     const first = this.providers.keys().next()
     if (first.done) return null
@@ -353,7 +317,7 @@ export class ProviderRegistry {
     const colonIdx = trimmed.indexOf(':')
     if (colonIdx <= 0) return null // bare: provider-qualified strings only
     const providerName = trimmed.slice(0, colonIdx).toLowerCase()
-    if (!this.providerNames.has(providerName)) return null // unknown provider
+    if (!this.providerNames.has(providerName)) return null
     const key = `${providerName}:${trimmed.slice(colonIdx + 1).toLowerCase()}`
     const entry = this.qualifiedIndex.get(key)
     if (!entry) return null
@@ -385,8 +349,6 @@ export class ProviderRegistry {
   hasProviders(): boolean {
     return this.providers.size > 0
   }
-
-  // ── Per-model queries ────────────────────────────────────────────
 
   getProviderCacheType(model: string): ProviderCacheType {
     const provider = this.getProviderForModel(model)
@@ -463,8 +425,6 @@ export class ProviderRegistry {
     return provider?.config.auth
   }
 
-  // ── Per-model config queries ──────────────────────────────────────
-
   getModelEffortLevels(model: string): string[] | undefined {
     const provider = this.getProviderForModel(model)
     return provider?.model.effortLevels
@@ -479,8 +439,6 @@ export class ProviderRegistry {
     const provider = this.getProviderForModel(model)
     return provider?.model.selectedEffort
   }
-
-  // ── Capability queries ──────────────────────────────────────────────
 
   /**
    * Get the fully-resolved capabilities for a provider, identified by model.
@@ -507,9 +465,6 @@ export class ProviderRegistry {
     return { ...caps }
   }
 
-  /**
-   * Get a single capability value for a provider, identified by model.
-   */
   getCapability<K extends keyof Required<ProviderCapabilities>>(
     model: string,
     cap: K,
@@ -519,10 +474,7 @@ export class ProviderRegistry {
 
   /**
    * Resolve a boolean first-party capability with firstPartyFeatures as the
-   * fallback. Used by call sites that previously read
-   * `caps.firstPartyFeatures` directly — they now read the specific flag
-   * and fall back to `firstPartyFeatures` for back-compat with existing
-   * configs that only set the umbrella flag.
+   * fallback for configs that only set the umbrella flag.
    */
   resolveFirstPartyCapability(
     model: string | undefined,
@@ -577,26 +529,14 @@ export class ProviderRegistry {
     return { name: first.value[0], config: first.value[1] }
   }
 
-  /**
-   * Get the configured default model from freecode.json.
-   * Returns a provider-qualified string (e.g. "anthropic:claude-opus-4-6") or undefined.
-   */
   getConfiguredDefaultModel(): string | undefined {
     return this._defaultModel
   }
 
-  /**
-   * Get the configured default subagent model from freecode.json.
-   * Returns a provider-qualified string or undefined.
-   */
   getConfiguredDefaultSubagentModel(): string | undefined {
     return this._defaultSubagentModel
   }
 
-  /**
-   * Get the configured utility model from modelSettings.json.
-   * Returns a provider-qualified string or undefined.
-   */
   getConfiguredUtilityModel(): string | undefined {
     return this._utilityModel
   }
@@ -613,13 +553,10 @@ export class ProviderRegistry {
     }
     const parentPrefix = getBedrockRegionPrefix(parentModel)
     if (!parentPrefix) return childModel
-    // Don't override if child already has a prefix
     if (getBedrockRegionPrefix(childModel)) return childModel
     return applyBedrockRegionPrefix(childModel, parentPrefix)
   }
 }
-
-// ── Singleton access ─────────────────────────────────────────────────
 
 /**
  * Get or lazily initialize the provider registry.

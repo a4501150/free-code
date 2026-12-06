@@ -39,7 +39,6 @@ export function checkCrossProjectResume(
     return { isCrossProject: false }
   }
 
-  // Gate worktree detection behind setting
   if (!(getInitialSettings()?.crossProjectResume ?? false)) {
     const sessionId = getSessionIdFromLog(log)
     const command = `cd ${quote([log.projectPath])} && claude --resume ${sessionId}`
@@ -51,7 +50,6 @@ export function checkCrossProjectResume(
     }
   }
 
-  // Check if log.projectPath is under a worktree of the same repo
   const isSameRepo = worktreePaths.some(
     wt => log.projectPath === wt || log.projectPath!.startsWith(wt + sep),
   )

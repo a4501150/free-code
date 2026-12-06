@@ -2659,7 +2659,7 @@ async function run(): Promise<CommanderCommand> {
           // handles `plugin:*` keys; this catches manual `.mcp.json` entries.
           // plugin:* must be excluded here — step 1 already suppressed
           // those (claude.ai wins); leaving them in suppresses the
-            // connector too, and neither survives.
+          // connector too, and neither survives.
           const nonPluginConfigs = pickBy(
             regularMcpConfigs,
             (_, n) => !n.startsWith('plugin:'),
@@ -2998,7 +2998,6 @@ async function run(): Promise<CommanderCommand> {
           process.exit(1)
         }
       } else if (options.resume || options.fromPr) {
-
         // Clear stale caches before resuming to ensure fresh file/skill discovery
         clearSessionCaches()
 

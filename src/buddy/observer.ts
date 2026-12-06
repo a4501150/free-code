@@ -30,7 +30,6 @@ export async function fireCompanionObserver(
   const config = getGlobalConfig()
   if (config.companionMuted) return
 
-  // Look at the last assistant message for keyword matching
   const lastAssistant = [...messages]
     .reverse()
     .find(m => m.type === 'assistant')
@@ -47,7 +46,6 @@ export async function fireCompanionObserver(
     }
   }
 
-  // Occasional random idle reaction
   if (Math.random() < 0.15) {
     const reaction =
       DEFAULT_REACTIONS[Math.floor(Math.random() * DEFAULT_REACTIONS.length)]!

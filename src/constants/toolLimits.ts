@@ -1,8 +1,4 @@
 /**
- * Constants related to tool result size limits
- */
-
-/**
  * Default maximum size in characters for tool results before they get persisted
  * to disk. When exceeded, the result is saved to a file and the model receives
  * a preview with the file path instead of the full content.

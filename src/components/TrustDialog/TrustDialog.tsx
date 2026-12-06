@@ -39,26 +39,18 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
   // project-local-level settings, which we assume that users do not configure
   // directly compared to user-level settings.
 
-  // Check for MCPs
   const hasMcpServers = Object.keys(projectServers).length > 0
-  // Check for hooks
   const hooksSettingSources = getHooksSources()
   const hasHooks = hooksSettingSources.length > 0
-  // Check whether code execution is allowed in permissions and slash commands
   const bashSettingSources = getBashPermissionSources()
-  // Check for apiKeyHelper which executes arbitrary commands
   const apiKeyHelperSources = getApiKeyHelperSources()
   const hasApiKeyHelper = apiKeyHelperSources.length > 0
-  // Check for AWS commands which execute arbitrary commands
   const awsCommandsSources = getAwsCommandsSources()
   const hasAwsCommands = awsCommandsSources.length > 0
-  // Check for GCP commands which execute arbitrary commands
   const gcpCommandsSources = getGcpCommandsSources()
   const hasGcpCommands = gcpCommandsSources.length > 0
-  // Check for otelHeadersHelper which executes arbitrary commands
   const otelHeadersHelperSources = getOtelHeadersHelperSources()
   const hasOtelHeadersHelper = otelHeadersHelperSources.length > 0
-  // Check for dangerous environment variables (not in SAFE_ENV_VARS)
   const dangerousEnvVarsSources = getDangerousEnvVarsSources()
   const hasDangerousEnvVars = dangerousEnvVarsSources.length > 0
 
@@ -130,7 +122,7 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
     // Do NOT write MCP server settings here. handleMcpjsonServerApprovals in
     // interactiveHelpers.tsx runs right after this dialog and shows the per-server approval
     // UI. Writing enabledMcpjsonServers/enableAllProjectMcpServers here would
-    // mark every server 'approved' and silently skip that dialog. See #15558.
+    // mark every server 'approved' and silently skip that dialog.
 
     onDone()
   }
@@ -145,7 +137,6 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
     gracefulShutdownSync(1),
   )
 
-  // Use configurable keybinding for ESC to cancel/exit
   useKeybinding(
     'confirm:no',
     () => {
@@ -154,7 +145,6 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
     { context: 'Confirmation' },
   )
 
-  // Automatically resolve the trust dialog if there is nothing to be shown.
   if (hasTrustDialogAccepted) {
     setTimeout(onDone)
     return null

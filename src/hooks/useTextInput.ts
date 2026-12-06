@@ -133,11 +133,9 @@ export function useTextInput({
       })
     },
     () => {
-      // Remove the "Esc again to clear" notification immediately
       removeNotification('escape-again-to-clear')
       onClearInput?.()
       if (originalValue) {
-        // Track double-escape usage for feature discovery
         // Save to history before clearing
         if (originalValue.trim() !== '') {
           addToHistory(originalValue)
@@ -166,7 +164,6 @@ export function useTextInput({
 
   function handleCtrlD(): MaybeCursor {
     if (cursor.text === '') {
-      // When input is empty, handle double-press
       handleEmptyCtrlD()
       return cursor
     }
@@ -269,7 +266,6 @@ export function useTextInput({
       onHistoryUp?.()
       return cursor
     }
-    // Try to move by wrapped lines first
     const cursorUp = cursor.up()
     if (!cursorUp.equals(cursor)) {
       return cursorUp
@@ -284,7 +280,6 @@ export function useTextInput({
       }
     }
 
-    // Can't move up at all - trigger history navigation
     onHistoryUp?.()
     return cursor
   }
@@ -293,7 +288,6 @@ export function useTextInput({
       onHistoryDown?.()
       return cursor
     }
-    // Try to move by wrapped lines first
     const cursorDown = cursor.down()
     if (!cursorDown.equals(cursor)) {
       return cursorDown
@@ -308,7 +302,6 @@ export function useTextInput({
       }
     }
 
-    // Can't move down at all - trigger history navigation
     onHistoryDown?.()
     return cursor
   }
@@ -324,7 +317,6 @@ export function useTextInput({
           // time the keybinding's handler stops propagation.
           if (disableEscapeDoublePress) return cursor
           handleEscape()
-          // Return the current cursor unchanged - handleEscape manages state internally
           return cursor
         }
       case key.leftArrow && (key.ctrl || key.meta || key.fn):
@@ -372,10 +364,8 @@ export function useTextInput({
       default: {
         return function (input: string) {
           switch (true) {
-            // Home key
             case input === '\x1b[H' || input === '\x1b[1~':
               return cursor.startOfLine()
-            // End key
             case input === '\x1b[F' || input === '\x1b[4~':
               return cursor.endOfLine()
             default: {
@@ -387,7 +377,7 @@ export function useTextInput({
               // paste — convert to \n. Backslash+\r is a stale VS Code
               // Shift+Enter binding (pre-#8991 /terminal-setup wrote
               // args.text "\\\r\n" to keybindings.json); keep the \r so
-              // it becomes \n below (anthropics/claude-code#31316).
+              // it becomes \n below.
               const text = stripAnsi(input)
                 // eslint-disable-next-line custom-rules/no-lookbehind-regex -- .replace(re, str) on 1-2 char keystrokes: no-match returns same string (Object.is), regex never runs
                 .replace(/(?<=[^\\\r\n])\r$/, '')
@@ -403,7 +393,6 @@ export function useTextInput({
     }
   }
 
-  // Check if this is a kill command (Ctrl+K, Ctrl+U, Ctrl+W, or Meta+Backspace/Delete)
   function isKillKey(key: Key, input: string): boolean {
     if (key.ctrl && (input === 'k' || input === 'u' || input === 'w')) {
       return true
@@ -414,7 +403,6 @@ export function useTextInput({
     return false
   }
 
-  // Check if this is a yank command (Ctrl+Y or Alt+Y)
   function isYankKey(key: Key, input: string): boolean {
     return (key.ctrl || key.meta) && input === 'y'
   }
@@ -422,20 +410,17 @@ export function useTextInput({
   function onInput(input: string, key: Key): void {
     // Note: Image paste shortcut (chat:imagePaste) is handled via useKeybindings in PromptInput
 
-    // Apply filter if provided
     const filteredInput = inputFilter ? inputFilter(input, key) : input
 
-    // If the input was filtered out, do nothing
     if (filteredInput === '' && input !== '') {
       return
     }
 
-    // Fix Issue #1853: Filter DEL characters that interfere with backspace in SSH/tmux
+    // Filter DEL characters that interfere with backspace in SSH/tmux
     // In SSH/tmux environments, backspace generates both key events and raw DEL chars
     if (!key.backspace && !key.delete && input.includes('\x7f')) {
       const delCount = (input.match(/\x7f/g) || []).length
 
-      // Apply all DEL characters as backspace operations synchronously
       // Try to delete tokens first, fall back to character backspace
       let currentCursor = cursor
       for (let i = 0; i < delCount; i++) {
@@ -443,7 +428,6 @@ export function useTextInput({
           currentCursor.deleteTokenBefore() ?? currentCursor.backspace()
       }
 
-      // Update state once with the final result
       if (!cursor.equals(currentCursor)) {
         if (cursor.text !== currentCursor.text) {
           onChange(currentCursor.text)
@@ -455,7 +439,6 @@ export function useTextInput({
       return
     }
 
-    // Reset kill accumulation for non-kill keys
     if (!isKillKey(key, filteredInput)) {
       resetKillAccumulation()
     }

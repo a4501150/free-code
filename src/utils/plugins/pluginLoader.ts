@@ -1,37 +1,3 @@
-/**
- * Plugin Loader Module
- *
- * This module is responsible for discovering, loading, and validating Claude Code plugins
- * from various sources including marketplaces and git repositories.
- *
- * NPM packages are also supported but must be referenced through marketplaces - the marketplace
- * entry contains the NPM package information.
- *
- * Plugin Discovery Sources (in order of precedence):
- * 1. Marketplace-based plugins (plugin@marketplace format in settings)
- * 2. Session-only plugins (from --plugin-dir CLI flag or SDK plugins option)
- *
- * Plugin Directory Structure:
- * ```
- * my-plugin/
- * ├── plugin.json          # Optional manifest with metadata
- * ├── commands/            # Custom slash commands
- * │   ├── build.md
- * │   └── deploy.md
- * ├── agents/              # Custom AI agents
- * │   └── test-runner.md
- * └── hooks/               # Hook configurations
- *     └── hooks.json       # Hook definitions
- * ```
- *
- * The loader handles:
- * - Plugin manifest validation
- * - Hooks configuration loading and variable resolution
- * - Duplicate name detection
- * - Enable/disable state management
- * - Error collection and reporting
- */
-
 import {
   copyFile,
   readdir,
@@ -116,22 +82,10 @@ import {
   isPluginZipCacheEnabled,
 } from './zipCache.js'
 
-/**
- * Get the path where plugin cache is stored
- */
 export function getPluginCachePath(): string {
   return join(getPluginsDirectory(), 'cache')
 }
 
-/**
- * Compute the versioned cache path under a specific base plugins directory.
- * Used to probe both primary and seed caches.
- *
- * @param baseDir - Base plugins directory (e.g. getPluginsDirectory() or seed dir)
- * @param pluginId - Plugin identifier in format "name@marketplace"
- * @param version - Version string (semver, git SHA, etc.)
- * @returns Absolute path to versioned plugin directory under baseDir
- */
 export function getVersionedCachePathIn(
   baseDir: string,
   pluginId: string,
@@ -146,7 +100,7 @@ export function getVersionedCachePathIn(
     /[^a-zA-Z0-9\-_]/g,
     '-',
   )
-  // Sanitize version to prevent path traversal attacks
+  // Sanitize to prevent path traversal in join()
   const sanitizedVersion = version.replace(/[^a-zA-Z0-9\-_.]/g, '-')
   return join(
     baseDir,
@@ -157,14 +111,7 @@ export function getVersionedCachePathIn(
   )
 }
 
-/**
- * Get versioned cache path for a plugin under the primary plugins directory.
- * Format: ~/.freecode/plugins/cache/{marketplace}/{plugin}/{version}/
- *
- * @param pluginId - Plugin identifier in format "name@marketplace"
- * @param version - Version string (semver, git SHA, etc.)
- * @returns Absolute path to versioned plugin directory
- */
+/** Format: ~/.freecode/plugins/cache/{marketplace}/{plugin}/{version}/ */
 export function getVersionedCachePath(
   pluginId: string,
   version: string,
@@ -172,10 +119,6 @@ export function getVersionedCachePath(
   return getVersionedCachePathIn(getPluginsDirectory(), pluginId, version)
 }
 
-/**
- * Get versioned ZIP cache path for a plugin.
- * This is the zip cache variant of getVersionedCachePath.
- */
 export function getVersionedZipCachePath(
   pluginId: string,
   version: string,
@@ -233,37 +176,16 @@ export async function probeSeedCacheAnyVersion(
   return null
 }
 
-/**
- * Get legacy (non-versioned) cache path for a plugin.
- * Format: ~/.freecode/plugins/cache/{plugin-name}/
- *
- * Used for backward compatibility with existing installations.
- *
- * @param pluginName - Plugin name (without marketplace suffix)
- * @returns Absolute path to legacy plugin directory
- */
+/** Format: ~/.freecode/plugins/cache/{plugin-name}/ */
 export function getLegacyCachePath(pluginName: string): string {
   const cachePath = getPluginCachePath()
   return join(cachePath, pluginName.replace(/[^a-zA-Z0-9\-_]/g, '-'))
 }
 
-/**
- * Resolve plugin path with fallback to legacy location.
- *
- * Always:
- * 1. Try versioned path first if version is provided
- * 2. Fall back to legacy path for existing installations
- * 3. Return versioned path for new installations
- *
- * @param pluginId - Plugin identifier in format "name@marketplace"
- * @param version - Optional version string
- * @returns Absolute path to plugin directory
- */
 export async function resolvePluginPath(
   pluginId: string,
   version?: string,
 ): Promise<string> {
-  // Try versioned path first
   if (version) {
     const versionedPath = getVersionedCachePath(pluginId, version)
     if (await pathExists(versionedPath)) {
@@ -271,21 +193,15 @@ export async function resolvePluginPath(
     }
   }
 
-  // Fall back to legacy path for existing installations
   const pluginName = parsePluginIdentifier(pluginId).name || pluginId
   const legacyPath = getLegacyCachePath(pluginName)
   if (await pathExists(legacyPath)) {
     return legacyPath
   }
 
-  // Return versioned path for new installations
   return version ? getVersionedCachePath(pluginId, version) : legacyPath
 }
 
-/**
- * Recursively copy a directory.
- * Exported for testing purposes.
- */
 export async function copyDir(src: string, dest: string): Promise<void> {
   await getFsImplementation().mkdir(dest)
 
@@ -302,8 +218,7 @@ export async function copyDir(src: string, dest: string): Promise<void> {
     } else if (entry.isSymbolicLink()) {
       const linkTarget = await readlink(srcPath)
 
-      // Resolve the symlink to get the actual target path
-      // This prevents circular symlinks when src and dest overlap (e.g., via symlink chains)
+      // Prevents circular symlinks when src and dest overlap (symlink chains)
       let resolvedTarget: string
       try {
         resolvedTarget = await realpath(srcPath)
@@ -313,7 +228,6 @@ export async function copyDir(src: string, dest: string): Promise<void> {
         continue
       }
 
-      // Resolve the source directory to handle symlinked source dirs
       let resolvedSrc: string
       try {
         resolvedSrc = await realpath(src)
@@ -321,7 +235,6 @@ export async function copyDir(src: string, dest: string): Promise<void> {
         resolvedSrc = src
       }
 
-      // Check if target is within the source tree (using proper path prefix matching)
       const srcPrefix = resolvedSrc.endsWith(sep)
         ? resolvedSrc
         : resolvedSrc + sep
@@ -336,7 +249,6 @@ export async function copyDir(src: string, dest: string): Promise<void> {
         const relativeLinkPath = relative(dirname(destPath), destTargetPath)
         await symlink(relativeLinkPath, destPath)
       } else {
-        // Target is outside source tree - use absolute resolved path
         await symlink(resolvedTarget, destPath)
       }
     }
@@ -344,19 +256,9 @@ export async function copyDir(src: string, dest: string): Promise<void> {
 }
 
 /**
- * Copy plugin files to versioned cache directory.
- *
- * For local plugins: Uses entry.source from marketplace.json as the single source of truth.
- * For remote plugins: Falls back to copying sourcePath (the downloaded content).
- *
- * @param sourcePath - Path to the plugin source (used as fallback for remote plugins)
- * @param pluginId - Plugin identifier in format "name@marketplace"
- * @param version - Version string for versioned path
- * @param entry - Optional marketplace entry containing the source field
- * @param marketplaceDir - Marketplace directory for resolving entry.source (undefined for remote plugins)
- * @returns Path to the cached plugin directory
- * @throws Error if the source directory is not found
- * @throws Error if the destination directory is empty after copy
+ * For local plugins: entry.source from marketplace.json is the single source
+ * of truth. For remote plugins: falls back to copying sourcePath.
+ * Throws if the source directory is missing or the copy yields an empty dir.
  */
 export async function copyPluginToVersionedCache(
   sourcePath: string,
@@ -370,7 +272,6 @@ export async function copyPluginToVersionedCache(
   const cachePath = getVersionedCachePath(pluginId, version)
   const zipPath = getVersionedZipCachePath(pluginId, version)
 
-  // If cache already exists (directory or ZIP), return it
   if (zipCacheMode) {
     if (await pathExists(zipPath)) {
       logForDebugging(
@@ -403,7 +304,6 @@ export async function copyPluginToVersionedCache(
     return seedPath
   }
 
-  // Create parent directories
   await getFsImplementation().mkdir(dirname(cachePath))
 
   // For local plugins: copy entry.source directory (the single source of truth)
@@ -428,14 +328,12 @@ export async function copyPluginToVersionedCache(
       throw e
     }
   } else {
-    // Fallback for remote plugins (already downloaded) or plugins without entry.source
     logForDebugging(
       `Copying plugin ${pluginId} to versioned cache (fallback to full copy)`,
     )
     await copyDir(sourcePath, cachePath)
   }
 
-  // Remove .git directory from cache if present
   const gitPath = join(cachePath, '.git')
   await rm(gitPath, { recursive: true, force: true })
 
@@ -447,7 +345,6 @@ export async function copyPluginToVersionedCache(
     )
   }
 
-  // Zip cache mode: convert directory to ZIP and remove the directory
   if (zipCacheMode) {
     await convertDirectoryToZipInPlace(cachePath, zipPath)
     logForDebugging(
@@ -460,9 +357,6 @@ export async function copyPluginToVersionedCache(
   return cachePath
 }
 
-/**
- * Validate a git URL using Node.js URL parsing
- */
 function validateGitUrl(url: string): string {
   try {
     const parsed = new URL(url)
@@ -494,9 +388,6 @@ export function gistToGitUrl(gist: string): string {
   return `https://gist.github.com/${gist}.git`
 }
 
-/**
- * Install a plugin from npm using a global cache (exported for testing)
- */
 export async function installFromNpm(
   packageName: string,
   targetPath: string,
@@ -531,22 +422,12 @@ export async function installFromNpm(
   )
 }
 
-/**
- * Clone a git repository (exported for testing)
- *
- * @param gitUrl - The git URL to clone
- * @param targetPath - Where to clone the repository
- * @param ref - Optional branch or tag to checkout
- * @param sha - Optional specific commit SHA to checkout
- */
 export async function gitClone(
   gitUrl: string,
   targetPath: string,
   ref?: string,
   sha?: string,
 ): Promise<void> {
-  // Use --recurse-submodules to initialize submodules
-  // Always start with shallow clone for efficiency
   const args = [
     'clone',
     '--depth',
@@ -581,9 +462,7 @@ export async function gitClone(
     throw new Error(`Failed to clone repository: ${cloneResult.stderr}`)
   }
 
-  // If sha is specified, fetch and checkout that specific commit
   if (sha) {
-    // Try shallow fetch of the specific SHA first (most efficient)
     const shallowFetchResult = await execFileNoThrowWithCwd(
       gitExe(),
       ['fetch', '--depth', '1', 'origin', sha],
@@ -616,7 +495,6 @@ export async function gitClone(
       }
     }
 
-    // Checkout the specific commit
     const checkoutResult = await execFileNoThrowWithCwd(
       gitExe(),
       ['checkout', sha],
@@ -647,9 +525,6 @@ export async function gitClone(
   )
 }
 
-/**
- * Install a plugin from a git URL
- */
 async function installFromGit(
   gitUrl: string,
   targetPath: string,
@@ -664,9 +539,6 @@ async function installFromGit(
   )
 }
 
-/**
- * Install a plugin from GitHub
- */
 async function installFromGitHub(
   repo: string,
   targetPath: string,
@@ -695,27 +567,13 @@ function resolveGitSubdirUrl(url: string): string {
 }
 
 /**
- * Install a plugin from a subdirectory of a git repository (exported for
- * testing).
- *
  * Uses partial clone (--filter=tree:0) + sparse-checkout so only the tree
- * objects along the path and the blobs under it are downloaded. For large
- * monorepos this is dramatically cheaper than a full clone — the tree objects
- * for a million-file repo can be hundreds of MB, all avoided here.
- *
- * Sequence:
- * 1. clone --depth 1 --filter=tree:0 --no-checkout [--branch ref]
- * 2. sparse-checkout set --cone -- <path>
- * 3. If sha: fetch --depth 1 origin <sha> (fallback: --unshallow), then
- *    checkout <sha>. The partial-clone filter is stored in remote config so
- *    subsequent fetches respect it; --unshallow gets all commits but trees
- *    and blobs remain lazy.
- *    If no sha: checkout HEAD (points to ref if --branch was used).
- * 4. Move <cloneDir>/<path> to targetPath and discard the clone.
- *
- * The clone is ephemeral — it goes into a sibling temp directory and is
- * removed after the subdir is extracted. targetPath ends up containing only
- * the plugin files with no .git directory.
+ * objects along the path and the blobs under it are downloaded — dramatically
+ * cheaper than a full clone for large monorepos. The partial-clone filter is
+ * stored in remote config so subsequent fetches respect it; --unshallow gets
+ * all commits but trees and blobs remain lazy. The clone is ephemeral (a
+ * sibling temp dir removed after extraction); targetPath ends up containing
+ * only the plugin files with no .git directory.
  */
 export async function installFromGitSubdir(
   url: string,
@@ -852,9 +710,6 @@ export async function installFromGitSubdir(
   }
 }
 
-/**
- * Install a plugin from a local path
- */
 async function installFromLocal(
   sourcePath: string,
   targetPath: string,
@@ -869,9 +724,6 @@ async function installFromLocal(
   await rm(gitPath, { recursive: true, force: true })
 }
 
-/**
- * Generate a temporary cache name for a plugin
- */
 export function generateTemporaryCacheNameForPlugin(
   source: PluginSource,
 ): string {
@@ -910,9 +762,6 @@ export function generateTemporaryCacheNameForPlugin(
   return `temp_${prefix}_${timestamp}_${random}`
 }
 
-/**
- * Cache a plugin from an external source
- */
 export async function cachePlugin(
   source: PluginSource,
   options?: {
@@ -1002,7 +851,6 @@ export async function cachePlugin(
       if (result.success) {
         manifest = result.data
       } else {
-        // Manifest exists but is invalid - throw error
         const errors = result.error.issues
           .map(err => `${err.path.join('.')}: ${err.message}`)
           .join(', ')
@@ -1016,7 +864,6 @@ export async function cachePlugin(
         )
       }
     } catch (error) {
-      // Check if this is a validation error we just threw
       if (
         error instanceof Error &&
         error.message.includes('invalid manifest file')
@@ -1024,7 +871,6 @@ export async function cachePlugin(
         throw error
       }
 
-      // JSON parse error
       const errorMsg = errorMessage(error)
       logForDebugging(
         `Failed to parse manifest at ${manifestPath}: ${errorMsg}`,
@@ -1048,7 +894,6 @@ export async function cachePlugin(
       if (result.success) {
         manifest = result.data
       } else {
-        // Manifest exists but is invalid - throw error
         const errors = result.error.issues
           .map(err => `${err.path.join('.')}: ${err.message}`)
           .join(', ')
@@ -1063,7 +908,6 @@ export async function cachePlugin(
         )
       }
     } catch (error) {
-      // Check if this is a validation error we just threw
       if (
         error instanceof Error &&
         error.message.includes('invalid manifest file')
@@ -1071,7 +915,6 @@ export async function cachePlugin(
         throw error
       }
 
-      // JSON parse error
       const errorMsg = errorMessage(error)
       logForDebugging(
         `Failed to parse legacy manifest at ${legacyManifestPath}: ${errorMsg}`,
@@ -1111,61 +954,19 @@ export async function cachePlugin(
 }
 
 /**
- * Loads and validates a plugin manifest from a JSON file.
- *
- * The manifest provides metadata about the plugin including name, version,
- * description, author, and other optional fields. If no manifest exists,
- * a minimal one is created to allow the plugin to function.
- *
- * Example plugin.json:
- * ```json
- * {
- *   "name": "code-assistant",
- *   "version": "1.2.0",
- *   "description": "AI-powered code assistance tools",
- *   "author": {
- *     "name": "John Doe",
- *     "email": "john@example.com"
- *   },
- *   "keywords": ["coding", "ai", "assistant"],
- *   "homepage": "https://example.com/code-assistant",
- *   "hooks": "./custom-hooks.json",
- *   "commands": ["./extra-commands/*.md"]
- * }
- * ```
- */
-
-/**
- * Loads and validates a plugin manifest from a JSON file.
- *
- * The manifest provides metadata about the plugin including name, version,
- * description, author, and other optional fields. If no manifest exists,
- * a minimal one is created to allow the plugin to function.
- *
  * Unknown keys in the manifest are silently stripped (PluginManifestSchema
  * uses zod's default strip behavior, not .strict()). Type mismatches and
  * other validation errors still fail.
  *
- * Behavior:
- * - Missing file: Creates default with provided name and source
- * - Invalid JSON: Throws error with parse details
- * - Schema validation failure: Throws error with validation details
- *
- * @param manifestPath - Full path to the plugin.json file
- * @param pluginName - Name to use in default manifest (e.g., "my-plugin")
- * @param source - Source description for default manifest (e.g., "git:repo" or ".claude-plugin/name")
- * @returns A valid PluginManifest object (either loaded or default)
- * @throws Error if manifest exists but is invalid (corrupt JSON or schema validation failure)
+ * - Missing file: creates default with provided name and source
+ * - Invalid JSON / schema failure: throws
  */
 export async function loadPluginManifest(
   manifestPath: string,
   pluginName: string,
   source: string,
 ): Promise<PluginManifest> {
-  // Check if manifest file exists
-  // If not, create a minimal manifest to allow plugin to function
   if (!(await pathExists(manifestPath))) {
-    // Return default manifest with provided name and source
     return {
       name: pluginName,
       description: `Plugin from ${source}`,
@@ -1173,19 +974,15 @@ export async function loadPluginManifest(
   }
 
   try {
-    // Read and parse the manifest JSON file
     const content = await readFile(manifestPath, { encoding: 'utf-8' })
     const parsedJson = jsonParse(content)
 
-    // Validate against the PluginManifest schema
     const result = PluginManifestSchema.safeParse(parsedJson)
 
     if (result.success) {
-      // Valid manifest - return the validated data
       return result.data
     }
 
-    // Schema validation failed but JSON was valid
     const errors = result.error.issues
       .map(err =>
         err.path.length > 0
@@ -1203,7 +1000,6 @@ export async function loadPluginManifest(
       `Plugin ${pluginName} has an invalid manifest file at ${manifestPath}.\n\nValidation errors: ${errors}`,
     )
   } catch (error) {
-    // Check if this is the error we just threw (validation error)
     if (
       error instanceof Error &&
       error.message.includes('invalid manifest file')
@@ -1211,7 +1007,6 @@ export async function loadPluginManifest(
       throw error
     }
 
-    // JSON parsing failed or file read error
     const errorMsg = errorMessage(error)
 
     logForDebugging(
@@ -1225,15 +1020,7 @@ export async function loadPluginManifest(
   }
 }
 
-/**
- * Loads and validates plugin hooks configuration from a JSON file.
- * IMPORTANT: Only call this when the hooks file is expected to exist.
- *
- * @param hooksConfigPath - Full path to the hooks.json file
- * @param pluginName - Plugin name for error messages
- * @returns Validated HooksSettings
- * @throws Error if file doesn't exist or is invalid
- */
+/** IMPORTANT: Only call this when the hooks file is expected to exist. */
 async function loadPluginHooks(
   hooksConfigPath: string,
   pluginName: string,
@@ -1247,33 +1034,18 @@ async function loadPluginHooks(
   const content = await readFile(hooksConfigPath, { encoding: 'utf-8' })
   const rawHooksConfig = jsonParse(content)
 
-  // The hooks.json file has a wrapper structure with description and hooks
-  // Use PluginHooksSchema to validate and extract the hooks property
+  // hooks.json has a wrapper structure with description and hooks
   const validatedPluginHooks = PluginHooksSchema.parse(rawHooksConfig)
 
   return validatedPluginHooks.hooks as HooksSettings
 }
 
 /**
- * Validate a list of plugin component relative paths by checking existence in parallel.
- *
- * This helper parallelizes the pathExists checks (the expensive async part) while
- * preserving deterministic error/log ordering by iterating results sequentially.
- *
- * Introduced to fix a perf regression from the sync→async fs migration: sequential
- * `for { await pathExists }` loops add ~1-5ms of event-loop overhead per iteration.
- * With many plugins × several component types, this compounds to hundreds of ms.
- *
- * @param relPaths - Relative paths from the manifest/marketplace entry to validate
- * @param pluginPath - Plugin root directory to resolve relative paths against
- * @param pluginName - Plugin name for error messages
- * @param source - Source identifier for PluginError records
- * @param component - Which component these paths belong to (for error records)
- * @param componentLabel - Human-readable label for log messages (e.g. "Agent", "Skill")
- * @param contextLabel - Where the path came from, for log messages
- *   (e.g. "specified in manifest but", "from marketplace entry")
- * @param errors - Error array to push path-not-found errors into (mutated)
- * @returns Array of full paths that exist on disk, in original order
+ * Parallelizes the pathExists checks while preserving deterministic error/log
+ * ordering by iterating results sequentially. Sequential `for { await
+ * pathExists }` loops add ~1-5ms of event-loop overhead per iteration, which
+ * compounds to hundreds of ms across many plugins × component types.
+ * Returns full paths that exist on disk, in original order.
  */
 async function validatePluginPaths(
   relPaths: string[],
@@ -1285,7 +1057,6 @@ async function validatePluginPaths(
   contextLabel: string,
   errors: PluginError[],
 ): Promise<string[]> {
-  // Parallelize the async pathExists checks
   const checks = await Promise.all(
     relPaths.map(async relPath => {
       const fullPath = join(pluginPath, relPath)
@@ -1428,43 +1199,10 @@ async function expandManifestGlobs(
 }
 
 /**
- * Creates a LoadedPlugin object from a plugin directory path.
- *
- * This is the central function that assembles a complete plugin representation
- * by scanning the plugin directory structure and loading all components.
- * It handles both fully-featured plugins with manifests and minimal plugins
- * with just commands or agents directories.
- *
- * Directory structure it looks for:
- * ```
- * plugin-directory/
- * ├── plugin.json          # Optional: Plugin manifest
- * ├── commands/            # Optional: Custom slash commands
- * │   ├── build.md         # /build command
- * │   └── test.md          # /test command
- * ├── agents/              # Optional: Custom AI agents
- * │   ├── reviewer.md      # Code review agent
- * │   └── optimizer.md     # Performance optimization agent
- * └── hooks/               # Optional: Hook configurations
- *     └── hooks.json       # Hook definitions
- * ```
- *
- * Component detection:
- * - Manifest: Loaded from plugin.json if present, otherwise creates default
- * - Commands: Sets commandsPath if commands/ directory exists
- * - Agents: Sets agentsPath if agents/ directory exists
- * - Hooks: Loads from hooks/hooks.json if present
- *
- * The function is tolerant of missing components - a plugin can have
- * any combination of the above directories/files. Missing component files
- * are reported as errors but don't prevent plugin loading.
- *
- * @param pluginPath - Absolute path to the plugin directory
- * @param source - Source identifier (e.g., "git:repo", ".claude-plugin/my-plugin")
- * @param enabled - Initial enabled state (may be overridden by settings)
- * @param fallbackName - Name to use if manifest doesn't specify one
- * @param strict - When true, adds errors for duplicate hook files (default: true)
- * @returns Object containing the LoadedPlugin and any errors encountered
+ * Tolerant of missing components — a plugin can have any combination of
+ * plugin.json / commands/ / agents/ / skills/ / hooks/hooks.json. Missing
+ * component files are reported as errors but don't prevent plugin loading.
+ * `strict`: when true, adds errors for duplicate hook files (default: true).
  */
 export async function createPluginFromPath(
   pluginPath: string,
@@ -1475,23 +1213,18 @@ export async function createPluginFromPath(
 ): Promise<{ plugin: LoadedPlugin; errors: PluginError[] }> {
   const errors: PluginError[] = []
 
-  // Step 1: Load or create the plugin manifest
-  // This provides metadata about the plugin (name, version, etc.)
   const manifestPath = join(pluginPath, '.claude-plugin', 'plugin.json')
   const manifest = await loadPluginManifest(manifestPath, fallbackName, source)
 
-  // Step 2: Create the base plugin object
-  // Start with required fields from manifest and parameters
   const plugin: LoadedPlugin = {
-    name: manifest.name, // Use name from manifest (or fallback)
-    manifest, // Store full manifest for later use
-    path: pluginPath, // Absolute path to plugin directory
-    source, // Source identifier (e.g., "git:repo" or ".claude-plugin/name")
-    repository: source, // For backward compatibility with Plugin Repository
-    enabled, // Current enabled state
+    name: manifest.name,
+    manifest,
+    path: pluginPath,
+    source,
+    repository: source,
+    enabled,
   }
 
-  // Step 3: Auto-detect optional directories in parallel
   const [commandsDirExists, agentsDirExists, skillsDirExists] =
     await Promise.all([
       !manifest.commands ? pathExists(join(pluginPath, 'commands')) : false,
@@ -1504,9 +1237,7 @@ export async function createPluginFromPath(
     plugin.commandsPath = commandsPath
   }
 
-  // Step 3a: Process additional command paths from manifest
   if (manifest.commands) {
-    // Check if it's an object mapping (record of command name → metadata)
     const firstValue = Object.values(manifest.commands)[0]
     if (
       typeof manifest.commands === 'object' &&
@@ -1515,12 +1246,9 @@ export async function createPluginFromPath(
       typeof firstValue === 'object' &&
       ('source' in firstValue || 'content' in firstValue)
     ) {
-      // Object mapping format: { "about": { "source": "./README.md", ... } }
       const commandsMetadata: Record<string, CommandMetadata> = {}
       const validPaths: string[] = []
 
-      // Parallelize pathExists checks; process results in order to keep
-      // error/log ordering deterministic.
       const entries = Object.entries(manifest.commands)
       const checks = await Promise.all(
         entries.map(async ([commandName, metadata]) => {
@@ -1546,11 +1274,9 @@ export async function createPluginFromPath(
       for (const check of checks) {
         if (check.kind === 'skip') continue
         if (check.kind === 'content') {
-          // For inline content commands, add metadata without path
           commandsMetadata[check.commandName] = check.metadata
           continue
         }
-        // kind === 'source'
         if (check.exists) {
           validPaths.push(check.fullPath)
           commandsMetadata[check.commandName] = check.metadata
@@ -1574,16 +1300,13 @@ export async function createPluginFromPath(
         }
       }
 
-      // Set commandsPaths if there are file-based commands
       if (validPaths.length > 0) {
         plugin.commandsPaths = validPaths
       }
-      // Set commandsMetadata if there are any commands (file-based or inline)
       if (Object.keys(commandsMetadata).length > 0) {
         plugin.commandsMetadata = commandsMetadata
       }
     } else {
-      // Path or array of paths format
       const commandPaths: unknown[] = Array.isArray(manifest.commands)
         ? manifest.commands
         : [manifest.commands]
@@ -1603,7 +1326,6 @@ export async function createPluginFromPath(
         ...commandPaths.filter(p => typeof p !== 'string'),
       ]
 
-      // Parallelize pathExists checks; process results in order.
       const checks = await Promise.all(
         expandedCommandPaths.map(async cmdPath => {
           if (typeof cmdPath !== 'string') {
@@ -1655,13 +1377,11 @@ export async function createPluginFromPath(
     }
   }
 
-  // Step 4: Register agents directory if detected
   const agentsPath = join(pluginPath, 'agents')
   if (agentsDirExists) {
     plugin.agentsPath = agentsPath
   }
 
-  // Step 4a: Process additional agent paths from manifest
   if (manifest.agents) {
     const agentPaths = Array.isArray(manifest.agents)
       ? manifest.agents
@@ -1692,13 +1412,11 @@ export async function createPluginFromPath(
     }
   }
 
-  // Step 4b: Register skills directory if detected
   const skillsPath = join(pluginPath, 'skills')
   if (skillsDirExists) {
     plugin.skillsPath = skillsPath
   }
 
-  // Step 4c: Process additional skill paths from manifest
   if (manifest.skills) {
     const skillPaths = Array.isArray(manifest.skills)
       ? manifest.skills
@@ -1729,20 +1447,16 @@ export async function createPluginFromPath(
     }
   }
 
-  // Step 5: Load hooks configuration
   let mergedHooks: HooksSettings | undefined
-  const loadedHookPaths = new Set<string>() // Track loaded hook files
+  const loadedHookPaths = new Set<string>()
 
-  // Load from standard hooks/hooks.json if it exists
   const standardHooksPath = join(pluginPath, 'hooks', 'hooks.json')
   if (await pathExists(standardHooksPath)) {
     try {
       mergedHooks = await loadPluginHooks(standardHooksPath, manifest.name)
-      // Track the normalized path to prevent duplicate loading
       try {
         loadedHookPaths.add(await realpath(standardHooksPath))
       } catch {
-        // If realpathSync fails, use original path
         loadedHookPaths.add(standardHooksPath)
       }
       logForDebugging(
@@ -1767,7 +1481,6 @@ export async function createPluginFromPath(
     }
   }
 
-  // Load and merge hooks from manifest.hooks if specified
   if (manifest.hooks) {
     const manifestHooksArray = Array.isArray(manifest.hooks)
       ? manifest.hooks
@@ -1775,7 +1488,6 @@ export async function createPluginFromPath(
 
     for (const hookSpec of manifestHooksArray) {
       if (typeof hookSpec === 'string') {
-        // Path to additional hooks file
         const hookFilePath = join(pluginPath, hookSpec)
         if (!(await pathExists(hookFilePath))) {
           logForDebugging(
@@ -1797,12 +1509,10 @@ export async function createPluginFromPath(
           continue
         }
 
-        // Check if this path resolves to an already-loaded hooks file
         let normalizedPath: string
         try {
           normalizedPath = await realpath(hookFilePath)
         } catch {
-          // If realpathSync fails, use original path
           normalizedPath = hookFilePath
         }
 
@@ -1867,7 +1577,6 @@ export async function createPluginFromPath(
           })
         }
       } else if (typeof hookSpec === 'object') {
-        // Inline hooks
         mergedHooks = mergeHooksSettings(mergedHooks, hookSpec as HooksSettings)
       }
     }
@@ -1877,9 +1586,8 @@ export async function createPluginFromPath(
     plugin.hooksConfig = mergedHooks
   }
 
-  // Step 6: Load plugin settings
-  // Settings can come from settings.json in the plugin directory or from manifest.settings
-  // Only allowlisted keys are kept (currently: agent)
+  // Settings come from settings.json or manifest.settings; only allowlisted
+  // keys are kept (currently: agent).
   const pluginSettings = await loadPluginSettings(pluginPath, manifest)
   if (pluginSettings) {
     plugin.settings = pluginSettings
@@ -1923,7 +1631,6 @@ async function loadPluginSettings(
   pluginPath: string,
   manifest: PluginManifest,
 ): Promise<Record<string, unknown> | undefined> {
-  // Try loading settings.json from the plugin directory
   const settingsJsonPath = join(pluginPath, 'settings.json')
   try {
     const content = await readFile(settingsJsonPath, { encoding: 'utf-8' })
@@ -1947,7 +1654,6 @@ async function loadPluginSettings(
     }
   }
 
-  // Fall back to manifest.settings
   if (manifest.settings) {
     const filtered = parsePluginSettings(
       manifest.settings as Record<string, unknown>,
@@ -1963,9 +1669,6 @@ async function loadPluginSettings(
   return undefined
 }
 
-/**
- * Merge two HooksSettings objects
- */
 function mergeHooksSettings(
   base: HooksSettings | undefined,
   additional: HooksSettings,
@@ -1980,7 +1683,6 @@ function mergeHooksSettings(
     if (!merged[event as keyof HooksSettings]) {
       merged[event as keyof HooksSettings] = matchers
     } else {
-      // Merge matchers for this event
       merged[event as keyof HooksSettings] = [
         ...(merged[event as keyof HooksSettings] || []),
         ...matchers,
@@ -2020,7 +1722,6 @@ async function loadPluginsFromMarketplaces({
   // Filter to plugin@marketplace format and validate
   const marketplacePluginEntries = Object.entries(enabledPlugins).filter(
     ([key, value]) => {
-      // Check if it's in plugin@marketplace format (includes both enabled and disabled)
       const isValidFormat = PluginIdSchema.safeParse(key).success
       if (!isValidFormat || value === undefined) return false
       // Skip built-in plugins — handled separately by getBuiltinPlugins()
@@ -2248,7 +1949,6 @@ async function loadPluginFromMarketplaceEntry(
   let pluginPath: string
 
   if (typeof entry.source === 'string') {
-    // Relative path - resolve relative to marketplace install location
     const marketplaceDir = (
       await stat(marketplaceInstallLocation)
     ).isDirectory()
@@ -2270,9 +1970,7 @@ async function loadPluginFromMarketplaceEntry(
       return null
     }
 
-    // Always copy local plugins to versioned cache
     try {
-      // Try to load manifest from plugin directory to check for version field first
       const manifestPath = join(
         sourcePluginPath,
         '.claude-plugin',
@@ -2286,7 +1984,7 @@ async function loadPluginFromMarketplaceEntry(
           entry.source,
         )
       } catch {
-        // Manifest loading failed - will fall back to provided version or git SHA
+        // Fall back to the provided version or git SHA below.
       }
 
       // Calculate version with fallback order:
@@ -2296,10 +1994,9 @@ async function loadPluginFromMarketplaceEntry(
         entry.source,
         pluginManifest,
         marketplaceDir,
-        entry.version, // Marketplace entry version as fallback
+        entry.version,
       )
 
-      // Copy to versioned cache
       pluginPath = await copyPluginToVersionedCache(
         sourcePluginPath,
         pluginId,
@@ -2312,7 +2009,6 @@ async function loadPluginFromMarketplaceEntry(
         `Resolved local plugin ${entry.name} to versioned cache: ${pluginPath}`,
       )
     } catch (error) {
-      // If copy fails, fall back to loading from marketplace directly
       const errorMsg = errorMessage(error)
       logForDebugging(
         `Failed to copy plugin ${entry.name} to versioned cache: ${errorMsg}. Using marketplace path.`,
@@ -2321,7 +2017,6 @@ async function loadPluginFromMarketplaceEntry(
       pluginPath = sourcePluginPath
     }
   } else {
-    // External source (npm, github, url, pip) - always use versioned cache
     try {
       // Calculate version with fallback order:
       // 1. No manifest yet, 2. installed_plugins.json version,
@@ -2339,7 +2034,6 @@ async function loadPluginFromMarketplaceEntry(
 
       const versionedPath = getVersionedCachePath(pluginId, version)
 
-      // Check for cached version — ZIP file (zip cache mode) or directory
       const zipPath = getVersionedZipCachePath(pluginId, version)
       if (isPluginZipCacheEnabled() && (await pathExists(zipPath))) {
         logForDebugging(
@@ -2369,7 +2063,6 @@ async function loadPluginFromMarketplaceEntry(
             `Using seed cache for external plugin ${entry.name} at ${seedPath}`,
           )
         } else {
-          // Download to temp location, then copy to versioned cache
           const cached = await cachePlugin(entry.source, {
             manifest: { name: entry.name },
           })
@@ -2394,7 +2087,6 @@ async function loadPluginFromMarketplaceEntry(
                   cached.gitCommitSha,
                 )
 
-          // Copy to versioned cache
           // For external sources, marketplaceDir is not applicable (already downloaded)
           pluginPath = await copyPluginToVersionedCache(
             cached.path,
@@ -2404,7 +2096,6 @@ async function loadPluginFromMarketplaceEntry(
             undefined,
           )
 
-          // Clean up temp path
           if (cached.path !== pluginPath) {
             await rm(cached.path, { recursive: true, force: true })
           }
@@ -2425,7 +2116,6 @@ async function loadPluginFromMarketplaceEntry(
     }
   }
 
-  // Zip cache mode: extract ZIP to session temp dir before loading
   if (isPluginZipCacheEnabled() && pluginPath.endsWith('.zip')) {
     const sessionDir = await getSessionPluginCachePath()
     const extractDir = join(
@@ -2504,9 +2194,7 @@ async function finishLoadingPluginFromPath(
     } as PluginManifest
     plugin.name = plugin.manifest.name
 
-    // Process commands from marketplace entry
     if (entry.commands) {
-      // Check if it's an object mapping
       const firstValue = Object.values(entry.commands)[0]
       if (
         typeof entry.commands === 'object' &&
@@ -2515,11 +2203,9 @@ async function finishLoadingPluginFromPath(
         typeof firstValue === 'object' &&
         ('source' in firstValue || 'content' in firstValue)
       ) {
-        // Object mapping format
         const commandsMetadata: Record<string, CommandMetadata> = {}
         const validPaths: string[] = []
 
-        // Parallelize pathExists checks; process results in order.
         const entries = Object.entries(entry.commands)
         const checks = await Promise.all(
           entries.map(async ([commandName, metadata]) => {
@@ -2566,12 +2252,10 @@ async function finishLoadingPluginFromPath(
           plugin.commandsMetadata = commandsMetadata
         }
       } else {
-        // Path or array of paths format
         const commandPaths = Array.isArray(entry.commands)
           ? entry.commands
           : [entry.commands]
 
-        // Parallelize pathExists checks; process results in order.
         const checks = await Promise.all(
           commandPaths.map(async cmdPath => {
             if (typeof cmdPath !== 'string') {
@@ -2623,7 +2307,6 @@ async function finishLoadingPluginFromPath(
       }
     }
 
-    // Process agents from marketplace entry
     if (entry.agents) {
       const agentPaths = Array.isArray(entry.agents)
         ? entry.agents
@@ -2645,7 +2328,6 @@ async function finishLoadingPluginFromPath(
       }
     }
 
-    // Process skills from marketplace entry
     if (entry.skills) {
       logForDebugging(
         `Processing ${Array.isArray(entry.skills) ? entry.skills.length : 1} skill paths for plugin ${entry.name}`,
@@ -2654,9 +2336,6 @@ async function finishLoadingPluginFromPath(
         ? entry.skills
         : [entry.skills]
 
-      // Parallelize pathExists checks; process results in order.
-      // Note: previously this loop called pathExists() TWICE per iteration
-      // (once in a debug log template, once in the if) — now called once.
       const checks = await Promise.all(
         skillPaths.map(async skillPath => {
           const fullPath = join(pluginPath, skillPath)
@@ -2700,7 +2379,6 @@ async function finishLoadingPluginFromPath(
       logForDebugging(`Plugin ${entry.name} has no entry.skills defined`)
     }
 
-    // Process inline hooks from marketplace entry
     if (entry.hooks) {
       plugin.hooksConfig = entry.hooks as HooksSettings
     }
@@ -2725,11 +2403,7 @@ async function finishLoadingPluginFromPath(
     })
     return null
   } else if (hasManifest) {
-    // Has plugin.json - marketplace can supplement commands/agents/skills/hooks
-
-    // Supplement commands from marketplace entry
     if (entry.commands) {
-      // Check if it's an object mapping
       const firstValue = Object.values(entry.commands)[0]
       if (
         typeof entry.commands === 'object' &&
@@ -2738,13 +2412,11 @@ async function finishLoadingPluginFromPath(
         typeof firstValue === 'object' &&
         ('source' in firstValue || 'content' in firstValue)
       ) {
-        // Object mapping format - merge metadata
         const commandsMetadata: Record<string, CommandMetadata> = {
           ...(plugin.commandsMetadata || {}),
         }
         const validPaths: string[] = []
 
-        // Parallelize pathExists checks; process results in order.
         const entries = Object.entries(entry.commands)
         const checks = await Promise.all(
           entries.map(async ([commandName, metadata]) => {
@@ -2794,12 +2466,10 @@ async function finishLoadingPluginFromPath(
           plugin.commandsMetadata = commandsMetadata
         }
       } else {
-        // Path or array of paths format
         const commandPaths = Array.isArray(entry.commands)
           ? entry.commands
           : [entry.commands]
 
-        // Parallelize pathExists checks; process results in order.
         const checks = await Promise.all(
           commandPaths.map(async cmdPath => {
             if (typeof cmdPath !== 'string') {
@@ -2854,7 +2524,6 @@ async function finishLoadingPluginFromPath(
       }
     }
 
-    // Supplement agents from marketplace entry
     if (entry.agents) {
       const agentPaths = Array.isArray(entry.agents)
         ? entry.agents
@@ -2876,7 +2545,6 @@ async function finishLoadingPluginFromPath(
       }
     }
 
-    // Supplement skills from marketplace entry
     if (entry.skills) {
       const skillPaths = Array.isArray(entry.skills)
         ? entry.skills
@@ -2898,7 +2566,6 @@ async function finishLoadingPluginFromPath(
       }
     }
 
-    // Supplement hooks from marketplace entry
     if (entry.hooks) {
       plugin.hooksConfig = {
         ...(plugin.hooksConfig || {}),
@@ -2912,13 +2579,8 @@ async function finishLoadingPluginFromPath(
 }
 
 /**
- * Load session-only plugins from --plugin-dir CLI flag.
- *
- * These plugins are loaded directly without going through the marketplace system.
- * They appear with source='plugin-name@inline' and are always enabled for the current session.
- *
- * @param sessionPluginPaths - Array of plugin directory paths from CLI
- * @returns LoadedPlugin objects and any errors encountered
+ * Loaded directly without the marketplace system; appear with
+ * source='plugin-name@inline' and are always enabled for this session.
  */
 async function loadSessionOnlyPlugins(
   sessionPluginPaths: Array<string>,
@@ -2951,12 +2613,11 @@ async function loadSessionOnlyPlugins(
       const dirName = basename(resolvedPath)
       const { plugin, errors: pluginErrors } = await createPluginFromPath(
         resolvedPath,
-        `${dirName}@inline`, // temporary, will be updated after we know the real name
-        true, // always enabled
+        `${dirName}@inline`,
+        true,
         dirName,
       )
 
-      // Update source to use the actual plugin name from manifest
       plugin.source = `${plugin.name}@inline`
       plugin.repository = `${plugin.name}@inline`
 
@@ -2988,13 +2649,8 @@ async function loadSessionOnlyPlugins(
 }
 
 /**
- * Merge plugins from session (--plugin-dir), marketplace (installed), and
- * builtin sources. Session plugins override marketplace plugins with the
- * same name — the user explicitly pointed at a directory for this session.
- *
- * Without this dedup, both versions sat in the array and marketplace won
- * on first-match, making --plugin-dir useless for iterating on an
- * installed plugin.
+ * Session plugins override marketplace plugins with the same name — the user
+ * explicitly pointed at a directory for this session.
  */
 export function mergePluginSources(sources: {
   session: LoadedPlugin[]
@@ -3024,31 +2680,10 @@ export function mergePluginSources(sources: {
 }
 
 /**
- * Main plugin loading function that discovers and loads all plugins.
- *
- * This function is memoized to avoid repeated filesystem scanning and is
- * the primary entry point for the plugin system. It discovers plugins from
- * multiple sources and returns categorized results.
- *
- * Loading order and precedence (see mergePluginSources):
- * 1. Session-only plugins (from --plugin-dir CLI flag) — override
- *    installed plugins with the same name
- * 2. Marketplace-based plugins (plugin@marketplace format from settings)
- * 3. Built-in plugins shipped with the CLI
- *
- * Name collision: session plugin wins over installed. The user explicitly
- * pointed at a directory for this session — that intent beats whatever
- * is installed.
- *
- * Error collection:
- * - Non-fatal errors are collected and returned
- * - System continues loading other plugins on errors
- * - Errors include source information for debugging
- *
- * @returns Promise resolving to categorized plugin results:
- *   - enabled: Array of enabled LoadedPlugin objects
- *   - disabled: Array of disabled LoadedPlugin objects
- *   - errors: Array of loading errors with source information
+ * Loading order and precedence (see mergePluginSources): session-only
+ * (--plugin-dir) override installed plugins with the same name, then
+ * marketplace-based (plugin@marketplace from settings), then built-ins.
+ * Non-fatal errors are collected and returned; loading continues.
  */
 export const loadAllPlugins = memoize(async (): Promise<PluginLoadResult> => {
   const result = await assemblePluginLoadResult(() =>
@@ -3166,16 +2801,8 @@ async function assemblePluginLoadResult(
 }
 
 /**
- * Clears the memoized plugin cache.
- *
- * Call this when plugins are installed, removed, or settings change
- * to force a fresh scan on the next loadAllPlugins call.
- *
- * Use cases:
- * - After installing/uninstalling plugins
- * - After modifying .claude-plugin/ directory (for export)
- * - After changing enabledPlugins settings
- * - When debugging plugin loading issues
+ * Call when plugins are installed/removed or settings change, to force a
+ * fresh scan on the next loadAllPlugins call.
  */
 export function clearPluginCache(reason?: string): void {
   if (reason) {
@@ -3251,9 +2878,6 @@ export function cachePluginSettings(plugins: LoadedPlugin[]): void {
   }
 }
 
-/**
- * Type predicate: check if a value is a non-null, non-array object (i.e., a record).
- */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

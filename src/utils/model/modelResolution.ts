@@ -14,16 +14,13 @@ import type { ModelName, ModelSetting } from './modelTypes.js'
 import { qualifyModel } from './parseModelString.js'
 import { parseModelStringFromRegistry } from './parseModelStringWithRegistry.js'
 
-// Re-export types from modelTypes for backward compat
 export type { ModelName, ModelSetting } from './modelTypes.js'
 
 export function getUtilityModel(): ModelName {
-  // Priority: modelSettings.json utilityModel > defaultModel
   const configured = getProviderRegistry().getConfiguredUtilityModel()
   if (configured) {
     return configured as ModelName
   }
-  // Fall back to the main default model (no separate "haiku" fallback)
   return getDefaultMainLoopModel()
 }
 
@@ -43,10 +40,8 @@ export function getUserSpecifiedModelSetting(): ModelSetting | undefined {
 
   const modelOverride = getMainLoopModelOverride()
   if (modelOverride !== undefined) {
-    // Session override from /model command or --model flag — highest priority
     specifiedModel = modelOverride
   } else {
-    // Priority: modelSettings.json defaultModel
     const registry = getProviderRegistry()
     specifiedModel = registry.getConfiguredDefaultModel() || undefined
   }
@@ -91,9 +86,6 @@ export function getMainLoopModel(): ModelName {
   return getDefaultMainLoopModel()
 }
 
-/**
- * Get the model to use for runtime.
- */
 export function getRuntimeMainLoopModel(params: {
   permissionMode: PermissionMode
   mainLoopModel: string
@@ -102,18 +94,12 @@ export function getRuntimeMainLoopModel(params: {
   return params.mainLoopModel
 }
 
-/**
- * Get the default main loop model setting.
- *
- * Returns freecode.json defaultModel, or the first model ID from the registry.
- */
 export function getDefaultMainLoopModelSetting(): ModelName | string {
   const registry = getProviderRegistry()
   const configured = registry.getConfiguredDefaultModel()
   if (configured) {
     return configured
   }
-  // Fall back to first model in the registry
   const allModels = registry.getAllModels()
   if (allModels.length > 0) {
     const first = allModels[0]!
@@ -124,10 +110,7 @@ export function getDefaultMainLoopModelSetting(): ModelName | string {
   )
 }
 
-/**
- * Synchronous operation to get the default main loop model to use
- * (bypassing any user-specified values).
- */
+// The default main loop model, bypassing any user-specified values.
 export function getDefaultMainLoopModel(): ModelName {
   return parseUserSpecifiedModel(getDefaultMainLoopModelSetting())
 }

@@ -150,7 +150,6 @@ export function formatToken(
       return highlight.highlight(token.text, { language }) + EOL
     }
     case 'codespan': {
-      // inline code
       return color('permission', theme)(token.text)
     }
     case 'em':
@@ -167,7 +166,7 @@ export function formatToken(
       )
     case 'heading':
       switch (token.depth) {
-        case 1: // h1
+        case 1:
           return (
             chalk.bold.italic.underline(
               (token.tokens ?? [])
@@ -177,7 +176,7 @@ export function formatToken(
             EOL +
             EOL
           )
-        case 2: // h2
+        case 2:
           return (
             chalk.bold(
               (token.tokens ?? [])
@@ -187,7 +186,7 @@ export function formatToken(
             EOL +
             EOL
           )
-        default: // h3+
+        default:
           return (
             chalk.bold(
               (token.tokens ?? [])
@@ -232,11 +231,9 @@ export function formatToken(
     case 'link': {
       // Prevent mailto links from being displayed as clickable links
       if (token.href.startsWith('mailto:')) {
-        // Extract email from mailto: link and display as plain text
         const email = token.href.replace(/^mailto:/, '')
         return email
       }
-      // Extract display text from the link's child tokens
       const linkText = (token.tokens ?? [])
         .map(_ => formatToken(_, theme, 0, null, token, highlight))
         .join('')
@@ -247,7 +244,6 @@ export function formatToken(
       if (plainLinkText && plainLinkText !== token.href) {
         return createHyperlink(token.href, linkText)
       }
-      // When the display text matches the URL (or is empty), just show the URL
       return createHyperlink(token.href)
     }
     case 'list': {
@@ -311,7 +307,6 @@ export function formatToken(
     case 'table': {
       const tableToken = token as Tokens.Table
 
-      // Helper function to get the text content that will be displayed (after stripAnsi)
       function getDisplayText(tokens: Token[] | undefined): string {
         return stripAnsi(
           tokens
@@ -320,17 +315,15 @@ export function formatToken(
         )
       }
 
-      // Determine column widths based on displayed content (without formatting)
       const columnWidths = tableToken.header.map((header, index) => {
         let maxWidth = stringWidth(getDisplayText(header.tokens))
         for (const row of tableToken.rows) {
           const cellLength = stringWidth(getDisplayText(row[index]?.tokens))
           maxWidth = Math.max(maxWidth, cellLength)
         }
-        return Math.max(maxWidth, 3) // Minimum width of 3
+        return Math.max(maxWidth, 3)
       })
 
-      // Format header row
       let tableOutput = '| '
       tableToken.header.forEach((header, index) => {
         const content =
@@ -345,7 +338,6 @@ export function formatToken(
       })
       tableOutput = tableOutput.trimEnd() + EOL
 
-      // Add separator row
       tableOutput += '|'
       columnWidths.forEach(width => {
         // Always use dashes, don't show alignment colons in the output
@@ -354,7 +346,6 @@ export function formatToken(
       })
       tableOutput += EOL
 
-      // Format data rows
       tableToken.rows.forEach(row => {
         tableOutput += '| '
         row.forEach((cell, index) => {
@@ -378,7 +369,6 @@ export function formatToken(
       return token.text
     case 'def':
     case 'del':
-      // These token types are not rendered
       return ''
     case 'html':
       // No HTML renderer on the terminal — degrade to the raw source.
@@ -456,9 +446,6 @@ function formatMermaidDiagram(body: string): string {
 const ISSUE_REF_PATTERN =
   /(^|[^\w./-])([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)#(\d+)\b/g
 
-/**
- * Replaces owner/repo#123 references with clickable hyperlinks to GitHub.
- */
 function linkifyIssueReferences(text: string): string {
   if (!supportsHyperlinks()) {
     return text

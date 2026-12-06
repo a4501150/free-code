@@ -22,7 +22,6 @@ export type ContextEditStrategy =
       keep: { type: 'thinking_turns'; value: number } | 'all'
     }
 
-// Context management configuration wrapper
 export type ContextManagementConfig = {
   edits: ContextEditStrategy[]
 }

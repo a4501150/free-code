@@ -22,7 +22,6 @@ async function segmentedCommandPermissionResult(
   ) => Promise<PermissionResult>,
   checkers: CommandIdentityCheckers,
 ): Promise<PermissionResult> {
-  // Check for multiple cd commands across all segments
   const cdCommands = segments.filter(segment => {
     const trimmed = segment.trim()
     return checkers.isNormalizedCdCommand(trimmed)
@@ -76,10 +75,9 @@ async function segmentedCommandPermissionResult(
 
   const segmentResults = new Map<string, PermissionResult>()
 
-  // Check each segment through the full permission system
   for (const segment of segments) {
     const trimmedSegment = segment.trim()
-    if (!trimmedSegment) continue // Skip empty segments
+    if (!trimmedSegment) continue
 
     const segmentResult = await bashToolHasPermissionFn({
       ...input,
@@ -88,7 +86,6 @@ async function segmentedCommandPermissionResult(
     segmentResults.set(trimmedSegment, segmentResult)
   }
 
-  // Check if any segment is denied (after evaluating all)
   const deniedSegment = Array.from(segmentResults.entries()).find(
     ([, result]) => result.behavior === 'deny',
   )
@@ -123,7 +120,6 @@ async function segmentedCommandPermissionResult(
     }
   }
 
-  // Collect suggestions from segments that need approval
   const suggestions: PermissionUpdate[] = []
   for (const [, result] of segmentResults) {
     if (
@@ -167,10 +163,6 @@ function buildSegmentWithoutRedirections(segmentCommand: string): string {
   ).withoutOutputRedirections()
 }
 
-/**
- * Wrapper that builds a ParsedCommand from the AST root the caller already
- * has and delegates to bashToolCheckCommandOperatorPermissions.
- */
 export async function checkCommandOperatorPermissions(
   input: z.infer<typeof BashTool.inputSchema>,
   bashToolHasPermissionFn: (
@@ -187,10 +179,6 @@ export async function checkCommandOperatorPermissions(
   )
 }
 
-/**
- * Checks if the command has special operators that require behavior beyond
- * simple subcommand checking.
- */
 async function bashToolCheckCommandOperatorPermissions(
   input: z.infer<typeof BashTool.inputSchema>,
   bashToolHasPermissionFn: (
@@ -199,7 +187,6 @@ async function bashToolCheckCommandOperatorPermissions(
   checkers: CommandIdentityCheckers,
   parsed: ParsedCommand,
 ): Promise<PermissionResult> {
-  // 1. Check for unsafe compound commands (subshells, command groups).
   const { compoundStructure } = parsed.getTreeSitterAnalysis()
   if (compoundStructure.hasSubshell || compoundStructure.hasCommandGroup) {
     const decisionReason = {
@@ -216,7 +203,6 @@ async function bashToolCheckCommandOperatorPermissions(
     }
   }
 
-  // 2. Check for piped commands using ParsedCommand (preserves quotes)
   const pipeSegments = parsed.getPipeSegments()
 
   // If no pipes (single segment), let normal flow handle it
@@ -227,10 +213,8 @@ async function bashToolCheckCommandOperatorPermissions(
     }
   }
 
-  // Strip output redirections from each segment while preserving quotes
   const segments = pipeSegments.map(buildSegmentWithoutRedirections)
 
-  // Handle as segmented command
   return segmentedCommandPermissionResult(
     input,
     segments,

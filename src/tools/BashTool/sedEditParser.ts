@@ -236,8 +236,7 @@ export function applySedSubstitution(
     regexFlags += 'm'
   }
 
-  let jsPattern = sedInfo.pattern
-    .replace(/\\\//g, '/')
+  let jsPattern = sedInfo.pattern.replace(/\\\//g, '/')
 
   // In BRE mode (no -E flag), metacharacters have opposite escaping:
   // BRE: \+ means "one or more", + is literal

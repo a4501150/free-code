@@ -61,9 +61,6 @@ type Props<T> = {
    * This prevents cursor position bugs when the input value updates asynchronously.
    */
   resetCursorOnUpdate?: boolean
-  /**
-   * Optional callback when an image is pasted into the input.
-   */
   onImagePaste?: (
     base64Image: string,
     mediaType?: string,
@@ -71,29 +68,11 @@ type Props<T> = {
     dimensions?: ImageDimensions,
     sourcePath?: string,
   ) => void
-  /**
-   * Pasted content to display inline above the input when focused.
-   */
   pastedContents?: Record<number, PastedContent>
-  /**
-   * Callback to remove a pasted image by its ID.
-   */
   onRemoveImage?: (id: number) => void
-  /**
-   * Whether image selection mode is active.
-   */
   imagesSelected?: boolean
-  /**
-   * Currently selected image index within the image attachments array.
-   */
   selectedImageIndex?: number
-  /**
-   * Callback to set image selection mode on/off.
-   */
   onImagesSelectedChange?: (selected: boolean) => void
-  /**
-   * Callback to change the selected image index.
-   */
   onSelectedImageIndexChange?: (index: number) => void
 }
 
@@ -127,7 +106,6 @@ export function SelectInputOption<T>({
     ? Object.values(pastedContents).filter(c => c.type === 'image')
     : []
 
-  // Allow individual options to force showing the label via showLabelWithValue
   const showLabel = showLabelProp || option.showLabelWithValue === true
   const [cursorOffset, setCursorOffset] = useState(inputValue.length)
 
@@ -219,11 +197,9 @@ export function SelectInputOption<T>({
         const img = imageAttachments[selectedImageIndex]
         if (img && onRemoveImage) {
           onRemoveImage(img.id)
-          // If no images left after removal, exit image selection
           if (imageAttachments.length <= 1) {
             onImagesSelectedChange?.(false)
           } else {
-            // Adjust index if we deleted the last image
             onSelectedImageIndexChange?.(
               Math.min(selectedImageIndex, imageAttachments.length - 2),
             )
@@ -247,7 +223,6 @@ export function SelectInputOption<T>({
     { isActive: isFocused && !!imagesSelected },
   )
 
-  // Exit image mode when option loses focus
   useEffect(() => {
     if (!isFocused && imagesSelected) {
       onImagesSelectedChange?.(false)

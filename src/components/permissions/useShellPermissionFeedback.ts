@@ -39,9 +39,7 @@ export function useShellPermissionFeedback({
   const [yesFeedbackModeEntered, setYesFeedbackModeEntered] = useState(false)
   const [noFeedbackModeEntered, setNoFeedbackModeEntered] = useState(false)
 
-  // Handle Tab key toggling input mode for Yes/No options
   function handleInputModeToggle(option: string) {
-    // Notify that user is interacting with the dialog
     toolUseConfirm.onUserInteraction()
     if (option === 'yes') {
       if (yesInputMode) {

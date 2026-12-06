@@ -69,7 +69,6 @@ export function SystemTextMessage({
     )
   }
 
-  // Agents killed confirmation
   if (message.subtype === 'agents_killed') {
     return (
       <Box

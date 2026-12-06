@@ -97,7 +97,6 @@ export function getAgentModel(
     })
   }
 
-  // Prioritize the frontmatter model if provided
   if (commandModel) {
     const model = parseUserSpecifiedModel(commandModel)
     return applyParentRegionPrefix(model)
@@ -106,7 +105,6 @@ export function getAgentModel(
   const agentModelWithExp = agentModel ?? getDefaultSubagentModel()
 
   if (agentModelWithExp === 'inherit') {
-    // Apply runtime model resolution for inherit to get the effective model
     return getRuntimeMainLoopModel({
       permissionMode,
       mainLoopModel: parentModel,
@@ -114,8 +112,6 @@ export function getAgentModel(
     })
   }
 
-  // Resolve 'utility' sentinel to the configured utility model
-  // (falls back to defaultModel inside getUtilityModel)
   if (agentModelWithExp === UTILITY_MODEL_SENTINEL) {
     return applyParentRegionPrefix(getUtilityModel())
   }
@@ -132,7 +128,6 @@ export function getAgentModelDisplay(model: string | undefined): string {
     const displayName = getPublicModelDisplayName(resolved)
     return displayName ?? resolved
   }
-  // Try to get a display name from the registry
   const displayName = getPublicModelDisplayName(model)
   if (displayName) return displayName
   return model

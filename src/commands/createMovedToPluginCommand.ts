@@ -32,6 +32,7 @@ export function createMovedToPluginCommand({
     name,
     description,
     progressMessage,
+    contentLength: 0,
     userFacingName() {
       return name
     },

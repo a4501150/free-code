@@ -49,7 +49,6 @@ export type SeenSource =
   | 'injected'
   | 'seeded'
 
-// Default max entries for read file state caches
 export const READ_FILE_STATE_CACHE_SIZE = 100
 
 // Default size limit for file state caches (25MB)
@@ -140,27 +139,22 @@ export function createFileStateCacheWithSizeLimit(
   return new FileStateCache(maxEntries, maxSizeBytes)
 }
 
-// Helper function to convert cache to object (used by compact.ts)
 export function cacheToObject(
   cache: FileStateCache,
 ): Record<string, FileState> {
   return Object.fromEntries(cache.entries())
 }
 
-// Helper function to get all keys from cache (used by several components)
 export function cacheKeys(cache: FileStateCache): string[] {
   return Array.from(cache.keys())
 }
 
-// Helper function to clone a FileStateCache
-// Preserves size limit configuration from the source cache
 export function cloneFileStateCache(cache: FileStateCache): FileStateCache {
   const cloned = createFileStateCacheWithSizeLimit(cache.max, cache.maxSize)
   cloned.load(cache.dump())
   return cloned
 }
 
-// Merge two file state caches, with more recent entries (by timestamp) overriding older ones
 export function mergeFileStateCaches(
   first: FileStateCache,
   second: FileStateCache,
@@ -168,7 +162,6 @@ export function mergeFileStateCaches(
   const merged = cloneFileStateCache(first)
   for (const [filePath, fileState] of second.entries()) {
     const existing = merged.get(filePath)
-    // Only override if the new entry is more recent
     if (!existing || fileState.timestamp > existing.timestamp) {
       merged.set(filePath, fileState)
     }

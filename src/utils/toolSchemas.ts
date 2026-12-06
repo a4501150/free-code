@@ -24,7 +24,6 @@ export type ToolSchemaUnion =
   | ToolSchema
   | { type?: string | null; name: string }
 
-// Extended ToolSchema type with cache-control and streaming support
 type ToolSchemaWithExtras = ToolSchema & {
   cache_control?: {
     type: 'ephemeral'
@@ -54,8 +53,8 @@ export async function toolToAPISchema(
   //
   // Cache key includes inputJSONSchema when present. StructuredOutput instances
   // share the name 'StructuredOutput' but carry different schemas per workflow
-  // call — name-only keying returned a stale schema (5.4% → 51% err rate, see
-  // PR#25424). MCP tools also set inputJSONSchema but each has a stable schema,
+  // call — name-only keying returned a stale schema (5.4% → 51% err rate).
+  // MCP tools also set inputJSONSchema but each has a stable schema,
   // so including it preserves their GB-flip cache stability.
   const isToolOwnedSchema = 'inputJSONSchema' in tool && tool.inputJSONSchema
   const modelInputSchema = isToolOwnedSchema
@@ -118,7 +117,6 @@ export async function toolToAPISchema(
   // cache_control is allowlisted: the base {type: 'ephemeral'} shape is
   // standard prompt caching (Bedrock/Vertex supported); the ttl sub-field is
   // gated upstream in getCacheControl.
-  // github.com/anthropics/claude-code/issues/20031
   if (getInitialSettings()?.experimentalBetasEnabled === false) {
     const allowed = new Set([
       'name',

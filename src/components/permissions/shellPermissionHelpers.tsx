@@ -39,7 +39,6 @@ function commandListDisplayTruncated(commands: string[]): ReactNode {
 function formatPathList(paths: string[]): ReactNode {
   if (paths.length === 0) return ''
 
-  // Extract directory names from paths
   const names = paths.map(p => basename(p) || p)
 
   if (names.length === 1) {
@@ -81,26 +80,21 @@ export function generateShellSuggestionsLabel(
   shellToolName: string,
   commandTransform?: (command: string) => string,
 ): ReactNode | null {
-  // Collect all rules for display
   const allRules = suggestions
     .filter(s => s.type === 'addRules')
     .flatMap(s => s.rules || [])
 
-  // Separate Read rules from shell rules
   const readRules = allRules.filter(r => r.toolName === 'Read')
   const shellRules = allRules.filter(r => r.toolName === shellToolName)
 
-  // Get directory info
   const directories = suggestions
     .filter(s => s.type === 'addDirectories')
     .flatMap(s => s.directories || [])
 
-  // Extract paths from Read rules (keep separate from directories)
   const readPaths = readRules
     .map(r => r.ruleContent?.replace('/**', '') || '')
     .filter(p => p)
 
-  // Extract shell command prefixes, optionally transforming for display
   const shellCommands = [
     ...new Set(
       shellRules.flatMap(rule => {
@@ -112,12 +106,10 @@ export function generateShellSuggestionsLabel(
     ),
   ]
 
-  // Check what we have
   const hasDirectories = directories.length > 0
   const hasReadPaths = readPaths.length > 0
   const hasCommands = shellCommands.length > 0
 
-  // Handle single type cases
   if (hasReadPaths && !hasDirectories && !hasCommands) {
     // Only Read rules - use "reading from" language
     if (readPaths.length === 1) {
@@ -131,7 +123,6 @@ export function generateShellSuggestionsLabel(
       )
     }
 
-    // Multiple read paths
     return (
       <Text>
         Yes, allow reading from {formatPathList(readPaths)} from this project
@@ -152,7 +143,6 @@ export function generateShellSuggestionsLabel(
       )
     }
 
-    // Multiple directories
     return (
       <Text>
         Yes, and always allow access to {formatPathList(directories)} from this
@@ -162,7 +152,6 @@ export function generateShellSuggestionsLabel(
   }
 
   if (hasCommands && !hasDirectories && !hasReadPaths) {
-    // Only shell command permissions
     return (
       <Text>
         {"Yes, and don't ask again for "}
@@ -172,7 +161,6 @@ export function generateShellSuggestionsLabel(
     )
   }
 
-  // Handle mixed cases
   if ((hasDirectories || hasReadPaths) && !hasCommands) {
     // Combine directories and read paths since they're both path access
     const allPaths = [...directories, ...readPaths]
@@ -188,10 +176,8 @@ export function generateShellSuggestionsLabel(
   }
 
   if ((hasDirectories || hasReadPaths) && hasCommands) {
-    // Build descriptive message for both types
     const allPaths = [...directories, ...readPaths]
 
-    // Keep it concise but informative
     if (allPaths.length === 1 && shellCommands.length === 1) {
       return (
         <Text>

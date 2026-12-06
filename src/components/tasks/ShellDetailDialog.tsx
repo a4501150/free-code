@@ -172,7 +172,6 @@ export function ShellDetailDialog({
     return () => clearInterval(timer)
   }, [shell.id, shell.status])
 
-  // Imperative scroll handles for keyboard navigation in the two panels.
   const scrollRef = useRef<ScrollBoxHandle | null>(null)
   const commandScrollRef = useRef<ScrollBoxHandle | null>(null)
 
@@ -218,11 +217,9 @@ export function ShellDetailDialog({
     }
   })
 
-  // Handle standard close action
   const handleClose = () =>
     onDone('Shell details dismissed', { display: 'system' })
 
-  // Handle additional close actions beyond Dialog's built-in Esc handler
   useKeybindings(
     {
       'confirm:yes': handleClose,
@@ -236,7 +233,6 @@ export function ShellDetailDialog({
     { context: 'Confirmation' },
   )
 
-  // Handle dialog-specific keys
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === ' ') {
       e.preventDefault()

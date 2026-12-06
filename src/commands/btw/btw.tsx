@@ -51,7 +51,6 @@ function BtwSideQuestion({
   const scrollRef = useRef<ScrollBoxHandle>(null)
   const { rows } = useModalOrTerminalSize(useTerminalSize())
 
-  // Animate spinner while loading
   useInterval(() => setFrame(f => f + 1), response || error ? null : 80)
 
   function handleKeyDown(e: KeyboardEvent): void {

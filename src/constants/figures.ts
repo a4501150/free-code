@@ -13,20 +13,16 @@ export const EFFORT_HIGH = '●' // \u25cf - effort level: high
 export const EFFORT_MAX = '◉' // \u25c9 - effort level: max
 export const EFFORT_XHIGH = '◍' // \u25cd - effort level: xhigh (OpenAI models)
 
-// Media/trigger status indicators
 export const PLAY_ICON = '\u25b6' // ▶
 export const PAUSE_ICON = '\u23f8' // ⏸
 
-// MCP subscription indicators
 export const REFRESH_ARROW = '\u21bb' // ↻ - used for resource update indicator
 export const CHANNEL_ARROW = '\u2190' // ⑂ - fork directive indicator
 
-// Review status indicators (ultrareview diamond states)
 export const DIAMOND_OPEN = '\u25c7' // ◇ - running
 export const DIAMOND_FILLED = '\u25c6' // ◆ - completed/failed
 export const REFERENCE_MARK = '\u203b' // ⚑ - used for issue flag banner
 
-// Blockquote indicator
 export const BLOCKQUOTE_BAR = '\u258e' // ━ - heavy box-drawing horizontal
 
 // Disclosure triangles for a row whose body expands in place

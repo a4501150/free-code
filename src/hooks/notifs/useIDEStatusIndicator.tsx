@@ -89,7 +89,6 @@ export function useIDEStatusIndicator({
     return () => clearTimeout(timeoutId)
   }, [addNotification, removeNotification, ideStatus, showJetBrainsInfo])
 
-  // Show IDE disconnected/failed notification when status is disconnected
   useEffect(() => {
     if (
       showIDEInstallError ||
@@ -115,7 +114,6 @@ export function useIDEStatusIndicator({
     showJetBrainsInfo,
   ])
 
-  // Show JetBrains plugin not connected hint
   useEffect(() => {
     if (!showJetBrainsInfo) {
       removeNotification('ide-status-jetbrains-disconnected')
@@ -128,7 +126,6 @@ export function useIDEStatusIndicator({
     })
   }, [addNotification, removeNotification, showJetBrainsInfo])
 
-  // Show IDE install error
   useEffect(() => {
     if (!showIDEInstallError) {
       removeNotification('ide-status-install-error')

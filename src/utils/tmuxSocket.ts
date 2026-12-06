@@ -197,8 +197,7 @@ export async function ensureSocketInitialized(): Promise<void> {
   if (isInitializing && initPromise) {
     try {
       await initPromise
-    } catch {
-    }
+    } catch {}
     return
   }
 

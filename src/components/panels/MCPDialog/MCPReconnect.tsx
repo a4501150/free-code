@@ -47,7 +47,6 @@ export function MCPReconnect({
           return
         }
 
-        // Attempt reconnection
         const result = await onReconnect(serverName)
 
         switch (result.client.type) {
@@ -71,7 +70,6 @@ export function MCPReconnect({
             break
         }
       } catch (err) {
-        // Only catch actual errors (like server not found)
         const errorMessage = err instanceof Error ? err.message : String(err)
         setError(errorMessage)
         setIsReconnecting(false)

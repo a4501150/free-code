@@ -16,7 +16,7 @@ import { processToolResultBlock } from './toolResultStorage.js'
 // `typeof BashTool` either: BashTool's input schema has fields (e.g.
 // _simulatedSedEdit) that PowerShellTool's does not.
 // NOTE: call() is invoked directly here, bypassing validateInput — any
-// load-bearing check must live in call() itself (see PR #23311).
+// load-bearing check must live in call() itself.
 type ShellOut = { stdout: string; stderr: string; interrupted: boolean }
 type PromptShellTool = Tool & {
   call(
@@ -29,14 +29,13 @@ import { isPowerShellToolEnabled } from './shell/shellToolUtils.js'
 
 const getPowerShellTool = (): PromptShellTool => PowerShellTool
 
-// Pattern for code blocks: ```! command ```
 const BLOCK_PATTERN = /```!\s*\n?([\s\S]*?)\n?```/g
 
 // Pattern for inline: !`command`
 // Uses a positive lookbehind to require whitespace or start-of-line before !
 // This prevents false matches inside markdown inline code spans like `!!` or
 // adjacent spans like `foo`!`bar`, and shell variables like $!
-// eslint-disable-next-line custom-rules/no-lookbehind-regex -- gated by text.includes('!`') below (PR#22986)
+// eslint-disable-next-line custom-rules/no-lookbehind-regex -- gated by text.includes('!`') below
 const INLINE_PATTERN = /(?<=^|\s)!`([^`]+)`/gm
 
 /**
@@ -48,7 +47,6 @@ const INLINE_PATTERN = /(?<=^|\s)!`([^`]+)`/gm
  * @param shell - Shell to route commands through. Defaults to bash.
  *   This is *never* read from settings.defaultShell — it comes from .md
  *   frontmatter (author's choice) or is undefined for built-in commands.
- *   See docs/design/ps-shell-selection.md §5.3.
  */
 export async function executeShellCommandsInPrompt(
   text: string,
@@ -78,7 +76,6 @@ export async function executeShellCommandsInPrompt(
       const command = match[1]?.trim()
       if (command) {
         try {
-          // Check permissions before executing
           const permissionResult = await hasPermissionsToUseTool(
             shellTool,
             { command },
@@ -103,7 +100,6 @@ export async function executeShellCommandsInPrompt(
             data,
             randomUUID(),
           )
-          // Extract the string content from the block
           const output =
             typeof toolResultBlock.content === 'string'
               ? toolResultBlock.content

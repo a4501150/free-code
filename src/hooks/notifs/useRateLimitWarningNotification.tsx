@@ -29,11 +29,9 @@ export function useRateLimitWarningNotification(model: string): void {
   const isTeamOrEnterprise =
     subscriptionType === 'team' || subscriptionType === 'enterprise'
 
-  // Track overage mode transitions
   const [hasShownOverageNotification, setHasShownOverageNotification] =
     useState(false)
 
-  // Show immediate notification when entering overage mode
   useEffect(() => {
     if (
       claudeAiLimits.isUsingOverage &&
@@ -47,7 +45,6 @@ export function useRateLimitWarningNotification(model: string): void {
       })
       setHasShownOverageNotification(true)
     } else if (!claudeAiLimits.isUsingOverage && hasShownOverageNotification) {
-      // Reset when no longer in overage mode
       setHasShownOverageNotification(false)
     }
   }, [
@@ -59,7 +56,6 @@ export function useRateLimitWarningNotification(model: string): void {
     isTeamOrEnterprise,
   ])
 
-  // Show warning notification for approaching limits
   useEffect(() => {
     if (rateLimitWarning && rateLimitWarning !== shownWarningRef.current) {
       shownWarningRef.current = rateLimitWarning

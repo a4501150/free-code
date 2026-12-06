@@ -65,9 +65,6 @@ export type LoadedFrom =
   | 'bundled'
   | 'mcp'
 
-/**
- * Returns a claude config directory path for a given source.
- */
 export function getSkillsPath(
   source: SettingSource | 'plugin',
   dir: 'skills' | 'commands',
@@ -84,10 +81,6 @@ export function getSkillsPath(
   }
 }
 
-/**
- * Estimates token count for a skill based on frontmatter only
- * (name, description, whenToUse) since full content is only loaded on invocation.
- */
 export function estimateSkillFrontmatterTokens(skill: Command): number {
   const frontmatterText = [skill.name, skill.description, skill.whenToUse]
     .filter(Boolean)
@@ -104,7 +97,6 @@ export function estimateSkillFrontmatterTokens(skill: Command): number {
  * Uses realpath to resolve symlinks, which is filesystem-agnostic and avoids
  * issues with filesystems that report unreliable inode values (e.g., inode 0 on
  * some virtual/container/NFS filesystems, or precision loss on ExFAT).
- * See: https://github.com/anthropics/claude-code/issues/13893
  */
 async function getFileIdentity(filePath: string): Promise<string | null> {
   try {
@@ -114,16 +106,11 @@ async function getFileIdentity(filePath: string): Promise<string | null> {
   }
 }
 
-// Internal type to track skill with its file path for deduplication
 type SkillWithPath = {
   skill: Command
   filePath: string
 }
 
-/**
- * Parse and validate hooks from frontmatter.
- * Returns undefined if hooks are not defined or invalid.
- */
 function parseHooksFromFrontmatter(
   frontmatter: FrontmatterData,
   skillName: string,
@@ -143,10 +130,6 @@ function parseHooksFromFrontmatter(
   return result.data
 }
 
-/**
- * Parse paths frontmatter from a skill, using the same format as CLAUDE.md rules.
- * Returns undefined if no paths are specified or if all patterns are match-all.
- */
 function parseSkillPaths(frontmatter: FrontmatterData): string[] | undefined {
   if (!frontmatter.paths) {
     return undefined
@@ -168,11 +151,6 @@ function parseSkillPaths(frontmatter: FrontmatterData): string[] | undefined {
   return patterns
 }
 
-/**
- * Parses all skill frontmatter fields that are shared between file-based and
- * MCP skill loading. Caller supplies the resolved skill name and the
- * source/loadedFrom/baseDir/paths fields separately.
- */
 export function parseSkillFrontmatterFields(
   frontmatter: FrontmatterData,
   markdownContent: string,
@@ -255,9 +233,6 @@ export function parseSkillFrontmatterFields(
   }
 }
 
-/**
- * Creates a skill command from parsed data
- */
 export function createSkillCommand({
   skillName,
   displayName,
@@ -353,7 +328,6 @@ export function createSkillCommand({
         finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, skillDir)
       }
 
-      // Replace ${CLAUDE_SESSION_ID} with the current session ID
       finalContent = finalContent.replace(
         /\$\{CLAUDE_SESSION_ID\}/g,
         getSessionId(),
@@ -412,9 +386,7 @@ async function loadSkillsFromSkillsDir(
   const results = await Promise.all(
     entries.map(async (entry): Promise<SkillWithPath | null> => {
       try {
-        // Only support directory format: skill-name/SKILL.md
         if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-          // Single .md files are NOT supported in /skills/ directory
           return null
         }
 
@@ -635,7 +607,6 @@ export const getSkillDirCommands = memoize(
       `Loading skills from: user=${userSkillsDir}, project=[${projectSkillsDirs.join(', ')}]`,
     )
 
-    // Load from additional directories (--add-dir)
     const additionalDirs = getAdditionalDirectoriesForClaudeMd()
     const projectSettingsEnabled = isSettingSourceEnabled('projectSettings')
 
@@ -661,8 +632,6 @@ export const getSkillDirCommands = memoize(
       return additionalSkillsNested.flat().map(s => s.skill)
     }
 
-    // Load from /skills/ directories, additional dirs, and legacy /commands/ in parallel
-    // (all independent — different directories, no shared state)
     const [
       userSkills,
       projectSkillsNested,
@@ -689,7 +658,6 @@ export const getSkillDirCommands = memoize(
       loadSkillsFromCommandsDir(cwd),
     ])
 
-    // Flatten and combine all skills
     const allSkillsWithPaths = [
       ...userSkills,
       ...projectSkillsNested.flat(),
@@ -743,7 +711,6 @@ export const getSkillDirCommands = memoize(
       logForDebugging(`Deduplicated ${duplicatesRemoved} skills (same file)`)
     }
 
-    // Separate conditional skills (with paths frontmatter) from unconditional ones
     const unconditionalSkills: Command[] = []
     const newConditionalSkills: Command[] = []
     for (const skill of deduplicatedSkills) {
@@ -759,7 +726,6 @@ export const getSkillDirCommands = memoize(
       }
     }
 
-    // Store conditional skills for later activation when matching files are touched
     for (const skill of newConditionalSkills) {
       conditionalSkills.set(skill.name, skill)
     }
@@ -788,7 +754,6 @@ export { transformSkillFiles }
 
 // --- Dynamic skill discovery ---
 
-// State for dynamically discovered skills
 const dynamicSkillDirs = new Set<string>()
 const dynamicSkills = new Map<string, Command>()
 
@@ -799,7 +764,6 @@ const conditionalSkills = new Map<string, Command>()
 // Names of skills that have been activated (survives cache clears within a session)
 const activatedConditionalSkillNames = new Set<string>()
 
-// Signal fired when dynamic skills are loaded
 const skillsLoaded = createSignal()
 
 /**
@@ -837,7 +801,6 @@ export async function discoverSkillDirsForPaths(
   const newDirs: string[] = []
 
   for (const filePath of filePaths) {
-    // Start from the file's parent directory
     let currentDir = dirname(filePath)
 
     // Walk up to cwd but NOT including cwd itself
@@ -866,15 +829,12 @@ export async function discoverSkillDirsForPaths(
               continue
             }
             newDirs.push(skillDir)
-          } catch {
-            // Directory doesn't exist — already recorded above, continue
-          }
+          } catch {}
         }
       }
 
-      // Move to parent
       const parent = dirname(currentDir)
-      if (parent === currentDir) break // Reached root
+      if (parent === currentDir) break
       currentDir = parent
     }
   }
@@ -912,7 +872,6 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
 
   const previousSkillNamesForLogging = new Set(dynamicSkills.keys())
 
-  // Load skills from all directories
   const loadedSkills = await Promise.all(
     dirs.map(dir => loadSkillsFromSkillsDir(dir, 'projectSettings')),
   )
@@ -936,14 +895,9 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
     )
   }
 
-  // Notify listeners that skills were loaded (so they can clear caches)
   skillsLoaded.emit()
 }
 
-/**
- * Gets all dynamically discovered skills.
- * These are skills discovered from file paths during the session.
- */
 export function getDynamicSkills(): Command[] {
   return Array.from(dynamicSkills.values())
 }
@@ -993,7 +947,6 @@ export function activateConditionalSkillsForPaths(
       }
 
       if (skillIgnore.ignores(relativePath)) {
-        // Activate this skill by moving it to dynamic skills
         dynamicSkills.set(name, skill)
         conditionalSkills.delete(name)
         activatedConditionalSkillNames.add(name)
@@ -1007,16 +960,12 @@ export function activateConditionalSkillsForPaths(
   }
 
   if (activated.length > 0) {
-    // Notify listeners that skills were loaded (so they can clear caches)
     skillsLoaded.emit()
   }
 
   return activated
 }
 
-/**
- * Clears dynamic skill state (for testing).
- */
 export function clearDynamicSkills(): void {
   dynamicSkillDirs.clear()
   dynamicSkills.clear()

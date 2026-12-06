@@ -21,7 +21,6 @@ export function getNewlineInstructions(): string {
     return 'shift + ⏎ for newline'
   }
 
-  // Otherwise show backslash+return instructions
   return 'backslash (\\) + return (⏎) for newline'
 }
 

@@ -46,13 +46,10 @@ export function useManagePlugins({
   // mcp.pluginReconnectKey (MCP effects fire on their own mount).
   const initialPluginLoad = useCallback(async () => {
     try {
-      // Load all plugins - capture errors array
       const { enabled, disabled, errors } = await loadAllPlugins()
 
-      // Detect delisted plugins, auto-uninstall them, and record as flagged.
       await detectAndUninstallDelistedPlugins()
 
-      // Notify if there are flagged plugins pending dismissal
       const flagged = getFlaggedPlugins()
       if (Object.keys(flagged).length > 0) {
         addNotification({
@@ -144,7 +141,6 @@ export function useManagePlugins({
         `Loaded plugins - Enabled: ${enabled.length}, Disabled: ${disabled.length}, Commands: ${commands.length}, Agents: ${agents.length}, Errors: ${errors.length}`,
       )
 
-      // Count component types across enabled plugins
       const hook_count = enabled.reduce((sum, p) => {
         if (!p.hooksConfig) return sum
         return (
@@ -209,7 +205,6 @@ export function useManagePlugins({
     }
   }, [setAppState, addNotification])
 
-  // Load plugins on mount and emit telemetry
   useEffect(() => {
     if (!enabled) return
     void initialPluginLoad().then(metrics => {

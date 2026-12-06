@@ -19,6 +19,7 @@ export type LocalCommandResult =
       compactionResult: CompactionResult
       displayText?: string
     }
+  | { type: 'skip' }
 
 export type PromptCommand = {
   type: 'prompt'
@@ -161,9 +162,12 @@ export type CommandBase = {
   name: string
   aliases?: string[]
   isMcp?: boolean
+  argumentHint?: string
   whenToUse?: string // From the "Skill" spec. Detailed usage scenarios for when to use this command
+  version?: string
   disableModelInvocation?: boolean // Whether to disable this command from being invoked by models
   userInvocable?: boolean // Whether users can invoke this skill by typing /skill-name
+  loadedFrom?: 'commands_DEPRECATED' | 'skills' | 'plugin' | 'bundled' | 'mcp'
   kind?: 'workflow' // Distinguishes workflow-backed commands (badged in autocomplete)
   immediate?: boolean // If true, command executes immediately without waiting for a stop point (bypasses queue)
   isSensitive?: boolean // If true, args are redacted from the conversation history

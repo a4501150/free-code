@@ -34,7 +34,6 @@ export class DiagnosticTrackingService {
   private initialized = false
   private mcpClient: MCPServerConnection | undefined
 
-  // Track when files were last processed/fetched
   private lastProcessedTimestamps: Map<string, number> = new Map()
 
   // Track which files have received right file diagnostics and if they've changed
@@ -75,7 +74,6 @@ export class DiagnosticTrackingService {
   }
 
   private normalizeFileUri(fileUri: string): string {
-    // Remove our protocol prefixes
     const protocolPrefixes = [
       'file://',
       '_claude_fs_right:',
@@ -90,8 +88,6 @@ export class DiagnosticTrackingService {
       }
     }
 
-    // Use shared utility for platform-aware path normalization
-    // (handles Windows case-insensitivity and path separators)
     return normalizePathForComparison(normalized)
   }
 
@@ -109,7 +105,6 @@ export class DiagnosticTrackingService {
     }
 
     try {
-      // Call the openFile tool to ensure the file is loaded
       await callIdeRpc(
         'openFile',
         {
@@ -150,7 +145,6 @@ export class DiagnosticTrackingService {
       )
       const diagnosticFile = this.parseDiagnosticResult(result)[0]
       if (diagnosticFile) {
-        // Compare normalized paths (handles protocol prefixes and Windows case-insensitivity)
         if (
           !pathsEqual(
             this.normalizeFileUri(filePath),
@@ -165,7 +159,6 @@ export class DiagnosticTrackingService {
           return
         }
 
-        // Store with normalized path key for consistent lookups on Windows
         const normalizedPath = this.normalizeFileUri(filePath)
         this.baseline.set(normalizedPath, diagnosticFile.diagnostics)
         this.lastProcessedTimestamps.set(normalizedPath, timestamp)
@@ -193,7 +186,6 @@ export class DiagnosticTrackingService {
       return []
     }
 
-    // Check if we have any files with diagnostic changes
     let allDiagnosticFiles: DiagnosticFile[] = []
     try {
       const result = await callIdeRpc(
@@ -203,7 +195,6 @@ export class DiagnosticTrackingService {
       )
       allDiagnosticFiles = this.parseDiagnosticResult(result)
     } catch (_error) {
-      // If fetching all diagnostics fails, return empty
       return []
     }
     const diagnosticsForFileUrisWithBaselines = allDiagnosticFiles
@@ -226,16 +217,13 @@ export class DiagnosticTrackingService {
 
     const newDiagnosticFiles: DiagnosticFile[] = []
 
-    // Process file:// protocol diagnostics
     for (const file of diagnosticsForFileUrisWithBaselines) {
       const normalizedPath = this.normalizeFileUri(file.uri)
       const baselineDiagnostics = this.baseline.get(normalizedPath) || []
 
-      // Get the _claude_fs_right file if it exists
       const claudeFsRightFile =
         diagnosticsForClaudeFsRightUrisWithBaselinesMap.get(normalizedPath)
 
-      // Determine which file to use based on the state of right file diagnostics
       let fileToUse = file
 
       if (claudeFsRightFile) {
@@ -255,14 +243,12 @@ export class DiagnosticTrackingService {
           fileToUse = claudeFsRightFile
         }
 
-        // Update our tracking of right file diagnostics
         this.rightFileDiagnosticsState.set(
           normalizedPath,
           claudeFsRightFile.diagnostics,
         )
       }
 
-      // Find new diagnostics that aren't in the baseline
       const newDiagnostics = fileToUse.diagnostics.filter(
         d => !baselineDiagnostics.some(b => this.areDiagnosticsEqual(d, b)),
       )
@@ -274,7 +260,6 @@ export class DiagnosticTrackingService {
         })
       }
 
-      // Update baseline with current diagnostics
       this.baseline.set(normalizedPath, fileToUse.diagnostics)
     }
 
@@ -308,7 +293,6 @@ export class DiagnosticTrackingService {
   private areDiagnosticArraysEqual(a: Diagnostic[], b: Diagnostic[]): boolean {
     if (a.length !== b.length) return false
 
-    // Check if every diagnostic in 'a' exists in 'b'
     return (
       a.every(diagA =>
         b.some(diagB => this.areDiagnosticsEqual(diagA, diagB)),
@@ -327,9 +311,7 @@ export class DiagnosticTrackingService {
    * @param shouldQuery Whether a query is actually being made (not just a command)
    */
   async handleQueryStart(clients: MCPServerConnection[]): Promise<void> {
-    // Only proceed if we should query and have clients
     if (!this.initialized) {
-      // Find the connected IDE client
       const connectedIdeClient = getConnectedIdeClient(clients)
 
       if (connectedIdeClient) {
@@ -342,7 +324,6 @@ export class DiagnosticTrackingService {
       if (connectedIdeClient) {
         this.mcpClient = connectedIdeClient
       }
-      // Reset diagnostic tracking for new query loops
       this.reset()
     }
   }

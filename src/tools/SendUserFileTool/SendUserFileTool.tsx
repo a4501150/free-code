@@ -1,9 +1,7 @@
 /**
  * SendUserFileTool — deliver files to the user in assistant/brief mode.
  *
- * Validates file existence, reads metadata, and presents the file to the
- * user via the tool result. Works alongside BriefTool for file delivery
- * in assistant mode.
+ * Works alongside BriefTool; content stays readable via FileReadTool.
  */
 
 import { existsSync, statSync } from 'fs'

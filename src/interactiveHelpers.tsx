@@ -305,7 +305,7 @@ export async function showSetupScreens(
   // gateChannelServer and ChannelsNotice read tengu_harbor after this
   // function returns. A cold disk cache (fresh install, or first run after
   // the flag was added server-side) defaults to false and silently drops
-      // channel notifications for the whole session.
+  // channel notifications for the whole session.
   // checkGate_CACHED_OR_BLOCKING returns immediately if disk already says
   // true; only blocks on a cold/stale-false cache (awaits the same memoized
   // gate check promise fired earlier).

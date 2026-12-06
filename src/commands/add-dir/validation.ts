@@ -39,7 +39,7 @@ export async function validateDirectoryForWorkspace(
   }
 
   // resolve() strips the trailing slash expandPath can leave on absolute
-  // inputs, so /foo and /foo/ map to the same storage key (CC-33).
+  // inputs, so /foo and /foo/ map to the same storage key.
   const absolutePath = resolve(expandPath(directoryPath))
 
   // Check if path exists and is a directory (single syscall)
@@ -72,10 +72,8 @@ export async function validateDirectoryForWorkspace(
     throw e
   }
 
-  // Get current permission context
   const currentWorkingDirs = allWorkingDirectories(permissionContext)
 
-  // Check if already within an existing working directory
   for (const workingDir of currentWorkingDirs) {
     if (pathInWorkingPath(absolutePath, workingDir)) {
       return {

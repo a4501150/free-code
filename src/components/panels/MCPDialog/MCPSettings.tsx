@@ -71,7 +71,6 @@ export function MCPSettings({
   })
   const [servers, setServers] = React.useState<ServerInfo[]>([])
 
-  // Extract agent-specific MCP servers from agent definitions
   const agentMcpServers = useMemo(
     () => extractAgentMcpServers(agentDefinitions),
     [agentDefinitions],
@@ -160,11 +159,9 @@ export function MCPSettings({
 
   useEffect(() => {
     if (servers.length === 0 && filteredClients.length > 0) {
-      // Still loading
       return
     }
 
-    // Only show "no servers" message if no regular servers AND no agent servers
     if (servers.length === 0 && agentMcpServers.length === 0) {
       onComplete(
         'No MCP servers configured. Please run /doctor if this is unexpected. Otherwise, run `claude mcp --help` or visit https://code.claude.com/docs/en/mcp to learn more.',

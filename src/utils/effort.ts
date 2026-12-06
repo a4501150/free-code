@@ -21,7 +21,6 @@ export function modelSupportsEffort(model: string): boolean {
   if (getInitialSettings().effortAlwaysEnabled === true) {
     return true
   }
-  // Per-model effortLevels from freecode.json
   const configLevels = getProviderRegistry().getModelEffortLevels(model)
   if (configLevels !== undefined) {
     return configLevels.length > 0
@@ -38,7 +37,6 @@ export function getModelEffortLevels(model: string): string[] {
   if (configLevels !== undefined && configLevels.length > 0) {
     return configLevels
   }
-  // Fallback: standard Anthropic levels
   if (modelSupportsMaxEffort(model)) {
     return ['low', 'medium', 'high', 'max']
   }
@@ -121,10 +119,6 @@ export function resolveAppliedEffort(
   return resolved
 }
 
-/**
- * Get the user-selected effort for a model from provider config.
- * Returns undefined if no selectedEffort is persisted.
- */
 function getSelectedEffortForModel(model: string): EffortValue | undefined {
   const selected = getProviderRegistry().getModelSelectedEffort(model)
   return selected !== undefined ? parseEffortValue(selected) : undefined
@@ -133,7 +127,7 @@ function getSelectedEffortForModel(model: string): EffortValue | undefined {
 /**
  * Resolve the effort level to show the user. Wraps resolveAppliedEffort
  * with the 'high' fallback (what the API uses when no effort param is sent).
- * Single source of truth for the status bar and /effort output (CC-1088).
+ * Single source of truth for the status bar and /effort output.
  */
 export function getDisplayedEffortLevel(model: string): EffortLevel {
   const resolved = resolveAppliedEffort(model, undefined) ?? 'high'
@@ -181,12 +175,6 @@ export function convertEffortValueToLevel(value: EffortValue): EffortLevel {
   return 'high'
 }
 
-/**
- * Get user-facing description for effort levels
- *
- * @param level The effort level to describe
- * @returns Human-readable description
- */
 export function getEffortLevelDescription(level: EffortLevel): string {
   switch (level) {
     case 'low':
@@ -202,12 +190,6 @@ export function getEffortLevelDescription(level: EffortLevel): string {
   }
 }
 
-/**
- * Get user-facing description for effort values (both string and numeric)
- *
- * @param value The effort value to describe
- * @returns Human-readable description
- */
 export function getEffortValueDescription(value: EffortValue): string {
   if (
     (getInitialSettings()?.numericEffort ?? false) &&
@@ -226,7 +208,6 @@ export function getEffortValueDescription(value: EffortValue): string {
 export function getDefaultEffortForModel(
   model: string,
 ): EffortValue | undefined {
-  // Per-model defaultEffort from freecode.json is the source of truth
   const configDefault = getProviderRegistry().getModelDefaultEffort(model)
   if (configDefault !== undefined) {
     return parseEffortValue(configDefault)

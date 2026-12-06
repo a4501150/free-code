@@ -45,7 +45,6 @@ export function MCPAgentServerMenu({
   // parent component's Esc handler navigates away before ours fires.
   useEffect(() => () => authAbortControllerRef.current?.abort(), [])
 
-  // Handle ESC to cancel authentication flow
   const handleEscCancel = useCallback(() => {
     if (isAuthenticating) {
       authAbortControllerRef.current?.abort()
@@ -72,7 +71,6 @@ export function MCPAgentServerMenu({
     authAbortControllerRef.current = controller
 
     try {
-      // Create a temporary config for OAuth
       const tempConfig = {
         type: agentServer.transport as 'http' | 'sse',
         url: agentServer.url,

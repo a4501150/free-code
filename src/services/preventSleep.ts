@@ -20,8 +20,6 @@ import { logForDebugging } from '../utils/debug.js'
 // We restart it before expiry to maintain continuous sleep prevention.
 const CAFFEINATE_TIMEOUT_SECONDS = 300 // 5 minutes
 
-// Restart interval - restart caffeinate before it expires.
-// Use 4 minutes to give plenty of buffer before the 5 minute timeout.
 const RESTART_INTERVAL_MS = 4 * 60 * 1000
 
 let caffeinateProcess: ChildProcess | null = null
@@ -29,10 +27,6 @@ let restartInterval: ReturnType<typeof setInterval> | null = null
 let refCount = 0
 let cleanupRegistered = false
 
-/**
- * Increment the reference count and start preventing sleep if needed.
- * Call this when starting work that should keep the Mac awake.
- */
 export function startPreventSleep(): void {
   refCount++
 
@@ -42,10 +36,6 @@ export function startPreventSleep(): void {
   }
 }
 
-/**
- * Decrement the reference count and allow sleep if no more work is pending.
- * Call this when work completes.
- */
 export function stopPreventSleep(): void {
   if (refCount > 0) {
     refCount--
@@ -68,18 +58,15 @@ export function forceStopPreventSleep(): void {
 }
 
 function startRestartInterval(): void {
-  // Only run on macOS
   if (process.platform !== 'darwin') {
     return
   }
 
-  // Already running
   if (restartInterval !== null) {
     return
   }
 
   restartInterval = setInterval(() => {
-    // Only restart if we still need sleep prevention
     if (refCount > 0) {
       logForDebugging('Restarting caffeinate to maintain sleep prevention')
       killCaffeinate()
@@ -99,17 +86,14 @@ function stopRestartInterval(): void {
 }
 
 function spawnCaffeinate(): void {
-  // Only run on macOS
   if (process.platform !== 'darwin') {
     return
   }
 
-  // Already running
   if (caffeinateProcess !== null) {
     return
   }
 
-  // Register cleanup on first use to ensure caffeinate is killed on exit
   if (!cleanupRegistered) {
     cleanupRegistered = true
     registerCleanup(async () => {

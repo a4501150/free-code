@@ -20,7 +20,6 @@ import {
   type SettingSource,
 } from './settings/constants.js'
 
-// Claude configuration directory names
 export const CLAUDE_CONFIG_DIRECTORIES = [
   'commands',
   'agents',
@@ -50,11 +49,9 @@ export function extractDescriptionFromMarkdown(
   for (const line of lines) {
     const trimmed = line.trim()
     if (trimmed) {
-      // If it's a header, strip the header prefix
       const headerMatch = trimmed.match(/^#+\s+(.+)$/)
       const text = headerMatch?.[1] ?? trimmed
 
-      // Return the text, limited to reasonable length
       return text.length > 100 ? text.substring(0, 97) + '...' : text
     }
   }
@@ -62,10 +59,8 @@ export function extractDescriptionFromMarkdown(
 }
 
 /**
- * Parses tools from frontmatter, supporting both string and array formats
+ * Supports both string and array formats
  * Always returns a string array for consistency
- * @param toolsValue The value from frontmatter
- * @returns Parsed tool list as string[]
  */
 function parseToolListString(toolsValue: unknown): string[] | null {
   // Return null for missing/null - let caller decide the default
@@ -144,10 +139,6 @@ export function parseSlashCommandToolsFromFrontmatter(
  * Uses bigint: true to handle filesystems with large inodes (e.g., ExFAT)
  * that exceed JavaScript's Number precision (53 bits). Without bigint, different
  * large inodes can round to the same Number, causing false duplicate detection.
- * See: https://github.com/anthropics/claude-code/issues/13893
- *
- * @param filePath - Path to the file
- * @returns A string identifier "device:inode" or null if file can't be identified
  */
 async function getFileIdentity(filePath: string): Promise<string | null> {
   try {
@@ -170,7 +161,7 @@ async function getFileIdentity(filePath: string): Promise<string | null> {
  * Normally the walk stops at the nearest `.git` above `cwd`. But if the Bash
  * tool has cd'd into a nested git repo inside the session's project (submodule,
  * vendored dep with its own `.git`), that nested root isn't the right boundary —
- * stopping there makes the parent project's `.freecode/` unreachable (#31905).
+ * stopping there makes the parent project's `.freecode/` unreachable.
  *
  * The boundary is widened to the session's git root only when BOTH:
  *   - the nearest `.git` from cwd belongs to a *different* canonical repo
@@ -220,9 +211,6 @@ function resolveStopBoundary(cwd: string): string | null {
  * from leaking into projects. For example, if ~/projects/.freecode/commands/ exists, it won't
  * appear in ~/projects/my-repo/ if my-repo is a git repository.
  *
- * @param subdir Subdirectory (eg. "commands", "agents")
- * @param cwd Current working directory to start from
- * @returns Array of directory paths containing a project config subdir, from most specific (cwd) to least specific
  */
 export function getProjectDirsUpToHome(
   subdir: ClaudeConfigDirectory,
@@ -233,7 +221,6 @@ export function getProjectDirsUpToHome(
   let current = resolve(cwd)
   const dirs: string[] = []
 
-  // Traverse from current directory up to git root (or home if not in a git repo)
   while (true) {
     // Stop if we've reached the home directory (don't check it, as it's loaded separately as userDir)
     // Use normalized comparison to handle Windows drive letter casing (C:\ vs c:\)
@@ -269,7 +256,6 @@ export function getProjectDirsUpToHome(
       break
     }
 
-    // Move to parent directory
     const parent = dirname(current)
 
     // Safety check: if parent is the same as current, we've reached the root
@@ -285,9 +271,6 @@ export function getProjectDirsUpToHome(
 
 /**
  * Loads markdown files from user and project directories
- * @param subdir Subdirectory (eg. "agents" or "commands")
- * @param cwd Current working directory for project directory traversal
- * @returns Array of parsed markdown files with metadata
  */
 export const loadMarkdownFilesForSubdir = memoize(
   async function (
@@ -307,7 +290,7 @@ export const loadMarkdownFilesForSubdir = memoize(
     // config <subdir> is absent. A standard `git worktree add` checks out the
     // full tree, so the worktree already has identical project config <subdir>
     // content — loading the main repo's copy too would duplicate every
-    // command/agent/skill (anthropics/claude-code#29599, #28182, #26992).
+    // command/agent/skill.
     //
     // projectDirs already reflects existence (getProjectDirsUpToHome checked
     // each dir), so we compare against that instead of stat'ing again.
@@ -331,7 +314,6 @@ export const loadMarkdownFilesForSubdir = memoize(
     }
 
     const [userFiles, projectFilesNested] = await Promise.all([
-      // Conditionally load user files
       isSettingSourceEnabled('userSettings')
         ? loadMarkdownFiles(userDir).then(_ =>
             _.map(file => ({
@@ -341,7 +323,6 @@ export const loadMarkdownFilesForSubdir = memoize(
             })),
           )
         : Promise.resolve([]),
-      // Conditionally load project files from all directories up to home
       isSettingSourceEnabled('projectSettings')
         ? Promise.all(
             projectDirs.map(projectDir =>
@@ -357,7 +338,6 @@ export const loadMarkdownFilesForSubdir = memoize(
         : Promise.resolve([]),
     ])
 
-    // Flatten nested project files array
     const projectFiles = projectFilesNested.flat()
 
     // Combine all files with priority: user > project
@@ -420,9 +400,6 @@ export const loadMarkdownFilesForSubdir = memoize(
  *
  * Does not respect .gitignore (matches ripgrep with --no-ignore flag)
  *
- * @param dir Directory to search
- * @param signal AbortSignal for timeout
- * @returns Array of file paths
  */
 async function findMarkdownFilesNative(
   dir: string,
@@ -439,7 +416,6 @@ async function findMarkdownFilesNative(
     // Cycle detection: track visited directories by device+inode
     // Uses bigint: true to handle filesystems with large inodes (e.g., ExFAT)
     // that exceed JavaScript's Number precision (53 bits).
-    // See: https://github.com/anthropics/claude-code/issues/13893
     try {
       const stats = await stat(currentDir, { bigint: true })
       if (stats.isDirectory()) {
@@ -496,7 +472,6 @@ async function findMarkdownFilesNative(
             files.push(fullPath)
           }
         } catch (error) {
-          // Skip files/directories we can't access
           const errorMessage =
             error instanceof Error ? error.message : String(error)
           logForDebugging(`Failed to access ${fullPath}: ${errorMessage}`)
@@ -514,11 +489,6 @@ async function findMarkdownFilesNative(
   return files
 }
 
-/**
- * Generic function to load markdown files from specified directories
- * @param dir Directory (eg. "~/.freecode/commands")
- * @returns Array of parsed markdown files with metadata
- */
 async function loadMarkdownFiles(dir: string): Promise<
   {
     filePath: string

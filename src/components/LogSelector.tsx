@@ -205,7 +205,6 @@ export function LogSelector({
     Set<string>
   >(new Set())
   const [focusedNode, setFocusedNode] = React.useState<LogTreeNode | null>(null)
-  // Track focused index for scroll position display in title
   const [focusedIndex, setFocusedIndex] = React.useState(1)
   const [viewMode, setViewMode] = React.useState<
     'list' | 'preview' | 'rename' | 'search'
@@ -219,13 +218,10 @@ export function LogSelector({
   const escHint = useShortcutDisplay('confirm:no', 'Confirmation')
   const escHintSettings = useShortcutDisplay('confirm:no', 'Settings')
 
-  // Agentic search state
   const [agenticSearchState, setAgenticSearchState] =
     React.useState<AgenticSearchState>({ status: 'idle' })
-  // Track if the "Search deeply using Claude" option is focused
   const [isAgenticSearchOptionFocused, setIsAgenticSearchOptionFocused] =
     React.useState(false)
-  // AbortController for cancelling agentic search
   const agenticSearchAbortRef = React.useRef<AbortController | null>(null)
 
   const {
@@ -272,7 +268,6 @@ export function LogSelector({
   const selectedTab = tagTabs[effectiveTagIndex]
   const tagFilter = selectedTab === 'All' ? undefined : selectedTab
 
-  // Base filtering (instant) - applies tag, branch, and resume filters
   const baseFilteredLogs = React.useMemo(() => {
     let filtered = logs
     if (isResumeWithRenameEnabled) {
@@ -281,7 +276,6 @@ export function LogSelector({
         const logSessionId = getSessionIdFromLog(log)
         const isCurrentSession =
           currentSessionId && logSessionId === currentSessionId
-        // Always show current session
         if (isCurrentSession) {
           return true
         }
@@ -289,7 +283,6 @@ export function LogSelector({
         if (log.customTitle) {
           return true
         }
-        // For full logs, check messages array
         const fromMessages = getFirstMeaningfulUserMessageTextContent(
           log.messages,
         )
@@ -305,7 +298,6 @@ export function LogSelector({
       })
     }
 
-    // Apply tag filter if specified
     if (tagFilter !== undefined) {
       filtered = filtered.filter(log => log.tag === tagFilter)
     }
@@ -330,7 +322,6 @@ export function LogSelector({
     currentCwd,
   ])
 
-  // Instant title/branch/tag/PR filtering (runs on every keystroke, but is fast)
   const titleFilteredLogs = React.useMemo(() => {
     if (!searchQuery) {
       return baseFilteredLogs
@@ -352,13 +343,11 @@ export function LogSelector({
     })
   }, [baseFilteredLogs, searchQuery])
 
-  // Merge title matches with async deep search results
   const { filteredLogs, snippets } = React.useMemo(() => {
     const snippetMap = new Map<LogOption, Snippet>()
     return { filteredLogs: titleFilteredLogs, snippets: snippetMap }
   }, [titleFilteredLogs])
 
-  // Use agentic search results when available and non-empty, otherwise use regular filtered logs
   const displayedLogs = React.useMemo(() => {
     if (
       agenticSearchState.status === 'results' &&
@@ -369,10 +358,8 @@ export function LogSelector({
     return filteredLogs
   }, [agenticSearchState, filteredLogs])
 
-  // Calculate available width for the summary text
   const maxLabelWidth = Math.max(30, columns - 4)
 
-  // Build tree nodes for grouped view
   const treeNodes = React.useMemo<LogTreeNode[]>(() => {
     if (!isResumeWithRenameEnabled) {
       return []
@@ -391,7 +378,6 @@ export function LogSelector({
           : null
 
         if (groupLogs.length === 1) {
-          // Single log - no children
           const metadata = buildLogMetadata(latestLog, { showProjectPath })
           return {
             id: `log:${sessionId}:0`,
@@ -402,7 +388,6 @@ export function LogSelector({
           }
         }
 
-        // Multiple logs - parent with children
         const forkCount = groupLogs.length - 1
         const children: LogTreeNode[] = groupLogs.slice(1).map((log, index) => {
           const childIndexInFiltered = displayedLogs.indexOf(log)
@@ -453,7 +438,6 @@ export function LogSelector({
     highlightColor,
   ])
 
-  // Build options for old flat list view
   const flatOptions = React.useMemo(() => {
     if (isResumeWithRenameEnabled) {
       return []
@@ -546,13 +530,11 @@ export function LogSelector({
     setViewMode('search')
   }, [])
 
-  // Handler for triggering agentic search
   const handleAgenticSearch = React.useCallback(async () => {
     if (!searchQuery.trim() || !onAgenticSearch) {
       return
     }
 
-    // Abort any previous search
     agenticSearchAbortRef.current?.abort()
     const abortController = new AbortController()
     agenticSearchAbortRef.current = abortController
@@ -565,13 +547,11 @@ export function LogSelector({
         logs,
         abortController.signal,
       )
-      // Check if aborted before updating state
       if (abortController.signal.aborted) {
         return
       }
       setAgenticSearchState({ status: 'results', results, query: searchQuery })
     } catch (error) {
-      // Don't show error for aborted requests
       if (abortController.signal.aborted) {
         return
       }
@@ -582,13 +562,11 @@ export function LogSelector({
     }
   }, [searchQuery, onAgenticSearch, logs])
 
-  // Clear agentic search results/error when query changes
   React.useEffect(() => {
     if (
       agenticSearchState.status !== 'idle' &&
       agenticSearchState.status !== 'searching'
     ) {
-      // Clear if the query has changed from the one used for results/error
       if (
         (agenticSearchState.status === 'results' &&
           agenticSearchState.query !== searchQuery) ||
@@ -599,20 +577,17 @@ export function LogSelector({
     }
   }, [searchQuery, agenticSearchState])
 
-  // Cleanup: abort any in-progress agentic search on unmount
   React.useEffect(() => {
     return () => {
       agenticSearchAbortRef.current?.abort()
     }
   }, [])
 
-  // Focus first item when agentic search completes with results
   const prevAgenticStatusRef = React.useRef(agenticSearchState.status)
   React.useEffect(() => {
     const prevStatus = prevAgenticStatusRef.current
     prevAgenticStatusRef.current = agenticSearchState.status
 
-    // When search just completed, focus the first item in the list
     if (prevStatus === 'searching' && agenticSearchState.status === 'results') {
       if (isResumeWithRenameEnabled && treeNodes.length > 0) {
         setFocusedNode(treeNodes[0]!)
@@ -653,7 +628,6 @@ export function LogSelector({
   const handleTreeSelectFocus = React.useCallback(
     (node: LogTreeNode) => {
       setFocusedNode(node)
-      // Update focused index for scroll position display
       const index = displayedLogs.findIndex(
         log => getSessionIdFromLog(log) === getSessionIdFromLog(node.value.log),
       )
@@ -731,7 +705,6 @@ export function LogSelector({
     },
   )
 
-  // Handle non-escape input
   useInput(
     (input, key) => {
       if (viewMode === 'preview') {
@@ -739,7 +712,6 @@ export function LogSelector({
         return
       }
 
-      // Agentic search abort is now handled via keybinding
       if (agenticSearchState.status === 'searching') {
         return
       }
@@ -748,11 +720,9 @@ export function LogSelector({
         // Rename mode escape is now handled via keybinding
         // This branch only handles non-escape input in rename mode (via TextInput)
       } else if (viewMode === 'search') {
-        // Text input is handled by useSearchInput hook
         if (input.toLowerCase() === 'n' && key.ctrl) {
           exitSearchMode()
         } else if (key.return || key.downArrow) {
-          // Focus agentic search option if applicable
           if (
             searchQuery.trim() &&
             onAgenticSearch &&
@@ -762,26 +732,21 @@ export function LogSelector({
           }
         }
       } else {
-        // Handle agentic search option when focused (escape handled via keybinding)
         if (isAgenticSearchOptionFocused) {
           if (key.return) {
-            // Trigger agentic search
             void handleAgenticSearch()
             setIsAgenticSearchOptionFocused(false)
             return
           } else if (key.downArrow) {
-            // Move focus to the session list
             setIsAgenticSearchOptionFocused(false)
             return
           } else if (key.upArrow) {
-            // Go back to search mode
             setViewMode('search')
             setIsAgenticSearchOptionFocused(false)
             return
           }
         }
 
-        // Handle tab cycling for tag tabs
         if (hasTags && key.tab) {
           const offset = key.shift ? -1 : 1
           setSelectedTagIndex(prev => {
@@ -826,7 +791,6 @@ export function LogSelector({
           input.length > 0 &&
           !/^\s+$/.test(input)
         ) {
-          // Any printable character enters search mode and starts typing
           setViewMode('search')
           setSearchQuery(input)
         }
@@ -869,7 +833,6 @@ export function LogSelector({
     }
   }, [focusedIndex, visibleCount, displayedLogs.length, onLoadMore])
 
-  // Show preview mode if active
   if (viewMode === 'preview' && previewLog && isResumeWithRenameEnabled) {
     return (
       <SessionPreview
@@ -1097,7 +1060,6 @@ export function LogSelector({
           isDisabled={viewMode === 'search' || isAgenticSearchOptionFocused}
           hideIndexes={false}
           isNodeExpanded={nodeId => {
-            // Always expand if in search or branch filter mode
             if (viewMode === 'search' || branchFilterEnabled) {
               return true
             }
@@ -1179,7 +1141,6 @@ function groupLogsBySessionId(
     }
   }
 
-  // Sort logs within each group by modified date (newest first)
   groups.forEach(logs =>
     logs.sort(
       (a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime(),
@@ -1189,9 +1150,6 @@ function groupLogsBySessionId(
   return groups
 }
 
-/**
- * Get unique tags from a list of logs, sorted alphabetically
- */
 function getUniqueTags(logs: LogOption[]): string[] {
   const tags = new Set<string>()
   for (const log of logs) {

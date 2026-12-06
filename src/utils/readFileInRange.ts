@@ -1,49 +1,33 @@
-// ---------------------------------------------------------------------------
-// readFileInRange — line-oriented file reader with two code paths
-// ---------------------------------------------------------------------------
+// readFileInRange — line-oriented file reader: returns lines
+// [offset, offset + maxLines).
 //
-// Returns lines [offset, offset + maxLines) from a file.
+// Fast path (regular files < 10 MB): readFile() + in-memory split; avoids
+// createReadStream's per-chunk async overhead (~2x faster for source files).
 //
-// Fast path (regular files < 10 MB):
-//   Opens the file, stats the fd, reads the whole file with readFile(),
-//   then splits lines in memory.  This avoids the per-chunk async overhead
-//   of createReadStream and is ~2x faster for typical source files.
+// Streaming path (large files, pipes, devices): createReadStream with manual
+// indexOf('\n') scanning. Lines outside the range are counted (totalLines)
+// but discarded, so reading line 1 of a 100 GB file won't balloon RSS.
+// Handlers are module-level with zero closures; state lives in a StreamState
+// accessed via `this`. open/end/error use .once() (auto-remove); on error
+// (including maxBytes exceeded) stream.destroy(err) emits 'error' → reject.
 //
-// Streaming path (large files, pipes, devices, etc.):
-//   Uses createReadStream with manual indexOf('\n') scanning.  Content is
-//   only accumulated for lines inside the requested range — lines outside
-//   the range are counted (for totalLines) but discarded, so reading line
-//   1 of a 100 GB file won't balloon RSS.
-//
-//   All event handlers (streamOnOpen/Data/End) are module-level named
-//   functions with zero closures.  State lives in a StreamState object;
-//   handlers access it via `this`, bound at registration time.
-//
-//   Lifecycle: `open`, `end`, and `error` use .once() (auto-remove).
-//   `data` fires until the stream ends or is destroyed — either way the
-//   stream and state become unreachable together and are GC'd.
-//
-//   On error (including maxBytes exceeded), stream.destroy(err) emits
-//   'error' → reject (passed directly to .once('error')).
-//
-// Both paths strip a leading BOM and \r (CRLF → LF).  Files whose first two
+// Both paths strip a leading BOM and \r (CRLF → LF). Files whose first two
 // bytes are the UTF-16LE BOM are decoded as UTF-16LE so the returned lines
 // match what the Edit tool reads and re-writes.
 //
 // mtime comes from fstat/stat on the already-open fd — no extra open().
 //
 // maxBytes behavior depends on options.truncateOnByteLimit:
-//   false (default): legacy semantics — throws FileTooLargeError if the FILE
-//     size (fast path) or total streamed bytes (streaming) exceeds maxBytes.
-//   true: caps SELECTED OUTPUT at maxBytes.  Stops at the last complete line
-//     that fits; sets truncatedByBytes in the result.  Never throws.
-// ---------------------------------------------------------------------------
+//   false (default): throws FileTooLargeError if the whole file (fast path)
+//     or total streamed bytes (streaming) exceeds maxBytes.
+//   true: caps SELECTED OUTPUT at maxBytes, stops at the last complete line
+//     that fits, sets truncatedByBytes. Never throws.
 
 import { createReadStream, fstat } from 'fs'
 import { open as fsOpen, stat as fsStat, readFile } from 'fs/promises'
 import { formatFileSize } from './format.js'
 
-const FAST_PATH_MAX_SIZE = 10 * 1024 * 1024 // 10 MB
+const FAST_PATH_MAX_SIZE = 10 * 1024 * 1024
 
 export type ReadFileRangeResult = {
   content: string
@@ -68,10 +52,6 @@ export class FileTooLargeError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Public entry point
-// ---------------------------------------------------------------------------
-
 export async function readFileInRange(
   filePath: string,
   offset = 0,
@@ -83,9 +63,6 @@ export async function readFileInRange(
   signal?.throwIfAborted()
   const truncateOnByteLimit = options?.truncateOnByteLimit ?? false
 
-  // stat to decide the code path and guard against OOM.
-  // For regular files under 10 MB: readFile + in-memory split (fast).
-  // Everything else (large files, FIFOs, devices): streaming.
   const stats = await fsStat(filePath)
 
   if (stats.isDirectory()) {
@@ -138,10 +115,6 @@ function decodeFileBuffer(buffer: Buffer): string {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Fast path — readFile + in-memory split
-// ---------------------------------------------------------------------------
-
 function readFileInRangeFast(
   text: string,
   mtimeMs: number,
@@ -151,7 +124,6 @@ function readFileInRangeFast(
 ): ReadFileRangeResult {
   const endLine = maxLines !== undefined ? offset + maxLines : Infinity
 
-  // Split lines, select range. (\r already normalized by decodeFileBuffer.)
   const selectedLines: string[] = []
 
   let lineIndex = 0
@@ -182,7 +154,6 @@ function readFileInRangeFast(
     startPos = newlinePos + 1
   }
 
-  // Final fragment (no trailing newline).
   if (lineIndex >= offset && lineIndex < endLine && !truncatedByBytes) {
     tryPush(text.slice(startPos))
   }
@@ -199,10 +170,6 @@ function readFileInRangeFast(
     ...(truncatedByBytes ? { truncatedByBytes: true } : {}),
   }
 }
-
-// ---------------------------------------------------------------------------
-// Streaming path — createReadStream + event handlers
-// ---------------------------------------------------------------------------
 
 type StreamState = {
   stream: ReturnType<typeof createReadStream>

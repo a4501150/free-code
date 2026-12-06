@@ -55,7 +55,6 @@ export function getContentSizeEstimate(content: MCPToolResult): number {
     if (isTextBlock(block)) {
       return total + roughTokenCountEstimation(block.text)
     } else if (isImageBlock(block)) {
-      // Estimate for image tokens
       return total + IMAGE_TOKEN_ESTIMATE
     }
     return total
@@ -99,7 +98,6 @@ async function truncateContentBlocks(
         break
       }
     } else if (isImageBlock(block)) {
-      // Include images but count their estimated size
       const imageChars = IMAGE_TOKEN_ESTIMATE * 4
       if (currentChars + imageChars <= maxChars) {
         result.push(block)

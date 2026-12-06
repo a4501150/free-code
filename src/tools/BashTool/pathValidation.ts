@@ -178,10 +178,6 @@ function parsePatternCommand(
   return paths.length > 0 ? paths : defaults
 }
 
-/**
- * Extracts paths from command arguments for different path commands.
- * Each command has specific logic for how it handles paths and flags.
- */
 export const PATH_EXTRACTORS: Record<
   PathCommand,
   (args: string[]) => string[]
@@ -249,7 +245,7 @@ export const PATH_EXTRACTORS: Record<
           const nextArg = args[i + 1]
           if (nextArg) {
             paths.push(nextArg)
-            i++ // Skip the path we just processed
+            i++
           }
         }
         continue
@@ -392,7 +388,7 @@ export const PATH_EXTRACTORS: Record<
         if (['-f', '--file'].includes(arg)) {
           const scriptFile = args[i + 1]
           if (scriptFile) {
-            paths.push(scriptFile) // Add script file to paths for validation
+            paths.push(scriptFile)
             skipNext = true
           }
           scriptFound = true
@@ -415,7 +411,6 @@ export const PATH_EXTRACTORS: Record<
         continue
       }
 
-      // Rest are file paths
       paths.push(arg)
     }
 
@@ -459,11 +454,9 @@ export const PATH_EXTRACTORS: Record<
 
       if (!afterDoubleDash && arg.startsWith('-')) {
         const flag = arg.split('=')[0]
-        // Pattern flags mark that we've found the filter
         if (flag && ['-e', '--expression'].includes(flag)) {
           filterFound = true
         }
-        // Skip next arg if flag needs it
         if (flag && flagsWithArgs.has(flag) && !arg.includes('=')) {
           i++
         }
@@ -583,11 +576,6 @@ export const COMMAND_OPERATION_TYPE: Record<PathCommand, FileOperationType> = {
   md5sum: 'read',
 }
 
-/**
- * Command-specific validators that run before path validation.
- * Returns true if the command is valid, false if it should be rejected.
- * Used to block commands with flags that could bypass path validation.
- */
 const COMMAND_VALIDATOR: Partial<
   Record<PathCommand, (args: string[]) => boolean>
 > = {
@@ -664,8 +652,6 @@ function validateCommandPaths(
       )
       const dirListStr = formatDirectoryList(workingDirs)
 
-      // Use security check's custom reason if available (type: 'other' or 'safetyCheck')
-      // Otherwise use the standard "was blocked" message
       const message =
         decisionReason?.type === 'other' ||
         decisionReason?.type === 'safetyCheck'
@@ -689,7 +675,6 @@ function validateCommandPaths(
     }
   }
 
-  // All paths are valid - return passthrough
   return {
     behavior: 'passthrough',
     message: `Path validation passed for ${command} command`,
@@ -732,28 +717,23 @@ export function createPathChecker(
       }
     }
 
-    // If it's a passthrough, return it directly
     if (result.behavior === 'passthrough') {
       return result
     }
 
-    // If it's an ask decision, add suggestions based on the operation type
     if (result.behavior === 'ask') {
       const operationType =
         operationTypeOverride ?? COMMAND_OPERATION_TYPE[command]
       const suggestions: PermissionUpdate[] = []
 
-      // Only suggest adding directory/rules if we have a blocked path
       if (result.blockedPath) {
         if (operationType === 'read') {
-          // For read operations, suggest a Read rule for the directory (only if it exists)
           const dirPath = getDirectoryForPath(result.blockedPath)
           const suggestion = createReadRuleSuggestion(dirPath, 'session')
           if (suggestion) {
             suggestions.push(suggestion)
           }
         } else {
-          // For write/create operations, suggest adding the directory
           suggestions.push({
             type: 'addDirectories',
             directories: [getDirectoryForPath(result.blockedPath)],
@@ -762,7 +742,6 @@ export function createPathChecker(
         }
       }
 
-      // For write operations, also suggest enabling accept-edits mode
       if (operationType === 'write' || operationType === 'create') {
         suggestions.push({
           type: 'setMode',
@@ -774,7 +753,6 @@ export function createPathChecker(
       result.suggestions = suggestions
     }
 
-    // Return the decision directly
     return result
   }
 }
@@ -859,8 +837,6 @@ function validateOutputRedirections(
       )
       const dirListStr = formatDirectoryList(workingDirs)
 
-      // Use security check's custom reason if available (type: 'other' or 'safetyCheck')
-      // Otherwise use the standard message for deny rules or working directory restrictions
       const message =
         decisionReason?.type === 'other' ||
         decisionReason?.type === 'safetyCheck'
@@ -869,7 +845,6 @@ function validateOutputRedirections(
             ? `Output redirection to '${resolvedPath}' was blocked by a deny rule.`
             : `Output redirection to '${resolvedPath}' was blocked. For security, Claude Code may only write to files in the allowed working directories for this session: ${dirListStr}.`
 
-      // If denied by a deny rule, return 'deny' behavior
       if (decisionReason?.type === 'rule') {
         return {
           behavior: 'deny',
@@ -1001,7 +976,6 @@ function astRedirectsToOutputRedirections(
       case '<<':
       case '<&':
       case '<<<':
-        // input redirects — skip
         break
     }
   }

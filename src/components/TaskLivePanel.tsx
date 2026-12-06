@@ -53,7 +53,7 @@ export function useTaskPanelCompletedHold(): boolean {
  *
  * Item updates reconcile in place (TaskList keys rows by task.id), and
  * because the spinner now stays mounted for the whole busy stretch
- * (1d8a197), the block is only ever removed and re-inserted as a whole at
+ * the block is only ever removed and re-inserted as a whole at
  * genuine turn boundaries — which is what justified extracting this panel
  * out of SpinnerWithVerb before, and no longer does.
  */

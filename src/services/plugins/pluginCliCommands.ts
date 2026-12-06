@@ -74,11 +74,6 @@ function handlePluginCommandError(
   process.exit(1)
 }
 
-/**
- * CLI command: Install a plugin non-interactively
- * @param plugin Plugin identifier (name or plugin@marketplace)
- * @param scope Installation scope: user, project, or local (defaults to 'user')
- */
 export async function installPlugin(
   plugin: string,
   scope: InstallableScope = 'user',
@@ -97,9 +92,6 @@ export async function installPlugin(
     console.log(`${figures.tick} ${result.message}`)
 
     // _PROTO_* routes to PII-tagged plugin_name/marketplace_name BQ columns.
-    // Unredacted plugin_id was previously logged to general-access
-    // additional_metadata for all users — dropped in favor of the privileged
-    // column route.
     const { name, marketplace } = parsePluginIdentifier(
       result.pluginId || plugin,
     )
@@ -111,11 +103,6 @@ export async function installPlugin(
   }
 }
 
-/**
- * CLI command: Uninstall a plugin non-interactively
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Uninstall from scope: user, project, or local (defaults to 'user')
- */
 export async function uninstallPlugin(
   plugin: string,
   scope: InstallableScope = 'user',
@@ -142,11 +129,7 @@ export async function uninstallPlugin(
   }
 }
 
-/**
- * CLI command: Enable a plugin non-interactively
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Optional scope. If not provided, finds the most specific scope for the current project.
- */
+// Scope: when not provided, finds the most specific scope for the current project.
 export async function enablePlugin(
   plugin: string,
   scope?: InstallableScope,
@@ -172,11 +155,7 @@ export async function enablePlugin(
   }
 }
 
-/**
- * CLI command: Disable a plugin non-interactively
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Optional scope. If not provided, finds the most specific scope for the current project.
- */
+// Scope: when not provided, finds the most specific scope for the current project.
 export async function disablePlugin(
   plugin: string,
   scope?: InstallableScope,
@@ -202,9 +181,6 @@ export async function disablePlugin(
   }
 }
 
-/**
- * CLI command: Disable all enabled plugins non-interactively
- */
 export async function disableAllPlugins(): Promise<void> {
   try {
     const result = await disableAllPluginsOp()
@@ -223,11 +199,6 @@ export async function disableAllPlugins(): Promise<void> {
   }
 }
 
-/**
- * CLI command: Update a plugin non-interactively
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Scope to update
- */
 export async function updatePluginCli(
   plugin: string,
   scope: PluginScope,

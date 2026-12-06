@@ -16,7 +16,6 @@ import { resetSettingsCache } from './settingsCache.js'
 
 // Keys that should appear last in freecode.json, in order.
 // All other keys appear before these in their natural insertion order.
-// Model/provider keys now live in modelSettings.json.
 const BOTTOM_KEYS = ['autoMode', 'mcpServers']
 
 /**
@@ -29,14 +28,12 @@ export function orderFreecodeKeys(
   const result: Record<string, unknown> = {}
   const bottomSet = new Set(BOTTOM_KEYS)
 
-  // First: all keys not in the bottom set, in original order
   for (const key of Object.keys(obj)) {
     if (!bottomSet.has(key)) {
       result[key] = obj[key]
     }
   }
 
-  // Then: bottom keys in defined order (skip missing)
   for (const key of BOTTOM_KEYS) {
     if (key in obj && obj[key] !== undefined) {
       result[key] = obj[key]
@@ -50,9 +47,6 @@ export function getFreecodeSettingsFilePath(): string {
   return join(getClaudeConfigHomeDir(), 'freecode.json')
 }
 
-/**
- * Check if freecode.json exists.
- */
 export function freecodeSettingsFileExists(): boolean {
   return existsSync(getFreecodeSettingsFilePath())
 }

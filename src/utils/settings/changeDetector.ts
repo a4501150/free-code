@@ -59,9 +59,6 @@ let testOverrides: {
   deletionGrace?: number
 } | null = null
 
-/**
- * Initialize file watching
- */
 export async function initialize(): Promise<void> {
   if (initialized || disposed) return
   initialized = true
@@ -91,7 +88,6 @@ export async function initialize(): Promise<void> {
       // Ignore special file types (sockets, FIFOs, devices) - they cannot be watched
       // and will error with EOPNOTSUPP on macOS.
       if (stats && !stats.isFile() && !stats.isDirectory()) return true
-      // Ignore .git directories
       if (path.split(platformPath.sep).some(dir => dir === '.git')) return true
       // Allow directories (chokidar needs them for directory-level watching)
       // and paths without stats (chokidar's initial check before stat)
@@ -103,10 +99,9 @@ export async function initialize(): Promise<void> {
       if (settingsFiles.has(normalized)) return false
       return true
     },
-    // Additional options for stability
     ignorePermissionErrors: true,
-    usePolling: false, // Use native file system events
-    atomic: true, // Handle atomic writes better
+    usePolling: false,
+    atomic: true,
   })
 
   watcher.on('change', handleChange)
@@ -131,16 +126,13 @@ export function dispose(): Promise<void> {
   return w ? w.close() : Promise.resolve()
 }
 
-/**
- * Subscribe to settings changes
- */
 export const subscribe = settingsChanged.subscribe
 
 /**
  * Sources backed by files we watch. flagSettings is excluded because it's provided
  * via CLI and won't change during the session; additionally it may be a temp file in
  * $TMPDIR, which can contain special files (FIFOs, sockets) that cause the watcher to
- * hang or error. See: https://github.com/anthropics/claude-code/issues/16469
+ * hang or error.
  */
 const WATCHED_SETTING_SOURCES = [
   'userSettings',
@@ -226,7 +218,6 @@ function handleChange(path: string): void {
     )
   }
 
-  // Check if this was an internal write
   if (consumeInternalWrite(path, INTERNAL_WRITE_WINDOW_MS)) {
     return
   }
@@ -255,7 +246,6 @@ function handleAdd(path: string): void {
   const source = getSourceForPath(path)
   if (!source) return
 
-  // Cancel any pending deletion — the file is back
   const pendingTimer = pendingDeletions.get(path)
   if (pendingTimer) {
     clearTimeout(pendingTimer)
@@ -263,7 +253,6 @@ function handleAdd(path: string): void {
     logForDebugging(`Cancelled pending deletion of ${path} — file was re-added`)
   }
 
-  // Treat as a change (re-read settings)
   handleChange(path)
 }
 
@@ -317,19 +306,12 @@ function getSourceForPath(
 }
 
 /**
- * Reset the settings cache, then notify all listeners.
- *
  * The cache reset MUST happen here (single producer), not in each listener
- * (N consumers). Previously, listeners like useSettingsChange and
- * applySettingsChange reset defensively because some notification paths
- * did not reset before iterating listeners. That defense caused N-way thrashing
- * when N listeners were subscribed: each listener cleared the cache, re-read from
- * disk (populating it), then the next listener cleared it again — N full disk
- * reloads per notification.
- *
- * With the reset centralized here, one notification = one disk reload: the
- * first listener to call getSettingsWithErrors() pays the miss and
- * repopulates; all subsequent listeners hit the cache.
+ * (N consumers) — per-listener defensive resets caused N disk reloads per
+ * notification with N listeners. With the reset centralized here, one
+ * notification = one disk reload: the first listener to call
+ * getSettingsWithErrors() pays the miss and repopulates; subsequent listeners
+ * hit the cache.
  */
 function fanOut(source: SettingSource): void {
   resetSettingsCache()
@@ -353,7 +335,7 @@ export function notifyChange(source: SettingSource): void {
  *
  * Closes the watcher and returns the close promise so preload's afterEach
  * can await it BEFORE nuking perTestSettingsDir. Without this, chokidar's
- * pending awaitWriteFinish poll fires on the deleted dir → ENOENT (#25253).
+ * pending awaitWriteFinish poll fires on the deleted dir → ENOENT.
  */
 export function resetForTesting(overrides?: {
   stabilityThreshold?: number

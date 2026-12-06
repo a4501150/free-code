@@ -24,24 +24,18 @@ export const parseDebugFilter = memoize(
       .map(f => f.trim())
       .filter(Boolean)
 
-    // If no valid filters remain, return null
     if (filters.length === 0) {
       return null
     }
 
-    // Check for mixed inclusive/exclusive filters
     const hasExclusive = filters.some(f => f.startsWith('!'))
     const hasInclusive = filters.some(f => !f.startsWith('!'))
 
     if (hasExclusive && hasInclusive) {
-      // For now, we'll treat this as an error case and show all messages
-      // Log error using logForDebugging to avoid console.error lint rule
-      // We'll import and use it later when the circular dependency is resolved
-      // For now, just return null silently
+      // Treat this as an error case and show all messages.
       return null
     }
 
-    // Clean up filters (remove ! prefix) and normalize
     const cleanFilters = filters.map(f => f.replace(/^!/, '').toLowerCase())
 
     return {
@@ -97,32 +91,22 @@ export function extractDebugCategories(message: string): string[] {
   )
   if (secondaryMatch && secondaryMatch[1]) {
     const secondary = secondaryMatch[1].trim().toLowerCase()
-    // Only add if it's a reasonable category name (not too long, no spaces)
     if (secondary.length < 30 && !secondary.includes(' ')) {
       categories.push(secondary)
     }
   }
 
-  // If no categories found, return empty array (uncategorized)
-  return Array.from(new Set(categories)) // Remove duplicates
+  return Array.from(new Set(categories))
 }
 
-/**
- * Check if debug message should be shown based on filter
- * @param categories - Categories extracted from the message
- * @param filter - Parsed filter configuration
- * @returns true if message should be shown
- */
 export function shouldShowDebugCategories(
   categories: string[],
   filter: DebugFilter | null,
 ): boolean {
-  // No filter means show everything
   if (!filter) {
     return true
   }
 
-  // If no categories found, handle based on filter mode
   if (categories.length === 0) {
     // In exclusive mode, uncategorized messages are excluded by default for security
     // In inclusive mode, uncategorized messages are excluded (must match a category)
@@ -130,28 +114,20 @@ export function shouldShowDebugCategories(
   }
 
   if (filter.isExclusive) {
-    // Exclusive mode: show if none of the categories are in the exclude list
     return !categories.some(cat => filter.exclude.includes(cat))
   } else {
-    // Inclusive mode: show if any of the categories are in the include list
     return categories.some(cat => filter.include.includes(cat))
   }
 }
 
-/**
- * Main function to check if a debug message should be shown
- * Combines extraction and filtering
- */
 export function shouldShowDebugMessage(
   message: string,
   filter: DebugFilter | null,
 ): boolean {
-  // Fast path: no filter means show everything
   if (!filter) {
     return true
   }
 
-  // Only extract categories if we have a filter
   const categories = extractDebugCategories(message)
   return shouldShowDebugCategories(categories, filter)
 }

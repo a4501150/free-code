@@ -31,9 +31,6 @@ export function formatFailureDetails(
   return `${details}${moreText}`
 }
 
-/**
- * Extract source display string from marketplace configuration
- */
 export function getMarketplaceSourceDisplay(source: MarketplaceSource): string {
   switch (source.source) {
     case 'github':
@@ -53,9 +50,6 @@ export function getMarketplaceSourceDisplay(source: MarketplaceSource): string {
   }
 }
 
-/**
- * Create a plugin ID from plugin name and marketplace name
- */
 export function createPluginId(
   pluginName: string,
   marketplaceName: string,
@@ -93,7 +87,6 @@ export async function loadMarketplacesWithGracefulDegradation(
       const errorMessage = err instanceof Error ? err.message : String(err)
       failures.push({ name, error: errorMessage })
 
-      // Log for monitoring
       logError(toError(err))
     }
 
@@ -107,9 +100,6 @@ export async function loadMarketplacesWithGracefulDegradation(
   return { marketplaces, failures }
 }
 
-/**
- * Format marketplace loading failures into appropriate user messages
- */
 export function formatMarketplaceLoadingErrors(
   failures: Array<{ name: string; error: string }>,
   successCount: number,
@@ -118,7 +108,6 @@ export function formatMarketplaceLoadingErrors(
     return null
   }
 
-  // If some marketplaces succeeded, show warning
   if (successCount > 0) {
     const message =
       failures.length === 1
@@ -127,7 +116,6 @@ export function formatMarketplaceLoadingErrors(
     return { type: 'warning', message }
   }
 
-  // All marketplaces failed - this is a critical error
   return {
     type: 'error',
     message: `Failed to load all marketplaces. Errors: ${formatFailureErrors(failures)}`,
@@ -146,9 +134,6 @@ function formatFailureErrors(
   return failures.map(f => `${f.name}: ${f.error}`).join('; ')
 }
 
-/**
- * Format a MarketplaceSource for display in error messages
- */
 export function formatSourceForDisplay(source: MarketplaceSource): string {
   switch (source.source) {
     case 'github':
@@ -196,12 +181,10 @@ export async function detectEmptyMarketplaceReason({
     return 'git-not-installed'
   }
 
-  // Check if any marketplaces are configured
   if (configuredMarketplaceCount === 0) {
     return 'no-marketplaces-configured'
   }
 
-  // Check if all configured marketplaces failed to load
   if (
     failedMarketplaceCount > 0 &&
     failedMarketplaceCount === configuredMarketplaceCount

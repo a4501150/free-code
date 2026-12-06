@@ -20,11 +20,9 @@ export function MCPServerApprovalDialog({
     switch (value) {
       case 'yes':
       case 'yes_all': {
-        // Get current enabled servers from settings
         const currentSettings = getSettings_DEPRECATED() || {}
         const enabledServers = currentSettings.enabledMcpjsonServers || []
 
-        // Add server if not already enabled
         if (!enabledServers.includes(serverName)) {
           updateSettingsForSource('localSettings', {
             enabledMcpjsonServers: [...enabledServers, serverName],
@@ -40,11 +38,9 @@ export function MCPServerApprovalDialog({
         break
       }
       case 'no': {
-        // Get current disabled servers from settings
         const currentSettings = getSettings_DEPRECATED() || {}
         const disabledServers = currentSettings.disabledMcpjsonServers || []
 
-        // Add server if not already disabled
         if (!disabledServers.includes(serverName)) {
           updateSettingsForSource('localSettings', {
             disabledMcpjsonServers: [...disabledServers, serverName],

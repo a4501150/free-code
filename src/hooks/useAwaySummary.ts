@@ -91,7 +91,6 @@ export function useAwaySummary(
         abortInFlight()
         pendingRef.current = false
       }
-      // 'unknown' → no-op
     }
 
     const unsubscribe = subscribeTerminalFocus(onFocusChange)

@@ -1,8 +1,3 @@
-/**
- * Selectors for deriving computed state from AppState.
- * Keep selectors pure and simple - just data extraction, no side effects.
- */
-
 import type { LocalAgentTaskState } from '../tasks/LocalAgentTask/LocalAgentTask.js'
 import type { AppState } from './AppStateStore.js'
 

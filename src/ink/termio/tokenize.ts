@@ -24,13 +24,9 @@ type State =
   | 'apc'
 
 export type Tokenizer = {
-  /** Feed input and get resulting tokens */
   feed(input: string): Token[]
-  /** Flush any buffered incomplete sequences */
   flush(): Token[]
-  /** Reset tokenizer state */
   reset(): void
-  /** Get any buffered incomplete sequence */
   buffer(): string
 }
 
@@ -43,17 +39,7 @@ type TokenizerOptions = {
   x10Mouse?: boolean
 }
 
-/**
- * Create a streaming tokenizer for terminal input.
- *
- * Usage:
- * ```typescript
- * const tokenizer = createTokenizer()
- * const tokens1 = tokenizer.feed('hello\x1b[')
- * const tokens2 = tokenizer.feed('A')  // completes the escape sequence
- * const remaining = tokenizer.flush()  // force output incomplete sequences
- * ```
- */
+/** Create a streaming tokenizer for terminal input. */
 export function createTokenizer(options?: TokenizerOptions): Tokenizer {
   let currentState: State = 'ground'
   let currentBuffer = ''
@@ -227,7 +213,7 @@ function tokenize(
         // why SGR was invented, and no-SGR terminals at 162+ cols are rare.
         if (
           x10Mouse &&
-          code === 0x4d /* M */ &&
+          code === 0x4d &&
           i - seqStart === 2 &&
           (i + 1 >= data.length || data.charCodeAt(i + 1) >= 0x20) &&
           (i + 2 >= data.length || data.charCodeAt(i + 2) >= 0x20) &&
@@ -302,16 +288,13 @@ function tokenize(
     }
   }
 
-  // Handle end of input
   if (result.state === 'ground') {
     flushText()
   } else if (flush) {
-    // Force output incomplete sequence
     const remaining = data.slice(seqStart)
     if (remaining) tokens.push({ type: 'sequence', value: remaining })
     result.state = 'ground'
   } else {
-    // Buffer incomplete sequence for next call
     result.buffer = data.slice(seqStart)
   }
 

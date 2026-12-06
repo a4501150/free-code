@@ -69,13 +69,6 @@ function formatValidationPath(path: PropertyKey[]): string {
   }, '') as string
 }
 
-/**
- * Converts Zod validation errors into a human-readable and LLM friendly error message
- *
- * @param toolName The name of the tool that failed validation
- * @param error The Zod error object
- * @returns A formatted error message string
- */
 export function formatZodValidationError(
   toolName: string,
   error: ZodError,
@@ -109,10 +102,8 @@ export function formatZodValidationError(
       }
     })
 
-  // Default to original error message if we can't create a better one
   let errorContent = error.message
 
-  // Build a human-readable error message
   const errorParts = []
 
   if (missingParams.length > 0) {

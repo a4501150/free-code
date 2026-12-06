@@ -36,7 +36,6 @@ export function parseModelString(
   const raw = input
   const working = input.trim()
 
-  // Try to split on first colon as provider separator
   const colonIdx = working.indexOf(':')
   if (colonIdx > 0) {
     const candidate = working.slice(0, colonIdx).toLowerCase()

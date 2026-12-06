@@ -95,7 +95,6 @@ export function ModelPicker({
     getDefaultEffortLevelForOption(initialValue),
   )
 
-  // Get model options grouped by provider
   const groups = useMemo(() => getGroupedModelOptions(isFastMode), [isFastMode])
 
   // Build per-group select options (with NO_PREFERENCE sentinel for null values)
@@ -114,7 +113,6 @@ export function ModelPicker({
         value: opt.value === null ? NO_PREFERENCE : (opt.value as string),
       }))
 
-      // Ensure the initial value is in the appropriate group
       if (
         initial !== null &&
         !opts.some(opt => opt.value === initialValue) &&
@@ -141,7 +139,6 @@ export function ModelPicker({
     })
   }, [groups, initial, initialValue])
 
-  // Determine which tab the initial value belongs to
   const initialTabIndex = useMemo(() => {
     for (let i = 0; i < groupSelectOptions.length; i++) {
       if (groupSelectOptions[i]!.some(o => o.value === initialValue)) {
@@ -159,7 +156,6 @@ export function ModelPicker({
     initialValue,
   )
 
-  // Find the focused option label across all groups
   const focusedModelName = useMemo(() => {
     for (const opts of groupSelectOptions) {
       const found = opts.find(opt => opt.value === focusedValue)
@@ -252,7 +248,6 @@ export function ModelPicker({
       const idx = groups.findIndex(g => g.provider === tabId)
       if (idx !== -1) {
         setActiveTabIndex(idx)
-        // Focus the first option in the new tab
         const firstOpt = groupSelectOptions[idx]?.[0]
         if (firstOpt) {
           setFocusedValue(firstOpt.value)
@@ -375,8 +370,6 @@ export function ModelPicker({
 
   return <Pane color="permission">{content}</Pane>
 }
-
-// --- Sub-components for single-list and tabbed modes -----------------------
 
 function SingleModelList({
   options,
@@ -519,8 +512,6 @@ function ProviderTabContent({
     </Box>
   )
 }
-
-// --- Helpers ---------------------------------------------------------------
 
 function resolveOptionModel(value?: string): string | undefined {
   if (!value) return undefined

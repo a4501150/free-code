@@ -63,22 +63,17 @@ function isBlockedV4(address: string): boolean {
     return false
   }
 
-  // Loopback explicitly allowed
   if (a === 127) return false
 
-  // 0.0.0.0/8
   if (a === 0) return true
-  // 10.0.0.0/8
   if (a === 10) return true
   // 169.254.0.0/16 — link-local, cloud metadata
   if (a === 169 && b === 254) return true
-  // 172.16.0.0/12
   if (a === 172 && b >= 16 && b <= 31) return true
   // 100.64.0.0/10 — shared address space (RFC 6598, CGNAT). Some cloud
   // providers use this range for metadata endpoints (e.g. Alibaba Cloud at
   // 100.100.100.200).
   if (a === 100 && b >= 64 && b <= 127) return true
-  // 192.168.0.0/16
   if (a === 192 && b === 168) return true
 
   return false
@@ -87,10 +82,8 @@ function isBlockedV4(address: string): boolean {
 function isBlockedV6(address: string): boolean {
   const lower = address.toLowerCase()
 
-  // ::1 loopback explicitly allowed
   if (lower === '::1') return false
 
-  // :: unspecified
   if (lower === '::') return true
 
   // IPv4-mapped IPv6 (0:0:0:0:0:ffff:X:Y in any representation — ::ffff:a.b.c.d,

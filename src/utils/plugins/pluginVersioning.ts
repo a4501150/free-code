@@ -41,7 +41,6 @@ export async function calculatePluginVersion(
   providedVersion?: string,
   gitCommitSha?: string,
 ): Promise<string> {
-  // 1. Use explicit version from plugin.json if available
   if (manifest?.version) {
     logForDebugging(
       `Using manifest version for ${pluginId}: ${manifest.version}`,
@@ -49,7 +48,6 @@ export async function calculatePluginVersion(
     return manifest.version
   }
 
-  // 2. Use provided version (typically from marketplace entry)
   if (providedVersion) {
     logForDebugging(
       `Using provided version for ${pluginId}: ${providedVersion}`,
@@ -57,7 +55,6 @@ export async function calculatePluginVersion(
     return providedVersion
   }
 
-  // 3. Use pre-resolved git SHA if caller captured it before discarding the clone
   if (gitCommitSha) {
     const shortSha = gitCommitSha.substring(0, 12)
     if (typeof source === 'object' && source.source === 'git-subdir') {
@@ -90,7 +87,6 @@ export async function calculatePluginVersion(
     return shortSha
   }
 
-  // 4. Try to get git SHA from install path
   if (installPath) {
     const sha = await getGitCommitSha(installPath)
     if (sha) {
@@ -100,17 +96,10 @@ export async function calculatePluginVersion(
     }
   }
 
-  // 5. Return 'unknown' as last resort
   logForDebugging(`No version found for ${pluginId}, using 'unknown'`)
   return 'unknown'
 }
 
-/**
- * Get the git commit SHA for a directory.
- *
- * @param dirPath - Path to directory (should be a git repository)
- * @returns Full commit SHA or null if not a git repo
- */
 export function getGitCommitSha(dirPath: string): Promise<string | null> {
   return getHeadForDir(dirPath)
 }

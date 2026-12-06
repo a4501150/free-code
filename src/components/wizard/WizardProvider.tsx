@@ -52,7 +52,6 @@ export function WizardProvider<T extends Record<string, unknown>>({
   }, [currentStepIndex, steps.length, navigationHistory])
 
   const goBack = useCallback(() => {
-    // Check if we have navigation history to use
     if (navigationHistory.length > 0) {
       const previousStep = navigationHistory[navigationHistory.length - 1]
       if (previousStep !== undefined) {
@@ -70,7 +69,6 @@ export function WizardProvider<T extends Record<string, unknown>>({
   const goToStep = useCallback(
     (index: number) => {
       if (index >= 0 && index < steps.length) {
-        // Push current step to history before jumping
         setNavigationHistory(prev => [...prev, currentStepIndex])
         setCurrentStepIndex(index)
       }

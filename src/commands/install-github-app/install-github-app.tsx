@@ -63,7 +63,6 @@ function InstallGitHubApp(props: {
   const checkGitHubCLI = useCallback(async () => {
     const warnings: Warning[] = []
 
-    // Check if gh is installed
     const ghVersionResult = await execa('gh --version', {
       shell: true,
       reject: false,
@@ -82,7 +81,6 @@ function InstallGitHubApp(props: {
       })
     }
 
-    // Check auth status
     const authResult = await execa('gh auth status -a', {
       shell: true,
       reject: false,
@@ -98,7 +96,6 @@ function InstallGitHubApp(props: {
         ],
       })
     } else {
-      // Check if required scopes are present in the Token scopes line
       const tokenScopesMatch = authResult.stdout.match(/Token scopes:.*$/m)
       if (tokenScopesMatch) {
         const scopes = tokenScopesMatch[0]
@@ -112,7 +109,6 @@ function InstallGitHubApp(props: {
         }
 
         if (missingScopes.length > 0) {
-          // Missing required scopes - exit immediately
           setState(prev => ({
             ...prev,
             step: 'error',
@@ -132,7 +128,6 @@ function InstallGitHubApp(props: {
       }
     }
 
-    // Check if in a git repo and get remote URL
     const currentRepo = (await getGithubRepo()) ?? ''
 
     setState(prev => ({
@@ -293,9 +288,7 @@ function InstallGitHubApp(props: {
           step: 'check-existing-secret',
         }))
       } else {
-        // No existing secret found
         if (existingApiKey) {
-          // User has local key, skip to creating with it
           setState(prev => ({
             ...prev,
             apiKeyOrOAuthToken: existingApiKey,
@@ -303,14 +296,11 @@ function InstallGitHubApp(props: {
           }))
           await runSetupGitHubActions(existingApiKey, state.secretName)
         } else {
-          // No local key, go to API key step
           setState(prev => ({ ...prev, step: 'api-key' }))
         }
       }
     } else {
-      // Error checking secrets
       if (existingApiKey) {
-        // User has local key, skip to creating with it
         setState(prev => ({
           ...prev,
           apiKeyOrOAuthToken: existingApiKey,
@@ -318,7 +308,6 @@ function InstallGitHubApp(props: {
         }))
         await runSetupGitHubActions(existingApiKey, state.secretName)
       } else {
-        // No local key, go to API key step
         setState(prev => ({ ...prev, step: 'api-key' }))
       }
     }
@@ -420,24 +409,18 @@ function InstallGitHubApp(props: {
     } else if (state.step === 'check-existing-workflow') {
       return
     } else if (state.step === 'select-workflows') {
-      // Handled by the WorkflowMultiselectDialog component
       return
     } else if (state.step === 'check-existing-secret') {
       if (state.useExistingSecret) {
         await runSetupGitHubActions(null, state.secretName)
       } else {
-        // User wants to use a new secret name with their API key
         await runSetupGitHubActions(state.apiKeyOrOAuthToken, state.secretName)
       }
     } else if (state.step === 'api-key') {
-      // In the new flow, api-key step only appears when user has no existing key
-      // They either entered a new key or will create OAuth token
       if (state.selectedApiKeyOption === 'oauth') {
-        // OAuth flow already handled by handleCreateOAuthToken
         return
       }
 
-      // If user selected 'existing' option, use the existing API key
       const apiKeyToUse =
         state.selectedApiKeyOption === 'existing'
           ? existingApiKey
@@ -452,14 +435,12 @@ function InstallGitHubApp(props: {
         return
       }
 
-      // Store the API key being used (either existing or newly entered)
       setState(prev => ({
         ...prev,
         apiKeyOrOAuthToken: apiKeyToUse,
         useExistingKey: state.selectedApiKeyOption === 'existing',
       }))
 
-      // Check if ANTHROPIC_API_KEY secret already exists
       const checkSecretsResult = await execFileNoThrow('gh', [
         'secret',
         'list',
@@ -482,11 +463,9 @@ function InstallGitHubApp(props: {
             step: 'check-existing-secret',
           }))
         } else {
-          // No existing secret, proceed to creating
           await runSetupGitHubActions(apiKeyToUse, state.secretName)
         }
       } else {
-        // Error checking secrets, proceed anyway
         await runSetupGitHubActions(apiKeyToUse, state.secretName)
       }
     }
@@ -560,11 +539,9 @@ function InstallGitHubApp(props: {
     setState(prev => ({ ...prev, workflowAction: action }))
 
     if (action === 'skip' || action === 'update') {
-      // Check if user has existing local API key
       if (existingApiKey) {
         await checkExistingSecret()
       } else {
-        // No local key, go straight to API key step
         setState(prev => ({ ...prev, step: 'api-key' }))
       }
     }
@@ -680,11 +657,9 @@ function InstallGitHubApp(props: {
               ...prev,
               selectedWorkflows,
             }))
-            // Check if user has existing local API key
             if (existingApiKey) {
               void checkExistingSecret()
             } else {
-              // No local key, go straight to API key step
               setState(prev => ({ ...prev, step: 'api-key' }))
             }
           }}

@@ -3,9 +3,6 @@ import type { McpbManifestAny as McpbManifest } from '@anthropic-ai/mcpb'
 import { errorMessage } from '../errors.js'
 import { jsonParse } from '../slowOperations.js'
 
-/**
- * Parses and validates a DXT manifest from a JSON object.
- */
 export async function validateManifest(
   manifestJson: unknown,
 ): Promise<McpbManifest> {
@@ -49,9 +46,6 @@ export async function validateManifest(
   return parseResult.data
 }
 
-/**
- * Parses and validates a DXT manifest from raw text data.
- */
 export async function parseAndValidateManifestFromText(
   manifestText: string,
 ): Promise<McpbManifest> {
@@ -66,9 +60,6 @@ export async function parseAndValidateManifestFromText(
   return validateManifest(manifestJson)
 }
 
-/**
- * Parses and validates a DXT manifest from raw binary data.
- */
 export async function parseAndValidateManifestFromBytes(
   manifestData: Uint8Array,
 ): Promise<McpbManifest> {

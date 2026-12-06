@@ -36,7 +36,6 @@ type OauthConfig = {
    * /settings/connectors, and other claude.ai web pages.
    */
   CLAUDE_AI_ORIGIN: string
-  // OpenAI OAuth URLs
   OPENAI_AUTHORIZE_URL: string
   OPENAI_TOKEN_URL: string
   OPENAI_CLIENT_ID: string
@@ -53,7 +52,6 @@ type OauthConfig = {
   MCP_PROXY_PATH: string
 }
 
-// Production OAuth configuration - Used in normal operation
 const PROD_OAUTH_CONFIG = {
   BASE_API_URL: 'https://api.anthropic.com',
   CONSOLE_AUTHORIZE_URL: 'https://platform.claude.com/oauth/authorize',
@@ -61,7 +59,6 @@ const PROD_OAUTH_CONFIG = {
   // visits for attribution. 307s to claude.ai/oauth/authorize in two hops.
   CLAUDE_AI_AUTHORIZE_URL: 'https://claude.com/cai/oauth/authorize',
   CLAUDE_AI_ORIGIN: 'https://claude.ai',
-  // OpenAI OAuth URLs
   OPENAI_AUTHORIZE_URL: 'https://openai.com/oauth/authorize',
   OPENAI_TOKEN_URL: 'https://openai.com/oauth/token',
   OPENAI_CLIENT_ID: 'claude-code-client',
@@ -75,7 +72,6 @@ const PROD_OAUTH_CONFIG = {
   OPENAI_SUCCESS_URL: 'https://openai.com/oauth/success?app=claude-code',
   MANUAL_REDIRECT_URL: 'https://platform.claude.com/oauth/code/callback',
   CLIENT_ID: '9d1c250a-e61b-44d9-88ed-5944d1962f5e',
-  // No suffix for production config
   OAUTH_FILE_SUFFIX: '',
   MCP_PROXY_URL: 'https://mcp-proxy.anthropic.com',
   MCP_PROXY_PATH: '/v1/mcp/{server_id}',

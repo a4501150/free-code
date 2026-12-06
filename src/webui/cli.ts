@@ -269,14 +269,10 @@ async function stopDaemonAndWait(daemonPid?: number): Promise<void> {
   if (pid) {
     try {
       process.kill(pid, 'SIGTERM')
-    } catch {
-      // Already exited.
-    }
+    } catch {}
     try {
       unlinkSync(PID_FILE)
-    } catch {
-      // Already removed.
-    }
+    } catch {}
   }
   for (let attempt = 0; attempt < 50; attempt++) {
     if (!(await sendDaemonControl({ kind: 'web.status' }, 1000))) break

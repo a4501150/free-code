@@ -15,7 +15,6 @@ export async function call(
   context: LocalJSXCommandContext,
 ): Promise<React.ReactNode | null> {
   try {
-    // Check if user is already on the highest Max plan (20x)
     if (isClaudeAISubscriber()) {
       const tokens = getClaudeAIOAuthTokens()
       let isMax20x = false

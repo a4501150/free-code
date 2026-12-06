@@ -7,14 +7,8 @@ import {
   permissionRuleSourceDisplayString,
 } from './permissions.js'
 
-/**
- * Type of shadowing that makes a rule unreachable
- */
 export type ShadowType = 'ask' | 'deny'
 
-/**
- * Represents an unreachable permission rule with explanation
- */
 export type UnreachableRule = {
   rule: PermissionRule
   reason: string
@@ -23,27 +17,14 @@ export type UnreachableRule = {
   fix: string
 }
 
-/**
- * Options for detecting unreachable rules
- */
-/**
- * Result of checking if a rule is shadowed.
- * Uses discriminated union for type safety.
- */
 type ShadowResult =
   | { shadowed: false }
   | { shadowed: true; shadowedBy: PermissionRule; shadowType: ShadowType }
 
-/**
- * Format a rule source for display in warning messages.
- */
 function formatSource(source: PermissionRuleSource): string {
   return permissionRuleSourceDisplayString(source)
 }
 
-/**
- * Generate a fix suggestion based on the shadow type.
- */
 function generateFixSuggestion(
   shadowType: ShadowType,
   shadowingRule: PermissionRule,
@@ -81,7 +62,6 @@ function isAllowRuleShadowedByAskRule(
     return { shadowed: false }
   }
 
-  // Find any tool-wide ask rule for the same tool
   const shadowingAskRule = askRules.find(
     askRule =>
       askRule.ruleValue.toolName === toolName &&
@@ -118,7 +98,6 @@ function isAllowRuleShadowedByDenyRule(
     return { shadowed: false }
   }
 
-  // Find any tool-wide deny rule for the same tool
   const shadowingDenyRule = denyRules.find(
     denyRule =>
       denyRule.ruleValue.toolName === toolName &&
@@ -148,7 +127,6 @@ export function detectUnreachableRules(
   const askRules = getAskRules(context)
   const denyRules = getDenyRules(context)
 
-  // Check each allow rule for shadowing
   for (const allowRule of allowRules) {
     // Check deny shadowing first (more severe)
     const denyResult = isAllowRuleShadowedByDenyRule(allowRule, denyRules)
@@ -164,7 +142,6 @@ export function detectUnreachableRules(
       continue // Don't also report ask-shadowing if deny-shadowed
     }
 
-    // Check ask shadowing
     const askResult = isAllowRuleShadowedByAskRule(allowRule, askRules)
     if (askResult.shadowed) {
       const shadowSource = formatSource(askResult.shadowedBy.source)

@@ -58,8 +58,6 @@ export class YogaLayoutNode implements LayoutNode {
     this.yoga = yoga
   }
 
-  // Tree
-
   insertChild(child: LayoutNode, index: number): void {
     this.yoga.insertChild((child as YogaLayoutNode).yoga, index)
   }
@@ -76,8 +74,6 @@ export class YogaLayoutNode implements LayoutNode {
     const p = this.yoga.getParent()
     return p ? new YogaLayoutNode(p) : null
   }
-
-  // Layout
 
   calculateLayout(width?: number, _height?: number): void {
     this.yoga.calculateLayout(width, undefined, Direction.LTR)
@@ -106,8 +102,6 @@ export class YogaLayoutNode implements LayoutNode {
     this.yoga.clearLayoutCacheRecursive()
   }
 
-  // Computed layout
-
   getComputedLeft(): number {
     return this.yoga.getComputedLeft()
   }
@@ -131,8 +125,6 @@ export class YogaLayoutNode implements LayoutNode {
   getComputedPadding(edge: LayoutEdge): number {
     return this.yoga.getComputedPadding(EDGE_MAP[edge]!)
   }
-
-  // Style setters
 
   setWidth(value: number): void {
     this.yoga.setWidth(value)
@@ -288,8 +280,6 @@ export class YogaLayoutNode implements LayoutNode {
   setGap(gutter: LayoutGutter, value: number): void {
     this.yoga.setGap(GUTTER_MAP[gutter]!, value)
   }
-
-  // Lifecycle
 
   free(): void {
     this.yoga.free()

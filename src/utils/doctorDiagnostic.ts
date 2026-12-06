@@ -71,17 +71,14 @@ export async function getCurrentInstallationType(): Promise<InstallationType> {
 
   const [invokedPath] = getNormalizedPaths()
 
-  // Check if running in bundled mode first
   if (isInBundledMode()) {
     return 'native'
   }
 
-  // Check if running from local npm installation
   if (isRunningFromLocalInstallation()) {
     return 'npm-local'
   }
 
-  // Check if we're in a typical npm global location
   const npmGlobalPaths = [
     '/usr/local/lib/node_modules',
     '/usr/lib/node_modules',
@@ -95,7 +92,6 @@ export async function getCurrentInstallationType(): Promise<InstallationType> {
     return 'npm-global'
   }
 
-  // Also check for npm/nvm in the path even if not in standard locations
   if (invokedPath.includes('/npm/') || invokedPath.includes('/nvm/')) {
     return 'npm-global'
   }
@@ -111,7 +107,6 @@ export async function getCurrentInstallationType(): Promise<InstallationType> {
     return 'npm-global'
   }
 
-  // If we can't determine, return unknown
   return 'unknown'
 }
 
@@ -120,35 +115,25 @@ async function getInstallationPath(): Promise<string> {
     return getCwd()
   }
 
-  // For bundled/native builds, show the binary location
   if (isInBundledMode()) {
-    // Try to find the actual binary that was invoked
     try {
       return await realpath(process.execPath)
-    } catch {
-      // This function doesn't expect errors
-    }
+    } catch {}
 
     try {
       const path = await which('claude')
       if (path) {
         return path
       }
-    } catch {
-      // This function doesn't expect errors
-    }
+    } catch {}
 
-    // If we can't find it, check common locations
     try {
       await getFsImplementation().stat(join(homedir(), '.local/bin/claude'))
       return join(homedir(), '.local/bin/claude')
-    } catch {
-      // Not found
-    }
+    } catch {}
     return 'native'
   }
 
-  // For npm installations, use the path of the executable
   try {
     return process.argv[0] || 'unknown'
   } catch {
@@ -158,12 +143,10 @@ async function getInstallationPath(): Promise<string> {
 
 export function getInvokedBinary(): string {
   try {
-    // For bundled/compiled executables, show the actual binary path
     if (isInBundledMode()) {
       return process.execPath || 'unknown'
     }
 
-    // For npm/development, show the script path
     return process.argv[1] || 'unknown'
   } catch {
     return 'unknown'
@@ -176,13 +159,11 @@ async function detectMultipleInstallations(): Promise<
   const fs = getFsImplementation()
   const installations: Array<{ type: string; path: string }> = []
 
-  // Check for local installation
   const localPath = join(getClaudeConfigHomeDir(), 'local')
   if (await localInstallationExists()) {
     installations.push({ type: 'npm-local', path: localPath })
   }
 
-  // Check for global npm installation
   const packagesToCheck = ['@anthropic-ai/claude-code']
   if (MACRO.PACKAGE_URL && MACRO.PACKAGE_URL !== '@anthropic-ai/claude-code') {
     packagesToCheck.push(MACRO.PACKAGE_URL)
@@ -208,9 +189,7 @@ async function detectMultipleInstallations(): Promise<
     try {
       await fs.stat(globalBinPath)
       globalBinExists = true
-    } catch {
-      // Not found
-    }
+    } catch {}
 
     if (globalBinExists) {
       // Check if this is actually a Homebrew cask installation, not npm-global
@@ -219,7 +198,6 @@ async function detectMultipleInstallations(): Promise<
       let isCurrentHomebrewInstallation = false
 
       try {
-        // Resolve the symlink to get the actual target
         const realPath = await realpath(globalBinPath)
 
         // If the symlink points to a Caskroom directory, it's a Homebrew cask
@@ -227,15 +205,12 @@ async function detectMultipleInstallations(): Promise<
         if (realPath.includes('/Caskroom/')) {
           isCurrentHomebrewInstallation = false
         }
-      } catch {
-        // If we can't resolve the symlink, include it anyway
-      }
+      } catch {}
 
       if (!isCurrentHomebrewInstallation) {
         installations.push({ type: 'npm-global', path: globalBinPath })
       }
     } else {
-      // If no bin/claude exists, check for orphaned packages (no bin/claude symlink)
       for (const packageName of packagesToCheck) {
         const globalPackagePath = isWindows
           ? join(npmPrefix, 'node_modules', packageName)
@@ -247,23 +222,16 @@ async function detectMultipleInstallations(): Promise<
             type: 'npm-global-orphan',
             path: globalPackagePath,
           })
-        } catch {
-          // Package not found
-        }
+        } catch {}
       }
     }
   }
 
-  // Check for native installation
-
-  // Check common native installation paths
   const nativeBinPath = join(homedir(), '.local', 'bin', 'claude')
   try {
     await fs.stat(nativeBinPath)
     installations.push({ type: 'native', path: nativeBinPath })
-  } catch {
-    // Not found
-  }
+  } catch {}
 
   if (false) {
     const nativeDataPath = join(homedir(), '.local', 'share', 'claude')
@@ -272,9 +240,7 @@ async function detectMultipleInstallations(): Promise<
       if (!installations.some(i => i.type === 'native')) {
         installations.push({ type: 'native', path: nativeDataPath })
       }
-    } catch {
-      // Not found
-    }
+    } catch {}
   }
 
   return installations
@@ -285,12 +251,10 @@ async function detectConfigurationIssues(
 ): Promise<Array<{ issue: string; fix: string }>> {
   const warnings: Array<{ issue: string; fix: string }> = []
 
-  // Skip most warnings for development mode
   if (type === 'development') {
     return warnings
   }
 
-  // Check if ~/.local/bin is in PATH for native installations
   if (type === 'native') {
     const path = process.env.PATH || ''
     const pathDirectories = path.split(delimiter)
@@ -310,7 +274,6 @@ async function detectConfigurationIssues(
       if (getPlatform() === 'windows') {
         normalizedDir = dir.split(win32.sep).join(posix.sep)
       }
-      // Remove trailing slashes for comparison (handles paths like /home/user/.local/bin/)
       const trimmedDir = normalizedDir.replace(/\/+$/, '')
       const trimmedRawDir = dir.replace(/[/\\]+$/, '')
       return (
@@ -323,7 +286,6 @@ async function detectConfigurationIssues(
     if (!localBinInPath) {
       const isWindows = getPlatform() === 'windows'
       if (isWindows) {
-        // Windows-specific PATH instructions
         const windowsLocalBinPath = localBinPath
           .split(posix.sep)
           .join(win32.sep)
@@ -332,7 +294,6 @@ async function detectConfigurationIssues(
           fix: `Add it by opening: System Properties → Environment Variables → Edit User PATH → New → Add the path above. Then restart your terminal.`,
         })
       } else {
-        // Unix-style PATH instructions
         const shellType = getShellType()
         const configPaths = getShellConfigPaths()
         const configFile = configPaths[shellType as keyof typeof configPaths]
@@ -349,9 +310,7 @@ async function detectConfigurationIssues(
     }
   }
 
-  // Check for configuration mismatches
   // Skip these checks if DISABLE_INSTALLATION_CHECKS is set (e.g., in HFI)
-  // installMethod tracking removed from GlobalConfig
 
   if (type === 'npm-global' && (await localInstallationExists())) {
     warnings.push({
@@ -363,22 +322,17 @@ async function detectConfigurationIssues(
   const existingAlias = await findClaudeAlias()
   const validAlias = await findValidClaudeAlias()
 
-  // Check if running local installation but it's not in PATH
   if (type === 'npm-local') {
-    // Check if claude is already accessible via PATH
     const whichResult = await which('claude')
     const claudeInPath = !!whichResult
 
-    // Only show warning if claude is NOT in PATH AND no valid alias exists
     if (!claudeInPath && !validAlias) {
       if (existingAlias) {
-        // Alias exists but points to invalid target
         warnings.push({
           issue: 'Local installation not accessible',
           fix: `Alias exists but points to invalid target: ${existingAlias}. Update alias: alias claude="${getClaudeConfigHomeDir()}/local/claude"`,
         })
       } else {
-        // No alias exists and not in PATH
         warnings.push({
           issue: 'Local installation not accessible',
           fix: `Create alias: alias claude="${getClaudeConfigHomeDir()}/local/claude"`,
@@ -399,7 +353,6 @@ export async function getDoctorDiagnostic(): Promise<DiagnosticInfo> {
   const multipleInstallations = await detectMultipleInstallations()
   const warnings = await detectConfigurationIssues(installationType)
 
-  // Add warnings for leftover npm installations when running native
   if (installationType === 'native') {
     const npmInstalls = multipleInstallations.filter(
       i =>
@@ -445,10 +398,8 @@ export async function getDoctorDiagnostic(): Promise<DiagnosticInfo> {
 
   let hasUpdatePermissions: boolean | null = null
 
-  // Get ripgrep status and configuration
   const ripgrepStatusRaw = getRipgrepStatus()
 
-  // Provide simple ripgrep status info
   const ripgrepStatus = {
     working: ripgrepStatusRaw.working ?? true, // Assume working if not yet tested
     mode: ripgrepStatusRaw.mode,

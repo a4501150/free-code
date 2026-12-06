@@ -193,7 +193,6 @@ function ModeIndicator({
     primaryItemCount < 2 &&
     (primaryItemCount === 0 || columns >= 80)
 
-  // Hide the shift+tab hint when there are 2 primary items
   const shouldShowModeHint = primaryItemCount < 2
 
   const modePart =
@@ -251,7 +250,6 @@ function ModeIndicator({
     t => t.type === 'local_agent' && t.status === 'running',
   )
 
-  // Get hint parts separately for potential second-line rendering
   const hintParts = showHint
     ? getSpinnerHintParts(
         isLoading,

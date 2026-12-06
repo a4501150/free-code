@@ -19,7 +19,6 @@ export type HookEventMetadata = {
   matcherMetadata?: MatcherMetadata
 }
 
-// Hook event metadata configuration.
 // Resolver uses sorted-joined string key so that callers passing a fresh
 // toolNames array each render (e.g. HooksConfigMenu) hit the cache instead
 // of leaking a new entry per call.
@@ -250,7 +249,6 @@ export const getHookEventMetadata = memoize(
   toolNames => toolNames.slice().sort().join(','),
 )
 
-// Group hooks by event and matcher
 export function groupHooksByEventAndMatcher(
   appState: AppState,
   toolNames: string[],
@@ -284,7 +282,6 @@ export function groupHooksByEventAndMatcher(
 
   const metadata = getHookEventMetadata(toolNames)
 
-  // Include hooks from settings files
   getAllHooks(appState).forEach(hook => {
     const eventGroup = grouped[hook.event]
     if (eventGroup) {
@@ -333,7 +330,6 @@ export function groupHooksByEventAndMatcher(
   return grouped
 }
 
-// Get sorted matchers for a specific event
 export function getSortedMatchersForEvent(
   hooksByEventAndMatcher: Record<
     HookEvent,
@@ -345,7 +341,6 @@ export function getSortedMatchersForEvent(
   return sortMatchersByPriority(matchers, hooksByEventAndMatcher, event)
 }
 
-// Get hooks for a specific event and matcher
 export function getHooksForMatcher(
   hooksByEventAndMatcher: Record<
     HookEvent,
@@ -360,7 +355,6 @@ export function getHooksForMatcher(
   return hooksByEventAndMatcher[event]?.[matcherKey] ?? []
 }
 
-// Get metadata for a specific event's matcher
 export function getMatcherMetadata(
   event: HookEvent,
   toolNames: string[],

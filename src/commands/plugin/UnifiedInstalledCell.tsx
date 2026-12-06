@@ -16,7 +16,6 @@ export function UnifiedInstalledCell({
   const [theme] = useTheme()
 
   if (item.type === 'plugin') {
-    // Status icon and text
     let statusIcon: string
     let statusText: string
 
@@ -94,7 +93,6 @@ export function UnifiedInstalledCell({
     )
   }
 
-  // MCP server
   let statusIcon: string
   let statusText: string
 

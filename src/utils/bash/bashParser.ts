@@ -524,7 +524,6 @@ function nextToken(L: Lexer, ctx: 'cmd' | 'arg' = 'arg'): Token {
     }
   }
 
-  // Word / number
   if (isWordStart(c) || c === '{' || c === '}') {
     const si = L.i
     while (L.i < L.len) {
@@ -735,7 +734,6 @@ function parseStatements(P: ParseState, terminator: string | null): TsNode[] {
       break
     }
     if (t.type === 'NEWLINE') {
-      // Process pending heredocs
       if (P.L.heredocs.length > 0) {
         scanHeredocBodies(P)
       }
@@ -824,7 +822,6 @@ function parseStatements(P: ParseState, terminator: string | null): TsNode[] {
       restoreLex(P.L, save2)
     }
   }
-  // Trim trailing separator if at program level
   return out
 }
 
@@ -1390,14 +1387,12 @@ function tryParseAssignment(P: ParseState): TsNode | null {
   const save = saveLex(P.L)
   skipBlanks(P.L)
   const startB = P.L.b
-  // Must start with identifier
   if (!isIdentStart(peek(P.L))) {
     restoreLex(P.L, save)
     return null
   }
   while (isIdentChar(peek(P.L))) advance(P.L)
   const nameEnd = P.L.b
-  // Optional subscript
   let subEnd = nameEnd
   if (peek(P.L) === '[') {
     advance(P.L)
@@ -1581,7 +1576,6 @@ function isRedirectLiteralStart(P: ParseState): boolean {
 function tryParseRedirect(P: ParseState, greedy = false): TsNode | null {
   const save = saveLex(P.L)
   skipBlanks(P.L)
-  // File descriptor prefix?
   let fd: TsNode | null = null
   if (isDigit(peek(P.L))) {
     const startB = P.L.b
@@ -1841,7 +1835,6 @@ function parseProcessSub(P: ParseState): TsNode | null {
 }
 
 function scanHeredocBodies(P: ParseState): void {
-  // Skip to newline if not already there
   while (P.L.i < P.L.len && P.L.src[P.L.i] !== '\n') advance(P.L)
   if (P.L.i < P.L.len) advance(P.L)
   for (const hd of P.L.heredocs) {
@@ -1873,11 +1866,9 @@ function scanHeredocBodies(P: ParseState): void {
         if (P.L.i < P.L.len && P.L.src[P.L.i] === '\n') advance(P.L)
         return
       }
-      // Consume line
       while (P.L.i < P.L.len && P.L.src[P.L.i] !== '\n') advance(P.L)
       if (P.L.i < P.L.len) advance(P.L)
     }
-    // Unterminated
     hd.bodyEnd = P.L.b
     hd.endStart = P.L.b
     hd.endEnd = P.L.b
@@ -2087,7 +2078,6 @@ function parseWord(P: ParseState, _ctx: 'cmd' | 'arg'): TsNode | null {
       parts.push(mk(P, 'word', bStart, P.L.b, []))
       continue
     }
-    // Bare word fragment
     const frag = parseBareWord(P)
     if (!frag) break
     // `NN#${...}` or `NN#$(...)` → (number (expansion|command_substitution)).
@@ -2112,7 +2102,6 @@ function parseWord(P: ParseState, _ctx: 'cmd' | 'arg'): TsNode | null {
   }
   if (parts.length === 0) return null
   if (parts.length === 1) return parts[0]!
-  // Concatenation
   const first = parts[0]!
   const last = parts[parts.length - 1]!
   return mk(P, 'concatenation', first.startIndex, last.endIndex, parts)
@@ -2555,7 +2544,6 @@ function parseExpansionBody(P: ParseState): TsNode[] {
     out.push(mk(P, pc, s, P.L.b, []))
   }
   skipBlanks(P.L)
-  // Variable name
   if (isIdentStart(peek(P.L))) {
     const s = P.L.b
     while (isIdentChar(peek(P.L))) advance(P.L)
@@ -3247,7 +3235,6 @@ function parseFor(P: ParseState, forTok: Token): TsNode {
   } else {
     restoreLex(P.L, save)
   }
-  // Separator
   const save2 = saveLex(P.L)
   const sep = nextToken(P.L, 'cmd')
   if (sep.type === 'OP' && sep.value === ';') {
@@ -3315,7 +3302,6 @@ function parseCaseItem(P: ParseState): TsNode | null {
     advance(P.L)
     kids.push(mk(P, '(', s, P.L.b, []))
   }
-  // Pattern(s)
   let isFirstAlt = true
   while (true) {
     skipBlanks(P.L)
@@ -4150,10 +4136,8 @@ function scanArithOp(P: ParseState): [string, number] | null {
   const c = peek(P.L)
   const c1 = peek(P.L, 1)
   const c2 = peek(P.L, 2)
-  // 3-char: <<= >>=
   if (c === '<' && c1 === '<' && c2 === '=') return ['<<=', 3]
   if (c === '>' && c1 === '>' && c2 === '=') return ['>>=', 3]
-  // 2-char
   if (c === '*' && c1 === '*') return ['**', 2]
   if (c === '<' && c1 === '<') return ['<<', 2]
   if (c === '>' && c1 === '>') return ['>>', 2]
@@ -4314,7 +4298,6 @@ function parseArithPrimary(
   if (isDigit(c)) {
     const s = P.L.b
     while (isDigit(peek(P.L))) advance(P.L)
-    // Hex: 0x1f
     if (
       P.L.b - s === 1 &&
       c === '0' &&
@@ -4353,7 +4336,6 @@ function parseArithPrimary(
         return mk(P, 'variable_assignment', s, end, kids)
       }
     }
-    // Subscript
     if (nc === '[') {
       const vn = mk(P, 'variable_name', s, P.L.b, [])
       const brS = P.L.b

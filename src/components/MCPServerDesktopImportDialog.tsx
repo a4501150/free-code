@@ -65,7 +65,6 @@ export function MCPServerDesktopImportDialog({
 
   const [theme] = useTheme()
 
-  // Define done before using in useCallback
   const done = useCallback(
     (importedCount: number) => {
       if (importedCount > 0) {

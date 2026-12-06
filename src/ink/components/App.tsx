@@ -138,9 +138,6 @@ type State = {
   readonly error?: Error
 }
 
-// Root component for all Ink apps
-// It renders stdin and stdout contexts, so that children can access them if needed
-// It also handles Ctrl+C exiting and cursor visibility
 export default class App extends PureComponent<Props, State> {
   static displayName = 'InternalApp'
 
@@ -158,9 +155,7 @@ export default class App extends PureComponent<Props, State> {
 
   internal_eventEmitter = new EventEmitter()
   keyParseState = INITIAL_STATE
-  // Timer for flushing incomplete escape sequences
   incompleteEscapeTimer: NodeJS.Timeout | null = null
-  // Timeout durations for incomplete sequences (ms)
   readonly NORMAL_TIMEOUT = 50 // Short timeout for lone-ESC (real Escape press)
   readonly PASTE_TIMEOUT = 500 // Longer timeout for paste / mid-sequence buffers
 
@@ -191,7 +186,6 @@ export default class App extends PureComponent<Props, State> {
   // Initialized to now so startup doesn't false-trigger.
   lastStdinTime = Date.now()
 
-  // Determines if TTY is supported on the provided stdin
   isRawModeSupported(): boolean {
     return this.props.stdin.isTTY
   }
@@ -252,7 +246,6 @@ export default class App extends PureComponent<Props, State> {
       this.props.stdout.write(SHOW_CURSOR)
     }
 
-    // Clear any pending timers
     if (this.incompleteEscapeTimer) {
       clearTimeout(this.incompleteEscapeTimer)
       this.incompleteEscapeTimer = null
@@ -289,7 +282,6 @@ export default class App extends PureComponent<Props, State> {
     stdin.setEncoding('utf8')
 
     if (isEnabled) {
-      // Ensure raw mode is enabled only once
       if (this.rawModeEnabledCount === 0) {
         // Stop early input capture right before we add our own readable handler.
         // Both use the same stdin 'readable' + read() pattern, so they can't
@@ -299,9 +291,7 @@ export default class App extends PureComponent<Props, State> {
         stdin.ref()
         stdin.setRawMode(true)
         stdin.addListener('readable', this.handleReadable)
-        // Enable bracketed paste mode
         this.props.stdout.write(EBP)
-        // Enable terminal focus reporting (DECSET 1004)
         this.props.stdout.write(EFE)
         // Enable extended key reporting so ctrl+shift+<letter> is
         // distinguishable from ctrl+<letter>. We write both the kitty stack
@@ -343,9 +333,7 @@ export default class App extends PureComponent<Props, State> {
     if (--this.rawModeEnabledCount === 0) {
       this.props.stdout.write(DISABLE_MODIFY_OTHER_KEYS)
       this.props.stdout.write(DISABLE_KITTY_KEYBOARD)
-      // Disable terminal focus reporting (DECSET 1004)
       this.props.stdout.write(DFE)
-      // Disable bracketed paste mode
       this.props.stdout.write(DBP)
       stdin.setRawMode(false)
       stdin.removeListener('readable', this.handleReadable)
@@ -381,12 +369,9 @@ export default class App extends PureComponent<Props, State> {
     return this.NORMAL_TIMEOUT
   }
 
-  // Helper to flush incomplete escape sequences
   flushIncomplete = (): void => {
-    // Clear the timer reference
     this.incompleteEscapeTimer = null
 
-    // Only proceed if we have incomplete sequences
     if (!this.keyParseState.incomplete) return
 
     // Fullscreen: if stdin has data waiting, it's almost certainly the
@@ -405,14 +390,10 @@ export default class App extends PureComponent<Props, State> {
       return
     }
 
-    // Process incomplete as a flush operation (input=null)
-    // This reuses all existing parsing logic
     this.processInput(null)
   }
 
-  // Process input through the parser and handle the results
   processInput = (input: string | Buffer | null): void => {
-    // Parse input using our state machine
     const [keys, newState] = parseMultipleKeypresses(this.keyParseState, input)
     this.keyParseState = newState
 
@@ -431,9 +412,7 @@ export default class App extends PureComponent<Props, State> {
       )
     }
 
-    // If we have incomplete escape sequences, set a timer to flush them
     if (this.keyParseState.incomplete) {
-      // Cancel any existing timer first
       if (this.incompleteEscapeTimer) {
         clearTimeout(this.incompleteEscapeTimer)
       }
@@ -457,7 +436,6 @@ export default class App extends PureComponent<Props, State> {
     try {
       let chunk
       while ((chunk = this.props.stdin.read() as string | null) !== null) {
-        // Process the input chunk
         this.processInput(chunk)
       }
     } catch (error) {
@@ -485,7 +463,6 @@ export default class App extends PureComponent<Props, State> {
   }
 
   handleInput = (input: string | undefined): void => {
-    // Exit on Ctrl+C
     if (input === '\x03' && this.props.exitOnCtrlC) {
       this.handleExit()
     }
@@ -534,7 +511,6 @@ export default class App extends PureComponent<Props, State> {
     // Emit suspend event for Claude Code to handle. Mostly just has a notification
     this.internal_eventEmitter.emit('suspend')
 
-    // Set up resume handler
     const resumeHandler = () => {
       // Restore raw mode to exact previous state
       for (let i = 0; i < rawModeCountBeforeSuspend; i++) {
@@ -552,7 +528,6 @@ export default class App extends PureComponent<Props, State> {
         this.props.stdout.write(EFE)
       }
 
-      // Emit resume event for Claude Code to handle
       this.internal_eventEmitter.emit('resume')
 
       process.removeListener('SIGCONT', resumeHandler)
@@ -610,7 +585,6 @@ export function processKeysInBatch(
 
     const sequence = item.sequence
 
-    // Handle terminal focus events (DECSET 1004)
     if (sequence === FOCUS_IN) {
       app.handleTerminalFocus(true)
       const event = new TerminalFocusEvent('terminalfocus')

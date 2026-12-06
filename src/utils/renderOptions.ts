@@ -13,7 +13,6 @@ let cachedStdinOverride: ReadStream | undefined | null = null
  * Result is cached for the lifetime of the process.
  */
 function getStdinOverride(): ReadStream | undefined {
-  // Return cached result if already computed
   if (cachedStdinOverride !== null) {
     return cachedStdinOverride
   }
@@ -42,7 +41,6 @@ function getStdinOverride(): ReadStream | undefined {
     return undefined
   }
 
-  // Try to open /dev/tty as an alternative input source
   try {
     const ttyFd = openSync('/dev/tty', 'r')
     const ttyStream = new ReadStream(ttyFd)

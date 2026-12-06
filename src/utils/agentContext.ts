@@ -16,18 +16,10 @@
 
 import { AsyncLocalStorage } from 'async_hooks'
 
-/**
- * Context for subagents (Agent tool agents).
- * Subagents run in-process for quick, delegated tasks.
- */
 export type SubagentContext = {
-  /** The subagent's UUID (from createAgentId()) */
   agentId: string
-  /** Agent type - 'subagent' for Agent tool agents */
   agentType: 'subagent'
-  /** The subagent's type name (e.g., "general-purpose", "Bash", "code-reviewer") */
   subagentName?: string
-  /** Whether this is a built-in agent (vs user-defined custom agent) */
   isBuiltIn?: boolean
   /** The request_id in the invoking agent that spawned or resumed this agent.
    *  For nested subagents this is the immediate invoker, not the root —
@@ -42,32 +34,18 @@ export type SubagentContext = {
   invocationEmitted?: boolean
 }
 
-/**
- * Agent context carried through async execution.
- */
 export type AgentContext = SubagentContext
 
 const agentContextStorage = new AsyncLocalStorage<AgentContext>()
 
-/**
- * Get the current agent context, if any.
- * Returns undefined if not running within an agent context.
- */
 export function getAgentContext(): AgentContext | undefined {
   return agentContextStorage.getStore()
 }
 
-/**
- * Run an async function with the given agent context.
- * All async operations within the function will have access to this context.
- */
 export function runWithAgentContext<T>(context: AgentContext, fn: () => T): T {
   return agentContextStorage.run(context, fn)
 }
 
-/**
- * Type guard to check if context is a SubagentContext.
- */
 export function isSubagentContext(
   context: AgentContext | undefined,
 ): context is SubagentContext {

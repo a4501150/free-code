@@ -82,7 +82,6 @@ async function checkAgentDescriptions(
     return null
   }
 
-  // Calculate tokens for each agent
   const agentTokens = agentInfo.activeAgents
     .filter(a => a.source !== 'built-in')
     .map(agent => {
@@ -129,7 +128,6 @@ async function checkMcpTools(
   }
 
   try {
-    // Use the existing countMcpToolTokens function from analyzeContext
     const model = getMainLoopModel()
     const { mcpToolTokens, mcpToolDetails } = await countMcpToolTokens(
       tools,
@@ -142,7 +140,6 @@ async function checkMcpTools(
       return null
     }
 
-    // Group tools by server
     const toolsByServer = new Map<string, { count: number; tokens: number }>()
 
     for (const tool of mcpToolDetails) {
@@ -157,7 +154,6 @@ async function checkMcpTools(
       })
     }
 
-    // Sort servers by token count
     const sortedServers = Array.from(toolsByServer.entries()).sort(
       (a, b) => b[1].tokens - a[1].tokens,
     )

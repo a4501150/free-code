@@ -1,7 +1,6 @@
 import type { NonNullableUsage } from 'src/structuredProtocol/sdkUtilityTypes.js'
-
 /**
- * Zero-initialized usage object. Extracted from logging.ts to avoid
+ * Zero-initialized usage object. Kept separate from logging.ts to avoid
  * transitively pulling in api/errors.ts → utils/messages.ts → BashTool.tsx → the world.
  */
 export const EMPTY_USAGE: Readonly<NonNullableUsage> = {

@@ -1,8 +1,3 @@
-/**
- * Path conversion utilities for IDE communication
- * Handles conversions between Claude's environment and the IDE's environment
- */
-
 import { execFileSync } from 'child_process'
 
 export interface IDEPathConverter {
@@ -28,7 +23,6 @@ export class WindowsToWSLConverter implements IDEPathConverter {
   toLocalPath(windowsPath: string): string {
     if (!windowsPath) return windowsPath
 
-    // Check if this is a path from a different WSL distro
     if (this.wslDistroName) {
       const wslUncMatch = windowsPath.match(
         /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(.*)$/,
@@ -40,7 +34,6 @@ export class WindowsToWSLConverter implements IDEPathConverter {
     }
 
     try {
-      // Use wslpath to convert Windows paths to WSL paths
       const result = execFileSync('wslpath', ['-u', windowsPath], {
         encoding: 'utf8',
         stdio: ['pipe', 'pipe', 'ignore'], // wslpath writes "wslpath: <errortext>" to stderr
@@ -50,7 +43,7 @@ export class WindowsToWSLConverter implements IDEPathConverter {
     } catch {
       // If wslpath fails, fall back to manual conversion
       return windowsPath
-        .replace(/\\/g, '/') // Convert backslashes to forward slashes
+        .replace(/\\/g, '/')
         .replace(/^([A-Z]):/i, (_, letter) => `/mnt/${letter.toLowerCase()}`)
     }
   }
@@ -59,7 +52,6 @@ export class WindowsToWSLConverter implements IDEPathConverter {
     if (!wslPath) return wslPath
 
     try {
-      // Use wslpath to convert WSL paths to Windows paths
       const result = execFileSync('wslpath', ['-w', wslPath], {
         encoding: 'utf8',
         stdio: ['pipe', 'pipe', 'ignore'], // wslpath writes "wslpath: <errortext>" to stderr

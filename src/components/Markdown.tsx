@@ -13,7 +13,6 @@ import { MarkdownTable } from './MarkdownTable.js'
 
 type Props = {
   children: string
-  /** When true, render all text content as dim */
   dimColor?: boolean
 }
 
@@ -172,8 +171,8 @@ export function StreamingMarkdown({
   'use no memo'
   configureMarked()
 
-  // Strip before boundary tracking so it matches <Markdown>'s stripping
-  // (line 29). When a closing tag arrives, stripped(N+1) is not a prefix
+  // Strip before boundary tracking so it matches <Markdown>'s stripping.
+  // When a closing tag arrives, stripped(N+1) is not a prefix
   // of stripped(N), but the startsWith reset below handles that with a
   // one-time re-lex on the smaller stripped string.
   const stripped = stripPromptXMLTags(children)

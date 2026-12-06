@@ -45,10 +45,6 @@ function getFilePathFromInput(
   }
 }
 
-/**
- * Extract file type from tool input.
- * Returns the detected session file type or null.
- */
 function getSessionFileTypeFromInput(
   toolName: string,
   toolInput: unknown,
@@ -64,9 +60,6 @@ function getSessionFileTypeFromInput(
   }
 }
 
-/**
- * PostToolUse callback to log session file access events.
- */
 async function handleSessionFileAccess(
   input: HookInput,
   _toolUseID: string | null,
@@ -82,7 +75,6 @@ async function handleSessionFileAccess(
   const subagentName = getSubagentLogName()
   const subagentProps = subagentName ? { subagent_name: subagentName } : {}
 
-  // Memdir access tracking
   const filePath = getFilePathFromInput(input.tool_name, input.tool_input)
   if (filePath && isAutoMemFile(filePath)) {
     switch (input.tool_name) {
@@ -95,7 +87,6 @@ async function handleSessionFileAccess(
     }
   }
 
-  // Team memory access tracking
   if (filePath && teamMemPaths.isTeamMemFile(filePath)) {
     switch (input.tool_name) {
       case FILE_READ_TOOL_NAME:

@@ -63,7 +63,6 @@ function LimitBar({
     return null
   }
 
-  // Calculate usage percentage
   const usedText = `${Math.floor(utilization)}% used`
 
   let subtext: string | undefined

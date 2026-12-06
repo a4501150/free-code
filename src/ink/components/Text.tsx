@@ -13,24 +13,12 @@ type BaseProps = {
    */
   readonly backgroundColor?: Color
 
-  /**
-   * Make the text italic.
-   */
   readonly italic?: boolean
 
-  /**
-   * Make the text underlined.
-   */
   readonly underline?: boolean
 
-  /**
-   * Make the text crossed with a line.
-   */
   readonly strikethrough?: boolean
 
-  /**
-   * Inverse background and foreground colors.
-   */
   readonly inverse?: boolean
 
   /**
@@ -105,9 +93,6 @@ const memoizedStylesForWrap: Record<NonNullable<Styles['textWrap']>, Styles> = {
   },
 } as const
 
-/**
- * This component can display text, and change its style to make it colorful, bold, underline, italic or strikethrough.
- */
 export default function Text({
   color,
   backgroundColor,
@@ -124,7 +109,6 @@ export default function Text({
     return null
   }
 
-  // Build textStyles object with only the properties that are set
   const textStyles: TextStyles = {
     ...(color && { color }),
     ...(backgroundColor && { backgroundColor }),

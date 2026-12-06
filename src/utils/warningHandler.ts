@@ -61,7 +61,6 @@ export function initializeWarningHandler(): void {
     process.removeAllListeners('warning')
   }
 
-  // Create and store our warning handler
   warningHandler = (warning: Error) => {
     try {
       const warningKey = `${warning.name}: ${warning.message.slice(0, 50)}`
@@ -82,7 +81,6 @@ export function initializeWarningHandler(): void {
       // Always log to Statsig for monitoring
       // Include full details for ant users only, since they may contain code or filepaths
 
-      // In debug mode, show all warnings with context
       if (isEnvTruthy(process.env.CLAUDE_DEBUG)) {
         const prefix = isInternal ? '[Internal Warning]' : '[Warning]'
         logForDebugging(`${prefix} ${warning.toString()}`, { level: 'warn' })
@@ -93,6 +91,5 @@ export function initializeWarningHandler(): void {
     }
   }
 
-  // Install the warning handler
   process.on('warning', warningHandler)
 }

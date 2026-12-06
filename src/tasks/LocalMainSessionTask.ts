@@ -49,9 +49,6 @@ export type LocalMainSessionTaskState = LocalAgentTaskState & {
   agentType: 'main-session'
 }
 
-/**
- * Default agent definition for main session tasks when no agent is specified.
- */
 const DEFAULT_MAIN_SESSION_AGENT: CustomAgentDefinition = {
   agentType: 'main-session',
   whenToUse: 'Main session query',
@@ -114,7 +111,6 @@ export function registerMainSessionTask(
     })
   })
 
-  // Use provided agent definition or default
   const selectedAgent = mainThreadAgentDefinition ?? DEFAULT_MAIN_SESSION_AGENT
 
   // Create task state - already backgrounded since this is called when user backgrounds
@@ -142,7 +138,6 @@ export function registerMainSessionTask(
   )
   registerTask(taskState, setAppState)
 
-  // Verify task was registered by checking state
   setAppState(prev => {
     const hasTask = taskId in prev.tasks
     logForDebugging(
@@ -171,7 +166,6 @@ export function completeMainSessionTask(
       return task
     }
 
-    // Track if task was backgrounded (for notification decision)
     wasBackgrounded = task.isBackgrounded ?? true
     toolUseId = task.toolUseId
 
@@ -250,9 +244,6 @@ function enqueueMainSessionNotification(
   enqueuePendingNotification({ value: message, mode: 'task-notification' })
 }
 
-/**
- * Check if a task is a main session task (vs a regular agent task).
- */
 export function isMainSessionTask(
   task: unknown,
 ): task is LocalMainSessionTaskState {
@@ -270,7 +261,6 @@ export function isMainSessionTask(
   )
 }
 
-// Max recent activities to keep for display
 const MAX_RECENT_ACTIVITIES = 5
 
 type ToolActivity = {

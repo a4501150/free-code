@@ -27,10 +27,10 @@ export function clearAllPluginCaches(): void {
   clearPluginAgentCache()
   clearPluginHookCache()
   // Prune hooks from plugins no longer in the enabled set so uninstalled/
-  // disabled plugins stop firing immediately (gh-36995). Prune-only: hooks
+  // disabled plugins stop firing immediately. Prune-only: hooks
   // from newly-enabled plugins are NOT added here — they wait for
   // /reload-plugins like commands/agents/MCP do. Fire-and-forget: old hooks
-  // stay valid until the prune completes (preserves gh-29767). No-op when
+  // stay valid until the prune completes. No-op when
   // STATE.registeredHooks is empty (test/preload.ts beforeEach clears it via
   // resetStateForTests before reaching here).
   pruneRemovedPluginHooks().catch(e => logError(e))

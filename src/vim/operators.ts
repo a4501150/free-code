@@ -1,9 +1,3 @@
-/**
- * Vim Operator Functions
- *
- * Pure functions for executing vim operators (delete, change, yank, etc.)
- */
-
 import { Cursor } from '../utils/Cursor.js'
 import { firstGrapheme, lastGrapheme } from '../utils/intl.js'
 import { countCharInString } from '../utils/stringUtils.js'
@@ -20,9 +14,6 @@ import type {
   TextObjScope,
 } from './types.js'
 
-/**
- * Context for operator execution.
- */
 export type OperatorContext = {
   cursor: Cursor
   text: string
@@ -36,9 +27,6 @@ export type OperatorContext = {
   recordChange: (change: RecordedChange) => void
 }
 
-/**
- * Execute an operator with a simple motion.
- */
 export function executeOperatorMotion(
   op: Operator,
   motion: string,
@@ -53,9 +41,6 @@ export function executeOperatorMotion(
   ctx.recordChange({ type: 'operator', op, motion, count })
 }
 
-/**
- * Execute an operator with a find motion.
- */
 export function executeOperatorFind(
   op: Operator,
   findType: FindType,
@@ -74,9 +59,6 @@ export function executeOperatorFind(
   ctx.recordChange({ type: 'operatorFind', op, find: findType, char, count })
 }
 
-/**
- * Execute an operator with a text object.
- */
 export function executeOperatorTextObj(
   op: Operator,
   scope: TextObjScope,
@@ -96,9 +78,6 @@ export function executeOperatorTextObj(
   ctx.recordChange({ type: 'operatorTextObj', op, objType, scope, count })
 }
 
-/**
- * Execute a line operation (dd, cc, yy).
- */
 export function executeLineOp(
   op: Operator,
   count: number,
@@ -148,12 +127,10 @@ export function executeLineOp(
     )
     ctx.setOffset(Math.min(deleteStart, maxOff))
   } else if (op === 'change') {
-    // For single line, just clear it
     if (lines.length === 1) {
       ctx.setText('')
       ctx.enterInsert(0)
     } else {
-      // Delete all affected lines, replace with single empty line, enter insert
       const beforeLines = lines.slice(0, currentLine)
       const afterLines = lines.slice(currentLine + linesToAffect)
       const newText = [...beforeLines, '', ...afterLines].join('\n')
@@ -165,9 +142,6 @@ export function executeLineOp(
   ctx.recordChange({ type: 'operator', op, motion: op[0]!, count })
 }
 
-/**
- * Execute delete character (x command).
- */
 export function executeX(count: number, ctx: OperatorContext): void {
   const from = ctx.cursor.offset
 
@@ -193,9 +167,6 @@ export function executeX(count: number, ctx: OperatorContext): void {
   ctx.recordChange({ type: 'x', count })
 }
 
-/**
- * Execute replace character (r command).
- */
 export function executeReplace(
   char: string,
   count: number,
@@ -216,9 +187,6 @@ export function executeReplace(
   ctx.recordChange({ type: 'replace', char, count })
 }
 
-/**
- * Execute toggle case (~ command).
- */
 export function executeToggleCase(count: number, ctx: OperatorContext): void {
   const startOffset = ctx.cursor.offset
 
@@ -252,9 +220,6 @@ export function executeToggleCase(count: number, ctx: OperatorContext): void {
   ctx.recordChange({ type: 'toggleCase', count })
 }
 
-/**
- * Execute join lines (J command).
- */
 export function executeJoin(count: number, ctx: OperatorContext): void {
   const text = ctx.text
   const lines = text.split('\n')
@@ -288,9 +253,6 @@ export function executeJoin(count: number, ctx: OperatorContext): void {
   ctx.recordChange({ type: 'join', count })
 }
 
-/**
- * Execute paste (p/P command).
- */
 export function executePaste(
   after: boolean,
   count: number,
@@ -342,9 +304,6 @@ export function executePaste(
   }
 }
 
-/**
- * Execute indent (>> command).
- */
 export function executeIndent(
   dir: '>' | '<',
   count: number,
@@ -354,7 +313,7 @@ export function executeIndent(
   const lines = text.split('\n')
   const { line: currentLine } = ctx.cursor.getPosition()
   const linesToAffect = Math.min(count, lines.length - currentLine)
-  const indent = '  ' // Two spaces
+  const indent = '  '
 
   for (let i = 0; i < linesToAffect; i++) {
     const lineIdx = currentLine + i
@@ -391,9 +350,6 @@ export function executeIndent(
   ctx.recordChange({ type: 'indent', dir, count })
 }
 
-/**
- * Execute open line (o/O command).
- */
 export function executeOpenLine(
   direction: 'above' | 'below',
   ctx: OperatorContext,
@@ -415,13 +371,6 @@ export function executeOpenLine(
   ctx.recordChange({ type: 'openLine', direction })
 }
 
-// ============================================================================
-// Internal Helpers
-// ============================================================================
-
-/**
- * Calculate the offset of a line's start position.
- */
 function getLineStartOffset(lines: string[], lineIndex: number): number {
   return lines.slice(0, lineIndex).join('\n').length + (lineIndex > 0 ? 1 : 0)
 }

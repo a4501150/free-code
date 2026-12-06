@@ -1,16 +1,7 @@
 /**
- * Overlay tracking for Escape key coordination.
- *
- * This solves the problem of escape key handling when overlays (like Select with onCancel)
- * are open. The CancelRequestHandler needs to know when an overlay is active so it doesn't
- * cancel requests when the user just wants to dismiss the overlay.
- *
- * Usage:
- * 1. Call useRegisterOverlay() in any overlay component to automatically register it
- * 2. Call useIsOverlayActive() to check if any overlay is currently active
- *
- * The hook automatically registers on mount and unregisters on unmount,
- * so no manual cleanup or state management is needed.
+ * Overlay tracking for Escape key coordination: CancelRequestHandler must not
+ * cancel requests while an overlay (e.g. Select with onCancel) is open.
+ * Overlays call useRegisterOverlay(); readers call useIsOverlayActive().
  */
 import { useContext, useEffect, useLayoutEffect } from 'react'
 import instances from '../ink/instances.js'
@@ -23,16 +14,8 @@ const NON_MODAL_OVERLAYS = new Set(['autocomplete'])
  * Hook to register a component as an active overlay.
  * Automatically registers on mount and unregisters on unmount.
  *
- * @param id - Unique identifier for this overlay (e.g., 'select', 'multi-select')
- * @param enabled - Whether to register (default: true). Use this to conditionally register
- *                  based on component props, e.g., only register when onCancel is provided.
- *
- * @example
- * // Conditional registration based on whether cancel is supported
- * function useSelectInput({ state }) {
- *   useRegisterOverlay('select', !!state.onCancel)
- *   // ...
- * }
+ * @param enabled - Use to conditionally register based on component props,
+ *                  e.g., only register when onCancel is provided.
  */
 export function useRegisterOverlay(id: string, enabled = true): void {
   // Use context directly so this is a no-op when rendered outside AppStateProvider
@@ -83,32 +66,16 @@ export function useRegisterOverlay(id: string, enabled = true): void {
 }
 
 /**
- * Hook to check if any overlay is currently active.
- * This is reactive - the component will re-render when the overlay state changes.
- *
- * @returns true if any overlay is currently active
- *
- * @example
- * function CancelRequestHandler() {
- *   const isOverlayActive = useIsOverlayActive()
- *   const isActive = !isOverlayActive && canCancelRunningTask
- *   useKeybinding('chat:cancel', handleCancel, { isActive })
- * }
+ * Hook to check if any overlay is currently active. Reactive — the component
+ * re-renders when the overlay state changes.
  */
 export function useIsOverlayActive(): boolean {
   return useAppState(s => s.activeOverlays.size > 0)
 }
 
 /**
- * Hook to check if any modal overlay is currently active.
- * Modal overlays are overlays that should capture all input (like Select dialogs).
- * Non-modal overlays (like autocomplete) don't disable TextInput focus.
- *
- * @returns true if any modal overlay is currently active
- *
- * @example
- * // Use for TextInput focus - allows typing during autocomplete
- * focus: !isSearchingHistory && !isModalOverlayActive
+ * Hook to check if any modal overlay is currently active. Non-modal overlays
+ * (see NON_MODAL_OVERLAYS) don't disable TextInput focus.
  */
 export function useIsModalOverlayActive(): boolean {
   return useAppState(s => {

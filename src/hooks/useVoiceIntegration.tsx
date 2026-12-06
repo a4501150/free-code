@@ -36,14 +36,10 @@ const MODIFIER_FIRST_PRESS_FALLBACK_MS = 2000
 // could be normal typing. Modifier combos activate on the first press.
 const HOLD_THRESHOLD = 5
 
-// Number of rapid key events to start showing warmup feedback.
 const WARMUP_THRESHOLD = 2
 
-// Match a KeyboardEvent against a ParsedKeystroke. Replaces the legacy
-// matchesKeystroke(input, Key, ...) path which assumed useInput's raw
-// `input` arg — KeyboardEvent.key holds normalized names (e.g. 'space',
-// 'f9') that getKeyName() didn't handle, so modifier combos and f-keys
-// silently failed to match after the onKeyDown migration (#23524).
+// KeyboardEvent.key holds normalized names (e.g. 'space', 'f9'); raw-input
+// matching silently failed on modifier combos and f-keys.
 function matchesKeyboardEvent(
   e: KeyboardEvent,
   target: ParsedKeystroke,
@@ -90,9 +86,7 @@ type UseVoiceIntegrationArgs = {
 type InterimRange = { start: number; end: number }
 
 type StripOpts = {
-  // Which char to strip (the configured hold key). Defaults to space.
   char?: string
-  // Capture the voice prefix/suffix anchor at the stripped position.
   anchor?: boolean
   // Minimum trailing count to leave behind — prevents stripping the
   // intentional warmup chars when defensively cleaning up leaks.
@@ -100,9 +94,7 @@ type StripOpts = {
 }
 
 type UseVoiceIntegrationResult = {
-  // Returns the number of trailing chars remaining after stripping.
   stripTrailing: (maxStrip: number, opts?: StripOpts) => number
-  // Undo the gap space and reset anchor refs after a failed voice activation.
   resetAnchor: () => void
   handleKeyEvent: (fallbackMs?: number) => void
   interimRange: InterimRange | null
@@ -238,9 +230,6 @@ export function useVoiceIntegration({
     }
   }, [voiceState, inputValueRef, insertTextRef])
 
-  // Live-update the prompt input with the interim transcript as voice
-  // transcribes speech. The prefix (user-typed text before the cursor) is
-  // preserved and the transcript is inserted between prefix and suffix.
   useEffect(() => {
     if (voicePrefixRef.current === null) return
     const prefix = voicePrefixRef.current
@@ -263,7 +252,6 @@ export function useVoiceIntegration({
     const trailingSpace = needsTrailingSpace ? ' ' : ''
     const newValue =
       prefix + leadingSpace + voiceInterimTranscript + trailingSpace + suffix
-    // Position cursor after the transcribed text (before suffix)
     const cursorPos =
       prefix.length + leadingSpace.length + voiceInterimTranscript.length
     if (insertTextRef.current) {
@@ -277,7 +265,6 @@ export function useVoiceIntegration({
   const handleVoiceTranscript = useCallback(
     (text: string) => {
       const prefix = voicePrefixRef.current
-      // No voice anchor — voice was reset (or never started). Nothing to do.
       if (prefix === null) return
       const suffix = voiceSuffixRef.current
       // Submit race: finishRecording() → user presses Enter (input cleared)
@@ -294,7 +281,6 @@ export function useVoiceIntegration({
       const leadingSpace = needsSpace ? ' ' : ''
       const trailingSpace = needsTrailingSpace ? ' ' : ''
       const newInput = prefix + leadingSpace + text + trailingSpace + suffix
-      // Position cursor after the transcribed text (before suffix)
       const cursorPos = prefix.length + leadingSpace.length + text.length
       if (insertTextRef.current) {
         insertTextRef.current.setInputWithCursor(newInput, cursorPos)
@@ -324,8 +310,6 @@ export function useVoiceIntegration({
     focusMode: false,
   })
 
-  // Compute the character range of interim (not-yet-finalized) transcript
-  // text in the input value, so the UI can dim it.
   const interimRange = useMemo((): InterimRange | null => {
     if (voicePrefixRef.current === null) return null
     if (voiceInterimTranscript.length === 0) return null
@@ -409,7 +393,6 @@ export function useVoiceKeybindingHandler({
       if (binding.action === 'voice:pushToTalk') {
         result = ks
       } else if (result !== null && keystrokesEqual(ks, result)) {
-        // A later binding overrides this chord (null unbind or reassignment)
         result = null
       }
     }
@@ -473,7 +456,7 @@ export function useVoiceKeybindingHandler({
     if (!voiceEnabled) return
 
     // PromptInput is not a valid transcript target — let the hold key
-    // flow through instead of swallowing it into stale refs (#33556).
+    // flow through instead of swallowing it into stale refs.
     // Two distinct unmount/unfocus paths (both needed):
     //   - !isActive: local-jsx command hid PromptInput (shouldHidePromptInput)
     //     without registering an overlay — e.g. /install-github-app,
@@ -541,8 +524,7 @@ export function useVoiceKeybindingHandler({
     // Non-hold recording (focus-mode) or processing is active.
     // Modifier combos must not re-activate: stripTrailing(0,{anchor:true})
     // would overwrite voicePrefixRef with interim text and duplicate the
-    // transcript on the next interim update. Pre-#22144, a single tap
-    // hit the warmup else-branch (swallow only). Bare chars flow through
+    // transcript on the next interim update. Bare chars flow through
     // unconditionally — user may be typing during focus-recording.
     if (currentVoiceState !== 'idle') {
       if (bareChar === null) e.stopImmediatePropagation()
@@ -624,7 +606,6 @@ export function useVoiceKeybindingHandler({
       charsInInputRef.current += repeatCount
     }
 
-    // Show warmup feedback once we detect a hold pattern
     if (rapidCountRef.current >= WARMUP_THRESHOLD) {
       setVoiceState(prev => {
         if (prev.voiceWarmingUp) return prev
@@ -655,10 +636,10 @@ export function useVoiceKeybindingHandler({
 
   // handleKeyDown is consumed by the REPL via PromptKeyDownContext — it
   // runs on the prompt container's onKeyDown, BEFORE the text input's
-  // useInput listener. stopImmediatePropagation() here now consumes the
-  // key outright: App suppresses the input emit, so held chars can't leak
-  // into the prompt (no stop-forwarding bridge needed anymore) and the
-  // defensive stripTrailing calls in handleKeyDown are belt-and-braces.
+  // useInput listener. stopImmediatePropagation() consumes the key
+  // outright: App suppresses the input emit, so held chars can't leak
+  // into the prompt and the defensive stripTrailing calls in
+  // handleKeyDown are belt-and-braces.
 
   return { handleKeyDown }
 }

@@ -142,7 +142,6 @@ export function TranscriptSearchBar({
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []) // mount-only: bar opens once per /
   // Gate the query effect on warm completion. setHighlight stays instant
   // (screen-space overlay, no indexing). setSearchQuery (the scan) waits.
@@ -151,7 +150,6 @@ export function TranscriptSearchBar({
     if (!warmDone) return
     jumpRef.current?.setSearchQuery(query)
     setHighlight(query)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, warmDone])
   const off = cursorOffset
   const cursorChar = off < query.length ? query[off] : ' '

@@ -58,7 +58,6 @@ export function analyzeContext(messages: Message[]): TokenStats {
     if (typeof content === 'string') {
       const tokens = countTokens(content)
       stats.total += tokens
-      // Check if this is a local command output
       if (msg.type === 'user' && content.includes('local-command-stdout')) {
         stats.localCommandOutputs += tokens
       } else {
@@ -79,7 +78,6 @@ export function analyzeContext(messages: Message[]): TokenStats {
     }
   })
 
-  // Calculate duplicate file reads
   fileReadStats.forEach((data, path) => {
     if (data.count > 1) {
       const averageTokensPerRead = Math.floor(data.totalTokens / data.count)
@@ -111,7 +109,6 @@ function processBlock(
 
   switch (block.type) {
     case 'text':
-      // Check if this is a local command output
       if (
         message.type === 'user' &&
         'text' in block &&
@@ -131,7 +128,6 @@ function processBlock(
         increment(stats.toolRequests, toolName, tokens)
         toolIds.set(block.id, toolName)
 
-        // Track Read tool file paths
         if (
           toolName === 'Read' &&
           'input' in block &&
@@ -153,7 +149,6 @@ function processBlock(
         const toolName = toolIds.get(block.tool_use_id) || 'unknown'
         increment(stats.toolResults, toolName, tokens)
 
-        // Track file read tokens
         if (toolName === 'Read') {
           const path = readToolPaths.get(block.tool_use_id)
           if (path) {
@@ -183,7 +178,6 @@ function processBlock(
     case 'bash_code_execution_tool_result':
     case 'text_editor_code_execution_tool_result':
     case 'compaction':
-      // Don't care about these for now..
       stats['other'] += tokens
       break
   }
@@ -254,14 +248,12 @@ export function tokenStatsToStatsigMetrics(
       (toolResultTotal / stats.total) * 100,
     )
 
-    // Add individual tool request percentages
     stats.toolRequests.forEach((tokens, tool) => {
       metrics[`tool_request_${tool}_percent`] = Math.round(
         (tokens / stats.total) * 100,
       )
     })
 
-    // Add individual tool result percentages
     stats.toolResults.forEach((tokens, tool) => {
       metrics[`tool_result_${tool}_percent`] = Math.round(
         (tokens / stats.total) * 100,

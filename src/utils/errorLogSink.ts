@@ -24,16 +24,10 @@ import { jsonStringify } from './slowOperations.js'
 
 const DATE = dateToFilename(new Date())
 
-/**
- * Gets the path to the errors log file.
- */
 export function getErrorsPath(): string {
   return join(CACHE_PATHS.errors(), DATE + '.jsonl')
 }
 
-/**
- * Gets the path to MCP logs for a server.
- */
 export function getMCPLogsPath(serverName: string): string {
   return join(CACHE_PATHS.mcpLogs(serverName), DATE + '.jsonl')
 }
@@ -91,12 +85,10 @@ function getLogWriter(path: string): JsonlWriter {
       // sync IO: called from sync context
       writeFn: (content: string) => {
         try {
-          // Happy-path: directory already exists
           getFsImplementation().appendFileSync(path, content)
         } catch {
           // If any error occurs, assume it was due to missing directory
           getFsImplementation().mkdirSync(dir)
-          // Retry appending
           getFsImplementation().appendFileSync(path, content)
         }
       },
@@ -147,9 +139,6 @@ function extractServerMessage(data: unknown): string | undefined {
   return undefined
 }
 
-/**
- * Implementation for logError - writes error to debug log and file.
- */
 function logErrorImpl(error: Error): void {
   const errorStr = error.stack || error.message
 
@@ -174,9 +163,6 @@ function logErrorImpl(error: Error): void {
   })
 }
 
-/**
- * Implementation for logMCPError - writes MCP error to debug log and file.
- */
 function logMCPErrorImpl(serverName: string, error: unknown): void {
   // Not themed, to avoid having to pipe theme all the way down
   logForDebugging(`MCP server "${serverName}" ${error}`, { level: 'error' })
@@ -195,9 +181,6 @@ function logMCPErrorImpl(serverName: string, error: unknown): void {
   getLogWriter(logFile).write(errorInfo)
 }
 
-/**
- * Implementation for logMCPDebug - writes MCP debug message to log file.
- */
 function logMCPDebugImpl(serverName: string, message: string): void {
   logForDebugging(`MCP server "${serverName}": ${message}`)
 

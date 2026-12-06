@@ -71,7 +71,6 @@ function AttachmentMessageContent({
   showInjectedContext,
 }: Props): React.ReactNode {
   const bg = useSelectedMessageBg()
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
   switch (attachment.type) {
     case 'directory':
       return (

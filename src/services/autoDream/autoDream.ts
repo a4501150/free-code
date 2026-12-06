@@ -105,7 +105,6 @@ export function initAutoDream(): void {
     const force = isForced()
     if (!force && !isGateOpen()) return
 
-    // --- Time gate ---
     let lastAt: number
     try {
       lastAt = await readLastConsolidatedAt()
@@ -118,7 +117,6 @@ export function initAutoDream(): void {
     const hoursSince = (Date.now() - lastAt) / 3_600_000
     if (!force && hoursSince < cfg.minHours) return
 
-    // --- Scan throttle ---
     const sinceScanMs = Date.now() - lastSessionScanAt
     if (!force && sinceScanMs < SESSION_SCAN_INTERVAL_MS) {
       logForDebugging(
@@ -128,7 +126,6 @@ export function initAutoDream(): void {
     }
     lastSessionScanAt = Date.now()
 
-    // --- Session gate ---
     let sessionIds: string[]
     try {
       sessionIds = await listSessionsTouchedSince(lastAt)

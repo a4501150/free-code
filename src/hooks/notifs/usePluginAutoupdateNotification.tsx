@@ -6,14 +6,13 @@ import { logForDebugging } from '../../utils/debug.js'
 import { onPluginsAutoUpdated } from '../../utils/plugins/pluginAutoupdate.js'
 
 /**
- * Hook that displays a notification when plugins have been auto-updated.
- * The notification tells the user to run /reload-plugins to apply the updates.
+ * The notification tells the user to run /reload-plugins to apply the
+ * updates.
  */
 export function usePluginAutoupdateNotification(): void {
   const { addNotification } = useNotifications()
   const [updatedPlugins, setUpdatedPlugins] = useState<string[]>([])
 
-  // Register for autoupdate notifications
   useEffect(() => {
     const unsubscribe = onPluginsAutoUpdated(plugins => {
       logForDebugging(
@@ -25,7 +24,6 @@ export function usePluginAutoupdateNotification(): void {
     return unsubscribe
   }, [])
 
-  // Show notification when plugins are updated
   useEffect(() => {
     if (updatedPlugins.length === 0) {
       return

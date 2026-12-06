@@ -37,8 +37,8 @@ export type FileHistoryBackup = {
 }
 
 export type FileHistorySnapshot = {
-  messageId: UUID // The associated message ID for this snapshot
-  trackedFileBackups: Record<string, FileHistoryBackup> // Map of file paths to backup versions
+  messageId: UUID
+  trackedFileBackups: Record<string, FileHistoryBackup>
   timestamp: Date
 }
 
@@ -183,9 +183,6 @@ export async function fileHistoryTrackEdit(
   })
 }
 
-/**
- * Adds a snapshot in the file history and backs up any modified tracked files.
- */
 export async function fileHistoryMakeSnapshot(
   updateFileHistoryState: (
     updater: (prev: FileHistoryState) => FileHistoryState,
@@ -221,7 +218,6 @@ export async function fileHistoryMakeSnapshot(
             mostRecentSnapshot.trackedFileBackups[trackingPath]
           const nextVersion = latestBackup ? latestBackup.version + 1 : 1
 
-          // Stat the file once; ENOENT means the tracked file was deleted.
           let fileStats: Stats | undefined
           try {
             fileStats = await stat(filePath)
@@ -231,7 +227,7 @@ export async function fileHistoryMakeSnapshot(
 
           if (!fileStats) {
             trackedFileBackups[trackingPath] = {
-              backupFileName: null, // Use null to denote missing tracked file
+              backupFileName: null,
               version: nextVersion,
               backupTime: new Date(),
             }
@@ -241,7 +237,6 @@ export async function fileHistoryMakeSnapshot(
             return
           }
 
-          // File exists - check if it needs to be backed up
           if (
             latestBackup &&
             latestBackup.backupFileName !== null &&
@@ -251,12 +246,10 @@ export async function fileHistoryMakeSnapshot(
               fileStats,
             ))
           ) {
-            // File hasn't been modified since the latest version, reuse it
             trackedFileBackups[trackingPath] = latestBackup
             return
           }
 
-          // File is newer than the latest backup, create a new backup
           trackedFileBackups[trackingPath] = await createBackup(
             filePath,
             nextVersion,
@@ -302,7 +295,6 @@ export async function fileHistoryMakeSnapshot(
 
       void notifyVscodeSnapshotFilesUpdated(state, updatedState).catch(logError)
 
-      // Record the file history snapshot to session storage for resume support
       void recordFileHistorySnapshot(
         messageId,
         newSnapshot,
@@ -323,9 +315,6 @@ export async function fileHistoryMakeSnapshot(
   })
 }
 
-/**
- * Rewinds the file system to a previous snapshot.
- */
 export async function fileHistoryRewind(
   updateFileHistoryState: (
     updater: (prev: FileHistoryState) => FileHistoryState,
@@ -377,10 +366,6 @@ export function fileHistoryCanRestore(
   return state.snapshots.some(snapshot => snapshot.messageId === messageId)
 }
 
-/**
- * Computes diff stats for a file snapshot by counting the number of files that would be changed
- * if reverting to that snapshot.
- */
 export async function fileHistoryGetDiffStats(
   state: FileHistoryState,
   messageId: UUID,
@@ -408,7 +393,6 @@ export async function fileHistoryGetDiffStats(
           : getBackupFileNameFirstVersion(trackingPath, state)
 
         if (backupFileName === undefined) {
-          // Error resolving the backup, so don't touch the file
           logError(
             new Error('FileHistory: Error finding the backup file to apply'),
           )
@@ -513,7 +497,6 @@ async function applySnapshot(
         : getBackupFileNameFirstVersion(trackingPath, state)
 
       if (backupFileName === undefined) {
-        // Error resolving the backup, so don't touch the file
         logError(
           new Error('FileHistory: Error finding the backup file to apply'),
         )
@@ -521,14 +504,12 @@ async function applySnapshot(
       }
 
       if (backupFileName === null) {
-        // File did not exist at the target version; delete it if present.
         try {
           await unlink(filePath)
           logForDebugging(`FileHistory: [Rewind] Deleted ${filePath}`)
           filesChanged.push(filePath)
         } catch (e: unknown) {
           if (!isENOENT(e)) throw e
-          // Already absent; nothing to do.
         }
         continue
       }
@@ -591,25 +572,18 @@ export async function checkOriginFileChanged(
   })
 }
 
-/**
- * Shared stat/content comparison logic for sync and async change checks.
- * Returns true if the file has changed relative to the backup.
- */
 function compareStatsAndContent<T extends boolean | Promise<boolean>>(
   originalStats: Stats | null,
   backupStats: Stats | null,
   compareContent: () => T,
 ): T | boolean {
-  // One exists, one missing -> changed
   if ((originalStats === null) !== (backupStats === null)) {
     return true
   }
-  // Both missing -> no change
   if (originalStats === null || backupStats === null) {
     return false
   }
 
-  // Check file stats like permission and file size
   if (
     originalStats.mode !== backupStats.mode ||
     originalStats.size !== backupStats.size
@@ -629,9 +603,6 @@ function compareStatsAndContent<T extends boolean | Promise<boolean>>(
   return compareContent()
 }
 
-/**
- * Computes the number of lines changed in the diff.
- */
 async function computeDiffStatsForFile(
   originalFile: string,
   backupFileName?: string,
@@ -659,7 +630,6 @@ async function computeDiffStatsForFile(
 
     filesChanged.push(originalFile)
 
-    // Compute the diff
     const changes = diffLines(originalContent ?? '', backupContent ?? '')
     changes.forEach(c => {
       if (c.added) {
@@ -740,7 +710,6 @@ async function createBackup(
     await copyFile(filePath, backupPath)
   }
 
-  // Preserve file permissions on the backup.
   await chmod(backupPath, srcStats.mode)
 
   return {
@@ -775,7 +744,6 @@ async function restoreBackup(
     throw e
   }
 
-  // Lazy mkdir: 99% of calls hit the fast path (destination dir exists).
   try {
     await copyFile(backupPath, filePath)
   } catch (e: unknown) {
@@ -784,7 +752,6 @@ async function restoreBackup(
     await copyFile(backupPath, filePath)
   }
 
-  // Restore the file permissions
   await chmod(filePath, backupStats.mode)
 }
 
@@ -803,13 +770,10 @@ function getBackupFileNameFirstVersion(
   for (const snapshot of state.snapshots) {
     const backup = snapshot.trackedFileBackups[trackingPath]
     if (backup !== undefined && backup.version === 1) {
-      // This can be either a file name or null, with null meaning the file
-      // did not exist in the first version.
       return backup.backupFileName
     }
   }
 
-  // The undefined means there was an error resolving the first version.
   return undefined
 }
 
@@ -834,9 +798,6 @@ function maybeExpandFilePath(filePath: string): string {
   return join(getOriginalCwd(), filePath)
 }
 
-/**
- * Restores file history snapshot state for a given log option.
- */
 export function fileHistoryRestoreStateFromLog(
   fileHistorySnapshots: FileHistorySnapshot[],
   onUpdateState: (newState: FileHistoryState) => void,
@@ -847,7 +808,6 @@ export function fileHistoryRestoreStateFromLog(
   // Make a copy of the snapshots as we migrate from absolute path to
   // shortened relative tracking path.
   const snapshots: FileHistorySnapshot[] = []
-  // Rebuild the tracked files from the snapshots
   const trackedFiles = new Set<string>()
   for (const snapshot of fileHistorySnapshots) {
     const trackedFileBackups: Record<string, FileHistoryBackup> = {}
@@ -868,9 +828,6 @@ export function fileHistoryRestoreStateFromLog(
   })
 }
 
-/**
- * Copy file history snapshots for a given log option.
- */
 export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
   if (!fileHistoryEnabled()) {
     return
@@ -909,8 +866,6 @@ export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
     )
     await mkdir(newBackupDir, { recursive: true })
 
-    // Migrate all backup files from the previous session to current session.
-    // Process all snapshots in parallel; within each snapshot, links also run in parallel.
     let failedSnapshots = 0
     await Promise.allSettled(
       fileHistorySnapshots.map(async snapshot => {
@@ -932,7 +887,6 @@ export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
             } catch (e: unknown) {
               const code = getErrnoCode(e)
               if (code === 'EEXIST') {
-                // Already migrated, skip
                 return
               }
               if (code === 'ENOENT') {
@@ -948,7 +902,6 @@ export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
                   `FileHistory: Error hard linking backup file from previous session`,
                 ),
               )
-              // Fallback to copy if hard link fails
               try {
                 await copyFile(oldBackupPath, newBackupPath)
               } catch (copyErr) {
@@ -1012,7 +965,6 @@ async function notifyVscodeSnapshotFilesUpdated(
     const oldBackup = oldSnapshot?.trackedFileBackups[trackingPath]
     const newBackup = newSnapshot.trackedFileBackups[trackingPath]
 
-    // Skip if both backups reference the same version (no change)
     if (
       oldBackup?.backupFileName === newBackup?.backupFileName &&
       oldBackup?.version === newBackup?.version
@@ -1020,14 +972,12 @@ async function notifyVscodeSnapshotFilesUpdated(
       continue
     }
 
-    // Get old content from the previous backup
     let oldContent: string | null = null
     if (oldBackup?.backupFileName) {
       const backupPath = resolveBackupPath(oldBackup.backupFileName)
       oldContent = await readFileAsyncOrNull(backupPath)
     }
 
-    // Get new content from the new backup or current file
     let newContent: string | null = null
     if (newBackup?.backupFileName) {
       const backupPath = resolveBackupPath(newBackup.backupFileName)
@@ -1035,7 +985,6 @@ async function notifyVscodeSnapshotFilesUpdated(
     }
     // If newBackup?.backupFileName === null, the file was deleted; newContent stays null.
 
-    // Only notify if content actually changed
     if (oldContent !== newContent) {
       notifyVscodeFileUpdated(filePath, oldContent, newContent)
     }

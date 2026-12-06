@@ -9,6 +9,7 @@ import type { SystemPrompt } from '../systemPromptType.js'
 
 // Generic context for REPL hooks (both post-sampling and stop hooks)
 export type REPLHookContext = {
+  messages: Message[]
   systemPrompt: SystemPrompt
   userContext: { [k: string]: string }
   systemContext: { [k: string]: string }

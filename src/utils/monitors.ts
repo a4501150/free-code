@@ -9,10 +9,8 @@
  * model stops the task (BackgroundTaskStop), when the process exits, or
  * when the CLI exits.
  *
- * Ported from Snipe (vibes/Snipe src/core/monitors.ts), adapted to
- * free-code: notices ride the unified command queue instead of being
- * injected into session turn-building, and spawn/kill are injectable for
- * hermetic unit tests (no mock.module — unit tests share one process).
+ * spawn/kill are injectable for hermetic unit tests (no mock.module —
+ * unit tests share one process).
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import * as readline from 'node:readline'
@@ -25,13 +23,11 @@ export interface Monitor {
   id: string
   /** Human-readable label supplied by the model. */
   label: string
-  /** The command being watched. */
   command: string
   /** Subagent that armed the monitor; undefined = main thread. Notices for
    *  this monitor are queued with this agentId so the query.ts drain gate
    *  routes them to the right conversation. */
   agentId?: AgentId
-  /** Current status. */
   status: 'running' | 'stopped' | 'exited' | 'error'
   /** Exit code when status is 'exited' or 'error'. */
   exitCode?: number
@@ -39,17 +35,13 @@ export interface Monitor {
   output: string[]
   /** Output produced since the last notice. */
   newOutput: string[]
-  /** Whether the monitor has un-notified output for the next notice. */
   hasUnnotifiedOutput: boolean
   /** Max notification cadence for this monitor in ms (per-monitor debounce
    *  window). Undefined = manager default (DEBOUNCE_MS). Terminal
    *  transitions bypass the window and flush immediately. */
   notifyIntervalMs?: number
-  /** Timestamp the monitor was started. */
   startedAt: number
-  /** Timestamp the monitor stopped (exited or killed). */
   endedAt?: number
-  /** Underlying child process. */
   child?: ChildProcess
 }
 
@@ -103,7 +95,6 @@ export class MonitorManager {
    *  DEBOUNCE_MS) to avoid flooding on high-output commands; terminal
    *  transitions flush immediately. */
   private _onOutput?: () => void
-  /** Per-monitor pending debounce timers, keyed by monitor id. */
   private _debounceTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly _debounceMs: number
   /** Per-line hook fired synchronously for every appended line (real stream
@@ -160,17 +151,14 @@ export class MonitorManager {
     }
   }
 
-  /** Set the callback fired (debounced) when monitor output arrives. */
   onOutput(cb: (() => void) | undefined): void {
     this._onOutput = cb
   }
 
-  /** Set the per-line output hook. */
   onLine(cb: ((monitor: Monitor, line: string) => void) | undefined): void {
     this._onLine = cb
   }
 
-  /** Set the status-transition hook. */
   onStatusChange(cb: ((monitor: Monitor) => void) | undefined): void {
     this._onStatusChange = cb
   }
@@ -367,12 +355,10 @@ export class MonitorManager {
     return true
   }
 
-  /** Get a monitor by id. */
   get(id: string): Monitor | undefined {
     return this._monitors.get(id)
   }
 
-  /** List all monitors. */
   list(): Monitor[] {
     return Array.from(this._monitors.values())
   }
@@ -404,7 +390,6 @@ export class MonitorManager {
     return result
   }
 
-  /** Whether any monitor has un-notified output. */
   hasUnnotifiedOutput(): boolean {
     for (const monitor of this._monitors.values()) {
       if (monitor.hasUnnotifiedOutput) return true
@@ -435,7 +420,6 @@ export class MonitorManager {
     this._lastTriggeredLine.clear()
   }
 
-  /** Number of active (running) monitors. */
   get activeCount(): number {
     let count = 0
     for (const monitor of this._monitors.values()) {

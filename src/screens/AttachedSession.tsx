@@ -276,10 +276,6 @@ export function AttachedSession({
   )
 }
 
-// ---------------------------------------------------------------------------
-// Transcript item rendering
-// ---------------------------------------------------------------------------
-
 const MAX_DISPLAY_LINES = 20
 
 function truncateText(text: string | undefined): string {
@@ -383,10 +379,6 @@ function TranscriptItemRow({
   }
 }
 
-// ---------------------------------------------------------------------------
-// Status bar
-// ---------------------------------------------------------------------------
-
 function AttachedStatusBar({
   meta,
 }: {
@@ -413,10 +405,6 @@ function AttachedStatusBar({
     </Box>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Permission overlay
-// ---------------------------------------------------------------------------
 
 function AttachedPermissionOverlay({
   permission,

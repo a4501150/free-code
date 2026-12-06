@@ -81,10 +81,6 @@ export type MemoryDiagnostics = {
   ccVersion: string
 }
 
-/**
- * Capture memory diagnostics.
- * This helps identify if the leak is in V8 heap (captured) or native memory (not captured).
- */
 export async function captureMemoryDiagnostics(
   trigger: 'manual' | 'auto-1.5GB',
   dumpNumber = 0,
@@ -98,9 +94,7 @@ export async function captureMemoryDiagnostics(
   let heapSpaceStats: HeapSpaceInfo[] | undefined
   try {
     heapSpaceStats = getHeapSpaceStatistics()
-  } catch {
-    // Not available in Bun runtime
-  }
+  } catch {}
 
   // Get active handles/requests count (these are internal APIs but stable)
   const activeHandles = (
@@ -110,7 +104,6 @@ export async function captureMemoryDiagnostics(
     process as unknown as { _getActiveRequests: () => unknown[] }
   )._getActiveRequests().length
 
-  // Try to count open file descriptors (Linux/macOS)
   let openFileDescriptors: number | undefined
   try {
     openFileDescriptors = (await readdir('/proc/self/fd')).length
@@ -118,7 +111,6 @@ export async function captureMemoryDiagnostics(
     // Not on Linux - try macOS approach would require lsof, skip for now
   }
 
-  // Try to read Linux smaps_rollup for detailed memory breakdown
   let smapsRollup: string | undefined
   try {
     smapsRollup = await readFile('/proc/self/smaps_rollup', 'utf8')
@@ -126,12 +118,10 @@ export async function captureMemoryDiagnostics(
     // Not on Linux or no access - this is fine
   }
 
-  // Calculate native memory (RSS - heap) and growth rate
   const nativeMemory = usage.rss - usage.heapUsed
   const bytesPerSecond = uptimeSeconds > 0 ? usage.rss / uptimeSeconds : 0
   const mbPerHour = (bytesPerSecond * 3600) / (1024 * 1024)
 
-  // Identify potential leaks
   const potentialLeaks: string[] = []
   if (heapStats.number_of_detached_contexts > 0) {
     potentialLeaks.push(
@@ -246,7 +236,6 @@ export async function performHeapDump(
     const heapPath = join(dumpDir, heapFilename)
     const diagPath = join(dumpDir, diagFilename)
 
-    // Write diagnostics first (cheap, unlikely to fail)
     await writeFile(diagPath, jsonStringify(diagnostics, null, 2), {
       mode: 0o600,
     })

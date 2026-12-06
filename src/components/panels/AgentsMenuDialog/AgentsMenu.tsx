@@ -82,7 +82,6 @@ export function AgentsMenu({
   const { allAgents, activeAgents: agents } = agentDefinitions
   const [changes, setChanges] = useState<string[]>([])
 
-  // Get MCP tools from app state and merge with local tools
   const mergedTools = useMergedTools(tools, mcpTools, toolPermissionContext)
 
   useExitOnCtrlCDWithKeybindings()
@@ -118,7 +117,6 @@ export function AgentsMenu({
           ...prev,
           `Deleted agent: ${chalk.bold(agent.agentType)}`,
         ])
-        // Go back to the agents list after deletion
         setModeState({ mode: 'list-agents', source: 'all' })
       } catch (error) {
         logError(toError(error))
@@ -127,7 +125,6 @@ export function AgentsMenu({
     [onAgentDeleted],
   )
 
-  // Render based on mode
   switch (modeState.mode) {
     case 'list-agents': {
       const agentsToShow =
@@ -142,7 +139,6 @@ export function AgentsMenu({
             ]
           : agentsBySource[modeState.source]
 
-      // Resolve overrides and filter to the agents we want to show
       const allResolved = resolveAgentOverrides(agentsToShow, agents)
       const resolvedAgents: ResolvedAgent[] = allResolved
 
@@ -187,7 +183,6 @@ export function AgentsMenu({
       )
 
     case 'agent-menu': {
-      // Always use fresh agent data
       const freshAgent = allAgents.find(
         a =>
           a.agentType === modeState.agent.agentType &&
@@ -265,7 +260,6 @@ export function AgentsMenu({
     }
 
     case 'view-agent': {
-      // Always use fresh agent data from allAgents
       const freshAgent = allAgents.find(
         a =>
           a.agentType === modeState.agent.agentType &&
@@ -353,7 +347,6 @@ export function AgentsMenu({
     }
 
     case 'edit-agent': {
-      // Always use fresh agent data
       const freshAgent = allAgents.find(
         a =>
           a.agentType === modeState.agent.agentType &&

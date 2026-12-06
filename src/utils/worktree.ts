@@ -1289,6 +1289,7 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     if (arg === '-w' || arg === '--worktree') {
       const next = args[i + 1]
       if (next && !next.startsWith('-')) {
+        i++
       }
       continue
     }
@@ -1297,6 +1298,7 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
   }
 
   // Get tmux prefix for user guidance
+  let tmuxPrefix = 'C-b'
   const prefixResult = spawnSync('tmux', ['show-options', '-g', 'prefix'], {
     encoding: 'utf-8',
   })
@@ -1370,6 +1372,7 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
         'tmux',
         [
           'new-session',
+          '-d',
           '-s',
           tmuxSessionName,
           '-c',
@@ -1389,10 +1392,12 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     const tmuxArgs = [
       ...tmuxGlobalArgs,
       'new-session',
+      '-A',
       '-s',
       tmuxSessionName,
       '-c',
       worktreeDir,
+      '--',
       process.execPath,
       ...newArgs,
     ]

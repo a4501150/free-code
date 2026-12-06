@@ -25,12 +25,10 @@ export type ParsedSlashCommand = {
 export function parseSlashCommand(input: string): ParsedSlashCommand | null {
   const trimmedInput = input.trim()
 
-  // Check if input starts with '/'
   if (!trimmedInput.startsWith('/')) {
     return null
   }
 
-  // Remove the leading '/' and split by spaces
   const withoutSlash = trimmedInput.slice(1)
   const words = withoutSlash.split(' ')
 
@@ -49,7 +47,6 @@ export function parseSlashCommand(input: string): ParsedSlashCommand | null {
     argsStartIndex = 2
   }
 
-  // Extract arguments (everything after command name)
   const args = words.slice(argsStartIndex).join(' ')
 
   return {

@@ -179,13 +179,11 @@ export async function buildMemoryDiagnostics(): Promise<Diagnostic[]> {
 export function buildSettingSourcesProperties(): Property[] {
   const enabledSources = getEnabledSettingSources()
 
-  // Filter to only sources that actually have settings loaded
   const sourcesWithSettings = enabledSources.filter(source => {
     const settings = getSettingsForSource(source)
     return settings !== null && Object.keys(settings).length > 0
   })
 
-  // Map internal names to user-friendly names
   const sourceNames = sourcesWithSettings.map(source =>
     getSettingSourceDisplayNameCapitalized(source),
   )
@@ -263,7 +261,6 @@ export function buildAPIProviderProperties(): Property[] {
     })
   }
 
-  // Show all configured providers
   if (allProviders.size > 1) {
     const providerNames = [...allProviders.entries()].map(([name, config]) => {
       const typeLabel: Record<string, string> = {

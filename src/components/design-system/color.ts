@@ -24,7 +24,6 @@ export function color(
     ) {
       return colorize(text, c, type)
     }
-    // Theme key lookup
     return colorize(text, getTheme(theme)[c as keyof Theme], type)
   }
 }

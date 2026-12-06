@@ -242,10 +242,6 @@ export const AUTO_MODE_ATTACHMENT_CONFIG = {
   FULL_REMINDER_EVERY_N_ATTACHMENTS: 5,
 } as const
 
-// Defaults raised — the previous 200-line / 4KB caps were calibrated for a
-// much smaller context era and silently dropped most CLAUDE.md files.
-// Truncation is still possible via `maxMemoryFileLines` /
-// `maxMemoryFileBytes` in freecode.json for users who want aggressive caps.
 const MAX_MEMORY_LINES_DEFAULT = 5000
 const MAX_MEMORY_BYTES_DEFAULT = 100_000
 
@@ -276,9 +272,6 @@ export type FileAttachment = {
   type: 'file'
   filename: string
   content: FileReadToolOutput
-  /**
-   * Whether the file was truncated due to size limits
-   */
   truncated?: boolean
   /** Path relative to CWD at creation time, for stable display */
   displayPath: string
@@ -304,9 +297,6 @@ export type AlreadyReadFileAttachment = {
   type: 'already_read_file'
   filename: string
   content: FileReadToolOutput
-  /**
-   * Whether the file was truncated due to size limits
-   */
   truncated?: boolean
   /** Path relative to CWD at creation time, for stable display */
   displayPath: string
@@ -431,16 +421,10 @@ export type HookNonBlockingErrorAttachment = {
 }
 
 export type Attachment =
-  /**
-   * User at-mentioned the file
-   */
   | FileAttachment
   | CompactFileReferenceAttachment
   | PDFReferenceAttachment
   | AlreadyReadFileAttachment
-  /**
-   * An at-mentioned file was edited
-   */
   | {
       type: 'edited_text_file'
       filename: string
@@ -486,13 +470,11 @@ export type Attachment =
         content: string
         mtimeMs: number
         /**
-         * Pre-computed header string (age + path prefix).  Computed once
-         * at attachment-creation time so the rendered bytes are stable
-         * across turns — recomputing memoryAge(mtimeMs) at render time
-         * calls Date.now(), so "saved 3 days ago" becomes "saved 4 days
-         * ago" across turns → different bytes → prompt cache bust.
-         * Optional for backward compat with resumed sessions; render
-         * path falls back to recomputing if missing.
+         * Pre-computed at attachment-creation time so rendered bytes stay
+         * stable across turns — recomputing memoryAge(mtimeMs) at render
+         * time calls Date.now(), so "saved 3 days ago" becomes "saved 4
+         * days ago" → different bytes → prompt cache bust. Optional for
+         * resumed sessions; render path falls back to recomputing.
          */
         header?: string
         /**
@@ -527,9 +509,7 @@ export type Attachment =
       imagePasteIds?: number[]
       /** Original queue mode — 'prompt' for user messages, 'task-notification' for system events */
       commandMode?: string
-      /** Provenance carried from QueuedCommand so mid-turn drains preserve it */
       origin?: MessageOrigin
-      /** Carried from QueuedCommand.isMeta — distinguishes human-typed from system-injected */
       isMeta?: boolean
     }
   | {
@@ -544,11 +524,10 @@ export type Attachment =
       planFilePath: string
       planExists: boolean
       /**
-       * Snapshotted at attachment creation time so re-rendering this
-       * attachment on later turns doesn't drift when subscription tier or
-       * project config changes mid-session — drift would bust the prompt
-       * cache prefix. Optional for backwards compatibility with attachments
-       * loaded from older transcripts; render path falls back to live values.
+       * Snapshotted at attachment creation time — live subscription-tier or
+       * project-config changes mid-session would drift the rendered bytes
+       * and bust the prompt cache prefix. Absent on older transcripts;
+       * render path falls back to live values.
        */
       renderContext?: PlanModeRenderContext
     }
@@ -667,7 +646,6 @@ export type Attachment =
     }
   | {
       type: 'user_context_delta'
-      /** Absent on pre-domain attachments read from old transcripts. */
       domain?: UserContextDomain
       replacements: Array<{ key: string; value: string }>
       removals: string[]
@@ -677,9 +655,6 @@ export type Attachment =
       level: 'high'
     }
   | {
-      // The lazily-exposed built-ins deferred to the catalog; MCP servers
-      // ride mcp_tools_delta. ToolSearch-era rows sharing this tag lack
-      // `builtins` and render inert.
       type: 'deferred_tools_delta'
       generation: number
       /** Catalog snapshot at announce time; scanned back to diff changes. */
@@ -701,7 +676,6 @@ export type Attachment =
       addedTypes: string[]
       addedLines: string[]
       removedTypes: string[]
-      /** True when this is the first announcement in the conversation */
       isInitial: boolean
     }
   | {
@@ -712,18 +686,15 @@ export type Attachment =
     }
   | {
       type: 'session_guidance'
-      /** Fully rendered block; replaced wholesale when tool gating changes. */
       text: string
     }
   | {
       type: 'git_instructions'
-      /** Fully rendered commit/PR block; multi-line syntax follows the
-       * shell tools in the pool. */
+      /** Multi-line syntax follows the shell tools in the pool. */
       text: string
     }
   | {
       type: 'assistant_mode'
-      /** Fully rendered block (autonomy, brief, memory policy). */
       text: string
     }
   | {
@@ -744,7 +715,6 @@ export type Attachment =
       species: string
     }
 
-/** Handle for a keystroke-time prefetch of the input-scoped attachment trio. */
 export type UserInputAttachmentPrefetch = {
   input: string
   promise: Promise<Attachment[]>
@@ -801,17 +771,6 @@ function computeUserInputAttachments(
   ]).then(results => results.flat() as Attachment[])
 }
 
-/**
- * Starts (debounced) the keystroke-time prefetch of the input-scoped
- * attachment trio so submit-time getAttachments() consumes settled work
- * instead of paying first-read latency inside the turn. Called from
- * PromptInput onChange; consumed by processUserInput via
- * takeUserInputAttachmentPrefetch(). Settle-and-poll like
- * startRelevantMemoryPrefetch, but a single-slot registry keyed on the
- * draft text instead of a handle threaded through query.ts — the draft
- * itself is the cache key, and stale drafts are aborted on the next
- * keystroke.
- */
 export function startUserInputAttachmentPrefetch(
   input: string,
   getToolUseContext: (
@@ -823,9 +782,6 @@ export function startUserInputAttachmentPrefetch(
   messages: Message[],
   mainLoopModel: string,
 ): void {
-  // Slash drafts compute attachments inside getMessagesForSlashCommand, and
-  // every member of the trio fires only on '@' tokens — skip (and expire any
-  // stale prefetch) for everything else.
   if (
     input.startsWith('/') ||
     !input.includes('@') ||
@@ -856,11 +812,6 @@ export function startUserInputAttachmentPrefetch(
   }, USER_INPUT_PREFETCH_DEBOUNCE_MS)
 }
 
-/**
- * Consumes the keystroke prefetch for the exact submitted draft. Returns
- * undefined (after expiring any stored handle) when the draft changed —
- * the caller then computes fresh, exactly like the pre-prefetch path.
- */
 export function takeUserInputAttachmentPrefetch(
   input: string,
 ): UserInputAttachmentPrefetch | undefined {
@@ -877,11 +828,6 @@ export function takeUserInputAttachmentPrefetch(
   return handle
 }
 
-/**
- * Generates attachments in response to the submitted user message (and for
- * slash-command prompts). The input-scoped group is prefetched at keystroke
- * time — see startUserInputAttachmentPrefetch.
- */
 export async function getAttachments(
   input: string | null,
   toolUseContext: ToolUseContext,
@@ -908,10 +854,6 @@ export async function getAttachments(
 
   const isMainThread = !toolUseContext.agentId
 
-  // Attachments which are added in response to on user input. The REPL
-  // prefetched this group while the user typed; consume the settled work
-  // when the draft matches, and compute inline otherwise (slash prompts,
-  // -p mode, drafts that changed since the prefetch fired).
   const prefetched = input ? options?.precomputedUserInput : undefined
   if (prefetched && toolUseContext.nestedMemoryAttachmentTriggers) {
     // The prefetch ran against its own detached context; carry the files it
@@ -998,7 +940,6 @@ export async function getAttachments(
     ),
     maybe('changed_files', () => getChangedFiles(context)),
     maybe('nested_memory', () => getNestedMemoryAttachments(context)),
-    // relevant_memories moved to async prefetch (startRelevantMemoryPrefetch)
     maybe('dynamic_skill', () => getDynamicSkillAttachments(context)),
     maybe('skill_listing', () => getSkillListingAttachments(context)),
     // Guidance rides LAST in the group: with the session-context insert
@@ -1076,7 +1017,6 @@ export async function getAttachments(
       ]
     : []
 
-  // Process thread and main thread attachments in parallel (no dependencies between them)
   const [threadAttachmentResults, mainThreadAttachmentResults] =
     await Promise.all([
       Promise.all(allThreadAttachments),
@@ -1084,7 +1024,6 @@ export async function getAttachments(
     ])
 
   clearTimeout(timeoutId)
-  // Defensive: a getter leaking [undefined] crashes .map(a => a.type) below.
   const merged: Attachment[] = [
     ...userAttachmentResults.flat(),
     ...threadAttachmentResults.flat(),
@@ -1098,7 +1037,6 @@ async function maybe<A>(label: string, f: () => Promise<A[]>): Promise<A[]> {
     return await f()
   } catch (e) {
     logError(e)
-    // For Ant users, log the full error to help with debugging
     logAntError(`Attachment error in ${label}`, e)
 
     return []
@@ -1113,7 +1051,6 @@ export async function getQueuedCommandAttachments(
   if (!queuedCommands) {
     return []
   }
-  // Include both 'prompt' and 'task-notification' commands as attachments.
   // While a query is active the queue processor cannot run, so this mid-turn
   // gate is the only drain — skipping it would strand notifications in the
   // queue for the rest of the turn.
@@ -1128,7 +1065,6 @@ export async function getQueuedCommandAttachments(
         | Array<DomainUserContentBlock>
         | Array<DomainUserContentBlock> = _.value
       if (imageBlocks.length > 0) {
-        // Build content block array with text + images so the model sees them
         const textValue =
           typeof _.value === 'string'
             ? _.value
@@ -1241,18 +1177,14 @@ function getPlanModeAttachmentTurnCount(messages: Message[]): {
   return { turnCount: turnsSinceLastAttachment, foundPlanModeAttachment }
 }
 
-/**
- * Count plan_mode attachments since the last plan_mode_exit (or from start if no exit).
- * This ensures the full/sparse cycle resets when re-entering plan mode.
- */
+/** Ensures the full/sparse cycle resets when re-entering plan mode. */
 function countPlanModeAttachmentsSinceLastExit(messages: Message[]): number {
   let count = 0
-  // Iterate backwards - if we hit a plan_mode_exit, stop counting
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]
     if (message?.type === 'attachment') {
       if (message.attachment.type === 'plan_mode_exit') {
-        break // Stop counting at the last exit
+        break
       }
       if (message.attachment.type === 'plan_mode') {
         count++
@@ -1272,12 +1204,9 @@ async function getPlanModeAttachments(
     return []
   }
 
-  // Check if we should attach based on turn count (except for first turn)
   if (messages && messages.length > 0) {
     const { turnCount, foundPlanModeAttachment } =
       getPlanModeAttachmentTurnCount(messages)
-    // Only throttle if we've already sent a plan_mode attachment before
-    // On first turn in plan mode, always attach
     if (
       foundPlanModeAttachment &&
       turnCount < PLAN_MODE_ATTACHMENT_CONFIG.TURNS_BETWEEN_ATTACHMENTS
@@ -1291,13 +1220,11 @@ async function getPlanModeAttachments(
 
   const attachments: Attachment[] = []
 
-  // Check for re-entry: flag is set AND plan file exists
   if (hasExitedPlanModeInSession() && existingPlan !== null) {
     attachments.push({ type: 'plan_mode_reentry', planFilePath })
-    setHasExitedPlanMode(false) // Clear flag - one-time guidance
+    setHasExitedPlanMode(false)
   }
 
-  // Determine if this should be a full or sparse reminder
   // Full reminder on 1st, 6th, 11th... (every Nth attachment)
   const attachmentCount =
     countPlanModeAttachmentsSinceLastExit(messages ?? []) + 1
@@ -1308,7 +1235,6 @@ async function getPlanModeAttachments(
       ? 'full'
       : 'sparse'
 
-  // Always add the main plan_mode attachment
   attachments.push({
     type: 'plan_mode',
     reminderType,
@@ -1321,15 +1247,10 @@ async function getPlanModeAttachments(
   return attachments
 }
 
-/**
- * Returns a plan_mode_exit attachment if we just exited plan mode.
- * This is a one-time notification to tell the model it's no longer in plan mode.
- */
 export async function getPlanModeExitAttachment(
   messages: Message[] | undefined,
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
-  // Only trigger if the flag is set (we just exited plan mode)
   if (!needsPlanModeExitAttachment()) {
     return []
   }
@@ -1340,7 +1261,6 @@ export async function getPlanModeExitAttachment(
     return []
   }
 
-  // Clear the flag - this is a one-time notification
   setNeedsPlanModeExitAttachment(false)
 
   // Stateless-scan gate: announce the exit only when the transcript actually
@@ -1355,10 +1275,6 @@ export async function getPlanModeExitAttachment(
   const planFilePath = getPlanFilePath(toolUseContext.agentId)
   const planExists = getPlan(toolUseContext.agentId) !== null
 
-  // Note: skill discovery does NOT fire on plan exit. By the time the plan is
-  // written, it's too late — the model should have had relevant skills WHILE
-  // planning. The user_message signal already fires on the request that
-  // triggers planning ("plan how to deploy this"), which is the right moment.
   return [{ type: 'plan_mode_exit', planFilePath, planExists }]
 }
 
@@ -1373,8 +1289,7 @@ function getAutoModeAttachmentTurnCount(messages: Message[]): {
   // Count HUMAN turns (non-meta, non-tool-result user messages), not assistant
   // messages — the tool loop in query.ts calls getAttachmentMessages on every
   // tool round, so a single human turn with 100 tool calls would fire ~20
-  // reminders if we counted assistant messages. Auto mode's target use case is
-  // long agentic sessions, where this accumulated 60-105× per session.
+  // reminders if we counted assistant messages.
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]
 
@@ -1402,10 +1317,7 @@ function getAutoModeAttachmentTurnCount(messages: Message[]): {
   return { turnCount: turnsSinceLastAttachment, foundAutoModeAttachment }
 }
 
-/**
- * Count auto_mode attachments since the last auto_mode_exit (or from start if no exit).
- * This ensures the full/sparse cycle resets when re-entering auto mode.
- */
+/** Ensures the full/sparse cycle resets when re-entering auto mode. */
 function countAutoModeAttachmentsSinceLastExit(messages: Message[]): number {
   let count = 0
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -1438,12 +1350,9 @@ async function getAutoModeAttachments(
     return []
   }
 
-  // Check if we should attach based on turn count (except for first turn)
   if (messages && messages.length > 0) {
     const { turnCount, foundAutoModeAttachment } =
       getAutoModeAttachmentTurnCount(messages)
-    // Only throttle if we've already sent an auto_mode attachment before
-    // On first turn in auto mode, always attach
     if (
       foundAutoModeAttachment &&
       turnCount < AUTO_MODE_ATTACHMENT_CONFIG.TURNS_BETWEEN_ATTACHMENTS
@@ -1452,7 +1361,6 @@ async function getAutoModeAttachments(
     }
   }
 
-  // Determine if this should be a full or sparse reminder
   const attachmentCount =
     countAutoModeAttachmentsSinceLastExit(messages ?? []) + 1
   const reminderType: 'full' | 'sparse' =
@@ -1465,10 +1373,6 @@ async function getAutoModeAttachments(
   return [{ type: 'auto_mode', reminderType }]
 }
 
-/**
- * Returns an auto_mode_exit attachment if we just exited auto mode.
- * This is a one-time notification to tell the model it's no longer in auto mode.
- */
 export async function getAutoModeExitAttachment(
   messages: Message[] | undefined,
   toolUseContext: ToolUseContext,
@@ -1512,8 +1416,6 @@ export async function getAutoModeExitAttachment(
  * keep the stale date — clearing that cache would regenerate the prefix
  * and turn the entire conversation into cache_creation on the next turn
  * (~920K effective tokens per midnight crossing per overnight session).
- *
- * Exported for testing — regression guard for the cache-clear removal.
  */
 export function getDateChangeAttachments(
   messages: Message[] | undefined,
@@ -1536,7 +1438,6 @@ export function getDateChangeAttachments(
   }
 
   if (lastDate === null) {
-    // First turn — just record, no attachment needed
     setLastEmittedDate(currentDate)
     return []
   }
@@ -1566,9 +1467,7 @@ function getUltrathinkEffortAttachment(input: string | null): Attachment[] {
 }
 
 type CatalogDeltas = {
-  /** Lazily-exposed built-ins deferred to the catalog. */
   deferred: Attachment[]
-  /** MCP servers deferred to the catalog. */
   mcp: Attachment[]
 }
 
@@ -1763,13 +1662,9 @@ async function computeToolCatalogDeltas(
 /** Catalog directory overrides for the delta pipeline (tests; production
  * always uses the derived user/project paths). */
 type CatalogWriteOpts = {
-  /** Test override for the user-level catalog dir. */
   catalogDir?: string
-  /** Test override for the user-level state file. */
   statePath?: string
-  /** Test override for the project catalog dir. */
   projectCatalogDir?: string
-  /** Test override for the project state file. */
   projectStatePath?: string
 }
 
@@ -1851,9 +1746,7 @@ export function getSessionGuidanceAttachment(
 /**
  * Subagent run-mechanics carrier: how the strict end_turn model, owned
  * background tasks and parent messaging work — the pieces a worker cannot
- * infer from its tool list, and which live agents have already missed (a
- * port agent started a build, said "I'll wait for the build to complete"
- * and called FinishRun, killing the build). Shares the session_guidance
+ * infer from its tool list. Shares the session_guidance
  * attachment type with the main-thread getter: the two never coexist in one
  * transcript (this one is agentId-gated, that one main-thread-gated), and
  * a fork inheriting the parent's main-thread guidance triggers the
@@ -2072,10 +1965,10 @@ export async function getAssistantContextFileAttachments(
  * in this conversation (reconstructed from prior agent_listing_delta
  * attachments). Returns [] if nothing changed or the gate is off.
  *
- * The agent list was embedded in AgentTool's description, causing ~10.2% of
- * fleet cache_creation: MCP async connect, /reload-plugins, or
- * permission-mode change → description changes → full tool-schema cache bust.
- * Moving the list here keeps the tool description static.
+ * The list rides this carrier, not AgentTool's description: MCP async
+ * connect, /reload-plugins, or permission-mode change would change the
+ * description → full tool-schema cache bust (measured ~10.2% of fleet
+ * cache_creation).
  *
  * Exported for compact.ts — re-announces the full set after compaction eats
  * prior deltas.
@@ -2113,7 +2006,6 @@ export function getAgentListingDeltaAttachment(
     filtered = filtered.filter(a => allowedAgentTypes.includes(a.agentType))
   }
 
-  // Reconstruct announced set from prior deltas in the transcript.
   const announced = new Set<string>()
   for (const msg of messages ?? []) {
     if (msg.type !== 'attachment') continue
@@ -2170,7 +2062,6 @@ function userContextKeyOwnedBy(
 export type UserContextSnapshotView = {
   renderedContent: string
   entries: Array<{ key: string; value: string }>
-  /** undefined on a pre-domain merged snapshot. */
   domain: UserContextDomain | undefined
 }
 
@@ -2185,7 +2076,6 @@ export type UserContextScan = {
   announced: Map<string, string>
 }
 
-/** One transcript pass serves every domain's snapshot and diff lookups. */
 export function scanUserContextAttachments(
   messages: readonly Message[],
 ): UserContextScan {
@@ -2226,10 +2116,7 @@ export function scanUserContextAttachments(
   }
 }
 
-/**
- * Convert a context object to ordered entries array.
- * currentDate is excluded because date_change handles it.
- */
+/** currentDate is excluded because date_change handles it. */
 export function contextToOrderedEntries(context: {
   [k: string]: string
 }): Array<{ key: string; value: string }> {
@@ -2271,8 +2158,7 @@ export function getMcpInstructionsDeltaAttachment(
   tools: Tools,
   messages: Message[] | undefined,
 ): Attachment[] {
-  // Scope to servers whose tools this thread actually has, mirroring the
-  // exposure scoping the removed system-prompt section had. A server that
+  // Scope to servers whose tools this thread actually has. A server that
   // loses its tools reads as disconnected: its instructions stop applying.
   const exposedServers = new Set(
     tools.flatMap(tool => (tool.mcpInfo ? [tool.mcpInfo.serverName] : [])),
@@ -2336,25 +2222,18 @@ async function getSelectedLinesFromIDE(
 }
 
 /**
- * Computes the directories to process for nested memory file loading.
- * Returns two lists:
+ * Returns two lists, both ordered from parent to child:
  * - nestedDirs: Directories between CWD and targetPath (processed for CLAUDE.md + all rules)
  * - cwdLevelDirs: Directories from root to CWD (processed for conditional rules only)
- *
- * @param targetPath The target file path
- * @param originalCwd The original current working directory
- * @returns Object with nestedDirs and cwdLevelDirs arrays, both ordered from parent to child
  */
 export function getDirectoriesToProcess(
   targetPath: string,
   originalCwd: string,
 ): { nestedDirs: string[]; cwdLevelDirs: string[] } {
-  // Build list of directories from original CWD to targetPath's directory
   const targetDir = dirname(resolve(targetPath))
   const nestedDirs: string[] = []
   let currentDir = targetDir
 
-  // Walk up from target directory to original CWD
   while (currentDir !== originalCwd && currentDir !== parse(currentDir).root) {
     if (currentDir.startsWith(originalCwd)) {
       nestedDirs.push(currentDir)
@@ -2362,10 +2241,8 @@ export function getDirectoriesToProcess(
     currentDir = dirname(currentDir)
   }
 
-  // Reverse to get order from CWD down to target
   nestedDirs.reverse()
 
-  // Build list of directories from root to CWD (for conditional rules only)
   const cwdLevelDirs: string[] = []
   currentDir = originalCwd
 
@@ -2374,26 +2251,17 @@ export function getDirectoriesToProcess(
     currentDir = dirname(currentDir)
   }
 
-  // Reverse to get order from root to CWD
   cwdLevelDirs.reverse()
 
   return { nestedDirs, cwdLevelDirs }
 }
 
-/**
- * Converts memory files to attachments, filtering out already-loaded files.
- *
- * @param memoryFiles The memory files to convert
- * @param toolUseContext The tool use context (for tracking loaded files)
- * @returns Array of nested memory attachments
- */
 function isInstructionsMemoryType(
   type: MemoryFileInfo['type'],
 ): type is InstructionsMemoryType {
   return type === 'User' || type === 'Project' || type === 'Local'
 }
 
-/** Exported for testing — regression guard for LRU-eviction re-injection. */
 export function memoryFilesToAttachments(
   memoryFiles: MemoryFileInfo[],
   toolUseContext: ToolUseContext,
@@ -2436,7 +2304,6 @@ export function memoryFilesToAttachments(
         isPartialView: memoryFile.contentDiffersFromDisk,
       })
 
-      // Fire InstructionsLoaded hook for audit/observability (fire-and-forget)
       if (shouldFireHook && isInstructionsMemoryType(memoryFile.type)) {
         const loadReason = memoryFile.globs
           ? 'path_glob_match'
@@ -2461,19 +2328,10 @@ export function memoryFilesToAttachments(
 }
 
 /**
- * Loads nested memory files for a given file path and returns them as attachments.
- * This function performs directory traversal to find CLAUDE.md files and conditional rules
- * that apply to the target file path.
- *
  * Processing order (must be preserved):
  * 1. User conditional rules matching targetPath
  * 2. Nested directories (CWD → target): CLAUDE.md + unconditional + conditional rules
  * 3. CWD-level directories (root → CWD): conditional rules only
- *
- * @param filePath The file path to get nested memory files for
- * @param toolUseContext The tool use context
- * @param appState The app state containing tool permission context
- * @returns Array of nested memory attachments
  */
 async function getNestedMemoryAttachmentsForFile(
   filePath: string,
@@ -2483,7 +2341,6 @@ async function getNestedMemoryAttachmentsForFile(
   const attachments: Attachment[] = []
 
   try {
-    // Early return if path is not in allowed working path
     if (!pathInAllowedWorkingPath(filePath, appState.toolPermissionContext)) {
       return attachments
     }
@@ -2491,20 +2348,16 @@ async function getNestedMemoryAttachmentsForFile(
     const processedPaths = new Set<string>()
     const originalCwd = getOriginalCwd()
 
-    // Phase 1: Process User conditional rules
     const userRules = await getUserConditionalRules(filePath, processedPaths)
     attachments.push(
       ...memoryFilesToAttachments(userRules, toolUseContext, filePath),
     )
 
-    // Phase 2: Get directories to process
     const { nestedDirs, cwdLevelDirs } = getDirectoriesToProcess(
       filePath,
       originalCwd,
     )
 
-    // Phase 3: Process nested directories (CWD → target)
-    // Each directory gets: CLAUDE.md + unconditional rules + conditional rules
     for (const dir of nestedDirs) {
       const memoryFiles = await getMemoryFilesForNestedDirectory(
         dir,
@@ -2516,8 +2369,6 @@ async function getNestedMemoryAttachmentsForFile(
       )
     }
 
-    // Phase 4: Process CWD-level directories (root → CWD)
-    // Only conditional rules (unconditional rules are already loaded eagerly)
     for (const dir of cwdLevelDirs) {
       const conditionalRules = await getConditionalRulesForCwdLevelDirectory(
         dir,
@@ -2548,14 +2399,12 @@ async function getOpenedFileFromIDE(
     return []
   }
 
-  // Get nested memory files
   const nestedMemoryAttachments = await getNestedMemoryAttachmentsForFile(
     ideSelection.filePath,
     toolUseContext,
     appState,
   )
 
-  // Return nested memory attachments followed by the opened file attachment
   return [
     ...nestedMemoryAttachments,
     {
@@ -2585,7 +2434,6 @@ async function processAtMentionedFiles(
           return null
         }
 
-        // Check if it's a directory
         try {
           const stats = await stat(absoluteFilename)
           if (stats.isDirectory()) {
@@ -2613,9 +2461,7 @@ async function processAtMentionedFiles(
               return null
             }
           }
-        } catch {
-          // If stat fails, continue with file logic
-        }
+        } catch {}
 
         return await generateFileAttachment(
           absoluteFilename,
@@ -2679,13 +2525,11 @@ async function processMcpResourceAttachments(
           return null
         }
 
-        // Find the MCP client
         const client = mcpClients.find(c => c.name === serverName)
         if (!client || client.type !== 'connected') {
           return null
         }
 
-        // Find the resource in available resources to get its metadata
         const serverResources =
           toolUseContext.options.mcpResources?.[serverName] || []
         const resourceInfo = serverResources.find(r => r.uri === uri)
@@ -2735,7 +2579,6 @@ export async function getChangedFiles(
 
       const normalizedPath = expandPath(filePath)
 
-      // Check if file has a deny rule configured
       if (isFileReadDenied(normalizedPath, appState.toolPermissionContext)) {
         return null
       }
@@ -2752,7 +2595,6 @@ export async function getChangedFiles(
           limit: fileState.limit,
         }
 
-        // Validate file path is valid
         const isValid = await FileReadTool.validateInput(
           fileInput,
           toolUseContext,
@@ -2762,7 +2604,6 @@ export async function getChangedFiles(
         }
 
         const result = await FileReadTool.call(fileInput, toolUseContext)
-        // Extract only the changed section
         if (result.data.type === 'text') {
           // A ranged read re-reads the SAME window it cached, so compare
           // like-for-like: the ledger normally holds the whole current file
@@ -2787,7 +2628,6 @@ export async function getChangedFiles(
             result.data.file.content,
           )
 
-          // File was touched but not modified
           if (snippet === '') {
             return null
           }
@@ -2799,7 +2639,6 @@ export async function getChangedFiles(
           }
         }
 
-        // For non-text files (images), apply the same token limit logic as FileReadTool
         if (result.data.type === 'image') {
           try {
             const data = await readImageWithTokenBudget(normalizedPath)
@@ -2824,7 +2663,6 @@ export async function getChangedFiles(
         // NOT evict, or the next Edit fails code-6 even though the
         // file still exists and the model just read it. VS Code
         // auto-save/format-on-save hits this race especially often.
-        // See regression analysis on PR #18525.
         if (isENOENT(err)) {
           toolUseContext.readFileState.delete(filePath)
         }
@@ -2835,10 +2673,6 @@ export async function getChangedFiles(
   return results.filter(result => result != null) as Attachment[]
 }
 
-/**
- * Processes paths that need nested memory attachments and checks for nested CLAUDE.md files
- * Uses nestedMemoryAttachmentTriggers field from ToolUseContext
- */
 async function getNestedMemoryAttachments(
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
@@ -2876,8 +2710,6 @@ async function getRelevantMemoryAttachments(
   signal: AbortSignal,
   alreadySurfaced: ReadonlySet<string>,
 ): Promise<Attachment[]> {
-  // If an agent is @-mentioned, search only its memory dir (isolation).
-  // Otherwise search the auto-memory dir.
   const memoryDirs = extractAgentMentions(input).flatMap(mention => {
     const agentType = mention.replace('agent-', '')
     const agentDef = agents.find(def => def.agentType === agentType)
@@ -2948,8 +2780,6 @@ export function collectSurfacedMemories(messages: ReadonlyArray<Message>): {
  * content with a note rather than dropping the file — findRelevantMemories
  * already picked this as most-relevant, so the frontmatter + opening context
  * is worth surfacing even if later lines are cut.
- *
- * Exported for direct testing without mocking the ranker + GB gates.
  */
 export async function readMemoriesForSurfacing(
   selected: ReadonlyArray<{ path: string; mtimeMs: number }>,
@@ -3029,12 +2859,6 @@ export type MemoryPrefetch = {
   [Symbol.dispose](): void
 }
 
-/**
- * Starts the relevant memory search as an async prefetch.
- * Extracts the last real user prompt from messages (skipping isMeta system
- * injections) and kicks off a non-blocking search. Returns a Disposable
- * handle with settlement tracking. Bound with `using` in query.ts.
- */
 export function startRelevantMemoryPrefetch(
   messages: ReadonlyArray<Message>,
   toolUseContext: ToolUseContext,
@@ -3207,10 +3031,6 @@ export function filterDuplicateMemoryAttachments(
     .filter((a): a is Attachment => a !== null)
 }
 
-/**
- * Processes skill directories that were discovered during file operations.
- * Uses dynamicSkillDirTriggers field from ToolUseContext
- */
 async function getDynamicSkillAttachments(
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
@@ -3220,7 +3040,6 @@ async function getDynamicSkillAttachments(
     toolUseContext.dynamicSkillDirTriggers &&
     toolUseContext.dynamicSkillDirTriggers.size > 0
   ) {
-    // Parallelize: readdir all skill dirs concurrently
     const perDirResults = await Promise.all(
       Array.from(toolUseContext.dynamicSkillDirTriggers).map(async skillDir => {
         try {
@@ -3228,14 +3047,13 @@ async function getDynamicSkillAttachments(
           const candidates = entries
             .filter(e => e.isDirectory() || e.isSymbolicLink())
             .map(e => e.name)
-          // Parallelize: stat all SKILL.md candidates concurrently
           const checked = await Promise.all(
             candidates.map(async name => {
               try {
                 await stat(resolve(skillDir, name, 'SKILL.md'))
                 return name
               } catch {
-                return null // SKILL.md doesn't exist, skip this entry
+                return null
               }
             }),
           )
@@ -3244,7 +3062,6 @@ async function getDynamicSkillAttachments(
             skillNames: checked.filter((n): n is string => n !== null),
           }
         } catch {
-          // Ignore errors reading skill directories (e.g., directory doesn't exist)
           return { skillDir, skillNames: [] }
         }
       }),
@@ -3287,13 +3104,11 @@ export function resetSentSkillNames(): void {
  * `sentSkillNames` is module-scope — process-local. Each `claude -p` spawn
  * starts with an empty Map, so without this every resume re-injects the
  * full ~600-token listing even though it's already in the conversation from
- * the prior process. Shows up on every --resume; particularly loud for
- * daemons that respawn frequently.
+ * the prior process.
  *
  * Trade-off: skills added between sessions won't be announced until the
- * next non-resume session. Acceptable — skill_listing was never meant to
- * cover cross-process deltas, and the agent can still call them (they're
- * in the Skill tool's runtime registry regardless).
+ * next non-resume session; the agent can still call them (they're in the
+ * Skill tool's runtime registry regardless).
  */
 export function suppressNextSkillListing(): void {
   suppressNext = true
@@ -3333,7 +3148,6 @@ export async function getSkillListingAttachments(
     return []
   }
 
-  // Skip skill listing for agents that don't have the Skill tool — they can't use skills directly.
   if (!hasSkillTool(toolUseContext)) {
     return []
   }
@@ -3359,17 +3173,14 @@ export async function getSkillListingAttachments(
     return []
   }
 
-  // Find skills we haven't sent yet
   const newSkills = allCommands.filter(cmd => !sent.has(cmd.name))
 
   if (newSkills.length === 0) {
     return []
   }
 
-  // If no skills have been sent yet, this is the initial batch
   const isInitial = sent.size === 0
 
-  // Mark as sent
   for (const cmd of newSkills) {
     sent.add(cmd.name)
   }
@@ -3378,7 +3189,6 @@ export async function getSkillListingAttachments(
     `Sending ${newSkills.length} skills via attachment (${isInitial ? 'initial' : 'dynamic'}, ${sent.size} total sent)`,
   )
 
-  // Format within budget using existing logic
   const contextWindowTokens = getContextWindowForModel(
     toolUseContext.options.mainLoopModel,
     getSdkBetas(),
@@ -3401,7 +3211,6 @@ export function extractAtMentionedFiles(content: string): string[] {
   // Example: "foo bar @baz moo" would extract "baz"
   // Example: 'check @"my file.txt" please' would extract "my file.txt"
 
-  // Two patterns: quoted paths and regular paths
   const quotedAtMentionRegex = /(^|\s)@"([^"]+)"/g
   const regularAtMentionRegex = /(^|\s)@([^\s]+)\b/g
 
@@ -3416,7 +3225,6 @@ export function extractAtMentionedFiles(content: string): string[] {
     }
   }
 
-  // Extract regular mentions
   const regularMatchArray = content.match(regularAtMentionRegex) || []
   regularMatchArray.forEach(match => {
     const filename = match.slice(match.indexOf('@') + 1)
@@ -3426,7 +3234,6 @@ export function extractAtMentionedFiles(content: string): string[] {
     }
   })
 
-  // Combine and deduplicate
   return uniq([...quotedMatches, ...regularMatches])
 }
 
@@ -3436,7 +3243,6 @@ export function extractMcpResourceMentions(content: string): string[] {
   const atMentionRegex = /(^|\s)@([^\s]+:[^\s]+)\b/g
   const matches = content.match(atMentionRegex) || []
 
-  // Remove the prefix (everything before @) from each match
   return uniq(matches.map(match => match.slice(match.indexOf('@') + 1)))
 }
 
@@ -3449,7 +3255,6 @@ export function extractAgentMentions(content: string): string[] {
   // Supports colons, dots, and at-signs for plugin-scoped agents like "@agent-asana:project-status-updater"
   const results: string[] = []
 
-  // Match quoted format: @"<type> (agent)"
   const quotedAgentRegex = /(^|\s)@"([\w:.@-]+) \(agent\)"/g
   let match
   while ((match = quotedAgentRegex.exec(content)) !== null) {
@@ -3458,7 +3263,6 @@ export function extractAgentMentions(content: string): string[] {
     }
   }
 
-  // Match unquoted format: @agent-<type>
   const unquotedAgentRegex = /(^|\s)@(agent-[\w:.@-]+)/g
   const unquotedMatches = content.match(unquotedAgentRegex) || []
   for (const m of unquotedMatches) {
@@ -3502,7 +3306,6 @@ async function getDiagnosticAttachments(
     return []
   }
 
-  // Get new diagnostics from the tracker (IDE diagnostics via MCP)
   const newDiagnostics = await diagnosticTracker.getNewDiagnostics()
   if (newDiagnostics.length === 0) {
     return []
@@ -3526,9 +3329,6 @@ export async function* getAttachmentMessages(
   querySource?: QuerySource,
   options?: GetAttachmentsOptions,
 ): AsyncGenerator<AttachmentMessage, void> {
-  // Keystroke-time prefetch results arrive via options.precomputedUserInput
-  // for matching drafts; everything else (slash prompts, queued-command
-  // re-arms, stale drafts) still computes here.
   const attachments = await getAttachments(
     input,
     toolUseContext,
@@ -3548,15 +3348,6 @@ export async function* getAttachmentMessages(
   }
 }
 
-/**
- * Generates a file attachment by reading a file with proper validation and truncation.
- * This is the core file reading logic shared between @-mentioned files and post-compact restoration.
- *
- * @param filename The absolute path to the file to read
- * @param toolUseContext The tool use context for calling FileReadTool
- * @param options Optional configuration for file reading
- * @returns A new_file attachment or null if the file couldn't be read
- */
 /**
  * Check if a PDF file should be represented as a lightweight reference
  * instead of being inlined. Returns a PDFReferenceAttachment for large PDFs
@@ -3585,9 +3376,7 @@ export async function tryGetPDFReference(
         displayPath: relative(getCwd(), filename),
       }
     }
-  } catch {
-    // If we can't stat the file, return null to proceed with normal reading
-  }
+  } catch {}
   return null
 }
 
@@ -3610,13 +3399,12 @@ export async function generateFileAttachment(
 > {
   const { offset, limit } = options ?? {}
 
-  // Check if file has a deny rule configured
   const appState = toolUseContext.getAppState()
   if (isFileReadDenied(filename, appState.toolPermissionContext)) {
     return null
   }
 
-  // Check file size before attempting to read (skip for PDFs — they have their own size/page handling below)
+  // Skip the size check for PDFs — they have their own size/page handling below.
   if (
     mode === 'at-mention' &&
     !isFileWithinReadSizeLimit(
@@ -3629,13 +3417,10 @@ export async function generateFileAttachment(
       try {
         const stats = await getFsImplementation().stat(filename)
         return null
-      } catch {
-        // If we can't stat the file, proceed with normal reading (will fail later if file doesn't exist)
-      }
+      } catch {}
     }
   }
 
-  // For large PDFs on @ mention, return a lightweight reference instead of inlining
   if (mode === 'at-mention') {
     const pdfRef = await tryGetPDFReference(filename)
     if (pdfRef) {
@@ -3643,11 +3428,9 @@ export async function generateFileAttachment(
     }
   }
 
-  // Check if file is already in context with latest version
   const existingFileState = toolUseContext.readFileState.get(filename)
   if (existingFileState && mode === 'at-mention') {
     try {
-      // Check if the file has been modified since we last read it
       const mtimeMs = await getFileModificationTimeAsync(filename)
 
       // Handle timestamp format inconsistency:
@@ -3663,8 +3446,6 @@ export async function generateFileAttachment(
         existingFileState.timestamp <= mtimeMs &&
         mtimeMs === existingFileState.timestamp
       ) {
-        // File hasn't been modified, return already_read_file attachment
-        // This tells the system the file is already in context and doesn't need to be sent to API
         return {
           type: 'already_read_file',
           filename,
@@ -3682,9 +3463,7 @@ export async function generateFileAttachment(
           },
         }
       }
-    } catch {
-      // If we can't stat the file, proceed with normal reading
-    }
+    } catch {}
   }
 
   try {
@@ -3708,14 +3487,12 @@ export async function generateFileAttachment(
         }
       }
 
-      // Check deny rules before reading truncated file
       const appState = toolUseContext.getAppState()
       if (isFileReadDenied(filename, appState.toolPermissionContext)) {
         return null
       }
 
       try {
-        // Read only the first MAX_LINES_TO_READ lines for files that are too large
         const truncatedInput = {
           file_path: filename,
           offset: offset ?? 1,
@@ -3735,7 +3512,6 @@ export async function generateFileAttachment(
       }
     }
 
-    // Validate file path is valid
     const isValid = await FileReadTool.validateInput(fileInput, toolUseContext)
     if (!isValid.result) {
       return null
@@ -3819,11 +3595,6 @@ export function hoistContextGroupAttachments<T extends Message>(
   return [...rest.slice(0, firstUser), ...hoisted, ...rest.slice(firstUser)]
 }
 
-/**
- * Get attachments for all unified tasks using the Task framework.
- * Replaces the old getBackgroundShellAttachments, getBackgroundRemoteSessionAttachments,
- * and getAsyncAgentAttachments functions.
- */
 async function getUnifiedTaskAttachments(
   toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
@@ -3837,7 +3608,6 @@ async function getUnifiedTaskAttachments(
     evictedTaskIds,
   )
 
-  // Convert TaskAttachment to Attachment format
   return attachments.map(taskAttachment => ({
     type: 'task_status' as const,
     taskId: taskAttachment.taskId,
@@ -3889,7 +3659,6 @@ async function getAsyncHookResponseAttachments(): Promise<Attachment[]> {
     },
   )
 
-  // Remove delivered hooks from registry to prevent re-processing
   if (responses.length > 0) {
     const processIds = responses.map(r => r.processId)
     removeDeliveredAsyncHooks(processIds)
@@ -3943,9 +3712,9 @@ function containsTaskWrite(message: AssistantMessage): boolean {
 }
 
 // Counts assistant responses, keyed by `message.id` — never `uuid`, which is
-// per content block and is the bug that got the previous reminder deleted. The
-// ROUNDS_BETWEEN_REMINDERS cap is exact: past it neither a task write nor an
-// earlier reminder can change the verdict, so the scan stays off full history.
+// per content block. The ROUNDS_BETWEEN_REMINDERS cap is exact: past it
+// neither a task write nor an earlier reminder can change the verdict, so the
+// scan stays off full history.
 function scanTaskListActivity(messages: Message[]): TaskListActivity {
   let rounds = 0
   let lastCountedKey: string | null = null

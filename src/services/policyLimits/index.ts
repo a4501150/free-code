@@ -48,7 +48,9 @@ function isNodeError(e: unknown): e is NodeJS.ErrnoException {
 }
 
 const CACHE_FILENAME = 'policy-limits.json'
+const FETCH_TIMEOUT_MS = 10000
 const DEFAULT_MAX_RETRIES = 5
+const POLLING_INTERVAL_MS = 60 * 60 * 1000
 
 let pollingIntervalId: ReturnType<typeof setInterval> | null = null
 let cleanupRegistered = false
@@ -57,6 +59,7 @@ let loadingCompletePromise: Promise<void> | null = null
 let loadingCompleteResolve: (() => void) | null = null
 
 // Timeout for the loading promise to prevent deadlocks
+const LOADING_PROMISE_TIMEOUT_MS = 30000
 
 let sessionCache: PolicyLimitsResponse['restrictions'] | null = null
 
@@ -284,6 +287,7 @@ async function fetchPolicyLimits(
       logForDebugging('Policy limits: Using cached restrictions (304)')
       return {
         success: true,
+        restrictions: null,
         etag: cachedChecksum,
       }
     }
@@ -443,9 +447,11 @@ async function fetchAndLoadPolicyLimits(): Promise<
 export function isPolicyAllowed(policy: string): boolean {
   const restrictions = getRestrictionsFromCache()
   if (!restrictions) {
+    return true
   }
   const restriction = restrictions[policy]
   if (!restriction) {
+    return true
   }
   return restriction.allowed
 }

@@ -76,7 +76,6 @@ export function useDiffInIDE({
     try {
       const { oldContent: baseContent, newContent: finalContent } =
         await showDiffInIDE(filePath, newContent, toolUseContext, tabName)
-      // Skip if component has been unmounted
       if (isUnmounted.current) {
         return
       }
@@ -88,7 +87,6 @@ export function useDiffInIDE({
           toolUseContext.options.mcpClients,
         )
         if (ideClient) {
-          // Close the tab in the IDE
           await closeTabInIDE(tabName, ideClient)
         }
         onChange(
@@ -130,7 +128,6 @@ export function useDiffInIDE({
         void closeTabInIDE(tabName, ideClient)
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return {
@@ -211,7 +208,6 @@ async function showDiffInIDE(
   toolUseContext.abortController.signal.addEventListener('abort', cleanup)
   process.on('beforeExit', cleanup)
 
-  // Open the diff in the IDE
   const ideClient = getConnectedIdeClient(toolUseContext.options.mcpClients)
   try {
     const updatedFile = proposedContent
@@ -262,7 +258,6 @@ async function showDiffInIDE(
       }),
     ])
 
-    // Convert the raw RPC result to a ToolCallResponse format
     const data = Array.isArray(rpcResult) ? rpcResult : [rpcResult]
 
     // If the user saved the file then take the new contents and resolve with that.
@@ -305,7 +300,6 @@ async function closeTabInIDE(
       throw new Error('IDE client not available')
     }
 
-    // Use direct RPC to close the tab
     await callIdeRpc('close_tab', { tab_name: tabName }, ideClient)
   } catch (error) {
     logError(error as Error)

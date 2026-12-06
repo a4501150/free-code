@@ -252,7 +252,7 @@ export async function generateSuggestion(
   // cache-key params. The billing cache key includes more than just
   // system/tools/model/messages/thinking — empirically, setting effortValue
   // or maxOutputTokens on the fork (even via output_config or getAppState)
-  // busts cache. PR #18143 tried effort:'low' and caused a 45x spike in cache
+  // busts cache. An effort:'low' override once caused a 45x spike in cache
   // writes (92.7% → 61% hit rate). The only safe overrides are:
   //   - abortController (not sent to API)
   //   - skipTranscript (client-side only)
@@ -339,9 +339,7 @@ export function shouldFilterSuggestion(
       'too_few_words',
       () => {
         if (wordCount >= 2) return false
-        // Allow slash commands — these are valid user commands
         if (suggestion.startsWith('/')) return false
-        // Allow common single-word inputs that are valid user commands
         const ALLOWED_SINGLE_WORDS = new Set([
           // Affirmatives
           'yes',

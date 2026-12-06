@@ -1,9 +1,4 @@
 /**
- * PowerShell-specific security analysis for command validation.
- *
- * Detects dangerous patterns: code injection, download cradles, privilege
- * escalation, dynamic command names, COM objects, etc.
- *
  * All checks are AST-based. If parsing failed (valid=false), none of the
  * individual checks match and powershellCommandIsSafe returns 'ask'.
  */
@@ -76,9 +71,7 @@ const PS_ALT_PARAM_PREFIXES = new Set([
  * parameter prefixes (`/`, en-dash, em-dash, horizontal-bar). PowerShell's
  * tokenizer (SpecialCharacters.IsDash) accepts these for both powershell.exe
  * args AND cmdlet parameters, so use this for ALL PS param checks — not just
- * pwsh.exe invocations. Previously checkComObject/checkStartProcess/
- * checkDangerousFilePathExecution/checkForEachMemberName used bare
- * commandHasArgAbbreviation, so `Start-Process foo –Verb RunAs` bypassed.
+ * pwsh.exe invocations.
  */
 function psExeHasParamAbbreviation(
   cmd: ParsedCommandElement,
@@ -100,7 +93,6 @@ function psExeHasParamAbbreviation(
 }
 
 /**
- * Checks if a PowerShell command uses Invoke-Expression or its alias (iex).
  * These are equivalent to eval and can execute arbitrary code.
  */
 function checkInvokeExpression(
@@ -160,7 +152,6 @@ function checkDynamicCommandName(
 }
 
 /**
- * Checks for encoded command parameters which obscure intent.
  * These are commonly used in malware to bypass security tools.
  */
 function checkEncodedCommand(
@@ -315,7 +306,6 @@ function checkDownloadUtilities(
 }
 
 /**
- * Checks for Add-Type usage which compiles and loads .NET code at runtime.
  * This can be used to execute arbitrary compiled code.
  */
 function checkAddType(
@@ -361,7 +351,7 @@ function checkComObject(
     // parsed.typeLiterals. `New-Object System.Net.WebClient` passes the type
     // as a STRING ARG (StringConstantExpressionAst), not a TypeExpressionAst,
     // so CLM never fires. Extract -TypeName (named, colon-bound, or
-    // positional-0) and run through isClmAllowedType. Closes attackVectors D4.
+    // positional-0) and run through isClmAllowedType.
     let typeName: string | undefined
     for (let i = 0; i < cmd.args.length; i++) {
       const a = cmd.args[i]!
@@ -400,14 +390,14 @@ function checkComObject(
           const lower = a.toLowerCase()
           // Skip -TypeName variants (already handled by named-param loop above)
           if (lower.startsWith('-t') && '-typename'.startsWith(lower)) {
-            i++ // skip value
+            i++
             continue
           }
           // Colon-bound form: -Param:Value (single token, no skip needed)
           if (lower.includes(':')) continue
           if (SWITCH_PARAMS.has(lower)) continue
           if (VALUE_PARAMS.has(lower)) {
-            i++ // skip value
+            i++
             continue
           }
           // Unknown param — skip conservatively
@@ -568,7 +558,7 @@ function checkStartProcess(
       }
     }
     // Colon syntax — two layers:
-    // (a) Structural: PR #23554 added children[] for colon-bound param args.
+    // (a) Structural: children[] for colon-bound param args.
     //     children[i] = [{type, text}] for the bound value. Check if any
     //     -v*-prefixed param has a child whose text normalizes (strip
     //     quotes/backtick/whitespace) to 'runas'. Robust against arbitrary
@@ -579,7 +569,7 @@ function checkStartProcess(
     //     the match.
     if (cmd.children) {
       for (let i = 0; i < cmd.args.length; i++) {
-        // Strip backticks before matching param name (bug #14): -V`erb:RunAs
+        // Strip backticks before matching param name: -V`erb:RunAs
         const argClean = cmd.args[i]!.replace(/`/g, '')
         if (!/^[-\u2013\u2014\u2015/]v[a-z]*:/i.test(argClean)) continue
         const kids = cmd.children[i]
@@ -596,7 +586,6 @@ function checkStartProcess(
     }
     if (
       cmd.args.some(a => {
-        // Strip backticks before matching (bug #14 / review nit #2)
         const clean = a.replace(/`/g, '')
         return /^[-\u2013\u2014\u2015/]v[a-z]*:['"` ]*runas['"` ]*$/i.test(
           clean,
@@ -668,9 +657,6 @@ function checkScriptBlockInjection(
     return { behavior: 'passthrough' }
   }
 
-  // Check all commands in the parsed result. If any command is in the
-  // dangerous set, flag it. If all commands with script blocks are in
-  // the safe set (or the allowlist), allow it.
   for (const cmd of getAllCommands(parsed)) {
     const lower = cmd.name.toLowerCase()
     if (DANGEROUS_SCRIPT_BLOCK_CMDLETS.has(lower)) {
@@ -682,14 +668,11 @@ function checkScriptBlockInjection(
     }
   }
 
-  // Check if all commands are either safe script block consumers or don't use script blocks
   const allCommandsSafe = getAllCommands(parsed).every(cmd => {
     const lower = cmd.name.toLowerCase()
-    // Safe filtering/output cmdlets
     if (SAFE_SCRIPT_BLOCK_CMDLETS.has(lower)) {
       return true
     }
-    // Resolve aliases
     const alias = COMMON_ALIASES[lower]
     if (alias && SAFE_SCRIPT_BLOCK_CMDLETS.has(alias.toLowerCase())) {
       return true
@@ -815,7 +798,7 @@ function checkTypeLiterals(
 /**
  * Invoke-Item (alias ii) opens a file with its default handler (ShellExecute
  * on Windows, open/xdg-open on Unix). On an .exe/.ps1/.bat/.cmd this is RCE.
- * Bug 008: ii is in no blocklist; passthrough prompt doesn't explain the
+ * ii is in no blocklist; passthrough prompt doesn't explain the
  * exec hazard. Always ask — there is no safe variant (even opening .txt may
  * invoke a user-configured handler that accepts arguments).
  */
@@ -912,7 +895,6 @@ function checkEnvVarManipulation(
   if (envVars.length === 0) {
     return { behavior: 'passthrough' }
   }
-  // Check if any command is a write cmdlet
   for (const cmd of getAllCommands(parsed)) {
     if (ENV_WRITE_CMDLETS.has(cmd.name.toLowerCase())) {
       return {
@@ -921,7 +903,6 @@ function checkEnvVarManipulation(
       }
     }
   }
-  // Also flag if there are assignments involving env vars
   if (deriveSecurityFlags(parsed).hasAssignments && envVars.length > 0) {
     return {
       behavior: 'ask',
@@ -1005,7 +986,7 @@ function checkRuntimeStateManipulation(
  * spawns an arbitrary process, bypassing checkStartProcess entirely. No narrow
  * safe usage exists — -Class and -MethodName accept arbitrary strings, so
  * gating on Win32_Process specifically would miss -Class $x or other process-
- * spawning WMI classes. Returns ask on any invocation. (security finding #34)
+ * spawning WMI classes. Returns ask on any invocation.
  */
 const WMI_SPAWN_CMDLETS = new Set([
   'invoke-wmimethod',
@@ -1029,15 +1010,10 @@ function checkWmiProcessSpawn(
 }
 
 /**
- * Main entry point for PowerShell security validation.
- * Checks a PowerShell command against known dangerous patterns.
- *
  * All checks are AST-based. If the AST parse failed (parsed.valid === false),
  * none of the individual checks will match and we return 'ask' as a safe default.
  *
  * @param command - The PowerShell command to validate (unused, kept for API compat)
- * @param parsed - Parsed AST from PowerShell's native parser (required)
- * @returns Security result indicating whether the command is safe
  */
 export function powershellCommandIsSafe(
   _command: string,
@@ -1085,6 +1061,5 @@ export function powershellCommandIsSafe(
     }
   }
 
-  // All checks passed
   return { behavior: 'passthrough' }
 }

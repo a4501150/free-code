@@ -7,28 +7,16 @@ import { useShortcutDisplay } from '../keybindings/useShortcutDisplay.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 
 type Props = {
-  /** The keybinding action (e.g., 'app:toggleTranscript') */
   action: KeybindingAction
-  /** The keybinding context (e.g., 'Global') */
   context: KeybindingContextName
-  /** The action description text (e.g., 'expand') */
   description: string
-  /** Whether to wrap in parentheses */
   parens?: boolean
-  /** Whether to show in bold */
   bold?: boolean
 }
 
 /**
  * KeyboardShortcutHint that displays the user-configured shortcut,
  * falling back to the action's shipped default binding.
- *
- * @example
- * <ConfigurableShortcutHint
- *   action="app:toggleTranscript"
- *   context="Global"
- *   description="expand"
- * />
  */
 export function ConfigurableShortcutHint({
   action,

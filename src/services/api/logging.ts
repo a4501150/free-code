@@ -210,7 +210,6 @@ export function logAPIError({
       : undefined
   const errorType = classifyAPIError(error)
 
-  // Log detailed connection error info to debug logs (visible via --debug)
   const connectionDetails = extractConnectionErrorDetails(error)
   if (connectionDetails) {
     const sslLabel = connectionDetails.isSSLError ? ' (SSL error)' : ''
@@ -231,7 +230,6 @@ export function logAPIError({
 
   logError(error as Error)
 
-  // Log API error event for OTLP
   void logOTelEvent('api_error', {
     model: model,
     error: errStr,
@@ -241,7 +239,6 @@ export function logAPIError({
     speed: fastMode ? 'fast' : 'normal',
   })
 
-  // Pass the span to correctly match responses to requests when beta tracing is enabled
   endLLMRequestSpan(llmSpan, {
     success: false,
     statusCode: status ? parseInt(status) : undefined,
@@ -466,7 +463,6 @@ export function logAPISuccessAndDuration({
     previousRequestId,
     betas,
   })
-  // Log API request event for OTLP
   void logOTelEvent('api_request', {
     model,
     input_tokens: String(usage.input_tokens),
@@ -478,7 +474,6 @@ export function logAPISuccessAndDuration({
     speed: fastMode ? 'fast' : 'normal',
   })
 
-  // Extract model output, thinking output, and tool call flag when beta tracing is enabled
   let modelOutput: string | undefined
   let hasToolCall: boolean | undefined
 
@@ -493,13 +488,11 @@ export function logAPISuccessAndDuration({
         )
         .join('\n') || undefined
 
-    // Check if any tool_use blocks were in the output
     hasToolCall = newMessages.some(m =>
       m.message.content.some(c => c.type === 'tool_use'),
     )
   }
 
-  // Pass the span to correctly match responses to requests when beta tracing is enabled
   endLLMRequestSpan(llmSpan, {
     success: true,
     inputTokens: usage.input_tokens,

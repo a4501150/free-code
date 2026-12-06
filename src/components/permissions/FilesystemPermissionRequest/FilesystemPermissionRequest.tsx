@@ -42,7 +42,6 @@ export function FilesystemPermissionRequest({
   // Simple pass-through parser since we don't need to transform the input
   const parseInput = (input: unknown): ToolInput => input as ToolInput
 
-  // Fall back to generic permission request if no path is found
   if (!path) {
     return (
       <FallbackPermissionRequest
@@ -55,7 +54,6 @@ export function FilesystemPermissionRequest({
     )
   }
 
-  // Render tool use message content
   const content = (
     <Box flexDirection="column" paddingX={2} paddingY={1}>
       <Text>

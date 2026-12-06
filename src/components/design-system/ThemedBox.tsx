@@ -8,7 +8,6 @@ import type { Color, Styles } from '../../ink/styles.js'
 import { getTheme, type Theme } from '../../utils/theme.js'
 import { useTheme } from './ThemeProvider.js'
 
-// Color props that accept theme keys
 type ThemedColorProps = {
   readonly borderColor?: keyof Theme | Color
   readonly borderTopColor?: keyof Theme | Color
@@ -63,7 +62,6 @@ function resolveColor(
   ) {
     return color as Color
   }
-  // It's a theme key - resolve it
   return theme[color as keyof Theme] as Color
 }
 
@@ -85,7 +83,6 @@ function ThemedBox({
   const [themeName] = useTheme()
   const theme = getTheme(themeName)
 
-  // Resolve theme keys to raw colors
   const resolvedBorderColor = resolveColor(borderColor, theme)
   const resolvedBorderTopColor = resolveColor(borderTopColor, theme)
   const resolvedBorderBottomColor = resolveColor(borderBottomColor, theme)

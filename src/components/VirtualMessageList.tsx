@@ -547,7 +547,6 @@ export function VirtualMessageList({
       pendingStepRef.current = 0
       stepRef.current(pending)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seekGen])
 
   // Scroll to message i's top, arm scanPending. scan-effect reads fresh
@@ -750,7 +749,6 @@ export function VirtualMessageList({
     }),
     // Closures over refs + callbacks. scrollRef stable; others are
     // useCallback([]) or prop-drilled from REPL (stable).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [scrollRef],
   )
 
@@ -964,7 +962,6 @@ function StickyTracker({
   // view swap) leaves the last prompt pinned in the chrome header.
   // setStickyPrompt is a useState setter (stable identity), so this
   // cleanup runs only on unmount.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => setStickyPrompt(null), [])
 
   // setStickyPrompt effect FIRST — must see pending.idx before the
@@ -1031,7 +1028,6 @@ function StickyTracker({
     // No deps — must run every render. Suppression state lives in a ref
     // (not idx/estimate), so a deps-gated effect would never see it tick.
     // Body's own guards short-circuit when nothing changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   })
 
   // Correction: for click-jumps to unmounted items. Click handler scrolled

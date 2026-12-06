@@ -70,7 +70,6 @@ type AccountInfo = {
   subscriptionCreatedAt?: string
 }
 
-/** Default TTL for API key helper cache in milliseconds (5 minutes) */
 const DEFAULT_API_KEY_HELPER_TTL = 5 * 60 * 1000
 
 /**
@@ -85,8 +84,6 @@ function isManagedOAuthContext(): boolean {
   return process.env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop'
 }
 
-/** Whether we are supporting direct 1P auth. */
-// this code is closely related to getAuthTokenSource
 export function isAnthropicAuthEnabled(): boolean {
   // --bare: API-key-only, never OAuth.
   if (isBareMode()) return false
@@ -100,7 +97,6 @@ export function isAnthropicAuthEnabled(): boolean {
 
   const is3P = getProviderRegistry().getCapabilities().authManagedExternally
 
-  // Check if user has configured an external API key source
   // This allows externally-provided API keys to work (without requiring proxy configuration)
   const settings = getSettings_DEPRECATED() || {}
   const apiKeyHelper = settings.apiKeyHelper
@@ -109,7 +105,6 @@ export function isAnthropicAuthEnabled(): boolean {
     apiKeyHelper ||
     process.env.CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR
 
-  // Check if API key is from an external source (not managed by /login)
   const { source: apiKeySource } = getAnthropicApiKeyWithSource({
     skipRetrievingKeyFromApiKeyHelper: true,
   })
@@ -131,8 +126,6 @@ export function isAnthropicAuthEnabled(): boolean {
   return !shouldDisableAuth
 }
 
-/** Where the auth token is being sourced from, if any. */
-// this code is closely related to isAnthropicAuthEnabled
 export function getAuthTokenSource() {
   // --bare: API-key-only. apiKeyHelper (from --settings) is the only
   // bearer-token-shaped source allowed. OAuth env vars, FD tokens, and
@@ -322,7 +315,6 @@ export function getAnthropicApiKeyWithSource(
 }
 
 /**
- * Get the configured apiKeyHelper from settings.
  * In bare mode, only the --settings flag source is consulted — apiKeyHelper
  * from ~/.freecode/freecode.json or project settings is ignored.
  */
@@ -334,9 +326,6 @@ export function getConfiguredApiKeyHelper(): string | undefined {
   return mergedSettings.apiKeyHelper
 }
 
-/**
- * Check if the configured apiKeyHelper comes from project settings (projectSettings or localSettings)
- */
 function isApiKeyHelperFromProjectOrLocalSettings(): boolean {
   const apiKeyHelper = getConfiguredApiKeyHelper()
   if (!apiKeyHelper) {
@@ -351,17 +340,11 @@ function isApiKeyHelperFromProjectOrLocalSettings(): boolean {
   )
 }
 
-/**
- * Get the configured awsAuthRefresh from settings
- */
 function getConfiguredAwsAuthRefresh(): string | undefined {
   const mergedSettings = getSettings_DEPRECATED() || {}
   return mergedSettings.awsAuthRefresh
 }
 
-/**
- * Check if the configured awsAuthRefresh comes from project settings
- */
 export function isAwsAuthRefreshFromProjectSettings(): boolean {
   const awsAuthRefresh = getConfiguredAwsAuthRefresh()
   if (!awsAuthRefresh) {
@@ -376,17 +359,11 @@ export function isAwsAuthRefreshFromProjectSettings(): boolean {
   )
 }
 
-/**
- * Get the configured awsCredentialExport from settings
- */
 function getConfiguredAwsCredentialExport(): string | undefined {
   const mergedSettings = getSettings_DEPRECATED() || {}
   return mergedSettings.awsCredentialExport
 }
 
-/**
- * Check if the configured awsCredentialExport comes from project settings
- */
 export function isAwsCredentialExportFromProjectSettings(): boolean {
   const awsCredentialExport = getConfiguredAwsCredentialExport()
   if (!awsCredentialExport) {
@@ -401,11 +378,6 @@ export function isAwsCredentialExportFromProjectSettings(): boolean {
   )
 }
 
-/**
- * Calculate TTL in milliseconds for the API key helper cache
- * Uses CLAUDE_CODE_API_KEY_HELPER_TTL_MS env var if set and valid,
- * otherwise defaults to 5 minutes
- */
 export function calculateApiKeyHelperTTL(): number {
   const envTtl = process.env.CLAUDE_CODE_API_KEY_HELPER_TTL_MS
 
@@ -579,7 +551,6 @@ export function prefetchApiKeyFromApiKeyHelperIfSafe(
 const DEFAULT_AWS_STS_TTL = 60 * 60 * 1000
 
 /**
- * Run awsAuthRefresh to perform interactive authentication (e.g., aws sso login)
  * Streams output in real-time for user visibility
  */
 async function runAwsAuthRefresh(): Promise<boolean> {
@@ -591,7 +562,6 @@ async function runAwsAuthRefresh(): Promise<boolean> {
 
   // SECURITY: Check if awsAuthRefresh is from project settings
   if (isAwsAuthRefreshFromProjectSettings()) {
-    // Check if trust has been established for this project
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
       const error = new Error(
@@ -610,7 +580,6 @@ async function runAwsAuthRefresh(): Promise<boolean> {
     )
     return false
   } catch {
-    // only actually do the refresh if caller-identity calls
     return refreshAwsAuth(awsAuthRefresh)
   }
 }
@@ -621,7 +590,6 @@ const AWS_AUTH_REFRESH_TIMEOUT_MS = 3 * 60 * 1000
 
 export function refreshAwsAuth(awsAuthRefresh: string): Promise<boolean> {
   logForDebugging('Running AWS auth refresh command')
-  // Start tracking authentication status
   const authStatusManager = AwsAuthStatusManager.getInstance()
   authStatusManager.startAuthentication()
 
@@ -632,9 +600,7 @@ export function refreshAwsAuth(awsAuthRefresh: string): Promise<boolean> {
     refreshProc.stdout!.on('data', data => {
       const output = data.toString().trim()
       if (output) {
-        // Add output to status manager for UI display
         authStatusManager.addOutput(output)
-        // Also log for debugging
         logForDebugging(output, { level: 'debug' })
       }
     })
@@ -671,7 +637,6 @@ export function refreshAwsAuth(awsAuthRefresh: string): Promise<boolean> {
 }
 
 /**
- * Run awsCredentialExport to get credentials and set environment variables
  * Expects JSON output containing AWS credentials
  */
 async function getAwsCredsFromCredentialExport(): Promise<{
@@ -687,7 +652,6 @@ async function getAwsCredsFromCredentialExport(): Promise<{
 
   // SECURITY: Check if awsCredentialExport is from project settings
   if (isAwsCredentialExportFromProjectSettings()) {
-    // Check if trust has been established for this project
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
       const error = new Error(
@@ -708,7 +672,6 @@ async function getAwsCredsFromCredentialExport(): Promise<{
     )
     return null
   } catch {
-    // only actually do the export if caller-identity calls
     try {
       logForDebugging('Running AWS credential export command')
       const result = await execa(awsCredentialExport, {
@@ -719,7 +682,6 @@ async function getAwsCredsFromCredentialExport(): Promise<{
         throw new Error('awsCredentialExport did not return a valid value')
       }
 
-      // Parse the JSON output from aws sts commands
       const awsOutput = jsonParse(result.stdout.trim())
 
       if (!isValidAwsStsOutput(awsOutput)) {
@@ -750,24 +712,16 @@ async function getAwsCredsFromCredentialExport(): Promise<{
   }
 }
 
-/**
- * Refresh AWS authentication and get credentials with cache clearing
- * This combines runAwsAuthRefresh, getAwsCredsFromCredentialExport, and clearAwsIniCache
- * to ensure fresh credentials are always used
- */
 export const refreshAndGetAwsCredentials = memoizeWithTTLAsync(
   async (): Promise<{
     accessKeyId: string
     secretAccessKey: string
     sessionToken: string
   } | null> => {
-    // First run auth refresh if needed
     const refreshed = await runAwsAuthRefresh()
 
-    // Get credentials from export
     const credentials = await getAwsCredsFromCredentialExport()
 
-    // Clear AWS INI cache to ensure fresh credentials are used
     if (refreshed || credentials) {
       await clearAwsIniCache()
     }
@@ -781,17 +735,11 @@ export function clearAwsCredentialsCache(): void {
   refreshAndGetAwsCredentials.cache.clear()
 }
 
-/**
- * Get the configured gcpAuthRefresh from settings
- */
 function getConfiguredGcpAuthRefresh(): string | undefined {
   const mergedSettings = getSettings_DEPRECATED() || {}
   return mergedSettings.gcpAuthRefresh
 }
 
-/**
- * Check if the configured gcpAuthRefresh comes from project settings
- */
 export function isGcpAuthRefreshFromProjectSettings(): boolean {
   const gcpAuthRefresh = getConfiguredGcpAuthRefresh()
   if (!gcpAuthRefresh) {
@@ -838,7 +786,6 @@ export async function checkGcpCredentialsValid(): Promise<boolean> {
 const DEFAULT_GCP_CREDENTIAL_TTL = 60 * 60 * 1000
 
 /**
- * Run gcpAuthRefresh to perform interactive authentication (e.g., gcloud auth application-default login)
  * Streams output in real-time for user visibility
  */
 async function runGcpAuthRefresh(): Promise<boolean> {
@@ -850,7 +797,6 @@ async function runGcpAuthRefresh(): Promise<boolean> {
 
   // SECURITY: Check if gcpAuthRefresh is from project settings
   if (isGcpAuthRefreshFromProjectSettings()) {
-    // Check if trust has been established for this project
     // Pass true to indicate this is a dangerous feature that requires trust
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
@@ -871,9 +817,7 @@ async function runGcpAuthRefresh(): Promise<boolean> {
       )
       return false
     }
-  } catch {
-    // Credentials check failed, proceed with refresh
-  }
+  } catch {}
 
   return refreshGcpAuth(gcpAuthRefresh)
 }
@@ -896,9 +840,7 @@ export function refreshGcpAuth(gcpAuthRefresh: string): Promise<boolean> {
     refreshProc.stdout!.on('data', data => {
       const output = data.toString().trim()
       if (output) {
-        // Add output to status manager for UI display
         authStatusManager.addOutput(output)
-        // Also log for debugging
         logForDebugging(output, { level: 'debug' })
       }
     })
@@ -935,13 +877,10 @@ export function refreshGcpAuth(gcpAuthRefresh: string): Promise<boolean> {
 }
 
 /**
- * Refresh GCP authentication if needed.
- * This function checks if credentials are valid and runs the refresh command if not.
  * Memoized with TTL to avoid excessive refresh attempts.
  */
 export const refreshGcpCredentialsIfNeeded = memoizeWithTTLAsync(
   async (): Promise<boolean> => {
-    // Run auth refresh if needed
     const refreshed = await runGcpAuthRefresh()
     return refreshed
   },
@@ -960,24 +899,20 @@ export function clearGcpCredentialsCache(): void {
  * Returns void to prevent misuse - use refreshGcpCredentialsIfNeeded() to actually refresh.
  */
 export function prefetchGcpCredentialsIfSafe(): void {
-  // Check if gcpAuthRefresh is configured
   const gcpAuthRefresh = getConfiguredGcpAuthRefresh()
 
   if (!gcpAuthRefresh) {
     return
   }
 
-  // Check if gcpAuthRefresh is from project settings
   if (isGcpAuthRefreshFromProjectSettings()) {
     // Only prefetch if trust has already been established
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
-      // Don't prefetch - wait for trust to be established first
       return
     }
   }
 
-  // Safe to prefetch - either not from project settings or trust already established
   void refreshGcpCredentialsIfNeeded()
 }
 
@@ -989,7 +924,6 @@ export function prefetchGcpCredentialsIfSafe(): void {
  * Returns void to prevent misuse - use refreshAndGetAwsCredentials() to actually retrieve credentials.
  */
 export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
-  // Check if either AWS command is configured
   const awsAuthRefresh = getConfiguredAwsAuthRefresh()
   const awsCredentialExport = getConfiguredAwsCredentialExport()
 
@@ -997,7 +931,6 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
     return
   }
 
-  // Check if either command is from project settings
   if (
     isAwsAuthRefreshFromProjectSettings() ||
     isAwsCredentialExportFromProjectSettings()
@@ -1005,12 +938,10 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
     // Only prefetch if trust has already been established
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
-      // Don't prefetch - wait for trust to be established first
       return
     }
   }
 
-  // Safe to prefetch - either not from project settings or trust already established
   void refreshAndGetAwsCredentials()
 }
 
@@ -1036,7 +967,6 @@ export async function removeApiKey(): Promise<void> {
   getApiKeyFromConfigOrMacOSKeychain.cache.clear?.()
 }
 
-// Function to store OAuth tokens in secure storage
 export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
   success: boolean
   warning?: string
@@ -1099,7 +1029,7 @@ let lastCredentialsMtimeMs = 0
 // disk (refresh or /login), but this process's memoize caches forever.
 // Without this, terminal 1's /login fixes terminal 1; terminal 2's /login
 // then revokes terminal 1 server-side, and terminal 1's memoize never
-// re-reads — infinite /login regress (CC-1096, GH#24317).
+// re-reads — infinite /login regress.
 async function invalidateOAuthCacheIfDiskChanged(): Promise<void> {
   try {
     const { mtimeMs } = await stat(
@@ -1118,7 +1048,7 @@ async function invalidateOAuthCacheIfDiskChanged(): Promise<void> {
 }
 
 // In-flight dedup: when N claude.ai proxy connectors hit 401 with the same
-// token simultaneously (common at startup — #20930), only one should clear
+// token simultaneously (common at startup), only one should clear
 // caches and re-read storage. Without this, every handler re-reads and
 // re-refreshes with the same expired token, stacking redundant work.
 const pending401Handlers = new Map<string, Promise<boolean>>()
@@ -1134,9 +1064,6 @@ const pending401Handlers = new Map<string, Promise<boolean>>()
  * already refreshed (different token in keychain), we use that instead of
  * refreshing again. Concurrent calls with the same failedAccessToken are
  * deduplicated to a single keychain read.
- *
- * @param failedAccessToken - The access token that was rejected with 401
- * @returns true if we now have a valid token, false otherwise
  */
 export function handleOAuth401Error(
   failedAccessToken: string,
@@ -1179,7 +1106,6 @@ async function handleOAuth401ErrorImpl(
 export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null> {
   if (isBareMode()) return null
 
-  // Env var and FD tokens are sync and don't hit the keychain
   if (
     process.env.CLAUDE_CODE_OAUTH_TOKEN ||
     getOAuthTokenFromFileDescriptor()
@@ -1201,7 +1127,6 @@ export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null>
   }
 }
 
-// In-flight promise for deduplicating concurrent calls
 let pendingRefreshCheck: Promise<boolean> | null = null
 
 export function checkAndRefreshOAuthTokenIfNeeded(
@@ -1232,7 +1157,6 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
 
   await invalidateOAuthCacheIfDiskChanged()
 
-  // First check if token is expired with cached value
   // Skip this check if force=true (server already told us token is bad)
   const tokens = getClaudeAIOAuthTokens()
   if (!force) {
@@ -1260,7 +1184,6 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     return false
   }
 
-  // Tokens are still expired, try to acquire lock and refresh
   const claudeDir = getClaudeConfigHomeDir()
   await mkdir(claudeDir, { recursive: true })
 
@@ -1269,9 +1192,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     release = await lockfile.lock(claudeDir)
   } catch (err) {
     if ((err as { code?: string }).code === 'ELOCKED') {
-      // Another process has the lock, let's retry if we haven't exceeded max retries
       if (retryCount < MAX_RETRIES) {
-        // Wait a bit before retrying
         await sleep(1000 + Math.random() * 1000)
         return checkAndRefreshOAuthTokenIfNeededImpl(retryCount + 1, force)
       }
@@ -1305,7 +1226,6 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     // modelSettings.json (best-effort) — the runtime view adapters read.
     mirrorClaudeAiOAuthToModelSettings(refreshedTokens)
 
-    // Clear the cache after refreshing token
     getClaudeAIOAuthTokens.cache?.clear?.()
     return true
   } catch (error) {
@@ -1357,17 +1277,14 @@ export function is1PApiCustomer(): boolean {
   // 3. AWS Bedrock users
   // 4. Foundry users
 
-  // Exclude providers with externally-managed auth (Vertex, Bedrock, Foundry)
   if (getProviderRegistry().getCapabilities().authManagedExternally) {
     return false
   }
 
-  // Exclude Claude.ai subscribers
   if (isClaudeAISubscriber()) {
     return false
   }
 
-  // Everyone else is an API customer (OAuth API customers, direct API key users, etc.)
   return true
 }
 
@@ -1387,7 +1304,6 @@ export function isOverageProvisioningAllowed(): boolean {
   const accountInfo = getOauthAccountInfo()
   const billingType = accountInfo?.billingType
 
-  // Must be a Claude subscriber with a supported subscription type
   if (!isClaudeAISubscriber() || !billingType) {
     return false
   }
@@ -1455,7 +1371,6 @@ export function getSubscriptionName(): string {
   }
 }
 
-/** Check if using third-party services (Bedrock or Vertex or Foundry) */
 export function isUsing3PServices(): boolean {
   return getProviderRegistry().getCapabilities().authManagedExternally
 }
@@ -1468,7 +1383,6 @@ function getConfiguredOtelHeadersHelper(): string | undefined {
   return mergedSettings.otelHeadersHelper
 }
 
-// Cache for debouncing otelHeadersHelper calls
 let cachedOtelHeaders: Record<string, string> | null = null
 let cachedOtelHeadersTimestamp = 0
 const DEFAULT_OTEL_HEADERS_DEBOUNCE_MS = 29 * 60 * 1000
@@ -1518,7 +1432,6 @@ export function getAccountInformation() {
     authTokenSource === 'claude.ai' ||
     apiKeySource === '/login managed key'
   ) {
-    // Get organization name from OAuth account info
     const orgName = getOauthAccountInfo()?.organizationName
     if (orgName) {
       accountInfo.organization = orgName

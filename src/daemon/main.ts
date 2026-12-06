@@ -10,17 +10,13 @@ export function readPid(): number | null {
     if (!existsSync(PID_FILE)) return null
     const pid = parseInt(readFileSync(PID_FILE, 'utf-8').trim(), 10)
     if (Number.isNaN(pid)) return null
-    // Check if process is still running
     try {
       process.kill(pid, 0)
       return pid
     } catch {
-      // Process not running, clean up stale PID file
       try {
         unlinkSync(PID_FILE)
-      } catch {
-        // ignore
-      }
+      } catch {}
       return null
     }
   } catch {
@@ -70,9 +66,7 @@ function stopDaemon(): void {
     process.kill(pid, 'SIGTERM')
     try {
       unlinkSync(PID_FILE)
-    } catch {
-      // ignore
-    }
+    } catch {}
     console.log(`Daemon stopped (PID ${pid})`)
   } catch {
     console.error(`Failed to stop daemon (PID ${pid})`)

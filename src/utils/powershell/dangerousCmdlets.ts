@@ -105,7 +105,6 @@ export const ALIAS_HIJACK_CMDLETS = new Set([
  * is a Start-Process equivalent that bypasses checkStartProcess. No legitimate
  * narrow prefix exists; any invocation can spawn arbitrary processes.
  * checkWmiProcessSpawn validator gates on the permission path.
- * (security finding #34)
  */
 export const WMI_CIM_CMDLETS = new Set([
   'invoke-wmimethod',

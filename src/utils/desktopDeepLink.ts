@@ -56,7 +56,6 @@ async function isDesktopInstalled(): Promise<boolean> {
   const platform = process.platform
 
   if (platform === 'darwin') {
-    // Check for Claude.app in /Applications
     return pathExists('/Applications/Claude.app')
   } else if (platform === 'linux') {
     // Check if xdg-mime can find a handler for claude://
@@ -68,7 +67,6 @@ async function isDesktopInstalled(): Promise<boolean> {
     ])
     return code === 0 && stdout.trim().length > 0
   } else if (platform === 'win32') {
-    // On Windows, try to query the registry for the protocol handler
     const { code } = await execFileNoThrow('reg', [
       'query',
       'HKEY_CLASSES_ROOT\\claude',
@@ -186,7 +184,6 @@ async function openDeepLink(deepLinkUrl: string): Promise<boolean> {
     const { code } = await execFileNoThrow('xdg-open', [deepLinkUrl])
     return code === 0
   } else if (platform === 'win32') {
-    // On Windows, use cmd /c start to open URLs
     const { code } = await execFileNoThrow('cmd', [
       '/c',
       'start',
@@ -210,7 +207,6 @@ export async function openCurrentSessionInDesktop(): Promise<{
 }> {
   const sessionId = getSessionId()
 
-  // Check if Desktop is installed
   const installed = await isDesktopInstalled()
   if (!installed) {
     return {
@@ -220,7 +216,6 @@ export async function openCurrentSessionInDesktop(): Promise<{
     }
   }
 
-  // Build and open the deep link
   const deepLinkUrl = buildDesktopDeepLink(sessionId)
   const opened = await openDeepLink(deepLinkUrl)
 

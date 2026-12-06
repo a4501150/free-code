@@ -208,6 +208,9 @@ export async function autoCompactIfNeeded(
       messages,
       toolUseContext,
       cacheSafeParams,
+      true,
+      undefined,
+      true,
       recompactionInfo,
     )
 

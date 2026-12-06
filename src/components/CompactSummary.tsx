@@ -31,7 +31,6 @@ export function CompactSummary({
     </Text>
   )
 
-  // "Summarize from here" with metadata
   if (metadata) {
     return (
       <Box flexDirection="column" marginTop={1}>
@@ -74,7 +73,6 @@ export function CompactSummary({
     )
   }
 
-  // Default compact summary (auto-compact)
   return (
     <Box flexDirection="column" marginTop={1}>
       <Box flexDirection="row">

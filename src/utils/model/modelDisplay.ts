@@ -12,8 +12,6 @@ import {
 } from './modelResolution.js'
 import type { ModelName, ModelSetting } from './modelTypes.js'
 
-// ── Display string generation ──────────────────────────────────────
-
 /**
  * Returns a human-readable display name for a model, or null if no
  * display name is available. Uses the provider registry's `label` field.

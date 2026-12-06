@@ -167,26 +167,16 @@ type PluginState = {
   plugin: LoadedPlugin
   marketplace: string
   scope?: 'user' | 'project' | 'local' | 'builtin'
-  pendingEnable?: boolean // Toggle enable/disable
-  pendingUpdate?: boolean // Marked for update
+  pendingEnable?: boolean
+  pendingUpdate?: boolean
 }
 
-/**
- * Get list of base file names (without .md extension) from a directory
- * @param dirPath The directory path to list files from
- * @returns Array of base file names without .md extension
- * @example
- * // Given directory contains: agent-sdk-verifier-py.md, agent-sdk-verifier-ts.md, README.txt
- * await getBaseFileNames('/path/to/agents')
- * // Returns: ['agent-sdk-verifier-py', 'agent-sdk-verifier-ts']
- */
 async function getBaseFileNames(dirPath: string): Promise<string[]> {
   try {
     const entries = await fs.readdir(dirPath, { withFileTypes: true })
     return entries
       .filter((entry: Dirent) => entry.isFile() && entry.name.endsWith('.md'))
       .map((entry: Dirent) => {
-        // Remove .md extension specifically
         const baseName = path.basename(entry.name, '.md')
         return baseName
       })
@@ -220,16 +210,13 @@ async function getSkillDirNames(dirPath: string): Promise<string[]> {
     for (const entry of entries) {
       // Check if it's a directory or symlink (symlinks may point to skill directories)
       if (entry.isDirectory() || entry.isSymbolicLink()) {
-        // Check if this directory contains a SKILL.md file
         const skillFilePath = path.join(dirPath, entry.name, 'SKILL.md')
         try {
           const st = await fs.stat(skillFilePath)
           if (st.isFile()) {
             skillNames.push(entry.name)
           }
-        } catch {
-          // No SKILL.md file in this directory, skip it
-        }
+        } catch {}
       }
     }
 
@@ -246,7 +233,6 @@ async function getSkillDirNames(dirPath: string): Promise<string[]> {
   }
 }
 
-// Component to display installed plugin components
 function PluginComponentsDisplay({
   plugin,
   marketplace,
@@ -294,12 +280,10 @@ function PluginComponentsDisplay({
         }
 
         const marketplaceData = await getMarketplace(marketplace)
-        // Find the plugin entry in the array
         const pluginEntry = marketplaceData.plugins.find(
           p => p.name === plugin.name,
         )
         if (pluginEntry) {
-          // Combine commands from both sources
           const commandPathList = []
           if (plugin.commandsPath) {
             commandPathList.push(plugin.commandsPath)
@@ -308,7 +292,6 @@ function PluginComponentsDisplay({
             commandPathList.push(...plugin.commandsPaths)
           }
 
-          // Get base file names from all command paths
           const commandList: string[] = []
           for (const commandPath of commandPathList) {
             if (typeof commandPath === 'string') {
@@ -318,7 +301,6 @@ function PluginComponentsDisplay({
             }
           }
 
-          // Combine agents from both sources
           const agentPathList = []
           if (plugin.agentsPath) {
             agentPathList.push(plugin.agentsPath)
@@ -327,7 +309,6 @@ function PluginComponentsDisplay({
             agentPathList.push(...plugin.agentsPaths)
           }
 
-          // Get base file names from all agent paths
           const agentList: string[] = []
           for (const agentPath of agentPathList) {
             if (typeof agentPath === 'string') {
@@ -337,7 +318,6 @@ function PluginComponentsDisplay({
             }
           }
 
-          // Combine skills from both sources
           const skillPathList = []
           if (plugin.skillsPath) {
             skillPathList.push(plugin.skillsPath)
@@ -346,8 +326,6 @@ function PluginComponentsDisplay({
             skillPathList.push(...plugin.skillsPaths)
           }
 
-          // Get skill directory names from all skill paths
-          // Skills are directories containing SKILL.md files
           const skillList: string[] = []
           for (const skillPath of skillPathList) {
             if (typeof skillPath === 'string') {
@@ -357,7 +335,6 @@ function PluginComponentsDisplay({
             }
           }
 
-          // Combine hooks from both sources
           const hooksList = []
           if (plugin.hooksConfig) {
             hooksList.push(Object.keys(plugin.hooksConfig))
@@ -366,7 +343,6 @@ function PluginComponentsDisplay({
             hooksList.push(pluginEntry.hooks)
           }
 
-          // Combine MCP servers from both sources
           const mcpServersList = []
           if (plugin.mcpServers) {
             mcpServersList.push(Object.keys(plugin.mcpServers))
@@ -421,7 +397,7 @@ function PluginComponentsDisplay({
   }
 
   if (!components) {
-    return null // No components info available
+    return null
   }
 
   const hasComponents =
@@ -432,7 +408,7 @@ function PluginComponentsDisplay({
     components.mcpServers
 
   if (!hasComponents) {
-    return null // No components defined
+    return null
   }
 
   return (
@@ -530,7 +506,6 @@ export function ManagePlugins({
 }: ManagePluginsDialogProps): React.ReactNode {
   const flaggedPlugins = getFlaggedPlugins()
 
-  // Search state
   const [isSearchMode, setIsSearchModeRaw] = useState(false)
   const setIsSearchMode = useCallback(
     (active: boolean) => {
@@ -542,7 +517,6 @@ export function ManagePlugins({
   const isTerminalFocused = useTerminalFocus()
   const { columns: terminalWidth } = useTerminalSize()
 
-  // View state
   const [viewState, setViewState] = useState<ViewState>('plugin-list')
 
   const {
@@ -558,7 +532,6 @@ export function ManagePlugins({
   })
   const [selectedPlugin, setSelectedPlugin] = useState<PluginState | null>(null)
 
-  // Data state
   const [marketplaces, setMarketplaces] = useState<MarketplaceInfo[]>([])
   const [pluginStates, setPluginStates] = useState<PluginState[]>([])
   const [loading, setLoading] = useState(true)
@@ -576,10 +549,8 @@ export function ManagePlugins({
     'enable' | 'disable' | 'uninstall' | undefined
   >(undefined)
 
-  // MCP toggle hook
   const toggleMcpServer = useMcpToggleEnabled()
 
-  // Handle escape to go back - viewState-dependent navigation
   const handleBack = React.useCallback(() => {
     if (viewState === 'plugin-details') {
       setViewState('plugin-list')
@@ -656,7 +627,6 @@ export function ManagePlugins({
       ),
   })
 
-  // Helper to get MCP status
   const getMcpStatus = (
     client: MCPServerConnection,
   ): 'connected' | 'disabled' | 'pending' | 'needs-auth' | 'failed' => {
@@ -667,7 +637,6 @@ export function ManagePlugins({
     return 'failed'
   }
 
-  // Derive unified items from plugins and MCP servers
   const unifiedItems = useMemo(() => {
     const mergedSettings = getSettings_DEPRECATED()
 
@@ -780,7 +749,6 @@ export function ManagePlugins({
       })
     }
 
-    // Build standalone MCP items
     const standaloneMcps: UnifiedInstalledItem[] = []
     for (const client of mcpClients) {
       if (client.name === 'ide') continue
@@ -797,7 +765,6 @@ export function ManagePlugins({
       })
     }
 
-    // Define scope order for display
     const scopeOrder: Record<string, number> = {
       flagged: -1,
       project: 0,
@@ -812,10 +779,8 @@ export function ManagePlugins({
     // Group by scope to avoid duplicate scope headers
     const unified: UnifiedInstalledItem[] = []
 
-    // Create a map of scope -> items for proper merging
     const itemsByScope = new Map<string, UnifiedInstalledItem[]>()
 
-    // Add plugins with their child MCPs
     for (const { item, originalScope, childMcps } of pluginsWithChildren) {
       const scope = item.scope
       if (!itemsByScope.has(scope)) {
@@ -843,7 +808,6 @@ export function ManagePlugins({
       }
     }
 
-    // Add standalone MCPs to their respective scope groups
     for (const mcp of standaloneMcps) {
       const scope = mcp.scope
       if (!itemsByScope.has(scope)) {
@@ -852,7 +816,6 @@ export function ManagePlugins({
       itemsByScope.get(scope)!.push(mcp)
     }
 
-    // Add failed plugins to their respective scope groups
     for (const failedPlugin of failedPluginItems) {
       const scope = failedPlugin.scope
       if (!itemsByScope.has(scope)) {
@@ -882,7 +845,6 @@ export function ManagePlugins({
       })
     }
 
-    // Sort scopes and build final list
     const sortedScopes = [...itemsByScope.keys()].sort(
       (a, b) => (scopeOrder[a] ?? 99) - (scopeOrder[b] ?? 99),
     )
@@ -903,10 +865,8 @@ export function ManagePlugins({
           item.type === 'failed-plugin' ||
           item.type === 'flagged-plugin'
         ) {
-          // Collect the plugin and its child MCPs as a group
           const group: UnifiedInstalledItem[] = [item]
           i++
-          // Look ahead for indented child MCPs
           let nextItem = items[i]
           while (nextItem?.type === 'mcp' && nextItem.indented) {
             group.push(nextItem)
@@ -915,7 +875,6 @@ export function ManagePlugins({
           }
           pluginGroups.push(group)
         } else if (item.type === 'mcp' && !item.indented) {
-          // Standalone MCP (not a child of a plugin)
           standaloneMcpsInScope.push(item)
           i++
         } else {
@@ -927,7 +886,6 @@ export function ManagePlugins({
       // Sort plugin groups by the plugin name (first item in each group)
       pluginGroups.sort((a, b) => a[0]!.name.localeCompare(b[0]!.name))
 
-      // Sort standalone MCPs by name
       standaloneMcpsInScope.sort((a, b) => a.name.localeCompare(b.name))
 
       // Build final list: plugins (with their children) first, then standalone MCPs
@@ -997,7 +955,6 @@ export function ManagePlugins({
     }
 
     async function detectMcpb() {
-      // Check plugin manifest first
       const mcpServersSpec = selectedPlugin!.plugin.manifest.mcpServers
       let hasMcpb = false
 
@@ -1047,7 +1004,6 @@ export function ManagePlugins({
     void detectMcpb()
   }, [selectedPlugin])
 
-  // Load installed plugins grouped by marketplace
   useEffect(() => {
     async function loadInstalledPlugins() {
       setLoading(true)
@@ -1057,7 +1013,6 @@ export function ManagePlugins({
 
         const allPlugins = [...enabled, ...disabled]
 
-        // Group plugins by marketplace
         const pluginsByMarketplace: Record<string, LoadedPlugin[]> = {}
         for (const plugin of allPlugins) {
           const marketplace = plugin.source.split('@')[1] || 'local'
@@ -1067,7 +1022,6 @@ export function ManagePlugins({
           pluginsByMarketplace[marketplace]!.push(plugin)
         }
 
-        // Create marketplace info array with enabled/disabled counts
         const marketplaceInfos: MarketplaceInfo[] = []
         for (const [name, plugins] of Object.entries(pluginsByMarketplace)) {
           const enabledCount = count(plugins, p => {
@@ -1093,7 +1047,6 @@ export function ManagePlugins({
 
         setMarketplaces(marketplaceInfos)
 
-        // Build flat list of all plugin states
         const allStates: PluginState[] = []
         for (const marketplace of marketplaceInfos) {
           for (const plugin of marketplace.installedPlugins) {
@@ -1137,7 +1090,6 @@ export function ManagePlugins({
         ? marketplaces.filter(m => m.name === effectiveTargetMarketplace)
         : marketplaces
 
-      // First check successfully loaded plugins
       for (const marketplace of marketplacesToSearch) {
         const plugin = marketplace.installedPlugins.find(
           p => p.name === targetName,
@@ -1199,7 +1151,6 @@ export function ManagePlugins({
     setResult,
   ])
 
-  // Handle single plugin operations from details view
   const handleSingleOperation = async (
     operation: 'enable' | 'disable' | 'update' | 'uninstall',
   ) => {
@@ -1282,7 +1233,6 @@ export function ManagePlugins({
           if (!result.success) {
             throw new Error(result.message)
           }
-          // If already up to date, show message and exit
           if (result.alreadyUpToDate) {
             setResult(
               `${selectedPlugin.plugin.name} is already at the latest version (${result.newVersion}).`,
@@ -1368,7 +1318,6 @@ export function ManagePlugins({
     }
   }, [viewState, selectedPlugin])
 
-  // Handle toggle enable/disable
   const handleToggle = React.useCallback(() => {
     if (selectedIndex >= filteredItems.length) return
     const item = filteredItems[selectedIndex]
@@ -1422,7 +1371,6 @@ export function ManagePlugins({
     toggleMcpServer,
   ])
 
-  // Handle accept (Enter) in plugin-list
   const handleAccept = React.useCallback(() => {
     if (selectedIndex >= filteredItems.length) return
     const item = filteredItems[selectedIndex]
@@ -1501,7 +1449,6 @@ export function ManagePlugins({
     },
   )
 
-  // Handle dismiss action in flagged-detail view
   const handleFlaggedDismiss = React.useCallback(() => {
     if (typeof viewState !== 'object' || viewState.type !== 'flagged-detail')
       return
@@ -1669,7 +1616,7 @@ export function ManagePlugins({
     if (selectedPlugin.plugin.manifest.repository) {
       menuItems.push({
         // Generic label — manifest.repository can be GitLab, Bitbucket,
-        // Azure DevOps, etc. (gh-31598). pluginDetailsHelpers.tsx:74 keeps
+        // Azure DevOps, etc. pluginDetailsHelpers.tsx:74 keeps
         // 'View on GitHub' because that path has an explicit isGitHub check.
         label: 'View repository',
         action: () =>
@@ -1689,7 +1636,6 @@ export function ManagePlugins({
     return menuItems
   }, [viewState, selectedPlugin, selectedPluginHasMcpb, pluginStates])
 
-  // Plugin-details navigation
   useKeybindings(
     {
       'select:previous': () => {
@@ -1714,7 +1660,6 @@ export function ManagePlugins({
     },
   )
 
-  // Failed-plugin-details: only "Uninstall" option, handle Enter
   useKeybindings(
     {
       'select:accept': () => {
@@ -1882,7 +1827,6 @@ export function ManagePlugins({
     },
   )
 
-  // Reset selection when search query changes
   React.useEffect(() => {
     setSelectedIndex(0)
   }, [searchQuery])
@@ -1918,12 +1862,10 @@ export function ManagePlugins({
     { isActive: viewState === 'plugin-list' },
   )
 
-  // Loading state
   if (loading) {
     return <Text>Loading installed plugins…</Text>
   }
 
-  // No plugins or MCPs installed
   if (unifiedItems.length === 0) {
     return (
       <Box flexDirection="column">
@@ -1979,7 +1921,6 @@ export function ManagePlugins({
     )
   }
 
-  // Configure options (from the Manage menu)
   if (
     typeof viewState === 'object' &&
     viewState.type === 'configuring-options' &&
@@ -2011,7 +1952,6 @@ export function ManagePlugins({
     )
   }
 
-  // Configuration view
   if (viewState === 'configuring' && configNeeded && selectedPlugin) {
     const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
 
@@ -2019,7 +1959,6 @@ export function ManagePlugins({
       if (!configNeeded || !selectedPlugin) return
 
       try {
-        // Find MCPB path again
         const mcpServersSpec = selectedPlugin.plugin.manifest.mcpServers
         let mcpbPath: string | null = null
 
@@ -2043,7 +1982,6 @@ export function ManagePlugins({
           return
         }
 
-        // Reload with provided config
         await loadMcpbFile(
           mcpbPath,
           selectedPlugin.plugin.path,
@@ -2052,7 +1990,6 @@ export function ManagePlugins({
           config,
         )
 
-        // Success - go back to details
         setProcessError(null)
         setConfigNeeded(null)
         setViewState('plugin-details')
@@ -2083,7 +2020,6 @@ export function ManagePlugins({
     )
   }
 
-  // Flagged plugin detail view
   if (typeof viewState === 'object' && viewState.type === 'flagged-detail') {
     const fp = viewState.plugin
     return (
@@ -2217,13 +2153,11 @@ export function ManagePlugins({
     )
   }
 
-  // Plugin details view
   if (viewState === 'plugin-details' && selectedPlugin) {
     const mergedSettings = getSettings_DEPRECATED() // Use merged settings to respect all layers
     const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
     const isEnabled = mergedSettings?.enabledPlugins?.[pluginId] !== false
 
-    // Compute plugin errors section
     const filteredPluginErrors = pluginErrors.filter(
       e =>
         ('plugin' in e && e.plugin === selectedPlugin.plugin.name) ||
@@ -2261,13 +2195,11 @@ export function ManagePlugins({
           </Text>
         </Box>
 
-        {/* Scope */}
         <Box>
           <Text dimColor>Scope: </Text>
           <Text>{selectedPlugin.scope || 'user'}</Text>
         </Box>
 
-        {/* Plugin details */}
         {selectedPlugin.plugin.manifest.version && (
           <Box>
             <Text dimColor>Version: </Text>
@@ -2288,7 +2220,6 @@ export function ManagePlugins({
           </Box>
         )}
 
-        {/* Current status */}
         <Box marginBottom={1}>
           <Text dimColor>Status: </Text>
           <Text color={isEnabled ? 'success' : 'warning'}>
@@ -2299,16 +2230,13 @@ export function ManagePlugins({
           )}
         </Box>
 
-        {/* Installed components */}
         <PluginComponentsDisplay
           plugin={selectedPlugin.plugin}
           marketplace={selectedPlugin.marketplace}
         />
 
-        {/* Plugin errors */}
         {pluginErrorsSection}
 
-        {/* Menu */}
         <Box marginTop={1} flexDirection="column">
           {detailsMenuItems.map((item, index) => {
             const isSelected = index === detailsMenuIndex
@@ -2334,14 +2262,12 @@ export function ManagePlugins({
           })}
         </Box>
 
-        {/* Processing state */}
         {isProcessing && (
           <Box marginTop={1}>
             <Text>Processing…</Text>
           </Box>
         )}
 
-        {/* Error message */}
         {processError && (
           <Box marginTop={1}>
             <Text color="error">{processError}</Text>
@@ -2373,7 +2299,6 @@ export function ManagePlugins({
     )
   }
 
-  // Failed plugin detail view
   if (
     typeof viewState === 'object' &&
     viewState.type === 'failed-plugin-details'
@@ -2422,12 +2347,10 @@ export function ManagePlugins({
     )
   }
 
-  // MCP detail view
   if (typeof viewState === 'object' && viewState.type === 'mcp-detail') {
     const client = viewState.client
     const serverToolsCount = filterToolsByServer(mcpTools, client.name).length
 
-    // Common handlers for MCP menus
     const handleMcpViewTools = () => {
       setViewState({ type: 'mcp-tools', client })
     }
@@ -2443,7 +2366,6 @@ export function ManagePlugins({
       setViewState('plugin-list')
     }
 
-    // Transform MCPServerConnection to appropriate ServerInfo type
     const scope = client.config.scope
     const configType = client.config.type
 
@@ -2529,13 +2451,11 @@ export function ManagePlugins({
     return null
   }
 
-  // MCP tools view
   if (typeof viewState === 'object' && viewState.type === 'mcp-tools') {
     const client = viewState.client
     const scope = client.config.scope
     const configType = client.config.type
 
-    // Build ServerInfo for MCPToolListView
     let server:
       | StdioServerInfo
       | SSEServerInfo
@@ -2593,13 +2513,11 @@ export function ManagePlugins({
     )
   }
 
-  // MCP tool detail view
   if (typeof viewState === 'object' && viewState.type === 'mcp-tool-detail') {
     const { client, tool } = viewState
     const scope = client.config.scope
     const configType = client.config.type
 
-    // Build ServerInfo for MCPToolDetailView
     let server:
       | StdioServerInfo
       | SSEServerInfo
@@ -2655,7 +2573,6 @@ export function ManagePlugins({
     )
   }
 
-  // Plugin list view (main management interface)
   const visibleItems = pagination.getVisibleItems(filteredItems)
 
   return (
@@ -2667,7 +2584,6 @@ export function ManagePlugins({
       autoFocus
       onKeyDown={searchInputKeyDown}
     >
-      {/* Search box */}
       <Box marginBottom={1}>
         <SearchBox
           query={searchQuery}
@@ -2678,31 +2594,26 @@ export function ManagePlugins({
         />
       </Box>
 
-      {/* No search results */}
       {filteredItems.length === 0 && searchQuery && (
         <Box marginBottom={1}>
           <Text dimColor>No items match &quot;{searchQuery}&quot;</Text>
         </Box>
       )}
 
-      {/* Scroll up indicator */}
       {pagination.scrollPosition.canScrollUp && (
         <Box>
           <Text dimColor> {figures.arrowUp} more above</Text>
         </Box>
       )}
 
-      {/* Unified list of plugins and MCPs grouped by scope */}
       {visibleItems.map((item, visibleIndex) => {
         const actualIndex = pagination.toActualIndex(visibleIndex)
         const isSelected = actualIndex === selectedIndex && !isSearchMode
 
-        // Check if we need to show a scope header
         const prevItem =
           visibleIndex > 0 ? visibleItems[visibleIndex - 1] : null
         const showScopeHeader = !prevItem || prevItem.scope !== item.scope
 
-        // Get scope label
         const getScopeLabel = (scope: string): string => {
           switch (scope) {
             case 'flagged':
@@ -2742,14 +2653,12 @@ export function ManagePlugins({
         )
       })}
 
-      {/* Scroll down indicator */}
       {pagination.scrollPosition.canScrollDown && (
         <Box>
           <Text dimColor> {figures.arrowDown} more below</Text>
         </Box>
       )}
 
-      {/* Help text */}
       <Box marginTop={1} marginLeft={1}>
         <Text dimColor italic>
           <Byline>
@@ -2773,7 +2682,6 @@ export function ManagePlugins({
         </Text>
       </Box>
 
-      {/* Reload disclaimer for plugin changes */}
       {pendingToggles.size > 0 && (
         <Box marginLeft={1}>
           <Text dimColor italic>

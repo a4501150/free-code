@@ -4,7 +4,6 @@ import {
   type ServerCapabilities,
 } from '@modelcontextprotocol/client'
 import { z } from 'zod/v4'
-// Configuration schemas and types
 export const ConfigScopeSchema = z.enum([
   'local',
   'user',
@@ -117,7 +116,6 @@ export const McpSdkServerConfigSchema = z.object({
   alwaysLoad: z.boolean().optional(),
 })
 
-// Config type for Claude.ai proxy servers
 export const McpClaudeAIProxyServerConfigSchema = z.object({
   type: z.literal('claudeai-proxy'),
   url: z.string(),
@@ -168,7 +166,6 @@ export const McpJsonConfigSchema = z.object({
 
 export type McpJsonConfig = z.infer<typeof McpJsonConfigSchema>
 
-// Server connection types
 export type ConnectedMCPServer = {
   client: Client
   name: string
@@ -217,5 +214,4 @@ export type MCPServerConnection =
   | PendingMCPServer
   | DisabledMCPServer
 
-// Resource types
 export type ServerResource = Resource & { server: string }

@@ -20,9 +20,6 @@ import { isWorktreeModeEnabled } from '../utils/worktreeModeEnabled.js'
 
 /**
  * Bootstrap entrypoint - checks for special flags before loading the full CLI.
- * All imports are now static — the prior lazy-import scheme meant to keep
- * --version fast has been removed as part of the lazy-import elimination
- * refactor.
  */
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
@@ -136,7 +133,6 @@ async function main(): Promise<void> {
     process.env.CLAUDE_CODE_SIMPLE = '1'
   }
 
-  // No special flags detected, load and run the full CLI
   startCapturingEarlyInput()
   profileCheckpoint('cli_before_main_import')
   profileCheckpoint('cli_after_main_import')

@@ -26,7 +26,6 @@ export function bashToolUseOptions({
   noInputMode?: boolean
   /** Editable prefix rule content (e.g., "npm run:*"). When set, replaces Haiku-based suggestions. */
   editablePrefix?: string
-  /** Callback when the user edits the prefix value. */
   onEditablePrefixChange?: (value: string) => void
 }): OptionWithDescription<BashToolUseOption>[] {
   const options: OptionWithDescription<BashToolUseOption>[] = []

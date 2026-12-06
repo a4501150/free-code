@@ -45,7 +45,6 @@ export function renderToolUseMessage(
   if (!file_path) {
     return null
   }
-  // For plan files, path is already in userFacingName
   if (file_path.startsWith(getPlansDirectory())) {
     return ''
   }

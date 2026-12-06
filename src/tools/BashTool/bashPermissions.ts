@@ -116,7 +116,7 @@ export function getSimpleCommandPrefix(command: string): string | null {
 // `env` is NOT in SAFE_WRAPPER_PATTERNS, so `env bash -c "evil"` survives
 // stripSafeWrappers unchanged and hits the startsWith("env ") check at
 // the prefix-rule matcher. Shell list mirrors DANGEROUS_SHELL_PREFIXES in
-// src/utils/shell/prefix.ts which guarded the old Haiku extractor.
+// src/utils/shell/prefix.ts.
 const BARE_SHELL_PREFIXES = new Set([
   'sh',
   'bash',
@@ -135,8 +135,8 @@ const BARE_SHELL_PREFIXES = new Set([
   // SECURITY: checkSemantics (ast.ts) strips these wrappers to check the
   // wrapped command. Suggesting `Bash(nice:*)` would be ≈ `Bash(*)` — users
   // would add it after a prompt, then `nice rm -rf /` passes semantics while
-  // deny/cd+git gates see 'nice' (SAFE_WRAPPER_PATTERNS below didn't strip
-  // bare `nice` until this fix). Block these from ever being suggested.
+  // deny/cd+git gates see 'nice' (SAFE_WRAPPER_PATTERNS below doesn't strip
+  // bare `nice`). Block these from ever being suggested.
   'nice',
   'stdbuf',
   'nohup',
@@ -156,7 +156,7 @@ const BARE_SHELL_PREFIXES = new Set([
  *
  * Deliberately not used by suggestionForExactCommand: a backend-suggested
  * `Bash(rm:*)` is too broad to auto-generate, but as an editable starting
- * point it's what users expect (Slack C07VBSHV7EV/p1772670433193449).
+ * point it's what users expect.
  *
  * Reuses the same SAFE_ENV_VARS gate as getSimpleCommandPrefix — a rule like
  * `Bash(python3:*)` can never match `RUN=/path python3 ...` at check time
@@ -258,16 +258,8 @@ function suggestionForPrefix(prefix: string): PermissionUpdate[] {
   return sharedSuggestionForPrefix(BashTool.name, prefix)
 }
 
-/**
- * Extract prefix from legacy :* syntax (e.g., "npm:*" -> "npm")
- * Delegates to shared implementation.
- */
 export const permissionRuleExtractPrefix = sharedPermissionRuleExtractPrefix
 
-/**
- * Match a command against a wildcard pattern (case-sensitive for Bash).
- * Delegates to shared implementation.
- */
 export function matchWildcardPattern(
   pattern: string,
   command: string,
@@ -275,10 +267,6 @@ export function matchWildcardPattern(
   return sharedMatchWildcardPattern(pattern, command)
 }
 
-/**
- * Parse a permission rule into a structured rule object.
- * Delegates to shared implementation.
- */
 export const bashPermissionRule: (
   permissionRule: string,
 ) => ShellPermissionRule = parsePermissionRule
@@ -360,11 +348,9 @@ function stripCommentLines(command: string): string {
   const lines = command.split('\n')
   const nonCommentLines = lines.filter(line => {
     const trimmed = line.trim()
-    // Keep lines that are not empty and don't start with #
     return trimmed !== '' && !trimmed.startsWith('#')
   })
 
-  // If all lines were comments/empty, return original
   if (nonCommentLines.length === 0) {
     return command
   }
@@ -453,7 +439,6 @@ export function stripSafeWrappers(command: string): string {
   // arguments, so VAR=val after a wrapper is treated as the COMMAND to execute,
   // not as an env var assignment. Stripping env vars here would create a
   // mismatch between what the parser sees and what actually executes.
-  // (HackerOne #3543050)
   previousStripped = ''
   while (stripped !== previousStripped) {
     previousStripped = stripped
@@ -521,7 +506,7 @@ export function stripAllLeadingEnvVars(
   // Note: $ is excluded from unquoted/double-quoted value classes to block
   // dangerous forms like $(cmd), ${var}, and $((expr)). This means
   // FOO=$VAR is not stripped — adding $VAR matching creates ReDoS risk
-  // (CodeQL #671) and $VAR bypasses are low-priority.
+  // and $VAR bypasses are low-priority.
   const ENV_VAR_PATTERN =
     /^([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\+?=(?:'[^'\n\r]*'|"(?:\\.|[^"$`\\\n\r])*"|\\.|[^ \t\n\r$`;|&()<>\\\\'"])*[ \t]+/
 
@@ -573,8 +558,8 @@ function parsedCommands(command: string): SimpleCommand[] | null {
  * understand, where stripSafeWrappers is a regex that deliberately
  * under-approximates because it cannot.
  *
- * SECURITY (HackerOne #3543050): dropping a `VAR=value` assignment changes
- * what the command sees, so allow rules only get this candidate when every
+ * SECURITY: dropping a `VAR=value` assignment changes what the command
+ * sees, so allow rules only get this candidate when every
  * assignment involved is in SAFE_ENV_VARS — otherwise `DOCKER_HOST=evil docker
  * ps` would auto-match `Bash(docker ps:*)`. Deny and ask rules take it
  * unconditionally: a denied command must stay denied however it is dressed.
@@ -668,7 +653,6 @@ function filterRulesByContentsMatchingInput(
     const seen = new Set(commandsToTry)
     let startIdx = 0
 
-    // Iterate until no new candidates are produced (fixed-point)
     while (startIdx < commandsToTry.length) {
       const endIdx = commandsToTry.length
       for (let i = startIdx; i < endIdx; i++) {
@@ -676,7 +660,6 @@ function filterRulesByContentsMatchingInput(
         if (!cmd) {
           continue
         }
-        // Try stripping env vars
         const envStripped = stripAllLeadingEnvVars(cmd)
         if (!seen.has(envStripped)) {
           commandsToTry.push(envStripped)
@@ -727,7 +710,6 @@ function filterRulesByContentsMatchingInput(
             return bashRule.command === cmdToMatch
           case 'prefix':
             switch (matchMode) {
-              // In 'exact' mode, only return true if the command exactly matches the prefix rule
               case 'exact':
                 return bashRule.prefix === cmdToMatch
               case 'prefix': {
@@ -836,9 +818,6 @@ function matchingRulesForInput(
   }
 }
 
-/**
- * Checks if the subcommand is an exact match for a permission rule
- */
 export const bashToolCheckExactMatchPermission = (
   input: z.infer<typeof BashTool.inputSchema>,
   toolPermissionContext: ToolPermissionContext,
@@ -1034,9 +1013,6 @@ export const bashToolCheckPermission = (
   }
 }
 
-/**
- * Processes an individual subcommand and applies prefix checks & suggestions
- */
 export async function checkCommandAndSuggestRules(
   input: z.infer<typeof BashTool.inputSchema>,
   toolPermissionContext: ToolPermissionContext,
@@ -1174,9 +1150,6 @@ function checkSemanticsDeny(
   return null
 }
 
-/**
- * The main implementation to check if we need to ask for user permission to call BashTool with a given input
- */
 export async function bashToolHasPermission(
   input: z.infer<typeof BashTool.inputSchema>,
   context: ToolUseContext,
@@ -1253,13 +1226,11 @@ export async function bashToolHasPermission(
   // and redirects that security decisions are actually made from.
   const astCommands: SimpleCommand[] = astResult.commands
 
-  // Check exact match first
   const exactMatchResult = bashToolCheckExactMatchPermission(
     input,
     appState.toolPermissionContext,
   )
 
-  // Exact command was denied
   if (exactMatchResult.behavior === 'deny') {
     return exactMatchResult
   }
@@ -1287,9 +1258,7 @@ export async function bashToolHasPermission(
       // The AST already validated structure here — backticks or $() in a
       // redirect target (e.g. `echo x | xargs echo > \`pwd\`/evil.txt`, where
       // the target is stripped from the segments) would have returned
-      // too-complex above. The legacy regex battery that used to re-check this
-      // also produced false positives, such as `find -exec {} \; | grep x`
-      // tripping on the backslash-semicolon.
+      // too-complex above.
 
       appState = context.getAppState()
       // SECURITY: Compute compoundCommandHasCd from the full command, NOT
@@ -1315,15 +1284,14 @@ export async function bashToolHasPermission(
   }
 
   // No fanout cap is needed: only the legacy splitCommand path could explode
-  // exponentially (CC-643). The AST returns a bounded list or short-circuits
-  // to 'too-complex' for structures it can't represent.
+  // exponentially. The AST returns a bounded list or short-circuits to
+  // 'too-complex' for structures it can't represent.
   const cwd = getCwd()
   const cwdMingw =
     getPlatform() === 'windows' ? windowsPathToPosixPath(cwd) : cwd
   const commands = dropCdToCwd(astCommands, cwd, cwdMingw)
   const subcommands = commands.map(c => c.sourceText)
 
-  // Ask if there are multiple `cd` commands
   const cdCommandCount = count(commands, commandIsCd)
   if (cdCommandCount > 1) {
     const decisionReason = {
@@ -1386,7 +1354,6 @@ export async function bashToolHasPermission(
     ),
   )
 
-  // Deny if any subcommands are denied
   const deniedSubresult = subcommandPermissionDecisions.find(
     _ => _.behavior === 'deny',
   )
@@ -1458,7 +1425,6 @@ export async function bashToolHasPermission(
     }
   }
 
-  // Allow if exact command was allowed
   if (exactMatchResult.behavior === 'allow') {
     return exactMatchResult
   }
@@ -1500,7 +1466,6 @@ export async function bashToolHasPermission(
     }
   }
 
-  // If there is only one command, no need to process subcommands
   appState = context.getAppState() // re-compute the latest in case the user hit shift+tab
   if (commands.length === 1) {
     const only = commands[0]!
@@ -1513,7 +1478,6 @@ export async function bashToolHasPermission(
     )
   }
 
-  // Check subcommand permission results
   const subcommandResults: Map<string, PermissionResult> = new Map()
   for (const cmd of commands) {
     subcommandResults.set(
@@ -1550,7 +1514,6 @@ export async function bashToolHasPermission(
     }
   }
 
-  // Otherwise, ask for permission
   const collectedRules: Map<string, PermissionRuleValue> = new Map()
 
   for (const [subcommand, permissionResult] of subcommandResults) {
@@ -1565,7 +1528,6 @@ export async function bashToolHasPermission(
 
       const rules = extractRules(updates)
       for (const rule of rules) {
-        // Use string representation as key for deduplication
         const ruleKey = permissionRuleValueToString(rule)
         collectedRules.set(ruleKey, rule)
       }
@@ -1686,7 +1648,6 @@ export function commandIsCd(cmd: SimpleCommand): boolean {
  * security gate.
  */
 export function isNormalizedGitCommand(command: string): boolean {
-  // Fast path: catch the most common case before any parsing
   if (command.startsWith('git ') || command === 'git') {
     return true
   }

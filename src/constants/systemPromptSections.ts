@@ -25,9 +25,6 @@ export function systemPromptSection(
   return { name, compute }
 }
 
-/**
- * Resolve all system prompt sections, returning prompt strings.
- */
 export async function resolveSystemPromptSections(
   sections: SystemPromptSection[],
 ): Promise<(string | null)[]> {

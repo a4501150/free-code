@@ -8,8 +8,6 @@ import { logError } from '../../utils/log.js'
 import { HANDLER_FOR_EVENT } from './event-handlers.js'
 import type { EventTarget, TerminalEvent } from './terminal-event.js'
 
-// --
-
 type DispatchListener = {
   node: EventTarget
   handler: (event: TerminalEvent) => void
@@ -113,8 +111,6 @@ function processDispatchQueue(
   }
 }
 
-// --
-
 /**
  * Map terminal event types to React scheduling priorities.
  * Mirrors react-dom's getEventPriority() switch.
@@ -136,8 +132,6 @@ function getEventPriority(eventType: string): number {
       return DefaultEventPriority as number
   }
 }
-
-// --
 
 type DiscreteUpdates = <A, B>(
   fn: (a: A, b: B) => boolean,

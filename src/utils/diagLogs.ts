@@ -50,9 +50,7 @@ export function logForDiagnosticsNoPII(
     try {
       fs.mkdirSync(dirname(logFile))
       fs.appendFileSync(logFile, line)
-    } catch {
-      // Silently fail if logging is not possible
-    }
+    } catch {}
   }
 }
 

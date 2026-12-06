@@ -126,7 +126,6 @@ export type TerminalResponse =
  * safely parsed out of the input stream at any time.
  */
 function parseTerminalResponse(s: string): TerminalResponse | null {
-  // CSI-prefixed responses
   if (s.startsWith('\x1b[')) {
     let m: RegExpExecArray | null
 
@@ -161,7 +160,6 @@ function parseTerminalResponse(s: string): TerminalResponse | null {
     return null
   }
 
-  // OSC responses (e.g. OSC 11 ; rgb:... for bg color query)
   if (s.startsWith('\x1b]')) {
     const m = OSC_RESPONSE_RE.exec(s)
     if (m) {
@@ -169,7 +167,6 @@ function parseTerminalResponse(s: string): TerminalResponse | null {
     }
   }
 
-  // DCS responses (e.g. XTVERSION: DCS > | name ST)
   if (s.startsWith('\x1bP')) {
     const m = XTVERSION_RE.exec(s)
     if (m) {
@@ -189,7 +186,6 @@ export type KeyParseState = {
   mode: 'NORMAL' | 'IN_PASTE'
   incomplete: string
   pasteBuffer: string
-  // Internal tokenizer instance
   _tokenizer?: Tokenizer
 }
 
@@ -223,13 +219,10 @@ export function parseMultipleKeypresses(
   const isFlush = input === null
   const inputString = isFlush ? '' : inputToString(input)
 
-  // Get or create tokenizer
   const tokenizer = prevState._tokenizer ?? createTokenizer({ x10Mouse: true })
 
-  // Tokenize the input
   const tokens = isFlush ? tokenizer.flush() : tokenizer.feed(inputString)
 
-  // Convert tokens to parsed keys, handling paste mode
   const keys: ParsedInput[] = []
   let inPaste = prevState.mode === 'IN_PASTE'
   let pasteBuffer = prevState.pasteBuffer
@@ -326,7 +319,6 @@ export function parseMultipleKeypresses(
     pasteBuffer = ''
   }
 
-  // Build new state
   const newState: KeyParseState = {
     mode: inPaste ? 'IN_PASTE' : 'NORMAL',
     incomplete: tokenizer.buffer(),
@@ -568,7 +560,6 @@ function keycodeToName(keycode: number): string | undefined {
     case 57415: // KP_EQUAL
       return '='
     default:
-      // Printable ASCII characters
       if (keycode >= 32 && keycode <= 126) {
         return String.fromCharCode(keycode).toLowerCase()
       }

@@ -63,12 +63,6 @@ function getSettingsForSourceLenient_FOR_EDITING_ONLY_NOT_FOR_READING(
   }
 }
 
-/**
- * Converts permissions JSON to an array of PermissionRule objects
- * @param data The parsed permissions data
- * @param source The source of these rules
- * @returns Array of PermissionRule objects
- */
 function settingsJsonToRules(
   data: SettingsJson | null,
   source: PermissionRuleSource,
@@ -94,10 +88,6 @@ function settingsJsonToRules(
   return rules
 }
 
-/**
- * Loads all permission rules from all enabled settings sources
- * @returns Array of all permission rules
- */
 export function loadAllPermissionRulesFromDisk(): PermissionRule[] {
   const rules: PermissionRule[] = []
 
@@ -107,11 +97,6 @@ export function loadAllPermissionRulesFromDisk(): PermissionRule[] {
   return rules
 }
 
-/**
- * Loads permission rules from a specific source
- * @param source The source to load from
- * @returns Array of permission rules from that source
- */
 export function getPermissionRulesForSource(
   source: SettingSource,
 ): PermissionRule[] {
@@ -123,22 +108,15 @@ export type PermissionRuleFromEditableSettings = PermissionRule & {
   source: EditableSettingSource
 }
 
-// Editable sources that can be modified (excludes flagSettings)
 const EDITABLE_SOURCES: EditableSettingSource[] = [
   'userSettings',
   'projectSettings',
   'localSettings',
 ]
 
-/**
- * Deletes a rule from the project permissions file
- * @param rule The rule to delete
- * @returns Promise resolving to a boolean indicating success
- */
 export function deletePermissionRuleFromSettings(
   rule: PermissionRuleFromEditableSettings,
 ): boolean {
-  // Runtime check to ensure source is actually editable
   if (!EDITABLE_SOURCES.includes(rule.source as EditableSettingSource)) {
     return false
   }
@@ -146,7 +124,6 @@ export function deletePermissionRuleFromSettings(
   const ruleString = permissionRuleValueToString(rule.ruleValue)
   const settingsData = getSettingsForSource(rule.source)
 
-  // If there's no settings data or permissions, nothing to do
   if (!settingsData || !settingsData.permissions) {
     return false
   }
@@ -197,11 +174,6 @@ function getEmptyPermissionSettingsJson(): SettingsJson {
   }
 }
 
-/**
- * Adds rules to the project permissions file
- * @param ruleValues The rule values to add
- * @returns Promise resolving to a boolean indicating success
- */
 export function addPermissionRulesToSettings(
   {
     ruleValues,
@@ -213,7 +185,6 @@ export function addPermissionRulesToSettings(
   source: EditableSettingSource,
 ): boolean {
   if (ruleValues.length < 1) {
-    // No rules to add
     return true
   }
 
@@ -227,7 +198,6 @@ export function addPermissionRulesToSettings(
     getEmptyPermissionSettingsJson()
 
   try {
-    // Ensure permissions object exists
     const existingPermissions = settingsData.permissions || {}
     const existingRules = existingPermissions[ruleBehavior] || []
 
@@ -240,12 +210,10 @@ export function addPermissionRulesToSettings(
     )
     const newRules = ruleStrings.filter(rule => !existingRulesSet.has(rule))
 
-    // If no new rules to add, return success
     if (newRules.length === 0) {
       return true
     }
 
-    // Keep a copy of the original settings data to preserve unrecognized keys
     const updatedSettingsData = {
       ...settingsData,
       permissions: {

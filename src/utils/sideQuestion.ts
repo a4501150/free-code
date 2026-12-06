@@ -15,10 +15,6 @@ import { createUserMessage, extractTextContent } from './messages.js'
 // Pattern to detect "/btw" at start of input (case-insensitive, word boundary)
 const BTW_PATTERN = /^\/btw\b/gi
 
-/**
- * Find positions of "/btw" keyword at the start of text for highlighting.
- * Similar to findThinkingTriggerPositions in thinking.ts.
- */
 export function findBtwTriggerPositions(text: string): Array<{
   word: string
   start: number
@@ -57,7 +53,6 @@ export async function runSideQuestion({
   question: string
   cacheSafeParams: CacheSafeParams
 }): Promise<SideQuestionResult> {
-  // Wrap the question with instructions to answer without tools
   const wrappedQuestion = `<system-reminder>This is a side question from the user. You must answer this question directly in a single response.
 
 IMPORTANT CONTEXT:
@@ -123,17 +118,14 @@ ${question}`
  *     interruption, no assistant message at all.
  */
 function extractSideQuestionResponse(messages: Message[]): string | null {
-  // Flatten all assistant content blocks across the per-block messages.
   const assistantBlocks = messages.flatMap(m =>
     m.type === 'assistant' ? m.message.content : [],
   )
 
   if (assistantBlocks.length > 0) {
-    // Concatenate all text blocks (there's normally at most one, but be safe).
     const text = extractTextContent(assistantBlocks, '\n\n').trim()
     if (text) return text
 
-    // No text — check if the model tried to call a tool despite instructions.
     const toolUse = assistantBlocks.find(b => b.type === 'tool_use')
     if (toolUse) {
       const toolName = 'name' in toolUse ? toolUse.name : 'a tool'

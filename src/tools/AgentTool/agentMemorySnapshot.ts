@@ -92,9 +92,6 @@ async function saveSyncedMeta(
   }
 }
 
-/**
- * Check if a snapshot exists and whether it's newer than what we last synced.
- */
 export async function checkAgentMemorySnapshot(
   agentType: string,
   scope: AgentMemoryScope,
@@ -158,9 +155,6 @@ export async function initializeFromSnapshot(
   await saveSyncedMeta(agentType, scope, snapshotTimestamp)
 }
 
-/**
- * Replace local agent memory with the snapshot.
- */
 export async function replaceFromSnapshot(
   agentType: string,
   scope: AgentMemoryScope,

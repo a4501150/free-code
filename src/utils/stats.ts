@@ -80,40 +80,29 @@ export type SessionStats = {
 }
 
 export type ClaudeCodeStats = {
-  // Activity overview
   totalSessions: number
   totalMessages: number
   totalDays: number
   activeDays: number
 
-  // Streaks
   streaks: StreakInfo
 
-  // Daily activity for heatmap
   dailyActivity: DailyActivity[]
 
-  // Daily token usage per model for charts
   dailyModelTokens: DailyModelTokens[]
 
-  // Session info
   longestSession: SessionStats | null
 
-  // Model usage aggregated
   modelUsage: { [modelName: string]: ModelUsage }
 
-  // Time stats
   firstSessionDate: string | null
   lastSessionDate: string | null
   peakActivityDay: string | null
   peakActivityHour: number | null
 
-  // Speculation time saved
   totalSpeculationTimeSavedMs: number
 }
 
-/**
- * Result of processing session files - intermediate stats that can be merged.
- */
 type ProcessedStats = {
   dailyActivity: DailyActivity[]
   dailyModelTokens: DailyModelTokens[]
@@ -124,9 +113,6 @@ type ProcessedStats = {
   totalSpeculationTimeSavedMs: number
 }
 
-/**
- * Options for processing session files.
- */
 type ProcessOptions = {
   // Only include data from dates >= this date (YYYY-MM-DD format)
   fromDate?: string
@@ -134,10 +120,6 @@ type ProcessOptions = {
   toDate?: string
 }
 
-/**
- * Process session files and extract stats.
- * Can filter by date range.
- */
 async function processSessionFiles(
   sessionFiles: string[],
   options: ProcessOptions = {},
@@ -153,14 +135,12 @@ async function processSessionFiles(
   let totalSpeculationTimeSavedMs = 0
   const modelUsageAgg: { [modelName: string]: ModelUsage } = {}
 
-  // Process session files in parallel batches for better performance
   const BATCH_SIZE = 20
   for (let i = 0; i < sessionFiles.length; i += BATCH_SIZE) {
     const batch = sessionFiles.slice(i, i + BATCH_SIZE)
     const results = await Promise.all(
       batch.map(async sessionFile => {
         try {
-          // If we have a fromDate filter, skip files that haven't been modified since then
           if (fromDate) {
             let fileSize = 0
             try {
@@ -175,9 +155,7 @@ async function processSessionFiles(
                 }
               }
               fileSize = fileStat.size
-            } catch {
-              // If we can't stat the file, try to read it anyway
-            }
+            } catch {}
             // For large files, peek at the session start date before reading everything.
             // Sessions that pass the mtime filter but started before fromDate are skipped
             // (e.g. a month-old session resumed today gets a new mtime write but old start date).
@@ -253,7 +231,6 @@ async function processSessionFiles(
 
       const dateKey = toDateString(firstTimestamp)
 
-      // Apply date filters
       if (fromDate && isDateBefore(dateKey, fromDate)) continue
       if (toDate && isDateBefore(toDate, dateKey)) continue
 
@@ -289,7 +266,6 @@ async function processSessionFiles(
         dailyActivityMap.set(dateKey, existing)
       }
 
-      // Process messages for tool usage and model stats
       for (const message of mainMessages) {
         if (message.type === 'assistant') {
           const content = message.message?.content
@@ -304,7 +280,6 @@ async function processSessionFiles(
             }
           }
 
-          // Track model usage if available (skip synthetic messages)
           if (message.message?.usage) {
             const usage = message.message.usage
             // Prefer qualified modelId so registry display-name lookup succeeds;
@@ -338,7 +313,6 @@ async function processSessionFiles(
             modelUsageAgg[model]!.cacheCreationInputTokens +=
               usage.cache_creation_input_tokens || 0
 
-            // Track daily tokens per model
             const totalTokens =
               (usage.input_tokens || 0) + (usage.output_tokens || 0)
             if (totalTokens > 0) {
@@ -375,7 +349,6 @@ async function getAllSessionFiles(): Promise<string[]> {
   const projectsDir = getProjectsDir()
   const fs = getFsImplementation()
 
-  // Get all project directories
   let allEntries
   try {
     allEntries = await fs.readdir(projectsDir)
@@ -387,7 +360,6 @@ async function getAllSessionFiles(): Promise<string[]> {
     .filter(dirent => dirent.isDirectory())
     .map(dirent => join(projectsDir, dirent.name))
 
-  // Collect all session files from all projects in parallel
   const projectResults = await Promise.all(
     projectDirs.map(async projectDir => {
       try {
@@ -415,7 +387,6 @@ async function getAllSessionFiles(): Promise<string[]> {
                 )
                 .map(dirent => join(subagentsDir, dirent.name))
             } catch {
-              // subagents directory doesn't exist for this session, skip
               return []
             }
           }),
@@ -434,14 +405,10 @@ async function getAllSessionFiles(): Promise<string[]> {
   return projectResults.flat()
 }
 
-/**
- * Convert a PersistedStatsCache to ClaudeCodeStats by computing derived fields.
- */
 function cacheToStats(
   cache: PersistedStatsCache,
   todayStats: ProcessedStats | null,
 ): ClaudeCodeStats {
-  // Merge cache with today's stats
   const dailyActivityMap = new Map<string, DailyActivity>()
   for (const day of cache.dailyActivity) {
     dailyActivityMap.set(day.date, { ...day })
@@ -476,7 +443,6 @@ function cacheToStats(
     }
   }
 
-  // Merge model usage
   const modelUsage = { ...cache.modelUsage }
   if (todayStats) {
     for (const [model, usage] of Object.entries(todayStats.modelUsage)) {
@@ -508,7 +474,6 @@ function cacheToStats(
     }
   }
 
-  // Merge hour counts
   const hourCountsMap = new Map<number, number>()
   for (const [hour, count] of Object.entries(cache.hourCounts)) {
     hourCountsMap.set(parseInt(hour, 10), count)
@@ -520,7 +485,6 @@ function cacheToStats(
     }
   }
 
-  // Calculate derived stats
   const dailyActivityArray = Array.from(dailyActivityMap.values()).sort(
     (a, b) => a.date.localeCompare(b.date),
   )
@@ -530,12 +494,10 @@ function cacheToStats(
     .map(([date, tokensByModel]) => ({ date, tokensByModel }))
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  // Compute session aggregates: combine cache aggregates with today's stats
   const totalSessions =
     cache.totalSessions + (todayStats?.sessionStats.length || 0)
   const totalMessages = cache.totalMessages + (todayStats?.totalMessages || 0)
 
-  // Find longest session (compare cache's longest with today's sessions)
   let longestSession = cache.longestSession
   if (todayStats) {
     for (const session of todayStats.sessionStats) {
@@ -545,7 +507,6 @@ function cacheToStats(
     }
   }
 
-  // Find first/last session dates
   let firstSessionDate = cache.firstSessionDate
   let lastSessionDate: string | null = null
   if (todayStats) {
@@ -558,7 +519,6 @@ function cacheToStats(
       }
     }
   }
-  // If no today sessions, derive lastSessionDate from dailyActivity
   if (!lastSessionDate && dailyActivityArray.length > 0) {
     lastSessionDate = dailyActivityArray.at(-1)!.date
   }
@@ -623,7 +583,6 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
 
   // Use lock to prevent race conditions with background cache updates
   const updatedCache = await withStatsCacheLock(async () => {
-    // Load the cache
     const cache = await loadStatsCache()
     const yesterday = getYesterdayDateString()
 
@@ -633,7 +592,6 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
     let result = cache
 
     if (!cache.lastComputedDate) {
-      // No cache - process all historical data (everything before today)
       logForDebugging('Stats cache empty, processing all historical data')
       const historicalStats = await processSessionFiles(allSessionFiles, {
         toDate: yesterday,
@@ -647,8 +605,6 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
         await saveStatsCache(result)
       }
     } else if (isDateBefore(cache.lastComputedDate, yesterday)) {
-      // Cache is stale - process new days
-      // Process from day after lastComputedDate to yesterday
       const nextDay = getNextDay(cache.lastComputedDate)
       logForDebugging(
         `Stats cache stale (${cache.lastComputedDate}), processing ${nextDay} to ${yesterday}`,
@@ -665,7 +621,6 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
         result = mergeCacheWithNewStats(cache, newStats, yesterday)
         await saveStatsCache(result)
       } else {
-        // No new data, but update lastComputedDate
         result = { ...cache, lastComputedDate: yesterday }
         await saveStatsCache(result)
       }
@@ -682,7 +637,6 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
     toDate: today,
   })
 
-  // Combine cache with today's stats
   return cacheToStats(updatedCache, todayStats)
 }
 
@@ -704,14 +658,12 @@ export async function aggregateClaudeCodeStatsForRange(
     return getEmptyStats()
   }
 
-  // Calculate fromDate based on range
   const today = new Date()
   const daysBack = range === '7d' ? 7 : 30
   const fromDate = new Date(today)
   fromDate.setDate(today.getDate() - daysBack + 1) // +1 to include today
   const fromDateStr = toDateString(fromDate)
 
-  // Process session files for the date range
   const stats = await processSessionFiles(allSessionFiles, {
     fromDate: fromDateStr,
   })
@@ -720,7 +672,6 @@ export async function aggregateClaudeCodeStatsForRange(
 }
 
 /**
- * Convert ProcessedStats to ClaudeCodeStats.
  * Used for filtered date ranges that bypass the cache.
  */
 function processedStatsToClaudeCodeStats(
@@ -733,10 +684,8 @@ function processedStatsToClaudeCodeStats(
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  // Calculate streaks from daily activity
   const streaks = calculateStreaks(dailyActivitySorted)
 
-  // Find longest session
   let longestSession: SessionStats | null = null
   for (const session of stats.sessionStats) {
     if (!longestSession || session.duration > longestSession.duration) {
@@ -744,7 +693,6 @@ function processedStatsToClaudeCodeStats(
     }
   }
 
-  // Find first/last session dates
   let firstSessionDate: string | null = null
   let lastSessionDate: string | null = null
   for (const session of stats.sessionStats) {
@@ -756,7 +704,6 @@ function processedStatsToClaudeCodeStats(
     }
   }
 
-  // Peak activity day
   const peakActivityDay =
     dailyActivitySorted.length > 0
       ? dailyActivitySorted.reduce((max, d) =>
@@ -764,7 +711,6 @@ function processedStatsToClaudeCodeStats(
         ).date
       : null
 
-  // Peak activity hour
   const hourEntries = Object.entries(stats.hourCounts)
   const peakActivityHour =
     hourEntries.length > 0
@@ -776,7 +722,6 @@ function processedStatsToClaudeCodeStats(
         )
       : null
 
-  // Total days in range
   const totalDays =
     firstSessionDate && lastSessionDate
       ? Math.ceil(
@@ -806,9 +751,6 @@ function processedStatsToClaudeCodeStats(
   return result
 }
 
-/**
- * Get the next day after a given date string (YYYY-MM-DD format).
- */
 function getNextDay(dateStr: string): string {
   const date = new Date(dateStr)
   date.setDate(date.getDate() + 1)
@@ -834,7 +776,6 @@ function calculateStreaks(dailyActivity: DailyActivity[]): StreakInfo {
   let currentStreakStart: string | null = null
   const checkDate = new Date(today)
 
-  // Build a set of active dates for quick lookup
   const activeDates = new Set(dailyActivity.map(d => d.date))
 
   while (true) {
@@ -847,7 +788,6 @@ function calculateStreaks(dailyActivity: DailyActivity[]): StreakInfo {
     checkDate.setDate(checkDate.getDate() - 1)
   }
 
-  // Calculate longest streak
   let longestStreak = 0
   let longestStreakStart: string | null = null
   let longestStreakEnd: string | null = null
@@ -878,7 +818,6 @@ function calculateStreaks(dailyActivity: DailyActivity[]): StreakInfo {
       }
     }
 
-    // Check final streak
     if (tempStreak > longestStreak) {
       longestStreak = tempStreak
       longestStreakStart = tempStart

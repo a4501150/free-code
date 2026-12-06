@@ -21,7 +21,6 @@ type SupportsHyperlinksOptions = {
 /**
  * Returns whether stdout supports OSC 8 hyperlinks.
  * Extends the supports-hyperlinks library with additional terminal detection.
- * @param options Optional overrides for testing (env, stdoutSupported)
  */
 export function supportsHyperlinks(
   options?: SupportsHyperlinksOptions,
@@ -34,7 +33,6 @@ export function supportsHyperlinks(
 
   const env = options?.env ?? process.env
 
-  // Check for additional terminals not detected by supports-hyperlinks
   const termProgram = env['TERM_PROGRAM']
   if (termProgram && ADDITIONAL_HYPERLINK_TERMINALS.includes(termProgram)) {
     return true

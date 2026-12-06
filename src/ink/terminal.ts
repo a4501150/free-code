@@ -192,7 +192,6 @@ export function writeDiffToTerminal(
   diff: Diff,
   skipSyncMarkers = false,
 ): void {
-  // No output if there are no patches
   if (diff.length === 0) {
     return
   }
@@ -257,7 +256,6 @@ export function writeDiffToTerminal(
     }
   }
 
-  // Add synchronized update end and flush buffer
   if (useSync) buffer += ESU
   terminal.stdout.write(buffer)
 }

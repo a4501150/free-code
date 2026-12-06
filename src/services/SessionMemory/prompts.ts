@@ -80,9 +80,6 @@ You ONLY update the actual content that comes AFTER these two preserved lines. T
 REMEMBER: Use the Edit tool in parallel and stop. Do not continue after the edits. Only include insights from the actual user conversation, never from these note-taking instructions. Do not delete or change section headers or italic _section descriptions_.`
 }
 
-/**
- * Load custom session memory template from file if it exists
- */
 export async function loadSessionMemoryTemplate(): Promise<string> {
   const templatePath = join(
     getClaudeConfigHomeDir(),
@@ -128,9 +125,6 @@ export async function loadSessionMemoryPrompt(): Promise<string> {
   }
 }
 
-/**
- * Parse the session memory file and analyze section sizes
- */
 function analyzeSectionSizes(content: string): Record<string, number> {
   const sections: Record<string, number> = {}
   const lines = content.split('\n')
@@ -158,9 +152,6 @@ function analyzeSectionSizes(content: string): Record<string, number> {
   return sections
 }
 
-/**
- * Generate reminders for sections that are too long
- */
 function generateSectionReminders(
   sectionSizes: Record<string, number>,
   totalTokens: number,
@@ -195,9 +186,6 @@ function generateSectionReminders(
   return parts.join('')
 }
 
-/**
- * Substitute variables in the prompt template using {{variable}} syntax
- */
 function substituteVariables(
   template: string,
   variables: Record<string, string>,
@@ -219,7 +207,6 @@ function substituteVariables(
  */
 export async function isSessionMemoryEmpty(content: string): Promise<boolean> {
   const template = await loadSessionMemoryTemplate()
-  // Compare trimmed content to detect if it's just the template
   return content.trim() === template.trim()
 }
 
@@ -229,12 +216,10 @@ export async function buildSessionMemoryUpdatePrompt(
 ): Promise<string> {
   const promptTemplate = await loadSessionMemoryPrompt()
 
-  // Analyze section sizes and generate reminders if needed
   const sectionSizes = analyzeSectionSizes(currentNotes)
   const totalTokens = roughTokenCountEstimation(currentNotes)
   const sectionReminders = generateSectionReminders(sectionSizes, totalTokens)
 
-  // Substitute variables in the prompt
   const variables = {
     currentNotes,
     notesPath,
@@ -242,7 +227,6 @@ export async function buildSessionMemoryUpdatePrompt(
 
   const basePrompt = substituteVariables(promptTemplate, variables)
 
-  // Add section size reminders and/or total budget warnings
   return basePrompt + sectionReminders
 }
 
@@ -280,7 +264,6 @@ export function truncateSessionMemoryForCompact(content: string): {
     }
   }
 
-  // Flush the last section
   const result = flushSessionSection(
     currentSectionHeader,
     currentSectionLines,

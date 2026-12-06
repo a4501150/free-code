@@ -37,7 +37,6 @@ export function extractFirstPrompt(messages: Message[]): string {
     }
   }
 
-  // Take first line only and limit length
   result = result.split('\n')[0] || ''
   if (result.length > 50) {
     result = result.substring(0, 49) + '…'
@@ -47,13 +46,12 @@ export function extractFirstPrompt(messages: Message[]): string {
 }
 
 export function sanitizeFilename(text: string): string {
-  // Replace special characters with hyphens
   return text
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '') // Remove special chars
-    .replace(/\s+/g, '-') // Replace spaces with hyphens
-    .replace(/-+/g, '-') // Replace multiple hyphens with single
-    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
 }
 
 async function exportWithReactRenderer(
@@ -68,7 +66,6 @@ export async function call(
   context: ToolUseContext,
   args: string,
 ): Promise<React.ReactNode> {
-  // Render the conversation content
   const content = await exportWithReactRenderer(context)
 
   // If args are provided, write directly to file and skip dialog
@@ -94,7 +91,6 @@ export async function call(
     }
   }
 
-  // Generate default filename from first prompt or timestamp
   const firstPrompt = extractFirstPrompt(context.messages)
   const timestamp = formatTimestamp(new Date())
 
@@ -108,7 +104,6 @@ export async function call(
     defaultFilename = `conversation-${timestamp}.txt`
   }
 
-  // Return the dialog component when no args provided
   return (
     <ExportDialog
       content={content}

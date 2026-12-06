@@ -9,9 +9,6 @@
 
 import { z } from 'zod/v4'
 import { globalConfigDir } from '../utils/envUtils.js'
-// ============================================================================
-// Usage & Model Types
-// ============================================================================
 
 export const ModelUsageSchema = z.object({
   inputTokens: z.number(),
@@ -24,10 +21,6 @@ export const ModelUsageSchema = z.object({
   maxOutputTokens: z.number(),
 })
 
-// ============================================================================
-// Config Types
-// ============================================================================
-
 export const ApiKeySourceSchema = z.enum([
   'user',
   'project',
@@ -39,10 +32,6 @@ export const ApiKeySourceSchema = z.enum([
 export const ConfigScopeSchema = z
   .enum(['local', 'user', 'project'])
   .describe('Config scope for settings.')
-
-// ============================================================================
-// MCP Server Config Types (serializable only)
-// ============================================================================
 
 export const McpStdioServerConfigSchema = z.object({
   type: z.literal('stdio').optional(), // Optional for backwards compatibility
@@ -138,10 +127,6 @@ export const McpServerStatusSchema = z
   })
   .describe('Status information for an MCP server connection.')
 
-// ============================================================================
-// Permission Types
-// ============================================================================
-
 export const PermissionUpdateDestinationSchema = z.enum([
   'userSettings',
   'projectSettings',
@@ -215,10 +200,6 @@ export const PermissionModeSchema = z
       "'plan' - Planning mode, no actual tool execution. " +
       "'dontAsk' - Don't prompt for permissions, deny if not pre-approved.",
   )
-
-// ============================================================================
-// Hook Types
-// ============================================================================
 
 export const HOOK_EVENTS = [
   'PreToolUse',
@@ -715,10 +696,6 @@ export const HookJSONOutputSchema = z.union([
   SyncHookJSONOutputSchema,
 ])
 
-// ============================================================================
-// Skill/Command Types
-// ============================================================================
-
 export const SlashCommandSchema = z
   .object({
     name: z.string().describe('Skill name (without the leading slash)'),
@@ -793,10 +770,6 @@ export const AccountInfoSchema = z
       ),
   })
   .describe("Information about the logged in user's account.")
-
-// ============================================================================
-// Agent Definition Types
-// ============================================================================
 
 export const AgentMcpServerSpecSchema = z.union([
   z.string(),
@@ -874,10 +847,6 @@ export const AgentDefinitionSchema = z
     'Definition for a custom subagent that can be invoked via the Agent tool.',
   )
 
-// ============================================================================
-// Rewind Types
-// ============================================================================
-
 export const RewindFilesResultSchema = z
   .object({
     canRewind: z.boolean(),
@@ -888,9 +857,6 @@ export const RewindFilesResultSchema = z
   })
   .describe('Result of a rewindFiles operation.')
 
-// ============================================================================
-// External Type Placeholders
-// ============================================================================
 //
 // These schemas use z.unknown() as placeholders for external types.
 // The generation script uses TypeOverrideMap to output the correct TS type references.
@@ -910,10 +876,6 @@ export const UUIDPlaceholder = z.string()
 
 /** Placeholder for NonNullableUsage (mapped type over Usage) */
 export const NonNullableUsagePlaceholder = z.unknown()
-
-// ============================================================================
-// SDK Message Types
-// ============================================================================
 
 export const SDKStatusSchema = z.union([z.literal('compacting'), z.null()])
 
@@ -1369,10 +1331,6 @@ export const SDKPromptSuggestionMessageSchema = z
   .describe(
     'Predicted next user prompt, emitted after each turn when promptSuggestions is enabled.',
   )
-
-// ============================================================================
-// Session Listing Types
-// ============================================================================
 
 export const SDKSessionInfoSchema = z
   .object({

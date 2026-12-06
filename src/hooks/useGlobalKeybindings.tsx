@@ -82,7 +82,6 @@ export function GlobalKeybindingHandlers({
     onExitTranscript,
   ])
 
-  // Exit transcript mode (ctrl+c or escape)
   const handleExitTranscript = useCallback(() => {
     setScreen('prompt')
     if (onExitTranscript) {
@@ -104,7 +103,6 @@ export function GlobalKeybindingHandlers({
     })
   }, [isBriefOnly, setAppState])
 
-  // Register keybinding handlers
   useKeybinding('app:toggleTodos', handleToggleTodos, {
     context: 'Global',
   })

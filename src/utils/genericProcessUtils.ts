@@ -35,7 +35,6 @@ export async function getAncestorPidsAsync(
   maxDepth = 10,
 ): Promise<number[]> {
   if (process.platform === 'win32') {
-    // For Windows, use a PowerShell script that walks the process tree
     const script = `
       $pid = ${String(pid)}
       $ancestors = @()
@@ -64,7 +63,6 @@ export async function getAncestorPidsAsync(
       .filter(p => !isNaN(p))
   }
 
-  // For Unix, use a shell command that walks up the process tree
   // This uses a single process invocation instead of multiple sequential calls
   const script = `pid=${String(pid)}; for i in $(seq 1 ${maxDepth}); do ppid=$(ps -o ppid= -p $pid 2>/dev/null | tr -d ' '); if [ -z "$ppid" ] || [ "$ppid" = "0" ] || [ "$ppid" = "1" ]; then break; fi; echo $ppid; pid=$ppid; done`
 
@@ -93,7 +91,6 @@ export async function getAncestorCommandsAsync(
   maxDepth = 10,
 ): Promise<string[]> {
   if (process.platform === 'win32') {
-    // For Windows, use a PowerShell script that walks the process tree and collects commands
     const script = `
       $currentPid = ${String(pid)}
       $commands = @()
@@ -118,7 +115,6 @@ export async function getAncestorCommandsAsync(
     return result.stdout.split('\0').filter(Boolean)
   }
 
-  // For Unix, use a shell command that walks up the process tree and collects commands
   // Using null byte as separator to handle commands with newlines
   const script = `currentpid=${String(pid)}; for i in $(seq 1 ${maxDepth}); do cmd=$(ps -o command= -p $currentpid 2>/dev/null); if [ -n "$cmd" ]; then printf '%s\\0' "$cmd"; fi; ppid=$(ps -o ppid= -p $currentpid 2>/dev/null | tr -d ' '); if [ -z "$ppid" ] || [ "$ppid" = "0" ] || [ "$ppid" = "1" ]; then break; fi; currentpid=$ppid; done`
 

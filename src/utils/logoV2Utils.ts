@@ -17,7 +17,6 @@ import { getWhatsNewItems } from './releaseNotes.js'
 import { loadMessageLogs } from './sessionStorage.js'
 import { getInitialSettings } from './settings/settings.js'
 
-// Layout constants
 const MAX_LEFT_WIDTH = 50
 const MAX_USERNAME_LENGTH = 20
 export const BORDER_PADDING = 4
@@ -60,7 +59,6 @@ export function calculateLayoutDimensions(
       columns - BORDER_PADDING,
     )
 
-    // Recalculate right width if we had to cap the total
     if (totalWidth < leftWidth + rightWidth + DIVIDER_WIDTH + CONTENT_PADDING) {
       rightWidth = totalWidth - leftWidth - DIVIDER_WIDTH - CONTENT_PADDING
     }
@@ -68,7 +66,6 @@ export function calculateLayoutDimensions(
     return { leftWidth, rightWidth, totalWidth }
   }
 
-  // Vertical mode
   const totalWidth = Math.min(columns - BORDER_PADDING, MAX_LEFT_WIDTH + 20)
   return {
     leftWidth: totalWidth,
@@ -122,7 +119,6 @@ export function truncatePath(path: string, maxLength: number): string {
   const firstWidth = stringWidth(first)
   const lastWidth = stringWidth(last)
 
-  // Only one part, so show as much of it as we can
   if (parts.length === 1) {
     return truncateToWidth(path, maxLength)
   }
@@ -133,7 +129,6 @@ export function truncatePath(path: string, maxLength: number): string {
     return `${separator}${truncateToWidth(last, Math.max(1, maxLength - separatorWidth))}`
   }
 
-  // We have a first part so let's show the ellipsis and truncate last part
   if (
     first !== '' &&
     ellipsisWidth * 2 + separatorWidth + lastWidth >= maxLength
@@ -141,19 +136,15 @@ export function truncatePath(path: string, maxLength: number): string {
     return `${ellipsis}${separator}${truncateToWidth(last, Math.max(1, maxLength - ellipsisWidth - separatorWidth))}`
   }
 
-  // Truncate first and leave last
   if (parts.length === 2) {
     const availableForFirst =
       maxLength - ellipsisWidth - separatorWidth - lastWidth
     return `${truncateToWidthNoEllipsis(first, availableForFirst)}${ellipsis}${separator}${last}`
   }
 
-  // Now we start removing middle parts
-
   let available =
     maxLength - firstWidth - lastWidth - ellipsisWidth - 2 * separatorWidth
 
-  // Just the first and last are too long, so truncate first
   if (available <= 0) {
     const availableForFirst = Math.max(
       0,
@@ -163,7 +154,6 @@ export function truncatePath(path: string, maxLength: number): string {
     return `${truncatedFirst}${separator}${ellipsis}${separator}${last}`
   }
 
-  // Try to keep as many middle parts as possible
   const middleParts = []
   for (let i = parts.length - 2; i > 0; i--) {
     const part = parts[i]
@@ -182,7 +172,6 @@ export function truncatePath(path: string, maxLength: number): string {
   return `${first}${separator}${ellipsis}${separator}${middleParts.join(separator)}${separator}${last}`
 }
 
-// Simple cache for preloaded activity
 let cachedActivity: LogOption[] = []
 let cachePromise: Promise<LogOption[]> | null = null
 
@@ -190,7 +179,6 @@ let cachePromise: Promise<LogOption[]> | null = null
  * Preloads recent conversations for display in Logo v2
  */
 export async function getRecentActivity(): Promise<LogOption[]> {
-  // Return existing promise if already loading
   if (cachePromise) {
     return cachePromise
   }

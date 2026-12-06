@@ -111,7 +111,6 @@ export function QuestionView({
     setIsFooterFocused(false)
   }, [])
 
-  // Handle keyboard input when footer is focused
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!isFooterFocused) return
@@ -212,7 +211,6 @@ export function QuestionView({
   const hasAnyPreview =
     !question.multiSelect && question.options.some(opt => opt.preview)
 
-  // Delegate to PreviewQuestionView for carousel-style preview mode
   if (hasAnyPreview) {
     return (
       <PreviewQuestionView

@@ -87,7 +87,6 @@ import {
 const EOL = '\n'
 
 /**
- * PowerShell search commands (grep equivalents) for collapsible display.
  * Stored as canonical (lowercase) cmdlet names.
  */
 const PS_SEARCH_COMMANDS = new Set([
@@ -98,7 +97,6 @@ const PS_SEARCH_COMMANDS = new Set([
 ])
 
 /**
- * PowerShell read/view commands for collapsible display.
  * Stored as canonical (lowercase) cmdlet names.
  */
 const PS_READ_COMMANDS = new Set([
@@ -115,18 +113,11 @@ const PS_READ_COMMANDS = new Set([
   'format-hex', // hexdump equivalent
 ])
 
-/**
- * PowerShell semantic-neutral commands that don't change the search/read nature.
- */
 const PS_SEMANTIC_NEUTRAL_COMMANDS = new Set([
   'write-output', // echo equivalent
   'write-host',
 ])
 
-/**
- * Checks if a PowerShell command is a search or read operation.
- * Used to determine if the command should be collapsed in the UI.
- */
 function isSearchOrReadPowerShellCommand(command: string): {
   isSearch: boolean
   isRead: boolean
@@ -136,7 +127,6 @@ function isSearchOrReadPowerShellCommand(command: string): {
     return { isSearch: false, isRead: false }
   }
 
-  // Simple split on statement separators and pipe operators
   // This is a sync function so we use a lightweight approach
   const parts = trimmed.split(/\s*[;|]\s*/).filter(Boolean)
 
@@ -180,10 +170,8 @@ function isSearchOrReadPowerShellCommand(command: string): {
   return { isSearch: hasSearch, isRead: hasRead }
 }
 
-// Progress display constants
 const PROGRESS_THRESHOLD_MS = 2000
 const PROGRESS_INTERVAL_MS = 1000
-// In assistant mode, blocking commands auto-background after this many ms in the main agent
 const ASSISTANT_BLOCKING_BUDGET_MS = 15_000
 
 // Commands that should not be auto-backgrounded (canonical lowercase).
@@ -194,11 +182,6 @@ const DISALLOWED_AUTO_BACKGROUND_COMMANDS = [
   'sleep',
 ]
 
-/**
- * Checks if a command is allowed to be automatically backgrounded
- * @param command The command to check
- * @returns false for commands that should not be auto-backgrounded (like Start-Sleep)
- */
 function isAutobackgroundingAllowed(command: string): boolean {
   const firstWord = command.trim().split(/\s+/)[0]
   if (!firstWord) return true
@@ -254,7 +237,6 @@ const fullInputSchema = z.strictObject({
   run_in_background: semanticBoolean(z.boolean().optional()),
 })
 
-// Conditionally remove run_in_background from schema when background tasks are disabled
 const inputSchema = isBackgroundTasksDisabled
   ? fullInputSchema.omit({ run_in_background: true })
   : fullInputSchema
@@ -490,7 +472,6 @@ export const PowerShellTool = buildTool({
     }: Out,
     toolUseID: string,
   ): DomainToolResultBlockParam {
-    // For image data, format as image content block for Claude
     if (isImage) {
       const block = buildImageToolResult(stdout, toolUseID)
       if (block) return block
@@ -748,8 +729,7 @@ export const PowerShellTool = buildTool({
         }
       }
 
-      // Cap image dimensions + size if present (CC-304 — see
-      // resizeShellImageOutput). Scope the decoded buffer so it can be
+      // Cap image dimensions + size if present. Scope the decoded buffer so it can be
       // reclaimed before we build the output object.
       let isImage = isImageOutput(stdout)
       let compressedStdout = stdout
@@ -921,7 +901,6 @@ async function* runPowerShellCommand({
 
   const resultPromise = shellCommand.result
 
-  // Helper to spawn a background task and return its ID
   async function spawnBackgroundTask(): Promise<string> {
     const handle = await spawnShellTask(
       {
@@ -944,7 +923,6 @@ async function* runPowerShellCommand({
     return handle.taskId
   }
 
-  // Helper to start backgrounding with logging
   function startBackgrounding(
     eventName: string,
     backgroundFn?: (shellId: string) => void,
@@ -990,7 +968,6 @@ async function* runPowerShellCommand({
     })
   }
 
-  // Set up auto-backgrounding on timeout if enabled
   if (shellCommand.onTimeout && shouldAutoBackground) {
     shellCommand.onTimeout(backgroundFn => {
       startBackgrounding(
@@ -1037,17 +1014,15 @@ async function* runPowerShellCommand({
     }
   }
 
-  // Start polling the output file for progress
   TaskOutput.startPolling(shellCommand.taskOutput.taskId)
 
-  // Set up progress yielding with periodic checks
   const startTime = Date.now()
   let nextProgressTime = startTime + PROGRESS_THRESHOLD_MS
   let foregroundTaskId: string | undefined = undefined
 
   // Progress loop: wrap in try/finally so stopPolling is called on every exit
   // path — normal completion, timeout/interrupt backgrounding, and Ctrl+B
-  // (matches BashTool pattern; see PR #18887 review thread at :560)
+  // (matches BashTool pattern)
   try {
     while (true) {
       const now = Date.now()
@@ -1093,11 +1068,9 @@ async function* runPowerShellCommand({
           shellCommand.cleanup()
           return withRewriteInfo(fixedResult)
         }
-        // Command has completed
         return withRewriteInfo(result)
       }
 
-      // Check if command was backgrounded (by timeout or interrupt)
       if (backgroundShellId) {
         return withRewriteInfo({
           stdout: interruptBackgroundingStarted ? fullOutput : '',
@@ -1109,7 +1082,6 @@ async function* runPowerShellCommand({
         })
       }
 
-      // User submitted a new message - background instead of killing
       if (
         abortController.signal.aborted &&
         abortController.signal.reason === 'interrupt' &&
@@ -1121,13 +1093,12 @@ async function* runPowerShellCommand({
           // Reloop so the backgroundShellId check (above) catches the sync
           // foregroundTaskId→background path. Without this, we fall through
           // to the Ctrl+B check below, which matches status==='backgrounded'
-          // and incorrectly returns backgroundedByUser:true. (bugs 020/021)
+          // and incorrectly returns backgroundedByUser:true.
           continue
         }
         shellCommand.kill()
       }
 
-      // Check if this foreground task was backgrounded via backgroundAll() (ctrl+b)
       if (foregroundTaskId) {
         if (shellCommand.status === 'backgrounded') {
           return withRewriteInfo({
@@ -1141,11 +1112,9 @@ async function* runPowerShellCommand({
         }
       }
 
-      // Time for a progress update
       const elapsed = Date.now() - startTime
       const elapsedSeconds = Math.floor(elapsed / 1000)
 
-      // Show backgrounding UI hint after threshold
       if (
         !isBackgroundTasksDisabled &&
         backgroundShellId === undefined &&
@@ -1190,7 +1159,6 @@ async function* runPowerShellCommand({
     TaskOutput.stopPolling(shellCommand.taskOutput.taskId)
     // Ensure cleanup runs on every exit path (success, rejection, abort).
     // Skip when backgrounded — LocalShellTask owns cleanup for those.
-    // Matches main #21105.
     if (!backgroundShellId && shellCommand.status !== 'backgrounded') {
       if (foregroundTaskId) {
         unregisterForeground(foregroundTaskId, setAppState)

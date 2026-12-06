@@ -81,7 +81,6 @@ function ToggleTagAndClose({
     if (currentTag === normalizedTag) {
       setShowConfirm(true)
     } else {
-      // Add the new tag directly
       const isReplacing = !!currentTag
       void (async () => {
         const fullPath = getTranscriptPath()

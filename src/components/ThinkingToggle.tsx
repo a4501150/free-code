@@ -40,7 +40,6 @@ export function ThinkingToggle({
     },
   ]
 
-  // Use configurable keybinding for ESC to cancel/go back
   useKeybinding(
     'confirm:no',
     () => {
@@ -53,7 +52,6 @@ export function ThinkingToggle({
     { context: 'Confirmation' },
   )
 
-  // Use configurable keybinding for Enter to confirm in confirmation mode
   useKeybinding(
     'confirm:yes',
     () => {

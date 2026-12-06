@@ -143,13 +143,11 @@ export const TaskUpdateTool = buildTool({
   ) {
     const taskListId = getTaskListId()
 
-    // Auto-expand task list when updating tasks
     context.setAppState(prev => {
       if (prev.expandedView === 'tasks') return prev
       return { ...prev, expandedView: 'tasks' as const }
     })
 
-    // Check if task exists
     const existingTask = await getTask(taskListId, taskId)
     if (!existingTask) {
       return {
@@ -164,7 +162,6 @@ export const TaskUpdateTool = buildTool({
 
     const updatedFields: string[] = []
 
-    // Update basic fields if provided and different from current value
     const updates: {
       subject?: string
       description?: string
@@ -200,7 +197,6 @@ export const TaskUpdateTool = buildTool({
       }
     }
     if (status !== undefined) {
-      // Handle deletion - delete the task file and return early
       if (status === 'deleted') {
         const deleted = await deleteTask(taskListId, taskId)
         return {
@@ -216,7 +212,6 @@ export const TaskUpdateTool = buildTool({
         }
       }
 
-      // For regular status updates, validate and apply if different
       if (status !== existingTask.status) {
         updates.status = status
         updatedFields.push('status')
@@ -232,7 +227,6 @@ export const TaskUpdateTool = buildTool({
     // OTHER id is unknown). Collect those instead of reporting success.
     const failedDependencies: string[] = []
 
-    // Add blocks if provided and not already present
     if (addBlocks && addBlocks.length > 0) {
       const newBlocks = addBlocks.filter(
         id => !existingTask.blocks.includes(id),
@@ -250,7 +244,6 @@ export const TaskUpdateTool = buildTool({
       }
     }
 
-    // Add blockedBy if provided and not already present (reverse: the blocker blocks this task)
     if (addBlockedBy && addBlockedBy.length > 0) {
       const newBlockedBy = addBlockedBy.filter(
         id => !existingTask.blockedBy.includes(id),

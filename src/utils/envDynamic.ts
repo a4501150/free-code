@@ -9,7 +9,6 @@ import { getAncestorCommandsAsync } from './genericProcessUtils.js'
 
 const getIsDocker = memoize(async (): Promise<boolean> => {
   if (process.platform !== 'linux') return false
-  // Check for .dockerenv file
   const { code } = await execFileNoThrow('test', ['-f', '/.dockerenv'])
   return code === 0
 })
@@ -41,12 +40,10 @@ if (process.platform === 'linux') {
  * If the cache isn't populated yet, returns false.
  */
 function isMuslEnvironment(): boolean {
-  // Runtime detection via pre-populated cache
   if (process.platform !== 'linux') return false
   return muslRuntimeCache ?? false
 }
 
-// Cache for async JetBrains detection
 let jetBrainsIDECache: string | null | undefined
 
 async function detectJetBrainsIDEFromParentProcessAsync(): Promise<
@@ -67,7 +64,6 @@ async function detectJetBrainsIDEFromParentProcessAsync(): Promise<
 
     for (const command of commands) {
       const lowerCommand = command.toLowerCase()
-      // Check for specific JetBrains IDEs in the command line
       for (const ide of JETBRAINS_IDES) {
         if (lowerCommand.includes(ide)) {
           jetBrainsIDECache = ide
@@ -86,7 +82,6 @@ async function detectJetBrainsIDEFromParentProcessAsync(): Promise<
 export async function getTerminalWithJetBrainsDetectionAsync(): Promise<
   string | null
 > {
-  // Check for JetBrains terminal on Linux/Windows
   if (process.env.TERMINAL_EMULATOR === 'JetBrains-JediTerm') {
     // For macOS, bundle ID detection above already handles JetBrains IDEs
     if (env.platform !== 'darwin') {
@@ -100,7 +95,6 @@ export async function getTerminalWithJetBrainsDetectionAsync(): Promise<
 // Synchronous version that returns cached result or falls back to env.terminal
 // Used for backward compatibility - callers should migrate to async version
 export function getTerminalWithJetBrainsDetection(): string | null {
-  // Check for JetBrains terminal on Linux/Windows
   if (process.env.TERMINAL_EMULATOR === 'JetBrains-JediTerm') {
     // For macOS, bundle ID detection above already handles JetBrains IDEs
     if (env.platform !== 'darwin') {
@@ -109,7 +103,6 @@ export function getTerminalWithJetBrainsDetection(): string | null {
       if (jetBrainsIDECache !== undefined) {
         return jetBrainsIDECache || 'pycharm'
       }
-      // Fall back to generic 'pycharm' if cache not populated yet
       return 'pycharm'
     }
   }
@@ -127,9 +120,8 @@ export async function initJetBrainsDetection(): Promise<void> {
   }
 }
 
-// Combined export that includes all env properties plus dynamic functions
 export const envDynamic = {
-  ...env, // Include all properties from env
+  ...env,
   terminal: getTerminalWithJetBrainsDetection(),
   getIsDocker,
   isMuslEnvironment,

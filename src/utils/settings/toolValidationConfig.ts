@@ -30,7 +30,6 @@ export const TOOL_VALIDATION_CONFIG: ToolValidationConfig = {
   // Bash wildcard tools (accept * anywhere, and legacy command:* syntax)
   bashPrefixTools: ['Bash'],
 
-  // Custom validation (only if needed)
   customValidation: {},
 }
 

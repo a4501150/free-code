@@ -50,7 +50,6 @@ export const isDebugMode = memoize((): boolean => {
     process.argv.includes('--debug') ||
     process.argv.includes('-d') ||
     isDebugToStdErr() ||
-    // Also check for --debug=pattern syntax
     process.argv.some(arg => arg.startsWith('--debug=')) ||
     // --debug-file implicitly enables debug mode
     getDebugFilePath() !== null
@@ -70,16 +69,12 @@ export function enableDebugLogging(): boolean {
   return wasActive
 }
 
-// Extract and parse debug filter from command line arguments
-// Exported for testing purposes
 export const getDebugFilter = memoize((): DebugFilter | null => {
-  // Look for --debug=pattern in argv
   const debugArg = process.argv.find(arg => arg.startsWith('--debug='))
   if (!debugArg) {
     return null
   }
 
-  // Extract the pattern after the equals sign
   const filterPattern = debugArg.substring('--debug='.length)
   return parseDebugFilter(filterPattern)
 })
@@ -135,7 +130,7 @@ let debugWriter: BufferedWriter | null = null
 let pendingWrite: Promise<void> = Promise.resolve()
 
 // Module-level so .bind captures only its explicit args, not the
-// writeFn closure's parent scope (Jarred, #22257).
+// writeFn closure's parent scope.
 async function appendAsync(
   needMkdir: boolean,
   dir: string,
@@ -163,7 +158,7 @@ function getDebugWriter(): BufferedWriter {
         if (isDebugMode()) {
           // immediateMode: must stay sync. Async writes are lost on direct
           // process.exit() and keep the event loop alive in beforeExit
-          // handlers (infinite loop with Perfetto tracing). See #22257.
+          // handlers (infinite loop with Perfetto tracing).
           if (needMkdir) {
             try {
               getFsImplementation().mkdirSync(dir)

@@ -11,9 +11,6 @@ import { gitExe } from './git.js'
  * This version includes analytics tracking and uses the CLI's gitExe()
  * resolver. For a portable version without CLI deps, use
  * getWorktreePathsPortable().
- *
- * @param cwd Directory to run the command from
- * @returns Array of absolute worktree paths
  */
 export async function getWorktreePaths(cwd: string): Promise<string[]> {
   const startTime = Date.now()
@@ -34,14 +31,6 @@ export async function getWorktreePaths(cwd: string): Promise<string[]> {
   }
 
   // Parse porcelain output - lines starting with "worktree " contain paths
-  // Example:
-  // worktree /Users/foo/repo
-  // HEAD abc123
-  // branch refs/heads/main
-  //
-  // worktree /Users/foo/repo-wt1
-  // HEAD def456
-  // branch refs/heads/feature
   const worktreePaths = stdout
     .split('\n')
     .filter(line => line.startsWith('worktree '))

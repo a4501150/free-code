@@ -25,19 +25,10 @@ import {
   validateBindings,
 } from './validate.js'
 
-/**
- * Time in milliseconds to wait for file writes to stabilize.
- */
 const FILE_STABILITY_THRESHOLD_MS = 500
 
-/**
- * Polling interval for checking file stability.
- */
 const FILE_STABILITY_POLL_INTERVAL_MS = 200
 
-/**
- * Result of loading keybindings, including any validation warnings.
- */
 export type KeybindingsLoadResult = {
   bindings: ParsedBinding[]
   warnings: KeybindingWarning[]
@@ -50,9 +41,6 @@ let cachedBindings: ParsedBinding[] | null = null
 let cachedWarnings: KeybindingWarning[] = []
 const keybindingsChanged = createSignal<[result: KeybindingsLoadResult]>()
 
-/**
- * Type guard to check if an object is a valid KeybindingBlock.
- */
 function isKeybindingBlock(obj: unknown): obj is KeybindingBlock {
   if (typeof obj !== 'object' || obj === null) return false
   const b = obj as Record<string, unknown>
@@ -63,31 +51,18 @@ function isKeybindingBlock(obj: unknown): obj is KeybindingBlock {
   )
 }
 
-/**
- * Type guard to check if an array contains only valid KeybindingBlocks.
- */
 function isKeybindingBlockArray(arr: unknown): arr is KeybindingBlock[] {
   return Array.isArray(arr) && arr.every(isKeybindingBlock)
 }
 
-/**
- * Get the path to the user keybindings file.
- */
 export function getKeybindingsPath(): string {
   return join(getClaudeConfigHomeDir(), 'keybindings.json')
 }
 
-/**
- * Parse default bindings (cached for performance).
- */
 function getDefaultParsedBindings(): ParsedBinding[] {
   return parseBindings(DEFAULT_BINDINGS)
 }
 
-/**
- * Load and parse keybindings from user config file.
- * Returns merged default + user bindings along with validation warnings.
- */
 async function loadKeybindings(): Promise<KeybindingsLoadResult> {
   const defaultBindings = getDefaultParsedBindings()
   const userPath = getKeybindingsPath()
@@ -101,7 +76,6 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
     if (typeof parsed === 'object' && parsed !== null && 'bindings' in parsed) {
       userBlocks = (parsed as { bindings: unknown }).bindings
     } else {
-      // Invalid format - missing bindings property
       const errorMessage = 'keybindings.json must have a "bindings" array'
       const suggestion = 'Use format: { "bindings": [ ... ] }'
       logForDebugging(`[keybindings] Invalid keybindings.json: ${errorMessage}`)
@@ -118,7 +92,6 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
       }
     }
 
-    // Validate structure - bindings must be an array of valid keybinding blocks
     if (!isKeybindingBlockArray(userBlocks)) {
       const errorMessage = !Array.isArray(userBlocks)
         ? '"bindings" must be an array'
@@ -148,8 +121,7 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
     // User bindings come after defaults, so they override
     const mergedBindings = [...defaultBindings, ...userParsed]
 
-    // Run validation on user config
-    // First check for duplicate keys in raw JSON (JSON.parse silently drops earlier values)
+    // Check for duplicate keys in raw JSON (JSON.parse silently drops earlier values)
     const duplicateKeyWarnings = checkDuplicateKeysInJson(content)
     const warnings = [
       ...duplicateKeyWarnings,
@@ -169,7 +141,6 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
       return { bindings: defaultBindings, warnings: [] }
     }
 
-    // Other error - log and return defaults with warning
     logForDebugging(
       `[keybindings] Error loading ${userPath}: ${errorMessage(error)}`,
     )
@@ -186,10 +157,6 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
   }
 }
 
-/**
- * Load keybindings synchronously (for initial render).
- * Uses cached value if available.
- */
 export function loadKeybindingsSync(): ParsedBinding[] {
   if (cachedBindings) {
     return cachedBindings
@@ -199,10 +166,6 @@ export function loadKeybindingsSync(): ParsedBinding[] {
   return result.bindings
 }
 
-/**
- * Load keybindings synchronously with validation warnings.
- * Uses cached values if available.
- */
 export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
   if (cachedBindings) {
     return { bindings: cachedBindings, warnings: cachedWarnings }
@@ -216,12 +179,10 @@ export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
     const content = readFileSync(userPath, 'utf-8')
     const parsed: unknown = jsonParse(content)
 
-    // Extract bindings array from object wrapper format: { "bindings": [...] }
     let userBlocks: unknown
     if (typeof parsed === 'object' && parsed !== null && 'bindings' in parsed) {
       userBlocks = (parsed as { bindings: unknown }).bindings
     } else {
-      // Invalid format - missing bindings property
       cachedBindings = defaultBindings
       cachedWarnings = [
         {
@@ -234,7 +195,6 @@ export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
       return { bindings: cachedBindings, warnings: cachedWarnings }
     }
 
-    // Validate structure - bindings must be an array of valid keybinding blocks
     if (!isKeybindingBlockArray(userBlocks)) {
       const errorMessage = !Array.isArray(userBlocks)
         ? '"bindings" must be an array'
@@ -260,7 +220,6 @@ export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
     )
     cachedBindings = [...defaultBindings, ...userParsed]
 
-    // Run validation - check for duplicate keys in raw JSON first
     const duplicateKeyWarnings = checkDuplicateKeysInJson(content)
     cachedWarnings = [
       ...duplicateKeyWarnings,
@@ -274,24 +233,19 @@ export function loadKeybindingsSyncWithWarnings(): KeybindingsLoadResult {
 
     return { bindings: cachedBindings, warnings: cachedWarnings }
   } catch {
-    // File doesn't exist or error - use defaults (user can run /keybindings to create)
     cachedBindings = defaultBindings
     cachedWarnings = []
     return { bindings: cachedBindings, warnings: cachedWarnings }
   }
 }
 
-/**
- * Initialize file watching for keybindings.json.
- * Call this once when the app starts.
- */
+// Call once at app startup.
 export async function initializeKeybindingWatcher(): Promise<void> {
   if (initialized || disposed) return
 
   const userPath = getKeybindingsPath()
   const watchDir = dirname(userPath)
 
-  // Only watch if parent directory exists
   try {
     const stats = await stat(watchDir)
     if (!stats.isDirectory()) {
@@ -326,13 +280,9 @@ export async function initializeKeybindingWatcher(): Promise<void> {
   watcher.on('change', handleChange)
   watcher.on('unlink', handleDelete)
 
-  // Register cleanup
   registerCleanup(async () => disposeKeybindingWatcher())
 }
 
-/**
- * Clean up the file watcher.
- */
 function disposeKeybindingWatcher(): void {
   disposed = true
   if (watcher) {
@@ -342,10 +292,6 @@ function disposeKeybindingWatcher(): void {
   keybindingsChanged.clear()
 }
 
-/**
- * Subscribe to keybinding changes.
- * The listener receives the new parsed bindings when the file changes.
- */
 export const subscribeToKeybindingChanges = keybindingsChanged.subscribe
 
 async function handleChange(path: string): Promise<void> {
@@ -356,7 +302,6 @@ async function handleChange(path: string): Promise<void> {
     cachedBindings = result.bindings
     cachedWarnings = result.warnings
 
-    // Notify all listeners with the full result
     keybindingsChanged.emit(result)
   } catch (error) {
     logForDebugging(`[keybindings] Error reloading: ${errorMessage(error)}`)
@@ -366,7 +311,6 @@ async function handleChange(path: string): Promise<void> {
 function handleDelete(path: string): void {
   logForDebugging(`[keybindings] Detected deletion of ${path}`)
 
-  // Reset to defaults when file is deleted
   const defaultBindings = getDefaultParsedBindings()
   cachedBindings = defaultBindings
   cachedWarnings = []
@@ -374,10 +318,6 @@ function handleDelete(path: string): void {
   keybindingsChanged.emit({ bindings: defaultBindings, warnings: [] })
 }
 
-/**
- * Get the cached keybinding warnings.
- * Returns empty array if no warnings or bindings haven't been loaded yet.
- */
 export function getCachedKeybindingWarnings(): KeybindingWarning[] {
   return cachedWarnings
 }

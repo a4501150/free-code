@@ -3,7 +3,7 @@ import type { DailyActivity } from './stats.js'
 import { toDateString } from './statsCache.js'
 
 export type HeatmapOptions = {
-  terminalWidth?: number // Terminal width in characters
+  terminalWidth?: number
   showMonthLabels?: boolean
 }
 
@@ -13,9 +13,6 @@ type Percentiles = {
   p75: number
 }
 
-/**
- * Pre-calculates percentiles from activity data for use in intensity calculations
- */
 function calculatePercentiles(
   dailyActivity: DailyActivity[],
 ): Percentiles | null {
@@ -33,9 +30,6 @@ function calculatePercentiles(
   }
 }
 
-/**
- * Generates a GitHub-style activity heatmap for the terminal
- */
 export function generateHeatmap(
   dailyActivity: DailyActivity[],
   options: HeatmapOptions = {},
@@ -48,16 +42,13 @@ export function generateHeatmap(
   const availableWidth = terminalWidth - dayLabelWidth
   const width = Math.min(52, Math.max(10, availableWidth))
 
-  // Build activity map by date
   const activityMap = new Map<string, DailyActivity>()
   for (const activity of dailyActivity) {
     activityMap.set(activity.date, activity)
   }
 
-  // Pre-calculate percentiles once for all intensity lookups
   const percentiles = calculatePercentiles(dailyActivity)
 
-  // Calculate date range - end at today, go back N weeks
   const today = new Date()
   today.setHours(0, 0, 0, 0)
 
@@ -65,7 +56,6 @@ export function generateHeatmap(
   const currentWeekStart = new Date(today)
   currentWeekStart.setDate(today.getDate() - today.getDay())
 
-  // Go back (width - 1) weeks from the current week start
   const startDate = new Date(currentWeekStart)
   startDate.setDate(startDate.getDate() - (width - 1) * 7)
 
@@ -99,7 +89,6 @@ export function generateHeatmap(
         }
       }
 
-      // Determine intensity level based on message count
       const intensity = getIntensity(activity?.messageCount || 0, percentiles)
       grid[day]![week] = getHeatmapChar(intensity)
 
@@ -107,10 +96,8 @@ export function generateHeatmap(
     }
   }
 
-  // Build output
   const lines: string[] = []
 
-  // Month labels - evenly spaced across the grid
   if (showMonthLabels) {
     const monthNames = [
       'Jan',
@@ -127,7 +114,6 @@ export function generateHeatmap(
       'Dec',
     ]
 
-    // Build label line with fixed-width month labels
     const uniqueMonths = monthStarts.map(m => m.month)
     const labelWidth = Math.floor(width / Math.max(uniqueMonths.length, 1))
     const monthLabels = uniqueMonths
@@ -138,10 +124,8 @@ export function generateHeatmap(
     lines.push('    ' + monthLabels)
   }
 
-  // Day labels
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-  // Grid
   for (let day = 0; day < 7; day++) {
     // Only show labels for Mon, Wed, Fri
     const label = [1, 3, 5].includes(day) ? dayLabels[day]!.padEnd(3) : '   '
@@ -149,7 +133,6 @@ export function generateHeatmap(
     lines.push(row)
   }
 
-  // Legend
   lines.push('')
   lines.push(
     '    Less ' +

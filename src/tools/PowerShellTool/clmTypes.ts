@@ -182,7 +182,6 @@ export const CLM_ALLOWED_TYPES: ReadonlySet<string> = new Set(
     // normalizeTypeName strips [] before lookup, so store the base name
     'object',
     'system.object',
-    // ModuleSpecification — full qualified name
     'microsoft.powershell.commands.modulespecification',
   ].map(t => t.toLowerCase()),
 )

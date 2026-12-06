@@ -1,9 +1,5 @@
 /**
  * PowerShell permission mode validation.
- *
- * Checks if commands should be auto-allowed based on the current permission mode.
- * In acceptEdits mode, filesystem-modifying PowerShell cmdlets are auto-allowed.
- * Follows the same patterns as BashTool/modeValidation.ts.
  */
 
 import type { ToolPermissionContext } from '../../Tool.js'
@@ -73,7 +69,6 @@ function isItemTypeParamAbbrev(p: string): boolean {
  * Junction / HardLink, or the -Type alias). Links poison subsequent path
  * resolution the same way Set-Location/New-PSDrive do: a relative path
  * through the link resolves to the link target, not the validator's view.
- * Finding #18.
  *
  * Handles PS parameter abbreviation (`-it`, `-ite`, ... `-itemtype`; `-ty`,
  * `-typ`, `-type`), unicode dash prefixes (en-dash/em-dash/horizontal-bar),
@@ -90,7 +85,7 @@ export function isSymlinkCreatingCommand(cmd: {
     if (raw.length === 0) continue
     // Normalize unicode dash prefixes (–, —, ―) and forward-slash (PS 5.1
     // parameter prefix) → ASCII `-` so prefix comparison works. PS tokenizer
-    // treats all four dash chars plus `/` as parameter markers. (bug #26)
+    // treats all four dash chars plus `/` as parameter markers.
     const normalized =
       PS_TOKENIZER_DASH_CHARS.has(raw[0]!) || raw[0] === '/'
         ? '-' + raw.slice(1)
@@ -99,7 +94,7 @@ export function isSymlinkCreatingCommand(cmd: {
     // Split colon-bound value: -it:SymbolicLink → param='-it', val='symboliclink'
     const colonIdx = lower.indexOf(':', 1)
     const paramRaw = colonIdx > 0 ? lower.slice(0, colonIdx) : lower
-    // Strip backtick escapes: -Item`Type → -ItemType (bug #22)
+    // Strip backtick escapes: -Item`Type → -ItemType
     const param = paramRaw.replace(/`/g, '')
     if (!isItemTypeParamAbbrev(param)) continue
     const rawVal =
@@ -107,9 +102,9 @@ export function isSymlinkCreatingCommand(cmd: {
         ? lower.slice(colonIdx + 1)
         : (cmd.args[i + 1]?.toLowerCase() ?? '')
     // Strip backtick escapes from colon-bound value: -it:Sym`bolicLink → symboliclink
-    // Mirrors the param-name strip at L103. Space-separated args use .value
+    // Space-separated args use .value
     // (backtick-resolved by .NET parser), but colon-bound uses .text (raw source).
-    // Strip surrounding quotes: -it:'SymbolicLink' or -it:"Junction" (bug #6)
+    // Strip surrounding quotes: -it:'SymbolicLink' or -it:"Junction"
     const val = rawVal.replace(/`/g, '').replace(/^['"]|['"]$/g, '')
     if (LINK_ITEM_TYPES.has(val)) return true
   }
@@ -152,7 +147,6 @@ export function checkPermissionMode(
     }
   }
 
-  // acceptEdits mode: check if all commands are filesystem-modifying cmdlets
   if (!parsed.valid) {
     return {
       behavior: 'passthrough',
@@ -199,7 +193,7 @@ export function checkPermissionMode(
   // /project/freecode.json, but PowerShell writes to a project config
   // freecode.json. Refuse to auto-allow any write operation in a
   // compound that contains a cwd-changing command. This matches BashTool's
-  // compoundCommandHasCd guard (BashTool/pathValidation.ts:630-655).
+  // compoundCommandHasCd guard (BashTool/pathValidation.ts).
   const totalCommands = segments.reduce(
     (sum, seg) => sum + seg.commands.length,
     0,
@@ -223,7 +217,7 @@ export function checkPermissionMode(
           'Compound command contains a directory-changing command (Set-Location/Push-Location/Pop-Location) with a write operation — cannot auto-allow because path validation uses stale cwd',
       }
     }
-    // SECURITY: Link-create compound guard (finding #18). Mirrors the cd
+    // SECURITY: Link-create compound guard. Mirrors the cd
     // guard above. `New-Item -ItemType SymbolicLink -Path ./link -Value /etc;
     // Get-Content ./link/passwd` — path validation resolves ./link/passwd
     // against cwd (no link there at validation time), but runtime follows
@@ -353,7 +347,6 @@ export function checkPermissionMode(
       }
     }
 
-    // Also check nested commands from control flow statements
     if (segment.nestedCommands) {
       for (const cmd of segment.nestedCommands) {
         if (cmd.elementType !== 'CommandAst') {
@@ -393,7 +386,6 @@ export function checkPermissionMode(
     }
   }
 
-  // All commands are filesystem-modifying cmdlets -- auto-allow
   return {
     behavior: 'allow',
     updatedInput: input,

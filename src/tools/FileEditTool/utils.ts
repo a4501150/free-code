@@ -6,11 +6,6 @@ import { addLineNumbers } from '../../utils/file.js'
 // surrounding context so the model can re-orient in the edited file.
 const SNIPPET_CONTEXT_LINES = 8
 
-/**
- * Strips trailing whitespace from each line in a string while preserving line endings
- * @param str The string to process
- * @returns The string with trailing whitespace removed from each line
- */
 export function stripTrailingWhitespace(str: string): string {
   // Handle different line endings: CRLF, LF, CR
   // Use a regex that matches line endings and captures them

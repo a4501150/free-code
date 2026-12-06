@@ -42,9 +42,6 @@ export function getPreferredProjectConfigPath(
   return join(projectRoot, PREFERRED_PROJECT_CONFIG_DIR, ...segments)
 }
 
-/**
- * Returns the preferred relative path for new file creation.
- */
 export function getPreferredProjectConfigRelativePath(
   ...segments: string[]
 ): string {

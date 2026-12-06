@@ -75,12 +75,10 @@ export function DiscoverPlugins({
   onSearchModeChange,
   targetPlugin,
 }: Props): React.ReactNode {
-  // View state
   const [viewState, setViewState] = useState<ViewState>('plugin-list')
   const [selectedPlugin, setSelectedPlugin] =
     useState<InstallablePlugin | null>(null)
 
-  // Data state
   const [availablePlugins, setAvailablePlugins] = useState<InstallablePlugin[]>(
     [],
   )
@@ -90,7 +88,6 @@ export function DiscoverPlugins({
     number
   > | null>(null)
 
-  // Search state
   const [isSearchMode, setIsSearchModeRaw] = useState(false)
   const setIsSearchMode = useCallback(
     (active: boolean) => {
@@ -113,7 +110,6 @@ export function DiscoverPlugins({
   const isTerminalFocused = useTerminalFocus()
   const { columns: terminalWidth } = useTerminalSize()
 
-  // Filter plugins based on search query
   const filteredPlugins = useMemo(() => {
     if (!searchQuery) return availablePlugins
     const lowerQuery = searchQuery.toLowerCase()
@@ -125,7 +121,6 @@ export function DiscoverPlugins({
     )
   }, [availablePlugins, searchQuery])
 
-  // Selection state
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [selectedForInstall, setSelectedForInstall] = useState<Set<string>>(
     new Set(),
@@ -134,41 +129,33 @@ export function DiscoverPlugins({
     new Set(),
   )
 
-  // Pagination for plugin list (continuous scrolling)
   const pagination = usePagination<InstallablePlugin>({
     totalItems: filteredPlugins.length,
     selectedIndex,
   })
 
-  // Reset selection when search query changes
   useEffect(() => {
     setSelectedIndex(0)
   }, [searchQuery])
 
-  // Details view state
   const [detailsMenuIndex, setDetailsMenuIndex] = useState(0)
   const [isInstalling, setIsInstalling] = useState(false)
   const [installError, setInstallError] = useState<string | null>(null)
 
-  // Warning state for non-critical errors
   const [warning, setWarning] = useState<string | null>(null)
 
-  // Empty state reason
   const [emptyReason, setEmptyReason] = useState<EmptyMarketplaceReason | null>(
     null,
   )
 
-  // Load all plugins from all marketplaces
   useEffect(() => {
     async function loadAllPlugins() {
       try {
         const config = await loadKnownMarketplacesConfig()
 
-        // Load marketplaces with graceful degradation
         const { marketplaces, failures } =
           await loadMarketplacesWithGracefulDegradation(config)
 
-        // Collect all plugins from all marketplaces
         const allPlugins: InstallablePlugin[] = []
 
         for (const { name, data: marketplace } of marketplaces) {
@@ -181,23 +168,20 @@ export function DiscoverPlugins({
                 pluginId,
                 // Only block when globally installed (user scope).
                 // Project/local-scope installs don't block — user may want to
-                // promote to user scope so it's available everywhere (gh-29997).
+                // promote to user scope so it's available everywhere.
                 isInstalled: isPluginGloballyInstalled(pluginId),
               })
             }
           }
         }
 
-        // Filter out installed plugins
         const uninstalledPlugins = allPlugins.filter(p => !p.isInstalled)
 
-        // Fetch install counts and sort by popularity
         try {
           const counts = await getInstallCounts()
           setInstallCounts(counts)
 
           if (counts) {
-            // Sort by install count (descending), then alphabetically
             uninstalledPlugins.sort((a, b) => {
               const countA = counts.get(a.pluginId) ?? 0
               const countB = counts.get(b.pluginId) ?? 0
@@ -205,7 +189,6 @@ export function DiscoverPlugins({
               return a.entry.name.localeCompare(b.entry.name)
             })
           } else {
-            // No counts available - sort alphabetically
             uninstalledPlugins.sort((a, b) =>
               a.entry.name.localeCompare(b.entry.name),
             )
@@ -222,7 +205,6 @@ export function DiscoverPlugins({
 
         setAvailablePlugins(uninstalledPlugins)
 
-        // Detect empty reason if no plugins available
         const configuredCount = Object.keys(config).length
         if (uninstalledPlugins.length === 0) {
           const reason = await detectEmptyMarketplaceReason({
@@ -232,7 +214,6 @@ export function DiscoverPlugins({
           setEmptyReason(reason)
         }
 
-        // Handle marketplace loading errors/warnings
         const successCount = count(marketplaces, m => m.data !== null)
         const errorResult = formatMarketplaceLoadingErrors(
           failures,
@@ -275,7 +256,6 @@ export function DiscoverPlugins({
     void loadAllPlugins()
   }, [setError, targetPlugin])
 
-  // Install selected plugins
   const installSelectedPlugins = async () => {
     if (selectedForInstall.size === 0) return
 
@@ -312,7 +292,6 @@ export function DiscoverPlugins({
     setSelectedForInstall(new Set())
     clearAllCaches()
 
-    // Handle installation results
     if (failureCount === 0) {
       const message =
         `✓ Installed ${successCount} ${plural(successCount, 'plugin')}. ` +
@@ -339,7 +318,6 @@ export function DiscoverPlugins({
     setParentViewState({ type: 'menu' })
   }
 
-  // Install single plugin from details view
   const handleSinglePluginInstall = async (
     plugin: InstallablePlugin,
     scope: 'user' | 'project' | 'local' = 'user',
@@ -376,14 +354,12 @@ export function DiscoverPlugins({
     }
   }
 
-  // Handle error state
   useEffect(() => {
     if (error) {
       setResult(error)
     }
   }, [error, setResult])
 
-  // Escape in plugin-details view - go back to plugin-list
   useKeybinding(
     'confirm:no',
     () => {
@@ -396,7 +372,6 @@ export function DiscoverPlugins({
     },
   )
 
-  // Escape in plugin-list view (not search mode) - exit to parent menu
   useKeybinding(
     'confirm:no',
     () => {
@@ -408,12 +383,10 @@ export function DiscoverPlugins({
     },
   )
 
-  // Handle entering search mode (non-escape keys)
   useInput(
     (input, _key) => {
       const keyIsNotCtrlOrMeta = !_key.ctrl && !_key.meta
       if (!isSearchMode) {
-        // Enter search mode with '/' or any printable character
         if (input === '/' && keyIsNotCtrlOrMeta) {
           setIsSearchMode(true)
           setSearchQuery('')
@@ -421,7 +394,6 @@ export function DiscoverPlugins({
           keyIsNotCtrlOrMeta &&
           input.length > 0 &&
           !/^\s+$/.test(input) &&
-          // Don't enter search mode for navigation keys
           input !== 'j' &&
           input !== 'k' &&
           input !== 'i'
@@ -434,7 +406,6 @@ export function DiscoverPlugins({
     { isActive: viewState === 'plugin-list' && !loading },
   )
 
-  // Plugin-list navigation (non-search mode)
   useKeybindings(
     {
       'select:previous': () => {
@@ -508,7 +479,6 @@ export function DiscoverPlugins({
     },
   )
 
-  // Plugin-details navigation
   const detailsMenuOptions = React.useMemo(() => {
     if (!selectedPlugin) return []
     const hasHomepage = selectedPlugin.entry.homepage
@@ -589,17 +559,14 @@ export function DiscoverPlugins({
     )
   }
 
-  // Loading state
   if (loading) {
     return <Text>Loading…</Text>
   }
 
-  // Error state
   if (error) {
     return <Text color="error">{error}</Text>
   }
 
-  // Plugin details view
   if (viewState === 'plugin-details' && selectedPlugin) {
     const hasHomepage = selectedPlugin.entry.homepage
     const githubRepo = extractGitHubRepo(selectedPlugin)
@@ -677,7 +644,6 @@ export function DiscoverPlugins({
     )
   }
 
-  // Empty state
   if (availablePlugins.length === 0) {
     return (
       <Box flexDirection="column">
@@ -694,7 +660,6 @@ export function DiscoverPlugins({
     )
   }
 
-  // Get visible plugins from pagination
   const visiblePlugins = pagination.getVisibleItems(filteredPlugins)
 
   return (
@@ -717,7 +682,6 @@ export function DiscoverPlugins({
         )}
       </Box>
 
-      {/* Search box */}
       <Box marginBottom={1}>
         <SearchBox
           query={searchQuery}
@@ -728,7 +692,6 @@ export function DiscoverPlugins({
         />
       </Box>
 
-      {/* Warning banner */}
       {warning && (
         <Box marginBottom={1}>
           <Text color="warning">
@@ -737,14 +700,12 @@ export function DiscoverPlugins({
         </Box>
       )}
 
-      {/* No search results */}
       {filteredPlugins.length === 0 && searchQuery && (
         <Box marginBottom={1}>
           <Text dimColor>No plugins match &quot;{searchQuery}&quot;</Text>
         </Box>
       )}
 
-      {/* Scroll up indicator */}
       {pagination.scrollPosition.canScrollUp && (
         <Box>
           <Text dimColor> {figures.arrowUp} more above</Text>
@@ -805,14 +766,12 @@ export function DiscoverPlugins({
         )
       })}
 
-      {/* Scroll down indicator */}
       {pagination.scrollPosition.canScrollDown && (
         <Box>
           <Text dimColor> {figures.arrowDown} more below</Text>
         </Box>
       )}
 
-      {/* Error messages */}
       {error && (
         <Box marginTop={1}>
           <Text color="error">
@@ -875,9 +834,6 @@ function DiscoverPluginsKeyHint({
   )
 }
 
-/**
- * Context-aware empty state message for the Discover screen
- */
 function EmptyStateMessage({
   reason,
 }: {

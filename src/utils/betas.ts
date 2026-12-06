@@ -123,7 +123,6 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   const providerType = getProviderRegistry().getProviderType(model)
   const includeFirstPartyOnlyBetas = shouldIncludeFirstPartyOnlyBetas(model)
 
-  // Gate CC beta header on interleavedThinking support
   if (modelSupportsISP(model)) {
     betaHeaders.push(CLAUDE_CODE_20250219_BETA_HEADER)
   }
@@ -159,7 +158,6 @@ export const getAllModelBetas = memoize((model: string): string[] => {
     betaHeaders.push(REDACT_THINKING_BETA_HEADER)
   }
 
-  // Add context management beta for thinking preservation
   const thinkingPreservationEnabled = modelSupportsContextManagement(model)
 
   if (shouldIncludeFirstPartyOnlyBetas(model) && thinkingPreservationEnabled) {
@@ -225,7 +223,6 @@ export function getMergedBetas(
 ): string[] {
   const baseBetas = [...getModelBetas(model)]
 
-  // Agentic queries need claude-code beta header when the model supports it.
   if (options?.isAgenticQuery && modelSupportsISP(model)) {
     if (!baseBetas.includes(CLAUDE_CODE_20250219_BETA_HEADER)) {
       baseBetas.push(CLAUDE_CODE_20250219_BETA_HEADER)

@@ -1,4 +1,3 @@
-// OAuth client for handling authentication flows with Claude services
 import axios from 'axios'
 import {
   ALL_OAUTH_SCOPES,
@@ -79,7 +78,6 @@ export function buildAuthUrl({
   authUrl.searchParams.append('code_challenge_method', 'S256')
   authUrl.searchParams.append('state', state)
 
-  // Add orgUUID as URL param if provided
   if (orgUUID) {
     authUrl.searchParams.append('orgUUID', orgUUID)
   }
@@ -270,7 +268,6 @@ export async function fetchProfileInfo(accessToken: string): Promise<{
   const profile = await getOauthProfileFromOauthToken(accessToken)
   const orgType = profile?.organization?.organization_type
 
-  // Reuse the logic from fetchSubscriptionType
   let subscriptionType: SubscriptionType | null = null
   switch (orgType) {
     case 'claude_max':
@@ -286,7 +283,6 @@ export async function fetchProfileInfo(accessToken: string): Promise<{
       subscriptionType = 'team'
       break
     default:
-      // Return null for unknown organization types
       subscriptionType = null
       break
   }

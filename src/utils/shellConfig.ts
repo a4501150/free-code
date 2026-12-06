@@ -1,8 +1,3 @@
-/**
- * Utilities for managing shell configuration files (like .bashrc, .zshrc)
- * Used for managing claude aliases and PATH entries
- */
-
 import { readFile, stat } from 'fs/promises'
 import { homedir as osHomedir } from 'os'
 import { join } from 'path'
@@ -18,9 +13,8 @@ type ShellConfigOptions = {
 }
 
 /**
- * Get the paths to shell configuration files
- * Respects ZDOTDIR for zsh users
- * @param options Optional overrides for testing (env, homedir)
+ * Get the paths to shell configuration files.
+ * Respects ZDOTDIR for zsh users.
  */
 export function getShellConfigPaths(
   options?: ShellConfigOptions,
@@ -36,8 +30,7 @@ export function getShellConfigPaths(
 }
 
 /**
- * Read a file and split it into lines
- * Returns null if file doesn't exist or can't be read
+ * Returns null if file doesn't exist or can't be read.
  */
 export async function readFileLines(
   filePath: string,
@@ -51,11 +44,6 @@ export async function readFileLines(
   }
 }
 
-/**
- * Check if a claude alias exists in any shell config file
- * Returns the alias target if found, null otherwise
- * @param options Optional overrides for testing (env, homedir)
- */
 export async function findClaudeAlias(
   options?: ShellConfigOptions,
 ): Promise<string | null> {
@@ -67,7 +55,6 @@ export async function findClaudeAlias(
 
     for (const line of lines) {
       if (CLAUDE_ALIAS_REGEX.test(line)) {
-        // Extract the alias target
         const match = line.match(/alias\s+claude=["']?([^"'\s]+)/)
         if (match && match[1]) {
           return match[1]
@@ -79,11 +66,6 @@ export async function findClaudeAlias(
   return null
 }
 
-/**
- * Check if a claude alias exists and points to a valid executable
- * Returns the alias target if valid, null otherwise
- * @param options Optional overrides for testing (env, homedir)
- */
 export async function findValidClaudeAlias(
   options?: ShellConfigOptions,
 ): Promise<string | null> {
@@ -92,12 +74,10 @@ export async function findValidClaudeAlias(
 
   const home = options?.homedir ?? osHomedir()
 
-  // Expand ~ to home directory
   const expandedPath = aliasTarget.startsWith('~')
     ? aliasTarget.replace('~', home)
     : aliasTarget
 
-  // Check if the target exists and is executable
   try {
     const stats = await stat(expandedPath)
     // Check if it's a file (could be executable or symlink)

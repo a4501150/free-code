@@ -92,7 +92,6 @@ export function TaskList({
     return null
   }
 
-  // Get task counts for display
   const completedCount = count(tasks, t => t.status === 'completed')
   const pendingCount = count(tasks, t => t.status === 'pending')
   const inProgressCount = tasks.length - completedCount - pendingCount
@@ -101,7 +100,6 @@ export function TaskList({
     tasks.filter(t => t.status !== 'completed').map(t => t.id),
   )
 
-  // Check if we need to truncate
   const needsTruncation = tasks.length > maxDisplay
 
   let visibleTasks: Task[]

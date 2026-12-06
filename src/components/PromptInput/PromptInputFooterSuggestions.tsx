@@ -24,9 +24,6 @@ function getIcon(itemId: string): string {
   return '+'
 }
 
-/**
- * Check if an item is a unified suggestion type (file, mcp-resource, or agent)
- */
 function isUnifiedSuggestion(itemId: string): boolean {
   return (
     itemId.startsWith('file-') ||
@@ -47,7 +44,6 @@ const SuggestionItemRow = memo(function SuggestionItemRow({
   const columns = useTerminalSize().columns
   const isUnified = isUnifiedSuggestion(item.id)
 
-  // For unified suggestions (file, mcp-resource, agent), use single-line layout with icon
   if (isUnified) {
     const icon = getIcon(item.id)
     const textColor: keyof Theme | undefined = isSelected
@@ -90,7 +86,6 @@ const SuggestionItemRow = memo(function SuggestionItemRow({
       separatorWidth -
       paddingWidth
 
-    // Build the full line as a single string to prevent wrapping
     let lineContent: string
     if (item.description) {
       const maxDescLength = Math.max(0, availableWidth)
@@ -121,7 +116,6 @@ const SuggestionItemRow = memo(function SuggestionItemRow({
   const textColor = item.color || (isSelected ? 'suggestion' : undefined)
   const shouldDim = !isSelected
 
-  // Truncate and pad the display text to fixed width
   let displayText = item.displayText
   if (stringWidth(displayText) > displayTextWidth - 2) {
     displayText = truncateToWidth(displayText, displayTextWidth - 2)
@@ -186,17 +180,14 @@ export function PromptInputFooterSuggestions({
     ? OVERLAY_MAX_ITEMS
     : Math.min(6, Math.max(1, rows - 3))
 
-  // No suggestions to display
   if (suggestions.length === 0) {
     return null
   }
 
-  // Use prop if provided (stable width from all commands), otherwise calculate from visible
   const maxColumnWidth =
     maxColumnWidthProp ??
     Math.max(...suggestions.map(item => stringWidth(item.displayText))) + 5
 
-  // Calculate visible items range based on selected index
   const startIndex = Math.max(
     0,
     Math.min(

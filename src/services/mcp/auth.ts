@@ -1328,6 +1328,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       redirect_uris: [this.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
+      token_endpoint_auth_method: 'none',
     }
 
     const metadataScope = getScopeFromMetadata(this._metadata)

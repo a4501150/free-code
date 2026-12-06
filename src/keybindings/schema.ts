@@ -4,9 +4,6 @@
  */
 
 import { z } from 'zod/v4'
-/**
- * Valid context names where keybindings can be applied.
- */
 export const KEYBINDING_CONTEXTS = [
   'Global',
   'Chat',
@@ -19,7 +16,6 @@ export const KEYBINDING_CONTEXTS = [
   'ThemePicker',
   'Settings',
   'Tabs',
-  // New contexts for keybindings migration
   'Attachments',
   'Footer',
   'MessageSelector',
@@ -31,9 +27,6 @@ export const KEYBINDING_CONTEXTS = [
   'Scroll',
 ] as const
 
-/**
- * Human-readable descriptions for each keybinding context.
- */
 export const KEYBINDING_CONTEXT_DESCRIPTIONS: Record<
   (typeof KEYBINDING_CONTEXTS)[number],
   string
@@ -60,9 +53,6 @@ export const KEYBINDING_CONTEXT_DESCRIPTIONS: Record<
   Scroll: 'When scroll navigation is active',
 }
 
-/**
- * All valid keybinding action identifiers.
- */
 export const KEYBINDING_ACTIONS = [
   // App-level actions (Global context)
   'app:interrupt',
@@ -171,9 +161,6 @@ export const KEYBINDING_ACTIONS = [
   'voice:pushToTalk',
 ] as const
 
-/**
- * Schema for a single keybinding block.
- */
 export const KeybindingBlockSchema = z
   .object({
     context: z
@@ -220,7 +207,4 @@ export const KeybindingsSchema = z
     'Claude Code keybindings configuration. Customize keyboard shortcuts by context.',
   )
 
-/**
- * TypeScript types derived from the schema.
- */
 export type KeybindingsSchemaType = z.infer<typeof KeybindingsSchema>
