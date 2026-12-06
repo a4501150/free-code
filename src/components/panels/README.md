@@ -2,7 +2,10 @@
 
 Components in this module render the classic TUI's panels from **neutral
 props** (data in, callbacks out) so any host can mount them. The classic
-REPL is one host; it wires state through the adapters described below.
+REPL is one host; its adapters keep the old import paths and export
+signatures, so existing mounts are unchanged (e.g. `components/mcp/` mirrors
+`panels/MCPDialog/`, `components/agents/AgentsMenu.tsx` mounts
+`panels/AgentsMenuDialog/`).
 
 ## Panel contract
 
@@ -10,7 +13,7 @@ REPL is one host; it wires state through the adapters described below.
   `useAppStateStore`, `useSetAppState`, `getAppState`) and no imports from
   `src/screens/`, `src/hooks/repl/`, `src/components/repl/`. Everything the
   panel knows arrives as props; everything it wants to change leaves as a
-  typed callback.
+  typed callback. Enforced by `tests/unit/repoHygiene.test.ts`.
 - **Optional-context degradation, never requirements.** Panels may use
   hooks that no-op outside their providers — `useKeybinding(s)` without a
   keybinding provider, `useRegisterOverlay` / `useSetPromptOverlay`
@@ -28,37 +31,6 @@ REPL is one host; it wires state through the adapters described below.
   subscribes to.** See `commandPalette/paletteStore.ts` — a `createStore`
   store keeps palette updates and the host's suggestion-dependent input
   rendering in the same commit.
-
-## Host adapters
-
-The classic REPL's adapters keep the old import paths and export
-signatures, so existing mounts are unchanged. Examples:
-
-| Panel                                                                       | Host adapter (store boundary)                                     |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `commandPalette/`                                                           | `PromptInput` (+ `useAppStateTypeaheadDataSources`)               |
-| `StatusLinePanel`                                                           | `components/StatusLine.tsx` (script pipeline)                     |
-| `TaskPanel/`                                                                | `components/TaskLivePanel.tsx` (AppState/TasksV2 reads)           |
-| `CoordinatorTaskPanel/`                                                     | `components/CoordinatorAgentStatus.tsx` (evict tick, kill wiring) |
-| `BackgroundTasksDialog/`                                                    | `components/tasks/BackgroundTasksDialog.tsx` (Task.kill dispatch) |
-| `dialog/DialogSlot`                                                         | mounted by `FullscreenLayout`'s `modal` slot                      |
-| `ContextPanel/`                                                             | `commands/context/context.tsx` (renders via `renderToAnsiString`) |
-| `ModelPickerDialog/`, `ThemePickerDialog/`, `FastModeDialog/`, `IdeDialog/` | the same-named files under `src/components/` or `src/commands/`   |
-| `AgentsMenuDialog/`                                                         | `components/agents/AgentsMenu.tsx`                                |
-| `HooksConfigDialog/`                                                        | `components/hooks/HooksConfigMenu.tsx`                            |
-| `MemoryDialog/`                                                             | `components/memory/MemoryFileSelector.tsx`                        |
-| `PermissionRulesDialog/`                                                    | `components/permissions/rules/PermissionRuleList.tsx`             |
-| `MCPDialog/`                                                                | the same-named files under `src/components/mcp/`                  |
-| `PluginDialog/`                                                             | `commands/plugin/PluginSettings.tsx` / `ManagePlugins.tsx`        |
-| `SettingsDialog/`                                                           | `components/Settings/Config.tsx` / `Status.tsx`                   |
-
-The remaining local-jsx dialogs were audited store-free and stay in place
-(`Settings/Settings`, `DiffDialog`, `ExitFlow`, `ExportDialog`, `HelpV2`,
-`IdeAutoConnectDialog`/`IdeOnboardingDialog`, `LoginChooser`,
-`LogSelector`, `SkillsMenu`, `permissions/rules/AddWorkspaceDirectory`,
-the plugin browse/discover/marketplace files, and the inline-Dialog command
-files). A recursive audit (2026-10-08) confirmed no file under `panels/`
-reaches a store-coupled module through its imports.
 
 ## Adding a host
 

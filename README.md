@@ -56,8 +56,8 @@ self-contained: `vendor/ripgrep/`, `vendor/search-tools/` and
 ### Opt-in feature flags
 
 One subsystem stays behind a compile-time `feature(...)` check. Enable it by
-passing `--feature=NAME` to the build script (unknown names are silently
-ignored, so typos become dead flags):
+passing `--feature=NAME` to the build script (unknown flags and feature names
+are rejected outright):
 
 | Flag          | Effect                                                        |
 | ------------- | ------------------------------------------------------------- |

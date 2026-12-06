@@ -62,6 +62,9 @@ function getGitHubRepo(): string {
   return ''
 }
 
+const KNOWN_FLAGS = new Set(['--compile', '--dev', '--react-compiler'])
+const KNOWN_FEATURES = new Set(['VERIFY_PLAN'])
+
 const featureSet = new Set<string>()
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i]
@@ -80,6 +83,24 @@ for (let i = 0; i < args.length; i += 1) {
   }
   if (arg.startsWith('--feature=')) {
     featureSet.add(arg.slice('--feature='.length))
+    continue
+  }
+  if (KNOWN_FLAGS.has(arg)) {
+    continue
+  }
+  console.error(
+    `Unknown build argument '${arg}'. Flags: ${[...KNOWN_FLAGS].join(', ')}, ` +
+      `--feature[=] with one of: ${[...KNOWN_FEATURES].join(', ')} ` +
+      '(--feature-set[=] is accepted but inert).',
+  )
+  process.exit(1)
+}
+for (const feature of featureSet) {
+  if (!KNOWN_FEATURES.has(feature)) {
+    console.error(
+      `Unknown feature '${feature}'. Known: ${[...KNOWN_FEATURES].join(', ')}.`,
+    )
+    process.exit(1)
   }
 }
 const features = [...featureSet]
