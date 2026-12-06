@@ -312,7 +312,7 @@ async function countSystemTokens(
   systemPromptSections: SystemPromptSectionDetail[]
 }> {
   // Session-scoped context (gitStatus, scratchpad, env) no longer lives in the
-  // system prompt — query.ts folds it into the prepended user-context message —
+  // system prompt — query.ts folds it into the user-context message —
   // but it is sent on every request, so the breakdown still has to count it.
   const [systemContext, env] = await Promise.all([
     getSystemContext(),

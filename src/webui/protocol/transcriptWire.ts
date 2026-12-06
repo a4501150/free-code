@@ -17,11 +17,7 @@ import type {
   DomainUserContentBlock,
 } from '../../types/domain.js'
 import stripAnsi from 'strip-ansi'
-import {
-  extractTag,
-  isTaskNotificationText,
-  NO_RESPONSE_REQUESTED,
-} from '../../utils/messages.js'
+import { extractTag, NO_RESPONSE_REQUESTED } from '../../utils/messages.js'
 import { unescapeXml } from '../../utils/xml.js'
 import {
   MONITOR_OUTPUT_TAG,
@@ -29,6 +25,7 @@ import {
   SUMMARY_TAG,
   SYSTEM_REMINDER_TAG,
   TASK_ID_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
   TASK_NOTIFICATION_TAG,
   TASK_TYPE_TAG,
   TOOL_USE_ID_TAG,
@@ -198,25 +195,31 @@ function stripSyntheticTags(text: string): string {
 }
 
 /**
- * Parses a `<task-notification>` block into card fields, server-side, so no
- * browser parses XML. Tolerates both storage shapes: the raw block as written
- * by `renderTaskNotificationBlock` (idle drain), and the same block behind
- * the system-reminder wrapper and prose prefix a mid-turn drain gets from
- * `wrapCommandText` / `wrapMessagesInSystemReminder`. Trailing guidance
- * prose after the closing tag is dropped — it is written for the model.
+ * Parses a task-notification block into card fields, server-side, so no
+ * browser parses XML. Tolerates all storage shapes: the unified
+ * `<system-reminder type="task_notification">` envelope as written by
+ * `renderTaskNotificationBlock` (idle drain), the same envelope behind a
+ * prose prefix from a mid-turn drain, and legacy transcript rows that
+ * self-wrap in `<task-notification>`. Trailing guidance prose after the
+ * closing tag is dropped — it is written for the model.
  */
 export function parseTaskNotification(
   text: string,
 ): WebTaskNotification | null {
   // Cheap gate first: this runs for every user item on every publish.
-  if (!text.includes(`<${TASK_NOTIFICATION_TAG}`)) return null
+  if (
+    !text.includes(`<${TASK_NOTIFICATION_TAG}`) &&
+    !text.includes(TASK_NOTIFICATION_REMINDER_TYPE)
+  ) {
+    return null
+  }
   let body = text.trim()
   const reminder = extractTag(body, SYSTEM_REMINDER_TAG)
   if (reminder) body = reminder.trim()
   body = body.replace(/^A background agent completed a task:\n?/, '').trim()
-  if (!isTaskNotificationText(body)) return null
-  const block = extractTag(body, TASK_NOTIFICATION_TAG)
-  if (!block) return null
+  // Legacy rows carry an inner <task-notification> wrapper; unified rows put
+  // the fields directly in the reminder body.
+  const block = extractTag(body, TASK_NOTIFICATION_TAG) ?? body
 
   const taskId = extractTag(block, TASK_ID_TAG)?.trim()
   // Escaped inside the block (renderTaskNotificationBlock); wire consumers

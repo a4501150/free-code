@@ -25,6 +25,7 @@ import { join } from 'node:path'
 import { MockAnthropicServer } from '../helpers/mock-server'
 import { MockOpenAIServer } from '../helpers/mock-openai-server'
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
+import { userTextBlob } from '../helpers/mock-server-wait'
 import { TmuxSession, createLoggingTest, setupE2ESuite } from './tmux-helpers'
 
 const test = createLoggingTest(bunTest)
@@ -309,7 +310,8 @@ describe('Provider Config E2E', () => {
       await session.sendLine('Test static prompt')
       await session.waitForText('Static', 15_000)
 
-      const body = anthropicServer.getRequestLog()[0]!.body as {
+      const req = anthropicServer.getRequestLog()[0]!
+      const body = req.body as {
         system: Array<{ text: string }>
         messages: Array<{ content: Array<{ text?: string }> }>
       }
@@ -318,12 +320,10 @@ describe('Provider Config E2E', () => {
       expect(systemText).not.toContain('# Environment')
       expect(systemText).not.toContain('# Scratchpad Directory')
 
-      // ...and they are present in the prepended user-context message instead.
-      const firstMessage = body.messages[0]!.content.map(
-        c => c.text ?? '',
-      ).join('\n')
-      expect(firstMessage).toContain('# env')
-      expect(firstMessage).toContain('Primary working directory')
+      // ...and they are present in the user-context message instead — which
+      // rides after the session-context attachment group, ahead of the prompt.
+      expect(userTextBlob(req)).toContain('# env')
+      expect(userTextBlob(req)).toContain('Primary working directory')
     })
 
     test('two sessions in different projects send an identical cached prefix (tools + system)', async () => {

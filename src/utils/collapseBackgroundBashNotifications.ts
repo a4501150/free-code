@@ -1,6 +1,7 @@
 import {
   STATUS_TAG,
   SUMMARY_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
   TASK_NOTIFICATION_TAG,
 } from '../constants/xml.js'
 import { BACKGROUND_BASH_SUMMARY_PREFIX } from '../tasks/LocalShellTask/LocalShellTask.js'
@@ -8,7 +9,11 @@ import type {
   NormalizedUserMessage,
   RenderableMessage,
 } from '../types/message.js'
-import { extractTag } from './messages.js'
+import {
+  extractTag,
+  isTaskNotificationText,
+  wrapInSystemReminder,
+} from './messages.js'
 
 function isCompletedBackgroundBash(
   msg: RenderableMessage,
@@ -16,7 +21,15 @@ function isCompletedBackgroundBash(
   if (msg.type !== 'user') return false
   const content = msg.message.content[0]
   if (content?.type !== 'text') return false
-  if (!content.text.includes(`<${TASK_NOTIFICATION_TAG}`)) return false
+  // Unified rows carry the kind as the system-reminder type attribute; legacy
+  // transcript rows self-wrap in <task-notification>. The status/summary
+  // checks below do the precise filtering.
+  if (
+    !isTaskNotificationText(content.text) &&
+    !content.text.includes(`<${TASK_NOTIFICATION_TAG}`)
+  ) {
+    return false
+  }
   // Only collapse successful completions — failed/killed stay visible individually.
   if (extractTag(content.text, STATUS_TAG) !== 'completed') return false
   // The prefix constant distinguishes bash-kind LocalShellTask completions from
@@ -57,8 +70,8 @@ export function collapseBackgroundBashNotifications(
       if (count === 1) {
         result.push(msg)
       } else {
-        // Synthesize a task-notification that UserAgentNotificationMessage
-        // already knows how to render — no new renderer needed.
+        // Synthesize a notification that UserAgentNotificationMessage already
+        // knows how to render — no new renderer needed.
         result.push({
           ...msg,
           message: {
@@ -66,7 +79,10 @@ export function collapseBackgroundBashNotifications(
             content: [
               {
                 type: 'text',
-                text: `<${TASK_NOTIFICATION_TAG}><${STATUS_TAG}>completed</${STATUS_TAG}><${SUMMARY_TAG}>${count} background commands completed</${SUMMARY_TAG}></${TASK_NOTIFICATION_TAG}>`,
+                text: wrapInSystemReminder(
+                  `<${STATUS_TAG}>completed</${STATUS_TAG}><${SUMMARY_TAG}>${count} background commands completed</${SUMMARY_TAG}>`,
+                  TASK_NOTIFICATION_REMINDER_TYPE,
+                ),
               },
             ],
           },

@@ -524,7 +524,9 @@ describe('buildMonitorNoticeText', () => {
     ])
     // Tag-first so the prefix-anchored synthetic routing in UserTextMessage
     // classifies it.
-    expect(text.startsWith('<task-notification>')).toBe(true)
+    expect(text.startsWith('<system-reminder type="task_notification">')).toBe(
+      true,
+    )
     expect(text).toContain('<task-id>mon_1_')
     expect(text).toContain('<task-type>monitor</task-type>')
     expect(text).toContain('<output-file>')

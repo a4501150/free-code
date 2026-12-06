@@ -8,6 +8,7 @@
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
 setDefaultTimeout(120_000)
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
+import { userTextBlob } from '../helpers/mock-server-wait'
 import {
   TmuxSession,
   sleep,
@@ -44,12 +45,9 @@ describe('Edge Cases', () => {
       }>
       expect(messages.length).toBeGreaterThanOrEqual(1)
 
-      const userContent = messages[0].content
-      const contentStr =
-        typeof userContent === 'string'
-          ? userContent
-          : JSON.stringify(userContent)
-      expect(contentStr).toContain('double quotes')
+      // Injected context rows precede the prompt, so grep the concatenated
+      // user text instead of a fixed message index.
+      expect(userTextBlob(log[0])).toContain('double quotes')
     })
   })
 

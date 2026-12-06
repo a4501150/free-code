@@ -18,7 +18,7 @@ import {
   thinkingToolUseResponse,
   maxTokensResponse,
 } from '../helpers/fixture-builders'
-import { waitForRequestCount } from '../helpers/mock-server-wait'
+import { userTextBlob, waitForRequestCount } from '../helpers/mock-server-wait'
 import { TmuxSession, createLoggingTest, setupE2ESuite } from './tmux-helpers'
 
 const test = createLoggingTest(bunTest)
@@ -46,10 +46,17 @@ describe('Conversation Flow E2E', () => {
       expect(messages.length).toBeGreaterThanOrEqual(1)
       expect(messages[0].role).toBe('user')
 
-      const content = messages[0].content
-      const contentStr =
-        typeof content === 'string' ? content : JSON.stringify(content)
-      expect(contentStr).toContain('Hello from the e2e test')
+      // Injected context rows precede the prompt: the session-context
+      // attachment group reads first, the env facts second, the prompt last.
+      // Consecutive user messages merge into one wire turn (Bedrock), so the
+      // order is asserted on the concatenated user text, not per message.
+      const blob = userTextBlob(log[0])
+      const guidanceIdx = blob.indexOf('Session-specific guidance')
+      const envIdx = blob.indexOf('# env')
+      const promptIdx = blob.indexOf('Hello from the e2e test')
+      expect(guidanceIdx).toBeGreaterThanOrEqual(0)
+      expect(envIdx).toBeGreaterThan(guidanceIdx)
+      expect(promptIdx).toBeGreaterThan(envIdx)
 
       const tools = log[0].body.tools as Array<{ name: string }>
       expect(Array.isArray(tools)).toBe(true)

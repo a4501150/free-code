@@ -4,7 +4,7 @@
  * Forks honor run_in_background like every other agent type:
  *  - foreground (default): the fork's report is the Agent tool_result.
  *  - run_in_background: true: the tool_result is only a launch receipt; the
- *    report arrives later inside a <task-notification>.
+ *    report arrives later inside the task-notification reminder.
  */
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
@@ -13,6 +13,11 @@ import type { RequestLogEntry } from '../helpers/mock-server'
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
 import { forMain } from '../helpers/agent-routes'
 import { waitForRequestCount } from '../helpers/mock-server-wait'
+import { TASK_NOTIFICATION_REMINDER_TYPE } from '../../src/constants/xml.js'
+
+// The unified envelope: task notifications ride <system-reminder> with the
+// kind as the type attribute.
+const TASK_NOTIFICATION_REMINDER = `<system-reminder type="${TASK_NOTIFICATION_REMINDER_TYPE}">`
 import { TmuxSession, createLoggingTest, setupE2ESuite } from './tmux-helpers'
 
 const test = createLoggingTest(bunTest)
@@ -113,7 +118,7 @@ describe('Fork run_in_background', () => {
     expect(content).toContain('fg-fork-report')
     expect(content).not.toContain('Async agent launched')
     // No launch receipt anywhere: it never ran in the background.
-    expect(collectUserText(log)).not.toContain('<task-notification>')
+    expect(collectUserText(log)).not.toContain(TASK_NOTIFICATION_REMINDER)
   })
 
   test('backgrounded fork returns a launch receipt and reports via task-notification', async () => {
@@ -170,7 +175,7 @@ describe('Fork run_in_background', () => {
 
     // The report arrives inside the completion notification.
     const userText = collectUserText(log)
-    expect(userText).toContain('<task-notification>')
+    expect(userText).toContain(TASK_NOTIFICATION_REMINDER)
     expect(userText).toContain('bg-fork-report')
   })
 })

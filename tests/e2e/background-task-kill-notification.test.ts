@@ -2,7 +2,7 @@
  * Background Task Kill Notification E2E
  *
  * Regression test for the bug where pressing 'x' in BackgroundTasksDialog
- * (or its detail view) would silently swallow the killed <task-notification>.
+ * (or its detail view) would silently swallow the killed task notification.
  * killTask used to set notified:true synchronously, which caused the natural
  * completion handler's enqueueShellNotification(..., 'killed') call to
  * early-return at the duplicate-suppression guard. The LLM never learned the
@@ -20,6 +20,11 @@ import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
 import type { RequestLogEntry } from '../helpers/mock-server'
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
 import { waitForRequest } from '../helpers/mock-server-wait'
+import { TASK_NOTIFICATION_REMINDER_TYPE } from '../../src/constants/xml.js'
+
+// The unified envelope: task notifications ride <system-reminder> with the
+// kind as the type attribute.
+const TASK_NOTIFICATION_REMINDER = `<system-reminder type="${TASK_NOTIFICATION_REMINDER_TYPE}">`
 import {
   TmuxSession,
   sleep,
@@ -33,7 +38,7 @@ const test = createLoggingTest(bunTest)
 
 /**
  * Concatenate every text/tool-result block of every user-role message into a
- * single string so we can grep for the embedded <task-notification> XML
+ * single string so we can grep for the embedded task-notification XML
  * without worrying about which block index it landed in.
  */
 function userTextBlob(req: RequestLogEntry): string {
@@ -123,7 +128,7 @@ describe('Background task kill notification', () => {
       req => {
         const text = userTextBlob(req)
         return (
-          /<task-notification>/i.test(text) &&
+          text.includes(TASK_NOTIFICATION_REMINDER) &&
           /<status>killed<\/status>/i.test(text)
         )
       },
@@ -136,7 +141,7 @@ describe('Background task kill notification', () => {
             const head = blob.length > 200 ? `${blob.slice(0, 200)}…` : blob
             return `  request[${idx}]: ${head}`
           })
-          return `No request body contained <task-notification>...<status>killed</status>.\n${summaries.join('\n')}`
+          return `No request body contained the task-notification reminder with <status>killed</status>.\n${summaries.join('\n')}`
         },
       },
     )
@@ -171,7 +176,7 @@ describe('Background task kill notification', () => {
       req => {
         const text = userTextBlob(req)
         return (
-          /<task-notification>/i.test(text) &&
+          text.includes(TASK_NOTIFICATION_REMINDER) &&
           /<status>completed<\/status>/i.test(text) &&
           /<output-file>/.test(text)
         )

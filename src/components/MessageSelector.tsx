@@ -49,7 +49,6 @@ import {
   COMMAND_MESSAGE_TAG,
   LOCAL_COMMAND_STDERR_TAG,
   LOCAL_COMMAND_STDOUT_TAG,
-  TASK_NOTIFICATION_TAG,
   TICK_TAG,
 } from '../constants/xml.js'
 import { count } from '../utils/array.js'

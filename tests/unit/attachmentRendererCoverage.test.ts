@@ -233,8 +233,8 @@ function rendererSource(): string {
     join(import.meta.dir, '../../src/utils/messages.ts'),
     'utf8',
   )
-  const start = src.indexOf('export function normalizeAttachmentForAPI(')
-  if (start === -1) throw new Error('normalizeAttachmentForAPI not found')
+  const start = src.indexOf('function normalizeAttachmentRows(')
+  if (start === -1) throw new Error('normalizeAttachmentRows not found')
   let depth = 0
   let i = src.indexOf('{', start)
   for (; i < src.length; i++) {

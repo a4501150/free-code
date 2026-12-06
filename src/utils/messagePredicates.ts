@@ -11,7 +11,11 @@ import {
   TASK_NOTIFICATION_TAG,
   TICK_TAG,
 } from '../constants/xml.js'
-import { isSyntheticMessage, isToolUseResultMessage } from './messages.js'
+import {
+  isSyntheticMessage,
+  isTaskNotificationText,
+  isToolUseResultMessage,
+} from './messages.js'
 
 // tool_result messages share type:'user' with human turns; the discriminant
 // is the optional toolUseResult field. Four PRs (#23977, #24016, #24022,
@@ -70,6 +74,7 @@ export function selectableUserMessagesFilter(
     messageText.indexOf(`<${LOCAL_COMMAND_STDERR_TAG}>`) !== -1 ||
     messageText.indexOf(`<${BASH_STDOUT_TAG}>`) !== -1 ||
     messageText.indexOf(`<${BASH_STDERR_TAG}>`) !== -1 ||
+    isTaskNotificationText(messageText) ||
     messageText.indexOf(`<${TASK_NOTIFICATION_TAG}>`) !== -1 ||
     messageText.indexOf(`<${TICK_TAG}>`) !== -1
   ) {

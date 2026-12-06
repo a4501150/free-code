@@ -365,9 +365,11 @@ async function pushReAnnounceAttachments(
   scanMessages: Message[],
 ): Promise<void> {
   // Context-group ordering (same in attachments.ts and the runAgent.ts
-  // turn-0 seed): assistant_mode, coordinator_mode, session_guidance,
-  // git_instructions, deferred_tools_delta, then the MCP pair
-  // (mcp_instructions_delta, mcp_tools_delta). assistant_mode and
+  // turn-0 seed): assistant_mode, coordinator_mode, git_instructions,
+  // deferred_tools_delta, the MCP pair (mcp_instructions_delta,
+  // mcp_tools_delta), agent_listing_delta, then session_guidance (plus its
+  // subagent twin) LAST — with the session-context insert, guidance and
+  // context are the final two injections. assistant_mode and
   // coordinator_mode are main-thread-only: the seed omits them, compaction
   // re-announce does not, and their scans treat a post-compaction transcript
   // with no prior announcement as a full re-arm.
@@ -375,14 +377,6 @@ async function pushReAnnounceAttachments(
     target.push(createAttachmentMessage(att))
   }
   for (const att of getCoordinatorModeAttachment(context, scanMessages)) {
-    target.push(createAttachmentMessage(att))
-  }
-  for (const att of getSessionGuidanceAttachment(context, scanMessages)) {
-    target.push(createAttachmentMessage(att))
-  }
-  // Subagent twin, same carrier type: silent on the main thread, full
-  // re-arm in a worker's post-compaction transcript.
-  for (const att of getSubagentGuidanceAttachment(context, scanMessages)) {
     target.push(createAttachmentMessage(att))
   }
   for (const att of getGitInstructionsAttachment(context, scanMessages)) {
@@ -405,6 +399,16 @@ async function pushReAnnounceAttachments(
     target.push(createAttachmentMessage(att))
   }
   for (const att of getAgentListingDeltaAttachment(context, scanMessages)) {
+    target.push(createAttachmentMessage(att))
+  }
+  // Guidance rides LAST in the group (see the ordering comment above): with
+  // the session-context insert, guidance and context are the final two
+  // injections. Subagent twin, same carrier type: silent on the main thread,
+  // full re-arm in a worker's post-compaction transcript.
+  for (const att of getSessionGuidanceAttachment(context, scanMessages)) {
+    target.push(createAttachmentMessage(att))
+  }
+  for (const att of getSubagentGuidanceAttachment(context, scanMessages)) {
     target.push(createAttachmentMessage(att))
   }
 }

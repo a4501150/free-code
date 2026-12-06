@@ -30,6 +30,7 @@ commented IN the file that governs them.
 
 ## Silent-failure constraints
 
+- One attachment envelope: every model-facing attachment row rides `<system-reminder type="<attachment kind>">` (task notifications: `type="task_notification"`). `normalizeAttachmentForAPI` stamps untyped envelopes with the attachment's type; the text-based detectors accept legacy `<task-notification>` rows so resumed transcripts still render. A producer that self-wraps any other envelope silently loses its UI parsing/collapsing.
 - Tool results are validated against `outputSchema` before rendering; a schema narrower than what `call()` returns silently removes the row — MCP output schemas must admit content arrays as well as strings.
 - Reasoning continuation is a per-`ProviderType` predicate table — a missing type loses all reasoning silently. Provider type does not imply auth method: Anthropic-only metadata, identity headers and signing stay behind the Anthropic-type gate.
 - Reasoning replay is scoped per provider ENTRY, not per type or credential; cross-model replay within an entry is valid. `stripForeignReasoningBlocks` drops cross-entry reasoning via the wrapper `modelId` tag (stamped at stream-in in `claude.ts`); pre-tag transcripts fall back to the envelope wire `model` string, compared by string equality — never resolved through the registry.

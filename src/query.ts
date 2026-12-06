@@ -41,7 +41,7 @@ import {
 import { generateToolUseSummary } from './services/toolUseSummary/toolUseSummaryGenerator.js'
 import {
   formatUserContextMessageContent,
-  prependUserContextFromSnapshot,
+  insertUserContextFromSnapshot,
 } from './utils/contextInjection.js'
 import { getEnvContext } from './context.js'
 import {
@@ -426,7 +426,9 @@ async function* queryLoop(
     queryCheckpoint('query_setup_end')
 
     // Environment facts (cwd, model, platform, git status, scratchpad) ride in
-    // the prepended user-context message rather than the system prompt. Keeping
+    // the user-context message — inserted ahead of the first real user
+    // message, after the session-context attachment group — rather than the
+    // system prompt. Keeping
     // the system prompt free of session-scoped bytes is what lets it stay
     // byte-identical across sessions and projects, so a new session reads the
     // cached prefix instead of writing it. See the caching notes in CLAUDE.md.
@@ -529,7 +531,7 @@ async function* queryLoop(
       queryCheckpoint('query_api_streaming_start')
       for await (const message of deps.callModel({
         messages: prependContent
-          ? prependUserContextFromSnapshot(messagesForQuery, prependContent)
+          ? insertUserContextFromSnapshot(messagesForQuery, prependContent)
           : messagesForQuery,
         systemPrompt: fullSystemPrompt,
         thinkingConfig: toolUseContext.options.thinkingConfig,

@@ -30,7 +30,12 @@ import {
   userTextBlob,
   waitForRequest,
 } from '../helpers/mock-server-wait'
+import { TASK_NOTIFICATION_REMINDER_TYPE } from '../../src/constants/xml.js'
 import { TmuxSession, createLoggingTest, setupE2ESuite } from './tmux-helpers'
+
+// The unified envelope: task notifications ride <system-reminder> with the
+// kind as the type attribute.
+const TASK_NOTIFICATION_REMINDER = `<system-reminder type="${TASK_NOTIFICATION_REMINDER_TYPE}">`
 
 setDefaultTimeout(180_000)
 
@@ -246,7 +251,7 @@ describe('subagent background task ownership', () => {
       server,
       req =>
         agentRequests([req]).length === 1 &&
-        userTextBlob(req).includes('<task-notification>'),
+        userTextBlob(req).includes(TASK_NOTIFICATION_REMINDER),
       { description: 'park wake round', timeoutMs: 60_000 },
     )
     await waitForRequest(
@@ -266,12 +271,12 @@ describe('subagent background task ownership', () => {
     // The wake round: the request that follows the parked text-only answer
     // carries the sleep's completion notification.
     const wakeReq = agentReqs.find(req =>
-      userTextBlob(req).includes('<task-notification>'),
+      userTextBlob(req).includes(TASK_NOTIFICATION_REMINDER),
     )
     expect(wakeReq).toBeDefined()
     const wakeBlob = userTextBlob(wakeReq!)
     expect(wakeBlob).toContain('running background task(s)')
-    expect(wakeBlob).toContain('<task-notification>')
+    expect(wakeBlob).toContain(TASK_NOTIFICATION_REMINDER)
 
     // The run completed: the parent's final request carries the report.
     const mainReqs = log.filter(req =>
@@ -373,7 +378,8 @@ describe('subagent background task ownership', () => {
       const text = readFileSync(f, 'utf8')
       return (
         text.includes('persist probe sleep') &&
-        text.includes('<task-notification>')
+        // The JSONL escapes quotes, so match the type attribute tolerantly.
+        /system-reminder type=\\?"task_notification/.test(text)
       )
     })
     expect(persisted).toBeDefined()
@@ -454,7 +460,7 @@ describe('subagent background task ownership', () => {
       server,
       req =>
         agentRequests([req]).length === 1 &&
-        userTextBlob(req).includes('<task-notification>'),
+        userTextBlob(req).includes(TASK_NOTIFICATION_REMINDER),
       { description: 'first park wake round', timeoutMs: 60_000 },
     )
     await waitForRequest(
@@ -473,7 +479,7 @@ describe('subagent background task ownership', () => {
 
     // Two wake rounds deliver one task-notification each.
     const wakeReqs = agentReqs.filter(req =>
-      userTextBlob(req).includes('<task-notification>'),
+      userTextBlob(req).includes(TASK_NOTIFICATION_REMINDER),
     )
     expect(wakeReqs.length).toBe(2)
 

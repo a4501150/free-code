@@ -1,7 +1,8 @@
 /**
- * Shared renderer for the <task-notification> block every background task
+ * Shared renderer for the task-notification block every background task
  * enqueues through messageQueueManager (shell, agent, main session, monitor).
- * The tag layout is a contract with the model (documented in the system
+ * The envelope is the unified <system-reminder type="task_notification">; the
+ * inner tag layout is a contract with the model (documented in the system
  * prompt) and with print.ts / structured consumers — statusless notices are
  * progress pings, and <status> present is the terminal signal.
  */
@@ -10,11 +11,13 @@ import {
   OUTPUT_FILE_TAG,
   STATUS_TAG,
   SUMMARY_TAG,
+  SYSTEM_REMINDER_TAG,
   TASK_ID_TAG,
-  TASK_NOTIFICATION_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
   TASK_TYPE_TAG,
   TOOL_USE_ID_TAG,
 } from '../../constants/xml.js'
+import { wrapInSystemReminder } from '../messages.js'
 import { getTaskOutputPath } from './diskOutput.js'
 import { escapeXml } from '../xml.js'
 
@@ -42,9 +45,10 @@ export function renderTaskNotificationBlock(fields: {
     fields.status !== undefined
       ? `\n<${STATUS_TAG}>${fields.status}</${STATUS_TAG}>`
       : ''
-  return `<${TASK_NOTIFICATION_TAG}>
-<${TASK_ID_TAG}>${fields.taskId}</${TASK_ID_TAG}>${toolUseIdLine}${taskTypeLine}
+  return wrapInSystemReminder(
+    `<${TASK_ID_TAG}>${fields.taskId}</${TASK_ID_TAG}>${toolUseIdLine}${taskTypeLine}
 <${OUTPUT_FILE_TAG}>${getTaskOutputPath(fields.taskId)}</${OUTPUT_FILE_TAG}>${statusLine}
-<${SUMMARY_TAG}>${escapeXml(fields.summary)}</${SUMMARY_TAG}>${fields.extraSections ?? ''}
-</${TASK_NOTIFICATION_TAG}>`
+<${SUMMARY_TAG}>${escapeXml(fields.summary)}</${SUMMARY_TAG}>${fields.extraSections ?? ''}`,
+    TASK_NOTIFICATION_REMINDER_TYPE,
+  )
 }

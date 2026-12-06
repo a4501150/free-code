@@ -781,28 +781,12 @@ export async function* runAgent({
   // context tokens.
   agentToolUseContext.preserveToolUseResults = true
 
-  // Turn-0 subagent run-mechanics seed (the session_guidance carrier,
-  // agentId-gated — see getSubagentGuidanceAttachment): the worker's
-  // pipeline would announce it too, but only with its first tool batch,
-  // and an agent that opens with a background build and an immediate
-  // FinishRun — the exact mistake this guidance exists for — must see it
-  // before that. The scan dedupes the pipeline's copy; a fork that
-  // inherited the parent's main-thread guidance announces the
-  // replacement. Context-group ordering: guidance blocks before the git
-  // seed below.
-  for (const attachment of getSubagentGuidanceAttachment(
-    agentToolUseContext,
-    initialMessages,
-  )) {
-    initialMessages.push(createAttachmentMessage(attachment))
-  }
-
   // Turn-0 git guidance seed: the worker's pipeline would announce it too,
   // but only with its first tool batch — too late to shape an opening
   // commit. Unscoped by fork status: the scan dedupes a fork that inherited
   // the parent's announcement. Context-group ordering (same in
-  // attachments.ts and compact.ts re-announce): guidance blocks first,
-  // instructions before tools, skills last.
+  // attachments.ts and compact.ts re-announce): instructions before tools,
+  // listings before guidance, guidance last.
   for (const attachment of getGitInstructionsAttachment(
     agentToolUseContext,
     initialMessages,
@@ -857,6 +841,22 @@ export async function* runAgent({
     )) {
       initialMessages.push(createAttachmentMessage(attachment))
     }
+  }
+
+  // Turn-0 subagent run-mechanics seed (the session_guidance carrier,
+  // agentId-gated — see getSubagentGuidanceAttachment): the worker's
+  // pipeline would announce it too, but only with its first tool batch,
+  // and an agent that opens with a background build and an immediate
+  // FinishRun — the exact mistake this guidance exists for — must see it
+  // before that. The scan dedupes the pipeline's copy; a fork that
+  // inherited the parent's main-thread guidance announces the
+  // replacement. Rides LAST in the seed (context-group ordering): with the
+  // session-context insert it is the final injection before the task prompt.
+  for (const attachment of getSubagentGuidanceAttachment(
+    agentToolUseContext,
+    initialMessages,
+  )) {
+    initialMessages.push(createAttachmentMessage(attachment))
   }
 
   if (onCompactProgress) {

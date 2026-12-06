@@ -10,6 +10,7 @@ import { projectCatalogDir } from '../services/toolCatalog/scopes.js'
 import { type CatalogAnnouncementServer } from '../utils/attachments.js'
 import { RUN_CODE_TOOL_NAME } from '../services/toolCatalog/exposure.js'
 import { isAutoMemoryEnabled } from '../memdir/paths.js'
+import { escapeXmlAttr } from './xml.js'
 import { getInitialSettings } from './settings/settings.js'
 import { getProviderRegistry } from './model/providerRegistry.js'
 import {
@@ -109,6 +110,7 @@ import {
   LOCAL_COMMAND_CAVEAT_TAG,
   LOCAL_COMMAND_STDOUT_TAG,
   SYSTEM_REMINDER_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
   TASK_NOTIFICATION_TAG,
 } from '../constants/xml.js'
 import { DiagnosticTrackingService } from '../services/diagnosticTracking.js'
@@ -1470,7 +1472,7 @@ export function getToolUseIDs(
  * Reorders messages so that attachments bubble up until they hit either:
  * - A tool call result (user message with tool_result content)
  * - Any assistant message
- * - The prepended session-context message (isUserContext) — an announcement
+ * - The session-context message (isUserContext) — an announcement
  *   must never reorder above the context block it annotates
  */
 export function reorderAttachmentsForAPI(messages: Message[]): Message[] {
@@ -2942,12 +2944,17 @@ export function handleMessageFromStream(
   }
 }
 
-export function wrapInSystemReminder(content: string): string {
-  return `<system-reminder>\n${content}\n</system-reminder>`
+export function wrapInSystemReminder(content: string, type?: string): string {
+  const openTag =
+    type === undefined
+      ? `<${SYSTEM_REMINDER_TAG}>`
+      : `<${SYSTEM_REMINDER_TAG} type="${escapeXmlAttr(type)}">`
+  return `${openTag}\n${content}\n</${SYSTEM_REMINDER_TAG}>`
 }
 
 export function wrapMessagesInSystemReminder(
   messages: UserMessage[],
+  type?: string,
 ): UserMessage[] {
   return messages.map(msg => {
     if (typeof msg.message.content === 'string') {
@@ -2955,7 +2962,7 @@ export function wrapMessagesInSystemReminder(
         ...msg,
         message: {
           ...msg.message,
-          content: wrapInSystemReminder(msg.message.content),
+          content: wrapInSystemReminder(msg.message.content, type),
         },
       }
     } else if (Array.isArray(msg.message.content)) {
@@ -2964,7 +2971,7 @@ export function wrapMessagesInSystemReminder(
         if (block.type === 'text') {
           return {
             ...block,
-            text: wrapInSystemReminder(block.text),
+            text: wrapInSystemReminder(block.text, type),
           }
         }
         return block
@@ -3000,8 +3007,29 @@ export function isSystemReminderText(text: string): boolean {
   return startsWithTag(text, SYSTEM_REMINDER_TAG)
 }
 
+// The attachment kind carried on the opening tag of a unified reminder row
+// (<system-reminder type="session_guidance">). Null for untyped envelopes
+// and non-reminder text.
+export function systemReminderType(text: string): string | null {
+  if (!isSystemReminderText(text)) return null
+  return (
+    text
+      .trimStart()
+      .match(
+        new RegExp(`^<${SYSTEM_REMINDER_TAG}\\b[^>]*?\\stype="([^"]*)"`),
+      )?.[1] ?? null
+  )
+}
+
 export function isTaskNotificationText(text: string): boolean {
-  return startsWithTag(text, TASK_NOTIFICATION_TAG)
+  // Legacy rows self-wrap in <task-notification>; unified rows carry the
+  // kind as the system-reminder type attribute. Prefix-anchored either way
+  // (see startsWithTag): a prompt that merely mentions either form stays a
+  // prompt.
+  return (
+    startsWithTag(text, TASK_NOTIFICATION_TAG) ||
+    systemReminderType(text) === TASK_NOTIFICATION_REMINDER_TYPE
+  )
 }
 
 export function extractSystemReminderBody(text: string): string | null {
@@ -3377,9 +3405,59 @@ function getAutoModeSparseInstructions(): UserMessage[] {
   ])
 }
 
+/**
+ * One envelope, one title: every model-facing attachment row rides
+ * <system-reminder>, and the opening tag carries the attachment kind as its
+ * type attribute (session_guidance, diagnostics, …). Cases that build their
+ * envelope inline arrive untyped and get stamped here; producers that
+ * self-wrap a typed envelope (task notifications) are left alone.
+ */
 export function normalizeAttachmentForAPI(
   attachment: Attachment,
 ): UserMessage[] {
+  return stampSystemReminderType(
+    normalizeAttachmentRows(attachment),
+    attachment.type,
+  )
+}
+
+function stampSystemReminderType(
+  messages: UserMessage[],
+  type: string,
+): UserMessage[] {
+  const untypedOpen = `<${SYSTEM_REMINDER_TAG}>`
+  const typedOpen = `<${SYSTEM_REMINDER_TAG} type="${escapeXmlAttr(type)}">`
+  return messages.map(msg => {
+    const content = msg.message.content
+    if (typeof content === 'string') {
+      if (!content.startsWith(untypedOpen)) return msg
+      return {
+        ...msg,
+        message: {
+          ...msg.message,
+          content: typedOpen + content.slice(untypedOpen.length),
+        },
+      }
+    }
+    if (!Array.isArray(content)) return msg
+    let changed = false
+    const newContent = content.map(block => {
+      if (block.type === 'text' && block.text.startsWith(untypedOpen)) {
+        changed = true
+        return {
+          ...block,
+          text: typedOpen + block.text.slice(untypedOpen.length),
+        }
+      }
+      return block
+    })
+    return changed
+      ? { ...msg, message: { ...msg.message, content: newContent } }
+      : msg
+  })
+}
+
+function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
   // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- bagel_console handled above
   // biome-ignore lint/nursery/useExhaustiveSwitchCases: max_turns_reached/bagel_console handled above
   switch (attachment.type) {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   formatUserContextMessageContent,
+  insertUserContextFromSnapshot,
   prependUserContext,
 } from '../../src/utils/contextInjection.js'
 import {
@@ -11,6 +12,7 @@ import {
   isTaskNotificationText,
   normalizeMessages,
   shouldShowUserMessage,
+  systemReminderType,
   wrapInSystemReminder,
 } from '../../src/utils/messages.js'
 import {
@@ -19,7 +21,7 @@ import {
   shouldHideAttachmentInUI,
 } from '../../src/components/messages/attachmentVisibility.js'
 import type { Attachment } from '../../src/utils/attachments.js'
-import type { NormalizedMessage } from '../../src/types/message.js'
+import type { Message, NormalizedMessage } from '../../src/types/message.js'
 import { USER_CONTEXT_ROW_UUID } from '../../src/constants/messages.js'
 
 function normalizedUser(
@@ -39,6 +41,22 @@ function attachmentMessage(attachment: Attachment): NormalizedMessage {
   } as NormalizedMessage
 }
 
+// The request-path builders return early under NODE_ENV=test; flip it for
+// assertions on the request-side message shape.
+function withRequestPathEnv(fn: () => void): void {
+  const previous = process.env.NODE_ENV
+  process.env.NODE_ENV = 'development'
+  try {
+    fn()
+  } finally {
+    process.env.NODE_ENV = previous
+  }
+}
+
+function isContextRow(m: Message | undefined): boolean {
+  return m !== undefined && m.type === 'user' && m.isUserContext === true
+}
+
 describe('tag detection', () => {
   test('matches only at the start of the text', () => {
     expect(
@@ -52,6 +70,27 @@ describe('tag detection', () => {
     expect(
       isSystemReminderText('why does <system-reminder> show up in my logs?'),
     ).toBe(false)
+  })
+
+  test('the typed envelope carries its kind on the opening tag', () => {
+    expect(
+      isTaskNotificationText(
+        '<system-reminder type="task_notification">\n<status>killed</status>\n</system-reminder>',
+      ),
+    ).toBe(true)
+    expect(
+      isTaskNotificationText(
+        '<system-reminder type="session_guidance">\n- bullet\n</system-reminder>',
+      ),
+    ).toBe(false)
+  })
+
+  test('systemReminderType reads the kind off the opening tag', () => {
+    expect(
+      systemReminderType('<system-reminder type="git_instructions">x'),
+    ).toBe('git_instructions')
+    expect(systemReminderType('<system-reminder>\nuntyped\n')).toBeNull()
+    expect(systemReminderType('plain text')).toBeNull()
   })
 
   test('extracts and trims the body, rejecting an empty one', () => {
@@ -243,9 +282,7 @@ describe('request-only user context', () => {
   // through prependUserContext. If the two ever diverge, the transcript would
   // be showing something other than what was sent.
   test('the display text is byte-identical to what the request sends', () => {
-    const previous = process.env.NODE_ENV
-    process.env.NODE_ENV = 'development'
-    try {
+    withRequestPathEnv(() => {
       const sent = prependUserContext([], context)
       expect(sent).toHaveLength(1)
       const sentContent = sent[0]!
@@ -257,13 +294,68 @@ describe('request-only user context', () => {
           : null
 
       expect(text).toBe(formatUserContextMessageContent(context))
-    } finally {
-      process.env.NODE_ENV = previous
-    }
+    })
   })
 
   test('empty context produces no row and no request message', () => {
     expect(formatUserContextMessageContent({})).toBeNull()
+  })
+
+  // The insert anchors on the first real user message so the session-context
+  // attachment group (hoisted ahead of that message) reads first and the
+  // context facts follow it. reorderAttachmentsForAPI keeps that order.
+  test('the context insert lands after the context group, before the user message', () => {
+    withRequestPathEnv(() => {
+      const groupRow = attachmentMessage({
+        type: 'session_guidance',
+        text: 'g',
+      })
+      const trailingRow = attachmentMessage({
+        type: 'mentioned_file',
+        path: '/p/x.ts',
+      } as Attachment)
+      const userMsg = createUserMessage({ content: 'hi' })
+      const sent = insertUserContextFromSnapshot(
+        [groupRow, userMsg, trailingRow] as Message[],
+        formatUserContextMessageContent(context)!,
+      )
+      expect(sent[0]).toBe(groupRow)
+      expect(isContextRow(sent[1])).toBe(true)
+      expect(sent[2]).toBe(userMsg)
+      expect(sent[3]).toBe(trailingRow)
+    })
+  })
+
+  test('isMeta user rows never anchor the insert', () => {
+    withRequestPathEnv(() => {
+      const metaRow = createUserMessage({
+        content: 'image metadata',
+        isMeta: true,
+      })
+      const userMsg = createUserMessage({ content: 'hi' })
+      const sent = insertUserContextFromSnapshot(
+        [metaRow, userMsg] as Message[],
+        formatUserContextMessageContent(context)!,
+      )
+      expect(sent[0]).toBe(metaRow)
+      expect(isContextRow(sent[1])).toBe(true)
+      expect(sent[2]).toBe(userMsg)
+    })
+  })
+
+  test('no real user message falls back to the front', () => {
+    withRequestPathEnv(() => {
+      const groupRow = attachmentMessage({
+        type: 'session_guidance',
+        text: 'g',
+      })
+      const sent = insertUserContextFromSnapshot(
+        [groupRow] as Message[],
+        formatUserContextMessageContent(context)!,
+      )
+      expect(isContextRow(sent[0])).toBe(true)
+      expect(sent[1]).toBe(groupRow)
+    })
   })
 
   test('the row is identifiable so it can be labelled apart from reminders', () => {

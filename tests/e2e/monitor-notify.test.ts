@@ -3,7 +3,7 @@
  *
  * Verifies the standalone Monitor tool: the command runs detached as a
  * monitor, the tool result carries the monitor task ID, and the model
- * receives a <task-notification> with <task-type>monitor</task-type> on a
+ * receives a task-notification reminder with <task-type>monitor</task-type> on a
  * later auto-fired turn. Also asserts the monitor lifecycle stays on
  * BackgroundTaskList/BackgroundTaskStop (no MonitorList/MonitorStop tools)
  * and that Bash no longer exposes a monitor mode.
@@ -14,6 +14,11 @@
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
 import { userTextBlob, waitForRequest } from '../helpers/mock-server-wait'
+import { TASK_NOTIFICATION_REMINDER_TYPE } from '../../src/constants/xml.js'
+
+// The unified envelope: task notifications ride <system-reminder> with the
+// kind as the type attribute.
+const TASK_NOTIFICATION_REMINDER = `<system-reminder type="${TASK_NOTIFICATION_REMINDER_TYPE}">`
 import {
   createLoggingTest,
   setupE2ESuite,
@@ -59,7 +64,7 @@ describe('Monitor tool', () => {
       req => {
         const text = userTextBlob(req)
         return (
-          /<task-notification>/i.test(text) &&
+          text.includes(TASK_NOTIFICATION_REMINDER) &&
           /<task-type>monitor<\/task-type>/i.test(text) &&
           /monitor-line-alpha/.test(text)
         )
@@ -73,7 +78,7 @@ describe('Monitor tool', () => {
             const head = blob.length > 3000 ? `${blob.slice(0, 3000)}…` : blob
             return `  request[${idx}]: ${head}`
           })
-          return `No request body contained a monitor <task-notification>.\n${summaries.join('\n')}`
+          return `No request body contained a monitor task-notification reminder.\n${summaries.join('\n')}`
         },
       },
     )

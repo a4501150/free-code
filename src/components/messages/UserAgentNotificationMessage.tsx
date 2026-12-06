@@ -5,6 +5,7 @@ import { Box, Text, type TextProps } from '../../ink.js'
 import {
   STATUS_TAG,
   SUMMARY_TAG,
+  SYSTEM_REMINDER_TAG,
   TASK_NOTIFICATION_TAG,
   TASK_TYPE_TAG,
 } from '../../constants/xml.js'
@@ -57,7 +58,11 @@ export function UserAgentNotificationMessage({
   // the injected detail; the summary line stays the collapsed form so the
   // default appearance is unchanged.
   const body = showInjectedContext
-    ? extractTag(text, TASK_NOTIFICATION_TAG)?.trim() || null
+    ? // Legacy rows self-wrap in <task-notification>; unified rows put the
+      // detail directly in the system-reminder body.
+      extractTag(text, TASK_NOTIFICATION_TAG)?.trim() ||
+      extractTag(text, SYSTEM_REMINDER_TAG)?.trim() ||
+      null
     : null
 
   if (!summary && !body) return null

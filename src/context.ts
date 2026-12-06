@@ -128,7 +128,7 @@ export const SYSTEM_CONTEXT_KEYS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Session-scoped project context. Rides in the prepended user-context message
+ * Session-scoped project context. Rides in the user-context message
  * (assembled in query.ts), never the system prompt: the system prompt has to
  * stay byte-identical across sessions and projects for its cached prefix to be
  * reusable, and every value here varies by cwd, session or repo state.

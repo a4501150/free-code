@@ -3,10 +3,11 @@ import {
   STATUS_TAG,
   SUMMARY_TAG,
   TASK_ID_TAG,
-  TASK_NOTIFICATION_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
   TASK_TYPE_TAG,
   TOOL_USE_ID_TAG,
 } from '../../constants/xml.js'
+import { wrapInSystemReminder } from '../messages.js'
 import type { AppState } from '../../state/AppStateStore.js'
 import {
   isTerminalTaskStatus,
@@ -252,13 +253,14 @@ function enqueueTaskNotification(attachment: TaskAttachment): void {
   const toolUseIdLine = attachment.toolUseId
     ? `\n<${TOOL_USE_ID_TAG}>${attachment.toolUseId}</${TOOL_USE_ID_TAG}>`
     : ''
-  const message = `<${TASK_NOTIFICATION_TAG}>
-<${TASK_ID_TAG}>${attachment.taskId}</${TASK_ID_TAG}>${toolUseIdLine}
+  const message = wrapInSystemReminder(
+    `<${TASK_ID_TAG}>${attachment.taskId}</${TASK_ID_TAG}>${toolUseIdLine}
 <${TASK_TYPE_TAG}>${attachment.taskType}</${TASK_TYPE_TAG}>
 <${OUTPUT_FILE_TAG}>${outputPath}</${OUTPUT_FILE_TAG}>
 <${STATUS_TAG}>${attachment.status}</${STATUS_TAG}>
-<${SUMMARY_TAG}>Task "${escapeXml(attachment.description)}" ${statusText}</${SUMMARY_TAG}>
-</${TASK_NOTIFICATION_TAG}>`
+<${SUMMARY_TAG}>Task "${escapeXml(attachment.description)}" ${statusText}</${SUMMARY_TAG}>`,
+    TASK_NOTIFICATION_REMINDER_TYPE,
+  )
 
   enqueuePendingNotification({ value: message, mode: 'task-notification' })
 }

@@ -5,8 +5,9 @@ import { useAppState } from 'src/state/AppState.js'
 import {
   STATUS_TAG,
   SUMMARY_TAG,
-  TASK_NOTIFICATION_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
 } from '../../constants/xml.js'
+import { wrapInSystemReminder } from '../../utils/messages.js'
 import { QueuedMessageProvider } from '../../context/QueuedMessageContext.js'
 import { useCommandQueue } from '../../hooks/useCommandQueue.js'
 import type { QueuedCommand } from '../../types/textInputTypes.js'
@@ -41,10 +42,11 @@ const MAX_VISIBLE_NOTIFICATIONS = 3
  * Create a synthetic overflow notification message for capped task notifications.
  */
 function createOverflowNotificationMessage(count: number): string {
-  return `<${TASK_NOTIFICATION_TAG}>
-<${SUMMARY_TAG}>+${count} more tasks completed</${SUMMARY_TAG}>
-<${STATUS_TAG}>completed</${STATUS_TAG}>
-</${TASK_NOTIFICATION_TAG}>`
+  return wrapInSystemReminder(
+    `<${SUMMARY_TAG}>+${count} more tasks completed</${SUMMARY_TAG}>
+<${STATUS_TAG}>completed</${STATUS_TAG}>`,
+    TASK_NOTIFICATION_REMINDER_TYPE,
+  )
 }
 
 /**

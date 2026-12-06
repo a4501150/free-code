@@ -953,16 +953,18 @@ export async function getAttachments(
     ),
     // Context-group ordering (same in compact.ts re-announce and the
     // runAgent.ts turn-0 seed): assistant_mode and coordinator_mode (both
-    // main-thread only, so absent from the seed), session_guidance (plus
-    // its agentId-gated subagent twin immediately after), git_instructions,
+    // main-thread only, so absent from the seed), git_instructions,
     // companion_intro,
     // deferred_tools_delta (built-ins only move with settings, so
     // they sit ahead of the mid-session-fragile MCP pair),
     // mcp_instructions_delta, mcp_tools_delta, agent_listing_delta, then
-    // skill_listing below. When announced with user input on the main
-    // thread, hoistContextGroupAttachments moves this whole group ahead of
-    // the user message; the mid-turn drain in query.ts keeps re-announcements
-    // after the tool results.
+    // skill_listing, and session_guidance (plus its agentId-gated subagent
+    // twin) LAST — with the session-context insert
+    // (insertUserContextFromSnapshot) guidance and context are the final two
+    // injections ahead of the user message. When announced with user input on
+    // the main thread, hoistContextGroupAttachments moves this whole group
+    // ahead of the user message; the mid-turn drain in query.ts keeps
+    // re-announcements after the tool results.
     maybe('assistant_mode', () =>
       Promise.resolve(getAssistantModeAttachment(toolUseContext, messages)),
     ),
@@ -973,16 +975,6 @@ export async function getAttachments(
     ),
     maybe('coordinator_mode', () =>
       Promise.resolve(getCoordinatorModeAttachment(toolUseContext, messages)),
-    ),
-    maybe('session_guidance', () =>
-      Promise.resolve(getSessionGuidanceAttachment(toolUseContext, messages)),
-    ),
-    // Subagent twin of session_guidance (same carrier type, agentId-gated):
-    // announces at the worker's first tool round and re-arms after
-    // compaction; the runAgent turn-0 seed usually wins the race and the
-    // scan dedupes.
-    maybe('subagent_guidance', () =>
-      Promise.resolve(getSubagentGuidanceAttachment(toolUseContext, messages)),
     ),
     maybe('git_instructions', () =>
       Promise.resolve(getGitInstructionsAttachment(toolUseContext, messages)),
@@ -1009,6 +1001,19 @@ export async function getAttachments(
     // relevant_memories moved to async prefetch (startRelevantMemoryPrefetch)
     maybe('dynamic_skill', () => getDynamicSkillAttachments(context)),
     maybe('skill_listing', () => getSkillListingAttachments(context)),
+    // Guidance rides LAST in the group: with the session-context insert
+    // (insertUserContextFromSnapshot) guidance and context are the final two
+    // injections the model reads before the user's message.
+    maybe('session_guidance', () =>
+      Promise.resolve(getSessionGuidanceAttachment(toolUseContext, messages)),
+    ),
+    // Subagent twin of session_guidance (same carrier type, agentId-gated):
+    // announces at the worker's first tool round and re-arms after
+    // compaction; the runAgent turn-0 seed usually wins the race and the
+    // scan dedupes.
+    maybe('subagent_guidance', () =>
+      Promise.resolve(getSubagentGuidanceAttachment(toolUseContext, messages)),
+    ),
     maybe('plan_mode', () => getPlanModeAttachments(messages, toolUseContext)),
     maybe('plan_mode_exit', () =>
       getPlanModeExitAttachment(messages, toolUseContext),
@@ -1502,9 +1507,9 @@ export async function getAutoModeExitAttachment(
  * past midnight) and emits an attachment to notify the model.
  *
  * The date_change attachment is appended at the tail of the conversation,
- * so the model learns the new date without mutating the cached prefix.
- * messages[0] (from getUserContext → prependUserContext) intentionally
- * keeps the stale date — clearing that cache would regenerate the prefix
+ * so the model learns the new date without mutating the cached prefix. The
+ * head-of-request context rows (user context, session guidance) intentionally
+ * keep the stale date — clearing that cache would regenerate the prefix
  * and turn the entire conversation into cache_creation on the next turn
  * (~920K effective tokens per midnight crossing per overnight session).
  *
@@ -3794,9 +3799,10 @@ export const CONTEXT_GROUP_ATTACHMENT_TYPES: ReadonlySet<Attachment['type']> =
  * Moves session-context announcements ahead of the turn's user messages so
  * the model reads the context group before the question it frames. The
  * transcript persists this order, so every later request replays the same
- * bytes from the same position. At request time reorderAttachmentsForAPI
- * bubbles these attachments no further: they stay inside the block that
- * follows the session-context prepend, ahead of the user message.
+ * bytes from the same position. At request time the session-context insert
+ * (insertUserContextFromSnapshot) anchors ahead of the first real user
+ * message, and reorderAttachmentsForAPI bubbles these attachments above that
+ * isUserContext stop: group first, context facts second, user message last.
  */
 export function hoistContextGroupAttachments<T extends Message>(
   messages: T[],
