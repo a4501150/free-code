@@ -678,7 +678,6 @@ const applyBorderStyles = (
       resolved.borderRight !== false ? borderWidth : 0,
     )
   } else {
-    // Handle individual border property changes (when only borderX changes without borderStyle).
     // Skip undefined values — they mean the prop was removed or never set,
     // not that a border should be enabled.
     if ('borderTop' in style && style.borderTop !== undefined) {

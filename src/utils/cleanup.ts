@@ -65,7 +65,6 @@ async function cleanupOldFilesInDirectory(
         const timestamp = convertFileNameToDate(file.name)
         if (timestamp < cutoffDate) {
           await getFsImplementation().unlink(join(dirPath, file.name))
-          // Increment the appropriate counter
           if (isMessagePath) {
             result.messages++
           } else {
@@ -93,10 +92,8 @@ export async function cleanupOldMessageFiles(): Promise<CleanupResult> {
   const errorPath = CACHE_PATHS.errors()
   const baseCachePath = CACHE_PATHS.baseLogs()
 
-  // Clean up message and error logs
   let result = await cleanupOldFilesInDirectory(errorPath, cutoffDate, false)
 
-  // Clean up MCP logs
   try {
     let dirents
     try {
@@ -112,7 +109,6 @@ export async function cleanupOldMessageFiles(): Promise<CleanupResult> {
       .map(dirent => join(baseCachePath, dirent.name))
 
     for (const mcpLogDir of mcpLogDirs) {
-      // Clean up files in MCP log directory
       result = addCleanupResults(
         result,
         await cleanupOldFilesInDirectory(mcpLogDir, cutoffDate, true),
@@ -254,12 +250,7 @@ export async function cleanupOldSessionFiles(): Promise<CleanupResult> {
   return result
 }
 
-/**
- * Generic helper for cleaning up old files in a single directory
- * @param dirPath Path to the directory to clean
- * @param extension File extension to filter (e.g., '.md', '.jsonl')
- * @param removeEmptyDir Whether to remove the directory if empty after cleanup
- */
+/** Generic helper for cleaning up old files in a single directory. */
 async function cleanupSingleDirectory(
   dirPath: string,
   extension: string,
@@ -387,8 +378,8 @@ export async function cleanupOldSessionEnvDirs(): Promise<CleanupResult> {
 /**
  * Cleans up old debug log files from ~/.freecode/debug/
  * Preserves the 'latest' symlink which points to the current session's log.
- * Debug logs can grow very large (especially with the infinite logging loop bug)
- * and accumulate indefinitely without this cleanup.
+ * Debug logs can grow very large and accumulate indefinitely without this
+ * cleanup.
  */
 export async function cleanupOldDebugLogs(): Promise<CleanupResult> {
   const cutoffDate = getCutoffDate()

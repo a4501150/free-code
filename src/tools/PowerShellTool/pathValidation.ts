@@ -261,7 +261,7 @@ const CMDLET_PATH_CONFIG: Record<string, CmdletPathConfig> = {
     // -Path is position 0. -Name (position 1) is resolved by PowerShell
     // RELATIVE TO -Path (per MS docs: "you can specify the path of the new
     // item in Name"), including `..` traversal. We resolve against CWD
-    // (validatePath L930), not -Path — so `New-Item -Path /allowed
+    // (validatePath), not -Path — so `New-Item -Path /allowed
     // -Name ../secret/evil` creates /allowed/../secret/evil = /secret/evil,
     // but we resolve cwd/../secret/evil which lands ELSEWHERE and can miss
     // the deny rule. This is a deny→ask downgrade, not fail-safe.
@@ -340,7 +340,7 @@ const CMDLET_PATH_CONFIG: Record<string, CmdletPathConfig> = {
     // so the practical write surface is registry/env/function/alias providers.
     // Provider-qualified paths (HKLM:\\, Env:\\) are independently caught at
     // step 3.5 in powershellPermissions.ts, but classifying set-item as write
-    // here is defense-in-depth — powershellSecurity.ts:379 already lists it
+    // here is defense-in-depth — powershellSecurity.ts already lists it
     // in ENV_WRITE_CMDLETS; this makes pathValidation consistent.
     pathParams: ['-path', '-literalpath', '-pspath', '-lp'],
     knownSwitches: [
@@ -980,7 +980,6 @@ function validatePath(
   toolPermissionContext: ToolPermissionContext,
   operationType: FileOperationType,
 ): ResolvedPathCheckResult {
-  // Remove surrounding quotes if present
   const cleanPath = expandTilde(filePath.replace(/^['"]|['"]$/g, ''))
 
   // SECURITY: PowerShell Core normalizes backslashes to forward slashes on all
@@ -1203,7 +1202,6 @@ function validatePath(
     }
   }
 
-  // Resolve path
   const absolutePath = isAbsolute(normalizedPath)
     ? normalizedPath
     : resolve(cwd, normalizedPath)
@@ -1352,7 +1350,7 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
       ) {
         // Leaf-only path parameter (e.g., New-Item -Name). PowerShell resolves
         // this relative to ANOTHER parameter (-Path), not cwd. validatePath
-        // resolves against cwd (L930), so non-leaf values (separators,
+        // resolves against cwd, so non-leaf values (separators,
         // traversal) resolve to the WRONG location and can miss deny rules
         // (deny→ask downgrade). Extract simple leaf filenames; flag anything
         // path-like.
@@ -1532,7 +1530,7 @@ function checkPathConstraintsForStatement(
   let firstAsk: PermissionResult | undefined
 
   // SECURITY: BashTool parity — block path operations in compound commands
-  // containing a cwd-changing cmdlet (BashTool/pathValidation.ts:630-655).
+  // containing a cwd-changing cmdlet (BashTool/pathValidation.ts).
   //
   // When the compound contains Set-Location/Push-Location/Pop-Location/
   // New-PSDrive, relative paths in later statements resolve against the
@@ -1555,7 +1553,7 @@ function checkPathConstraintsForStatement(
   // We take the conservative approach of requiring manual approval.
   //
   // Unlike BashTool which gates on `operationType !== 'read'`, we also block
-  // READS (finding #27): `Set-Location ~; Get-Content ./.ssh/id_rsa` bypasses
+  // READS: `Set-Location ~; Get-Content ./.ssh/id_rsa` bypasses
   // Read(~/.ssh/**) deny rules because the validator matched the deny against
   // /project/.ssh/id_rsa. Reads from mis-resolved paths leak data just as
   // writes destroy it. We still run deny-rule matching below (via firstAsk,

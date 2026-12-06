@@ -2,8 +2,8 @@
  * Portal for content that floats above the prompt so it escapes
  * FullscreenLayout's bottom-slot `overflowY:hidden` clip.
  *
- * The clip is load-bearing (CC-668: tall pastes squash the ScrollBox
- * without it), but floating overlays use `position:absolute
+ * The clip is load-bearing (tall pastes squash the ScrollBox without it),
+ * but floating overlays use `position:absolute
  * bottom="100%"` to float above the prompt — and Ink's clip stack
  * intersects ALL descendants, so they were clipped to ~1 row.
  *

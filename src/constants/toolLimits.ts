@@ -6,32 +6,18 @@
  * Individual tools may declare a lower maxResultSizeChars, but this constant
  * acts as a system-wide cap regardless of what tools declare.
  *
- * Raised from 50k (legacy small-context-era calibration) to 500k: modern
- * context windows comfortably carry 500k-char tool outputs, and persisting
- * to disk hides content from the model. Overridable per-install via
- * `toolResultPersistenceThreshold` in freecode.json.
+ * Overridable per-install via `toolResultPersistenceThreshold` in freecode.json.
  */
 export const DEFAULT_MAX_RESULT_SIZE_CHARS = 500_000
 
 /**
- * Maximum size for tool results in tokens.
- * Based on analysis of tool result sizes, we set this to a reasonable upper bound
- * to prevent excessively large tool results from consuming too much context.
- *
  * Approx 2 MB of text (assuming ~4 bytes per token). Overridable via
  * `toolResultTokenCap` in freecode.json.
  */
 export const MAX_TOOL_RESULT_TOKENS = 500_000
 
-/**
- * Bytes per token estimate for calculating token count from byte size.
- * This is a conservative estimate - actual token count may vary.
- */
 export const BYTES_PER_TOKEN = 4
 
-/**
- * Maximum size for tool results in bytes (derived from token limit).
- */
 export const MAX_TOOL_RESULT_BYTES = MAX_TOOL_RESULT_TOKENS * BYTES_PER_TOKEN
 
 /**

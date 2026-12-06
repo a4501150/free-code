@@ -105,7 +105,7 @@ const cleanupYogaNode = (node: DOMElement | TextNode): void => {
   if (yogaNode) {
     yogaNode.unsetMeasureFunc()
     // Clear all references BEFORE freeing to prevent other code from
-    // accessing freed WASM memory during concurrent operations
+    // accessing freed nodes during concurrent operations
     clearYogaNodeReferences(node)
     yogaNode.freeRecursive()
     return
@@ -202,7 +202,7 @@ export function isDebugRepaintsEnabled(): boolean {
 
 export const dispatcher = new Dispatcher()
 
-// --- COMMIT INSTRUMENTATION (temp debugging) ---
+// --- COMMIT INSTRUMENTATION ---
 // eslint-disable-next-line custom-rules/no-process-env-top-level -- debug instrumentation, read-once is fine
 const COMMIT_LOG = process.env.CLAUDE_CODE_COMMIT_LOG
 let _commits = 0

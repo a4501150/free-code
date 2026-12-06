@@ -778,8 +778,7 @@ export async function runHeadless(
   // Drain any in-flight memory extraction before shutdown. The response is
   // already flushed above, so this adds no user-visible latency — it just
   // delays process exit so gracefulShutdownSync's 5s failsafe doesn't kill
-  // the forked agent mid-flight. Gated by isExtractModeActive so the
-  // isExtractModeActive controls non-interactive extraction end-to-end.
+  // the forked agent mid-flight.
   if (isExtractModeActive()) {
     await drainPendingExtraction()
   }
@@ -3797,7 +3796,6 @@ function handleSetPermissionMode(
   toolPermissionContext: ToolPermissionContext,
   output: Stream<StdoutMessage>,
 ): ToolPermissionContext {
-  // Check if trying to switch to bypassPermissions mode
   if (request.mode === 'bypassPermissions') {
     if (isBypassPermissionsModeDisabled()) {
       output.enqueue({
@@ -3825,7 +3823,6 @@ function handleSetPermissionMode(
     }
   }
 
-  // Check if trying to switch to auto mode without the classifier gate
   if (request.mode === 'auto' && !isAutoModeGateEnabled()) {
     const reason = getAutoModeUnavailableReason()
     output.enqueue({
@@ -3841,7 +3838,6 @@ function handleSetPermissionMode(
     return toolPermissionContext
   }
 
-  // Allow the mode switch
   output.enqueue({
     type: 'control_response',
     response: {

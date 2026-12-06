@@ -59,10 +59,7 @@ export type PluginComponent = 'commands' | 'agents' | 'skills' | 'hooks'
 /**
  * Discriminated union of plugin error types.
  * Each error type has specific contextual data for better debugging and user guidance.
- *
- * This replaces the previous string-based error matching approach with type-safe
- * error handling that can't break when error messages change.
- *
+ * Type-safe handling can't break when error messages change.
  */
 export type PluginError =
   | {

@@ -22,7 +22,6 @@ export function tryFormatJson(line: string): string {
     const normalizedStringified = stringified.replace(/\s+/g, '')
 
     if (normalizedOriginal !== normalizedStringified) {
-      // Precision loss detected - return original line unformatted
       return line
     }
 
@@ -64,7 +63,6 @@ export function OutputLine({
   linkifyUrls?: boolean
 }): React.ReactNode {
   const { columns } = useTerminalSize()
-  // Context-based expansion for latest user shell output (from ! commands)
   const expandShellOutput = useExpandShellOutput()
   const inVirtualList = React.useContext(InVirtualListContext)
 
@@ -95,11 +93,8 @@ export function OutputLine({
 }
 
 /**
- * Underline ANSI codes in particular tend to leak out for some reason. I wasn't
- * able to figure out why, or why emitting a reset ANSI code wasn't enough to
- * prevent them from leaking. I also didn't want to strip all ANSI codes with
- * stripAnsi(), because we used to do that and people complained about losing
- * all formatting. So we just strip the underline ANSI codes specifically.
+ * Underline ANSI codes leak even when a reset code is emitted; stripping all
+ * ANSI codes loses wanted formatting — so only underline codes are stripped.
  */
 export function stripUnderlineAnsi(content: string): string {
   return content.replace(

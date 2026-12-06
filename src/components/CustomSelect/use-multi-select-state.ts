@@ -73,9 +73,6 @@ export type UseMultiSelectStateProps<T> = {
 }
 
 export type MultiSelectState<T> = {
-  /**
-   * Value of the currently focused option.
-   */
   focusedValue: T | undefined
 
   visibleFromIndex: number
@@ -86,9 +83,6 @@ export type MultiSelectState<T> = {
 
   visibleOptions: Array<OptionWithDescription<T> & { index: number }>
 
-  /**
-   * Whether the focused option is an input type.
-   */
   isInInput: boolean
 
   selectedValues: T[]
@@ -237,7 +231,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle arrow down / Ctrl+N / j
       if (
         key.downArrow ||
         (key.ctrl && input === 'n') ||
@@ -265,7 +258,6 @@ export function useMultiSelectState<T>({
         return
       }
 
-      // Handle arrow up / Ctrl+P / k
       if (
         key.upArrow ||
         (key.ctrl && input === 'p') ||

@@ -28,7 +28,6 @@ export async function call(
 
   const apiView = toApiView(messages)
 
-  // Get terminal width for responsive sizing
   const terminalWidth = process.stdout.columns || 80
 
   const appState = getAppState()

@@ -87,14 +87,7 @@ export function normalizeFullWidthSpace(input: string): string {
 // Overflow beyond this limit is spilled to disk by ShellCommand.
 const MAX_STRING_LENGTH = 2 ** 25
 
-/**
- * Safely joins an array of strings with a delimiter, truncating if the result exceeds maxSize.
- *
- * @param lines Array of strings to join
- * @param delimiter Delimiter to use between strings (default: ',')
- * @param maxSize Maximum size of the resulting string
- * @returns The joined string, truncated if necessary
- */
+// Safely joins an array of strings with a delimiter, truncating if the result exceeds maxSize.
 export function safeJoinLines(
   lines: string[],
   delimiter: string = ',',
@@ -108,10 +101,8 @@ export function safeJoinLines(
     const fullAddition = delimiterToAdd + line
 
     if (result.length + fullAddition.length <= maxSize) {
-      // The full line fits
       result += fullAddition
     } else {
-      // Need to truncate
       const remainingSpace =
         maxSize -
         result.length -
@@ -119,11 +110,9 @@ export function safeJoinLines(
         truncationMarker.length
 
       if (remainingSpace > 0) {
-        // Add delimiter and as much of the line as will fit
         result +=
           delimiterToAdd + line.slice(0, remainingSpace) + truncationMarker
       } else {
-        // No room for any of this line, just add truncation marker
         result += truncationMarker
       }
       return result
@@ -142,16 +131,11 @@ export class EndTruncatingAccumulator {
   private isTruncated = false
   private totalBytesReceived = 0
 
-  /**
-   * Creates a new EndTruncatingAccumulator
-   * @param maxSize Maximum size in characters before truncation occurs
-   */
   constructor(private readonly maxSize: number = MAX_STRING_LENGTH) {}
 
   /**
    * Appends data to the accumulator. If the total size exceeds maxSize,
    * the end is truncated to maintain the size limit.
-   * @param data The string data to append
    */
   append(data: string | Buffer): void {
     const str = typeof data === 'string' ? data : data.toString()
@@ -162,9 +146,7 @@ export class EndTruncatingAccumulator {
       return
     }
 
-    // Check if adding the string would exceed the limit
     if (this.content.length + str.length > this.maxSize) {
-      // Only append what we can fit
       const remainingSpace = this.maxSize - this.content.length
       if (remainingSpace > 0) {
         this.content += str.slice(0, remainingSpace)
@@ -188,25 +170,16 @@ export class EndTruncatingAccumulator {
     return this.content + `\n... [output truncated - ${truncatedKB}KB removed]`
   }
 
-  /**
-   * Clears all accumulated data
-   */
   clear(): void {
     this.content = ''
     this.isTruncated = false
     this.totalBytesReceived = 0
   }
 
-  /**
-   * Returns the current size of accumulated data
-   */
   get length(): number {
     return this.content.length
   }
 
-  /**
-   * Returns whether truncation has occurred
-   */
   get truncated(): boolean {
     return this.isTruncated
   }
@@ -219,13 +192,7 @@ export class EndTruncatingAccumulator {
   }
 }
 
-/**
- * Truncates text to a maximum number of lines, adding an ellipsis if truncated.
- *
- * @param text The text to truncate
- * @param maxLines Maximum number of lines to keep
- * @returns The truncated text with ellipsis if truncated
- */
+// Truncates text to a maximum number of lines, adding an ellipsis if truncated.
 export function truncateToLines(text: string, maxLines: number): string {
   const lines = text.split('\n')
   if (lines.length <= maxLines) {

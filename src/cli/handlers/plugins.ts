@@ -89,7 +89,6 @@ function printValidationResult(result: ValidationResult): void {
   }
 }
 
-// plugin validate
 export async function pluginValidateHandler(
   manifestPath: string,
   options: { cowork?: boolean },
@@ -145,7 +144,6 @@ export async function pluginValidateHandler(
   }
 }
 
-// plugin list
 export async function pluginListHandler(options: {
   json?: boolean
   available?: boolean
@@ -425,7 +423,6 @@ export async function pluginListHandler(options: {
   cliOk()
 }
 
-// marketplace add
 export async function marketplaceAddHandler(
   source: string,
   options: { cowork?: boolean; sparse?: string[]; scope?: string },
@@ -498,7 +495,6 @@ export async function marketplaceAddHandler(
   }
 }
 
-// marketplace list
 export async function marketplaceListHandler(options: {
   json?: boolean
   cowork?: boolean
@@ -566,7 +562,6 @@ export async function marketplaceListHandler(options: {
   }
 }
 
-// marketplace remove
 export async function marketplaceRemoveHandler(
   name: string,
   options: { cowork?: boolean },
@@ -582,7 +577,6 @@ export async function marketplaceRemoveHandler(
   }
 }
 
-// marketplace update
 export async function marketplaceUpdateHandler(
   name: string | undefined,
   options: { cowork?: boolean },
@@ -624,7 +618,6 @@ export async function marketplaceUpdateHandler(
   }
 }
 
-// plugin install
 export async function pluginInstallHandler(
   plugin: string,
   options: { scope?: string; cowork?: boolean },
@@ -650,7 +643,6 @@ export async function pluginInstallHandler(
   await installPlugin(plugin, scope as 'user' | 'project' | 'local')
 }
 
-// plugin uninstall
 export async function pluginUninstallHandler(
   plugin: string,
   options: { scope?: string; cowork?: boolean; keepData?: boolean },
@@ -678,7 +670,6 @@ export async function pluginUninstallHandler(
   )
 }
 
-// plugin enable
 export async function pluginEnableHandler(
   plugin: string,
   options: { scope?: string; cowork?: boolean },
@@ -711,7 +702,6 @@ export async function pluginEnableHandler(
   await enablePlugin(plugin, scope)
 }
 
-// plugin disable
 export async function pluginDisableHandler(
   plugin: string | undefined,
   options: { scope?: string; cowork?: boolean; all?: boolean },
@@ -765,7 +755,6 @@ export async function pluginDisableHandler(
   await disablePlugin(plugin!, scope)
 }
 
-// plugin update
 export async function pluginUpdateHandler(
   plugin: string,
   options: { scope?: string; cowork?: boolean },

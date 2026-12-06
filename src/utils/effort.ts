@@ -218,7 +218,6 @@ export function getDefaultEffortForModel(
     return 'medium'
   }
 
-  // Fallback to undefined, which means we don't set an effort level. This
-  // should resolve to high effort level in the API.
+  // No effort param sent; the API resolves to high.
   return undefined
 }

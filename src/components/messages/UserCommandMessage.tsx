@@ -22,7 +22,6 @@ export function UserCommandMessage({
     return null
   }
 
-  // Skills use "Skill(name)" format
   if (isSkillFormat) {
     return (
       <Box
@@ -39,7 +38,6 @@ export function UserCommandMessage({
     )
   }
 
-  // Slash command format: show as "❯ /command args"
   const content = `/${[commandMessage, args].filter(Boolean).join(' ')}`
   return (
     <Box

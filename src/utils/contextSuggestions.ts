@@ -10,13 +10,12 @@ export type ContextSuggestion = {
   severity: SuggestionSeverity
   title: string
   detail: string
-  /** Estimated tokens that could be saved */
   savingsTokens?: number
 }
 
-const LARGE_TOOL_RESULT_PERCENT = 15 // tool results > 15% of context
+const LARGE_TOOL_RESULT_PERCENT = 15
 const LARGE_TOOL_RESULT_TOKENS = 10_000
-const READ_BLOAT_PERCENT = 5 // Read results > 5% of context
+const READ_BLOAT_PERCENT = 5
 const NEAR_CAPACITY_PERCENT = 80
 const MEMORY_HIGH_PERCENT = 5
 const MEMORY_HIGH_TOKENS = 5_000

@@ -28,10 +28,8 @@ export async function execPromptHook(
   messages?: Message[],
   toolUseID?: string,
 ): Promise<HookResult> {
-  // Use provided toolUseID or generate a new one
   const effectiveToolUseID = toolUseID || `hook-${randomUUID()}`
   try {
-    // Replace $ARGUMENTS with the JSON input
     const processedPrompt = addArgumentsToPrompt(hook.prompt, jsonInput)
     logForDebugging(
       `Hooks: Processing prompt hook with prompt: ${processedPrompt}`,
@@ -41,7 +39,6 @@ export async function execPromptHook(
     // trigger UserPromptSubmit hooks and cause infinite recursion
     const userMessage = createUserMessage({ content: processedPrompt })
 
-    // Prepend conversation history if provided
     const messagesToQuery =
       messages && messages.length > 0
         ? [...messages, userMessage]
@@ -51,7 +48,6 @@ export async function execPromptHook(
       `Hooks: Querying model with ${messagesToQuery.length} messages`,
     )
 
-    // Query the model with Haiku
     const hookTimeoutMs = hook.timeout ? hook.timeout * 1000 : 30000
 
     // Combined signal: aborts if either the hook signal or timeout triggers
@@ -100,7 +96,6 @@ Your response must be a JSON object matching one of the following schemas:
 
       cleanupSignal()
 
-      // Extract text content from response
       const content = extractTextContent(response.message.content)
 
       // Update response length for spinner display
@@ -149,7 +144,6 @@ Your response must be a JSON object matching one of the following schemas:
         }
       }
 
-      // Failed to meet condition
       if (!parsed.data.ok) {
         logForDebugging(
           `Hooks: Prompt hook condition was not met: ${parsed.data.reason}`,
@@ -166,7 +160,6 @@ Your response must be a JSON object matching one of the following schemas:
         }
       }
 
-      // Condition was met
       logForDebugging(`Hooks: Prompt hook condition was met`)
       return {
         hook,

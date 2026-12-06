@@ -30,7 +30,6 @@ export function getSystemDirectories(
   const homeDir = options?.homedir ?? homedir()
   const env = options?.env ?? process.env
 
-  // Default paths used by most platforms
   const defaults: SystemDirectories = {
     HOME: homeDir,
     DESKTOP: join(homeDir, 'Desktop'),
@@ -63,7 +62,6 @@ export function getSystemDirectories(
 
     case 'macos':
     default: {
-      // macOS and unknown platforms use standard paths
       if (platform === 'unknown') {
         logForDebugging(`Unknown platform detected, using default paths`)
       }

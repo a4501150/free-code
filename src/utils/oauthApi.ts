@@ -2,7 +2,7 @@ import { ANTHROPIC_API_VERSION } from 'src/constants/api.js'
 import { getOrganizationUUID } from 'src/services/oauth/client.js'
 import { getClaudeAIOAuthTokens } from './auth.js'
 
-const RETRY_DELAYS = [2000, 4000, 8000, 16000] // 4 retries with exponential backoff
+const RETRY_DELAYS = [2000, 4000, 8000, 16000]
 const MAX_RETRIES = RETRY_DELAYS.length
 
 export function getOAuthHeaders(accessToken: string): Record<string, string> {

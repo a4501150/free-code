@@ -48,7 +48,6 @@ function buildDesktopDeepLink(sessionId: string): string {
  * In dev mode, always returns true (assumes dev Desktop is running).
  */
 async function isDesktopInstalled(): Promise<boolean> {
-  // In dev mode, assume the dev Desktop app is running
   if (isDevMode()) {
     return true
   }
@@ -159,10 +158,6 @@ export async function getDesktopInstallStatus(): Promise<DesktopInstallStatus> {
   return { status: 'ready', version }
 }
 
-/**
- * Opens a deep link URL using the platform-specific mechanism.
- * Returns true if the command succeeded, false otherwise.
- */
 async function openDeepLink(deepLinkUrl: string): Promise<boolean> {
   const platform = process.platform
   logForDebugging(`Opening deep link: ${deepLinkUrl}`)
@@ -198,7 +193,6 @@ async function openDeepLink(deepLinkUrl: string): Promise<boolean> {
 
 /**
  * Build and open a deep link to resume the current session in Claude Desktop.
- * Returns an object with success status and any error message.
  */
 export async function openCurrentSessionInDesktop(): Promise<{
   success: boolean

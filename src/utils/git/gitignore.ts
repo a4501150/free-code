@@ -59,7 +59,6 @@ export async function addFileGlobRuleToGitignore(
       ? `${filename}sample-file.txt`
       : filename
     if (await isPathGitignored(testPath, cwd)) {
-      // File is already ignored by existing patterns (local or global)
       return
     }
 
@@ -71,13 +70,12 @@ export async function addFileGlobRuleToGitignore(
     try {
       const content = await readFile(globalGitignorePath, { encoding: 'utf-8' })
       if (content.includes(gitignoreEntry)) {
-        return // Pattern already exists, don't add again
+        return
       }
       await appendFile(globalGitignorePath, `\n${gitignoreEntry}\n`)
     } catch (e: unknown) {
       const code = getErrnoCode(e)
       if (code === 'ENOENT') {
-        // Create global gitignore with entry
         await writeFile(globalGitignorePath, `${gitignoreEntry}\n`, 'utf-8')
       } else {
         throw e

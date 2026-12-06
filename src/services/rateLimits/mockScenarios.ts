@@ -92,7 +92,6 @@ function updateRepresentativeClaim(): void {
     furthest.type
   mockHeaders['anthropic-ratelimit-unified-reset'] = String(furthest.resetsAt)
 
-  // Add retry-after if rejected and no overage available
   if (mockHeaders['anthropic-ratelimit-unified-status'] === 'rejected') {
     const overageStatus =
       mockHeaders['anthropic-ratelimit-unified-overage-status']

@@ -27,7 +27,6 @@ export function ModelSelector({
       label: 'Inherit from parent',
       description: 'Use the same model as the main conversation',
     })
-    // If the agent's current model is not in the list, inject it
     if (initialModel && !options.some(o => o.value === initialModel)) {
       options.unshift({
         value: initialModel,

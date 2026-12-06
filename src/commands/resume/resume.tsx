@@ -122,11 +122,10 @@ function ResumeCommand({
       return
     }
 
-    // Load full messages for lite logs
     const fullLog = isLiteLog(log) ? await loadFullLog(log) : log
 
-    // Check if this conversation is from a different directory. The picker is
-    // only reachable after loading, which waits for worktree paths to resolve.
+    // The picker is only reachable after loading, which waits for worktree
+    // paths to resolve.
     const crossProjectCheck = checkCrossProjectResume(
       fullLog,
       showAllProjects,
@@ -134,17 +133,14 @@ function ResumeCommand({
     )
     if (crossProjectCheck.isCrossProject) {
       if (crossProjectCheck.isSameRepoWorktree) {
-        // Same repo worktree - can resume directly
         setResuming(true)
         void onResume(sessionId, fullLog, 'slash_command_picker')
         return
       }
 
-      // Different project - show command instead of resuming
       const raw = await setClipboard(crossProjectCheck.command)
       if (raw) process.stdout.write(raw)
 
-      // Format the output message
       const message = [
         '',
         'This conversation is from a different directory.',
@@ -160,7 +156,6 @@ function ResumeCommand({
       return
     }
 
-    // Same directory - proceed with resume
     setResuming(true)
     void onResume(sessionId, fullLog, 'slash_command_picker')
   }
@@ -228,14 +223,12 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
 
   const arg = args?.trim()
 
-  // No argument provided - show picker
   if (!arg) {
     return (
       <ResumeCommand key={Date.now()} onDone={onDone} onResume={onResume} />
     )
   }
 
-  // Load logs to search (includes same-repo worktrees)
   const worktreePaths = await getWorktreePaths(getOriginalCwd())
   const logs = await loadSameRepoMessageLogs(worktreePaths)
   if (logs.length === 0) {
@@ -249,7 +242,6 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
     )
   }
 
-  // First, check if arg is a valid UUID
   const maybeSessionId = validateUuid(arg)
   if (maybeSessionId) {
     const matchingLogs = logs
@@ -273,7 +265,6 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
     }
   }
 
-  // Next, try exact custom title match (only if feature is enabled)
   if (isCustomTitleEnabled()) {
     const titleMatches = await searchSessionsByCustomTitle(arg, {
       exact: true,
@@ -288,7 +279,6 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
       }
     }
 
-    // Multiple matches - show error
     if (titleMatches.length > 1) {
       const message = resumeHelpMessage({
         resultType: 'multipleMatches',
@@ -305,7 +295,6 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
     }
   }
 
-  // No match found - show error
   const message = resumeHelpMessage({ resultType: 'sessionNotFound', arg })
   return (
     <ResumeError message={message} args={arg} onDone={() => onDone(message)} />

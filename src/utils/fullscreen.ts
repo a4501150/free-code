@@ -35,18 +35,11 @@ function isTmuxControlModeEnvHeuristic(): boolean {
 }
 
 /**
- * Sync one-shot probe: asks tmux directly whether this client is in control
- * mode via `#{client_control_mode}`. Runs on first isTmuxControlMode() call
- * when the env heuristic can't decide; result is cached.
- *
- * Sync (spawnSync) so the first caller gets a definitive answer: coder-tmux
- * (ssh → tmux -CC on a remote box) doesn't propagate TERM_PROGRAM, so the env
- * heuristic misses it entirely, and an async probe resolved only after the
- * REPL had already entered alt-screen with mouse tracking. One cached ~5ms
- * subprocess is cheaper than reasoning about that ordering.
- *
- * Cost: one ~5ms subprocess, only when $TMUX is set AND $TERM_PROGRAM is unset
- * (the SSH-into-tmux case). Local iTerm2 -CC and non-tmux paths skip the spawn.
+ * Sync one-shot probe: asks tmux directly via `#{client_control_mode}`; result
+ * cached, run on first isTmuxControlMode() call when the env heuristic can't
+ * decide. Sync because an async probe resolves only after the REPL has already
+ * entered alt-screen with mouse tracking (ssh → tmux -CC doesn't propagate
+ * TERM_PROGRAM, so the env heuristic misses that case).
  *
  * The TMUX env check MUST come first — without it, display-message would
  * query whatever tmux server happens to be running rather than our client.

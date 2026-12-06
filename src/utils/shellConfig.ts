@@ -12,10 +12,7 @@ type ShellConfigOptions = {
   homedir?: string
 }
 
-/**
- * Get the paths to shell configuration files.
- * Respects ZDOTDIR for zsh users.
- */
+// Respects ZDOTDIR for zsh users
 export function getShellConfigPaths(
   options?: ShellConfigOptions,
 ): Record<string, string> {
@@ -80,7 +77,6 @@ export async function findValidClaudeAlias(
 
   try {
     const stats = await stat(expandedPath)
-    // Check if it's a file (could be executable or symlink)
     if (stats.isFile() || stats.isSymbolicLink()) {
       return aliasTarget
     }

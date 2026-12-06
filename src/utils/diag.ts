@@ -1,4 +1,4 @@
-// TEMPORARY DIAGNOSTIC — remove once the duplicate-row bug is root-caused.
+//TODO: root-cause the duplicate-row bug and delete this module.
 // Surfaces through the normal debug log, so `--debug` is the only switch.
 import { isDebugMode, logForDebugging } from './debug.js'
 

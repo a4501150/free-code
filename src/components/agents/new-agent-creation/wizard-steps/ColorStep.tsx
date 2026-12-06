@@ -14,13 +14,12 @@ export function ColorStep(): ReactNode {
   const { goNext, goBack, updateWizardData, wizardData } =
     useWizard<AgentWizardData>()
 
-  // Handle escape key - ColorPicker handles its own escape internally
+  // ColorPicker handles its own escape internally
   useKeybinding('confirm:no', goBack, { context: 'Confirmation' })
 
   const handleConfirm = (color?: string): void => {
     updateWizardData({
       selectedColor: color,
-      // Prepare final agent for confirmation
       finalAgent: {
         agentType: wizardData.agentType!,
         whenToUse: wizardData.whenToUse!,

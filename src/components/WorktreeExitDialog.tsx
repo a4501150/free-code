@@ -59,7 +59,6 @@ export function WorktreeExitDialog({
         const count = parseInt(commitsStr.trim()) || 0
         setCommitCount(count)
 
-        // If no changes and no commits, clean up silently
         if (changeLines.length === 0 && count === 0) {
           setStatus('removing')
           void cleanupWorktree()
@@ -219,7 +218,6 @@ export function WorktreeExitDialog({
       onCancel()
       return
     }
-    // Fallback: treat Escape as "keep" if no onCancel provided
     void handleSelect('keep')
   }
 

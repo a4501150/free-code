@@ -44,9 +44,6 @@ function getPluginId(): string {
 
 const SKILL_NAME = 'thinkback'
 
-/**
- * Get the thinkback skill directory from the installed plugin's cache path
- */
 async function getThinkbackSkillDir(): Promise<string | null> {
   const { enabled } = await loadAllPlugins()
   const thinkbackPlugin = enabled.find(
@@ -79,8 +76,8 @@ export async function playAnimation(skillDir: string): Promise<{
   // silently return success. Using readFile (not access) per CLAUDE.md.
   //
   // Non-ENOENT errors (EACCES etc) are logged and returned as failures rather
-  // than thrown — the old pathExists-based code never threw, and one caller
-  // (handleSelect) uses `void playAnimation().then(...)` without a .catch().
+  // than thrown — one caller (handleSelect) uses
+  // `void playAnimation().then(...)` without a .catch().
   try {
     await readFile(dataPath)
   } catch (e: unknown) {
@@ -114,7 +111,6 @@ export async function playAnimation(skillDir: string): Promise<{
     }
   }
 
-  // Get ink instance for terminal takeover
   const inkInstance = instances.get(process.stdout)
   if (!inkInstance) {
     return { success: false, message: 'Failed to access terminal instance' }
@@ -170,18 +166,15 @@ function ThinkbackInstaller({
   useEffect(() => {
     async function checkAndInstall(): Promise<void> {
       try {
-        // Check if marketplace is installed
         const knownMarketplaces = await loadKnownMarketplacesConfig()
         const marketplaceName = getMarketplaceName()
         const marketplaceRepo = getMarketplaceRepo()
         const pluginId = getPluginId()
         const marketplaceInstalled = marketplaceName in knownMarketplaces
 
-        // Check if plugin is already installed first
         const pluginAlreadyInstalled = isPluginInstalled(pluginId)
 
         if (!marketplaceInstalled) {
-          // Install the marketplace
           setState({ phase: 'installing-marketplace' })
           logForDebugging(`Installing marketplace ${marketplaceRepo}`)
 
@@ -194,8 +187,7 @@ function ThinkbackInstaller({
           clearAllCaches()
           logForDebugging(`Marketplace ${marketplaceName} installed`)
         } else if (!pluginAlreadyInstalled) {
-          // Marketplace installed but plugin not installed - refresh to get latest plugins
-          // Only refresh when needed to avoid potentially destructive git operations
+          // Refresh only when needed to avoid potentially destructive git operations
           setState({ phase: 'installing-marketplace' })
           setProgressMessage('Updating marketplace…')
           logForDebugging(`Refreshing marketplace ${marketplaceName}`)
@@ -209,7 +201,6 @@ function ThinkbackInstaller({
         }
 
         if (!pluginAlreadyInstalled) {
-          // Install the plugin
           setState({ phase: 'installing-plugin' })
           logForDebugging(`Installing plugin ${pluginId}`)
 
@@ -225,14 +216,12 @@ function ThinkbackInstaller({
           clearAllCaches()
           logForDebugging(`Plugin ${pluginId} installed`)
         } else {
-          // Plugin is installed, check if it's enabled
           const { disabled } = await loadAllPlugins()
           const isDisabled = disabled.some(
             p => p.name === 'thinkback' || p.source?.includes(pluginId),
           )
 
           if (isDisabled) {
-            // Enable the plugin
             setState({ phase: 'enabling-plugin' })
             logForDebugging(`Enabling plugin ${pluginId}`)
 
@@ -370,7 +359,6 @@ function ThinkbackMenu({
       color="claude"
     >
       <Box flexDirection="column" gap={1}>
-        {/* Description for first-time users */}
         {!hasGenerated && (
           <Box flexDirection="column">
             <Text>Relive your year of coding with Claude.</Text>
@@ -382,7 +370,6 @@ function ThinkbackMenu({
           </Box>
         )}
 
-        {/* Menu */}
         <Select
           options={options}
           onChange={handleSelect}
@@ -433,7 +420,6 @@ function ThinkbackFlow({
 
   useEffect(() => {
     if (installComplete && !skillDir && !installError) {
-      // Get the skill directory after installation
       void getThinkbackSkillDir().then(dir => {
         if (dir) {
           logForDebugging(`Thinkback skill directory: ${dir}`)
@@ -445,7 +431,6 @@ function ThinkbackFlow({
     }
   }, [installComplete, skillDir, installError, handleError])
 
-  // Check for generated file once we have skillDir
   useEffect(() => {
     if (!skillDir) {
       return
@@ -461,7 +446,6 @@ function ThinkbackFlow({
   }, [skillDir])
 
   function handleAction(action: GenerativeAction): void {
-    // Send prompt to model based on action
     const prompts: Record<GenerativeAction, string> = {
       edit: EDIT_PROMPT,
       fix: FIX_PROMPT,

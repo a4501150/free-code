@@ -26,7 +26,6 @@ type DumpState = {
   lastSystemMsgHash: string
 }
 
-// Track state per session to avoid duplicating data
 const dumpState = new Map<string, DumpState>()
 
 export function clearDumpState(agentIdOrSessionId: string): void {
@@ -139,9 +138,7 @@ function dumpRequest(
     state.messageCountSeen = messages.length
 
     appendToFile(filePath, entries)
-  } catch {
-    // Ignore parsing errors
-  }
+  } catch {}
 }
 
 export function createDumpPromptsFetch(
@@ -171,7 +168,6 @@ export function createDumpPromptsFetch(
 
     const response = await globalThis.fetch(input, init)
 
-    // Save response async
     if (timestamp && response.ok) {
       const cloned = response.clone()
       void (async () => {
@@ -182,7 +178,6 @@ export function createDumpPromptsFetch(
 
           let data: unknown
           if (isStreaming && cloned.body) {
-            // Parse SSE stream into chunks
             const reader = cloned.body.getReader()
             const decoder = new TextDecoder()
             let buffer = ''
@@ -201,9 +196,7 @@ export function createDumpPromptsFetch(
                 if (line.startsWith('data: ') && line !== 'data: [DONE]') {
                   try {
                     chunks.push(jsonParse(line.slice(6)))
-                  } catch {
-                    // Ignore parse errors
-                  }
+                  } catch {}
                 }
               }
             }
@@ -216,9 +209,7 @@ export function createDumpPromptsFetch(
             filePath,
             jsonStringify({ type: 'response', timestamp, data }) + '\n',
           )
-        } catch {
-          // Best effort
-        }
+        } catch {}
       })()
     }
 

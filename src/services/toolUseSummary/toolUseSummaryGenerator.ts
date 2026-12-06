@@ -31,9 +31,6 @@ export type GenerateToolUseSummaryParams = {
 
 /**
  * Generates a human-readable summary of completed tools.
- *
- * @param params - Parameters including tools executed and their results
- * @returns A brief summary string, or null if generation fails
  */
 export async function generateToolUseSummary({
   tools,

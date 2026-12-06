@@ -1014,8 +1014,7 @@ export function modalPagerAction(
   switch (c) {
     case 'g':
       return 'top'
-    // j/k re-added per Tom Mar 18 — reversal of Mar 16 removal. Works
-    // during search nav (fine-adjust after n/N lands) since isModal is
+    // Works during search nav (fine-adjust after n/N lands) since isModal is
     // independent of searchOpen.
     case 'j':
       return 'lineDown'

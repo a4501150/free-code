@@ -135,12 +135,8 @@ function projectIfModelSettings(data: unknown, path: string): unknown {
   return projected
 }
 
-/**
- * Get the absolute path to the associated file root for a given settings source
- * (e.g. for $PROJ_DIR/.freecode/freecode.json, returns $PROJ_DIR)
- * @param source The source of the settings
- * @returns The root path of the settings file
- */
+// Get the absolute path to the associated file root for a given settings source
+// (e.g. for $PROJ_DIR/.freecode/freecode.json, returns $PROJ_DIR)
 export function getSettingsRootPathForSource(source: SettingSource): string {
   switch (source) {
     case 'userSettings':
@@ -329,8 +325,8 @@ export function updateSettingsForSource(
       if (content !== null) {
         const rawData = safeParseJSONC(content)
         if (rawData === null) {
-          // JSONC syntax error - return validation error instead of overwriting
-          // safeParseJSONC will already log the error, so we'll just return the error here
+          // Return a validation error instead of overwriting an unparseable
+          // file (safeParseJSONC already logged)
           return {
             error: new Error(
               `Invalid JSON syntax in settings file at ${filePath}`,
@@ -363,7 +359,6 @@ export function updateSettingsForSource(
         key: string | number | symbol,
         object: Record<string | number | symbol, unknown>,
       ) => {
-        // Handle undefined as deletion
         if (srcValue === undefined && object && typeof key === 'string') {
           delete object[key]
           return undefined
@@ -495,11 +490,7 @@ function mergeArrays<T>(targetArray: T[], sourceArray: T[]): T[] {
   return uniq([...targetArray, ...sourceArray])
 }
 
-/**
- * Custom merge function for lodash mergeWith when merging settings.
- * Arrays are concatenated and deduplicated; other values use default lodash merge behavior.
- * Exported for testing.
- */
+// Exported for testing
 export function settingsMergeCustomizer(
   objValue: unknown,
   srcValue: unknown,
@@ -513,9 +504,6 @@ export function settingsMergeCustomizer(
 // Flag to prevent infinite recursion when loading settings
 let isLoadingSettings = false
 
-/**
- * This is the original implementation that actually reads from files
- */
 function loadSettingsFromDisk(): SettingsWithErrors {
   if (isLoadingSettings) {
     return { settings: {}, errors: [] }
@@ -610,8 +598,6 @@ function loadSettingsFromDisk(): SettingsWithErrors {
  *
  * Uses session-level caching to avoid repeated file I/O.
  * Cache is invalidated when settings files change via resetSettingsCache().
- *
- * @returns Merged settings from all available sources (always returns at least empty object)
  */
 export function getInitialSettings(): SettingsJson {
   const { settings } = getSettingsWithErrors()
@@ -669,13 +655,6 @@ export function getSettingsWithErrors(): SettingsWithErrors {
   return result
 }
 
-/**
- * Check if any raw settings file contains a specific key, regardless of validation.
- * This is useful for detecting user intent even when settings validation fails.
- * For example, if a user set cleanupPeriodDays but has validation errors elsewhere,
- * we can detect they explicitly configured cleanup and skip cleanup rather than
- * falling back to defaults.
- */
 /**
  * Returns true if any trusted settings source has accepted the bypass
  * permissions mode dialog. projectSettings is intentionally excluded —
@@ -749,6 +728,13 @@ export function getAutoModeClassifierModelSetting(): string | undefined {
   return getAutoModeClassifierModelFromSettings(settings)
 }
 
+/**
+ * Check if any raw settings file contains a specific key, regardless of validation.
+ * This is useful for detecting user intent even when settings validation fails.
+ * For example, if a user set cleanupPeriodDays but has validation errors elsewhere,
+ * we can detect they explicitly configured cleanup and skip cleanup rather than
+ * falling back to defaults.
+ */
 export function rawSettingsContainsKey(key: string): boolean {
   for (const source of getEnabledSettingSources()) {
     const filePath = getSettingsFilePathForSource(source)

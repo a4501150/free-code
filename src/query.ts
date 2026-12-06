@@ -217,8 +217,7 @@ async function* queryLoop(
 
   // task_budget.remaining tracking across compaction boundaries. Undefined
   // until first compact fires — while context is uncompacted the server can
-  // see the full history and handles the countdown from {total} itself (see
-  // api/api/sampling/prompt/renderer.py:292). After a compact, the server sees
+  // see the full history and handles the countdown from {total} itself. After a compact, the server sees
   // only the summary and would under-count spend; remaining tells it the
   // pre-compact final window that got summarized away. Cumulative across
   // multiple compacts: each subtracts the final context at that compact's
@@ -343,7 +342,7 @@ async function* queryLoop(
       }
 
       // Reset on every compact so turnCounter/turnId reflect the MOST RECENT
-      // compact. recompactionInfo (autoCompact.ts:190) already captured the
+      // compact. recompactionInfo (autoCompact.ts) already captured the
       // old values for turnsSincePreviousCompact/previousCompactTurnId before
       // the call, so this reset doesn't lose those.
       tracking = {
@@ -738,7 +737,7 @@ async function* queryLoop(
 
       // Surface the real error instead of a misleading "[Request interrupted
       // by user]" — this path is a model/runtime failure, not a user action.
-      // structured consumers were seeing phantom interrupts on e.g. Node 18's missing
+      // Structured consumers were seeing phantom interrupts on e.g. Node 18's missing
       // Array.prototype.with(), masking the actual cause.
       yield createAssistantAPIErrorMessage({
         content: errorMessage,

@@ -37,7 +37,6 @@ export function useIDEStatusIndicator({
     (ideSelection?.filePath ||
       (ideSelection?.text && ideSelection.lineCount > 0))
 
-  // Only show the connected if not showing context
   const shouldShowConnected =
     ideStatus === 'connected' && !shouldShowIdeSelection
 
@@ -53,8 +52,8 @@ export function useIDEStatusIndicator({
     !shouldShowConnected &&
     !shouldShowIdeSelection
 
-  // Show the /ide command hint if running from an external terminal and found running IDE(s)
-  // Delay showing hint to avoid brief flash during auto-connect startup
+  // /ide command hint, external terminals only; delayed to avoid a brief
+  // flash during auto-connect startup
   useEffect(() => {
     if (isSupportedTerminal() || ideStatus !== null || showJetBrainsInfo) {
       removeNotification('ide-status-hint')

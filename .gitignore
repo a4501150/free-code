@@ -10,5 +10,6 @@ src/webui/generated/assets.ts
 .DS_Store
 vendor/agent-browser/
 
-# local runtime state (cron/scheduled tasks)
-.freecode/
+# local runtime state (cron/scheduled tasks); checked-in project skills excepted
+.freecode/*
+!.freecode/skills/

@@ -268,7 +268,6 @@ export async function handlePromptSubmit(
       let doneWasCalled = false
       const onDone: LocalJSXCommandOnDone = (result, options) => {
         doneWasCalled = true
-        // Use clearLocalJSX to explicitly clear the local JSX command
         setToolJSX({
           jsx: null,
           shouldHidePromptInput: false,

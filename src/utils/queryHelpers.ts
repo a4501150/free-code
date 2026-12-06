@@ -72,7 +72,6 @@ export function isResultSuccessful(
   }
 
   if (message.type === 'user') {
-    // Check if all content blocks are tool_result type
     const content = message.message.content
     if (
       Array.isArray(content) &&
@@ -258,7 +257,6 @@ export async function* handleOrphanedPermission(
     return
   }
 
-  // Create DomainToolUseBlock with the updated input if permission was allowed
   let finalInput = toolInput
   if (permissionResult.behavior === 'allow') {
     if (permissionResult.updatedInput !== undefined) {
@@ -319,7 +317,7 @@ export async function* handleOrphanedPermission(
   } as SDKMessage
   yield sdkAssistantMessage
 
-  // Execute the tool - errors are handled internally by runToolUse
+  // Errors are handled internally by runToolUse
   for await (const update of runTools(
     [finalDomainToolUseBlock],
     [assistantMessage],
@@ -343,7 +341,6 @@ export async function* handleOrphanedPermission(
   }
 }
 
-// Create a function to extract read files from messages
 export function extractReadFilesFromMessages(
   messages: Message[],
   cwd: string,
@@ -351,7 +348,7 @@ export function extractReadFilesFromMessages(
 ): FileStateCache {
   const cache = createFileStateCacheWithSizeLimit(maxSize)
 
-  // First pass: find all FileReadTool/FileWriteTool/FileEditTool uses in assistant messages
+  // First pass: find all FileReadTool/FileWriteTool/FileEditTool uses
   const fileReadToolUseIds = new Map<
     string,
     { filePath: string; offset?: number; limit?: number }
@@ -372,7 +369,6 @@ export function extractReadFilesFromMessages(
           content.type === 'tool_use' &&
           content.name === FILE_READ_TOOL_NAME
         ) {
-          // Extract file_path (and range) from the tool use input.
           const input = content.input as FileReadInput | undefined
           if (input?.file_path) {
             // Normalize to absolute path for consistent cache lookups
@@ -387,7 +383,6 @@ export function extractReadFilesFromMessages(
           content.type === 'tool_use' &&
           content.name === FILE_WRITE_TOOL_NAME
         ) {
-          // Extract file_path and content from the Write tool use input
           const input = content.input as
             | { file_path?: string; content?: string }
             | undefined

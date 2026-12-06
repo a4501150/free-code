@@ -63,7 +63,7 @@ export function Config({
   const reconnectMcpServer = useMcpReconnect()
   const toggleMcpServer = useMcpToggleEnabled()
 
-  // AppState fields Config may modify — snapshot once at mount. The original
+  // AppState fields Config may modify — snapshot once at mount.
   const store = useAppStateStore()
   const [initialAppState] = useState(() => {
     const s = store.getState()
@@ -79,8 +79,6 @@ export function Config({
     }
   })
 
-  // A server whose auth was cleared: mark it needs-auth/failed and drop its
-  // tools, commands and resources from the store (wiring identical to
   // A server whose auth was cleared: mark it needs-auth/failed and drop its
   // tools, commands and resources from the store.
   const onServerDisconnected = useCallback(
@@ -182,7 +180,7 @@ export function Config({
   }, [setAppState])
 
   // Escape-revert: batch-restore all possibly-touched fields to the mount-time
-  // snapshot, including the auto-mode reconcile the original updater ran.
+  // snapshot.
   const onRevertAppState = useCallback((): void => {
     const ia = initialAppState
     setAppState(prev => ({

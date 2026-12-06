@@ -1,12 +1,7 @@
-/**
- * Plugin delisting detection.
- *
- * Compares installed plugins against marketplace manifests to find plugins
- * that have been removed, and auto-uninstalls them.
- *
- * If a security.json fetch is re-introduced, serve from downloads.claude.ai
- * — the direct GitHub fetch cost ~29.5M hits/week for UI-only text.
- */
+// Compares installed plugins against marketplace manifests and auto-uninstalls
+// removed ones.
+// If a security.json fetch is re-introduced, serve from downloads.claude.ai
+// — the direct GitHub fetch cost ~29.5M hits/week for UI-only text.
 
 import { uninstallPluginOp } from '../../services/plugins/pluginOperations.js'
 import { logForDebugging } from '../debug.js'
@@ -44,13 +39,8 @@ export function detectDelistedPlugins(
   return delisted
 }
 
-/**
- * Detect delisted plugins across all marketplaces, auto-uninstall them,
- * and record them as flagged.
- *
- * Shared between interactive mode (useManagePlugins) and headless mode
- * (main.tsx print path).
- */
+// Shared between interactive mode (useManagePlugins) and headless mode
+// (main.tsx print path).
 export async function detectAndUninstallDelistedPlugins(): Promise<string[]> {
   await loadFlaggedPlugins()
 

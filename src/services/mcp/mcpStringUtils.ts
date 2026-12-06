@@ -32,9 +32,7 @@ export function mcpInfoFromString(toolString: string): {
 }
 
 /**
- * Generates the MCP tool/command name prefix for a given server
- * @param serverName Name of the MCP server
- * @returns The prefix string
+ * Generates the MCP tool/command name prefix for a given server.
  */
 export function getMcpPrefix(serverName: string): string {
   return `mcp__${normalizeNameForMCP(serverName)}__`
@@ -64,9 +62,6 @@ export function splitMcpDisplayName(name: string): {
 /**
  * Builds a fully qualified MCP tool name from server and tool names.
  * Inverse of mcpInfoFromString().
- * @param serverName Name of the MCP server (unnormalized)
- * @param toolName Name of the tool (unnormalized)
- * @returns The fully qualified name, e.g., "mcp__server__tool"
  */
 export function buildMcpToolName(serverName: string, toolName: string): string {
   return `${getMcpPrefix(serverName)}${normalizeNameForMCP(toolName)}`
@@ -93,11 +88,8 @@ export function getToolNameForPermissionCheck(tool: {
     : tool.name
 }
 
-/*
- * Extracts the display name from an MCP tool/command name
- * @param fullName The full MCP tool/command name (e.g., "mcp__server_name__tool_name")
- * @param serverName The server name to remove from the prefix
- * @returns The display name without the MCP prefix
+/**
+ * Extracts the display name from an MCP tool/command name.
  */
 export function getMcpDisplayName(
   fullName: string,
@@ -115,19 +107,15 @@ export function getMcpDisplayName(
 export function extractMcpToolDisplayName(userFacingName: string): string {
   // This is really ugly but our current Tool type doesn't make it easy to have different display names for different purposes.
 
-  // First, remove the (MCP) suffix if present
   let withoutSuffix = userFacingName.replace(/\s*\(MCP\)\s*$/, '')
 
-  // Trim the result
   withoutSuffix = withoutSuffix.trim()
 
-  // Then, remove the server prefix (everything before " - ")
   const dashIndex = withoutSuffix.indexOf(' - ')
   if (dashIndex !== -1) {
     const displayName = withoutSuffix.substring(dashIndex + 3).trim()
     return displayName
   }
 
-  // If no dash found, return the string without (MCP)
   return withoutSuffix
 }

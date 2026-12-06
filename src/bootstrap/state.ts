@@ -283,7 +283,6 @@ function getInitialState(): State {
       'localSettings',
       'flagSettings',
     ],
-    // Telemetry state
     meter: null,
     sessionCounter: null,
     locCounter: null,
@@ -296,66 +295,39 @@ function getInitialState(): State {
     statsStore: null,
     sessionId: randomUUID() as SessionId,
     parentSessionId: undefined,
-    // Logger state
     loggerProvider: null,
     eventLogger: null,
-    // Meter provider state
     meterProvider: null,
     tracerProvider: null,
-    // Agent color state
     agentColorMap: new Map(),
     agentColorIndex: 0,
-    // Last API request for bug reports
     lastAPIRequest: null,
     cachedClaudeMdContent: null,
-    // In-memory error log for recent errors
     inMemoryErrorLog: [],
-    // Session-only plugins from --plugin-dir flag
     inlinePlugins: [],
-    // Use cowork_plugins directory instead of plugins
     useCoworkPlugins: false,
-    // Session-only bypass permissions mode flag (not persisted)
     sessionBypassPermissionsMode: false,
-    // Scheduled tasks disabled until flag or dialog enables them
     scheduledTasksEnabled: false,
     sessionCronTasks: [],
-    // Session-only trust flag (not persisted to disk)
     sessionTrustAccepted: false,
-    // Session-only flag to disable session persistence to disk
     sessionPersistenceDisabled: false,
-    // Track if user has exited plan mode in this session
     hasExitedPlanMode: false,
-    // Track if we need to show the plan mode exit attachment
     needsPlanModeExitAttachment: false,
-    // Track if we need to show the auto mode exit attachment
     needsAutoModeExitAttachment: false,
-    // SDK init event state
     initJsonSchema: null,
     registeredHooks: null,
-    // Cache for plan slugs
     planSlugCache: new Map(),
-    // Track invoked skills for preservation across compaction
     invokedSkills: new Map(),
-    // SDK-provided betas
     sdkBetas: undefined,
-    // Main thread agent type
     mainThreadAgentType: undefined,
-    // System prompt section cache state
     systemPromptSectionCache: new Map(),
-    // Last date emitted to the model
     lastEmittedDate: null,
-    // Additional directories from --add-dir flag (for CLAUDE.md loading)
     additionalDirectoriesForClaudeMd: [],
-    // Channel server allowlist from --channels flag
     allowedChannels: [],
     hasDevChannels: false,
-    // Session project dir (null = derive from originalCwd)
     sessionProjectDir: null,
-    // Prompt cache 1h allowlist (null = not yet fetched)
     promptCache1hAllowlist: null,
-    // Prompt cache 1h eligibility (null = not yet evaluated)
     promptCache1hEligible: null,
-    // Current prompt ID
     promptId: null,
     lastMainRequestId: undefined,
     lastApiCompletionTimestamp: null,

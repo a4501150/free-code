@@ -31,17 +31,11 @@ export type LayoutDimensions = {
   totalWidth: number
 }
 
-/**
- * Determines the layout mode based on terminal width
- */
 export function getLayoutMode(columns: number): LayoutMode {
   if (columns >= 70) return 'horizontal'
   return 'compact'
 }
 
-/**
- * Calculates layout dimensions for the LogoV2 component
- */
 export function calculateLayoutDimensions(
   columns: number,
   layoutMode: LayoutMode,
@@ -74,9 +68,6 @@ export function calculateLayoutDimensions(
   }
 }
 
-/**
- * Calculates optimal left panel width based on content
- */
 export function calculateOptimalLeftWidth(
   welcomeMessage: string,
   truncatedCwd: string,
@@ -91,9 +82,6 @@ export function calculateOptimalLeftWidth(
   return Math.min(contentWidth + 4, MAX_LEFT_WIDTH) // +4 for padding
 }
 
-/**
- * Formats the welcome message based on username
- */
 export function formatWelcomeMessage(username: string | null): string {
   if (!username || username.length > MAX_USERNAME_LENGTH) {
     return 'Welcome back!'
@@ -213,9 +201,6 @@ export async function getRecentActivity(): Promise<LogOption[]> {
   return cachePromise
 }
 
-/**
- * Gets cached activity synchronously
- */
 export function getRecentActivitySync(): LogOption[] {
   return cachedActivity
 }
@@ -248,9 +233,6 @@ export function getLogoDisplayData(): {
   }
 }
 
-/**
- * Determines how to display model and billing information based on available width
- */
 export function formatModelAndBilling(
   modelName: string,
   billingType: string,

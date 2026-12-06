@@ -20,7 +20,6 @@
  * conversation-injection turns (social-engineer over time, wait for
  * acceptEdits, etc.); inject-then-self-approve is faster, not more
  * capable. The dialog slows a compromised channel; it doesn't stop one.
- * See PR discussion 2956440848.
  */
 
 import { jsonStringify } from '../../utils/slowOperations.js'

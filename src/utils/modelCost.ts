@@ -20,7 +20,6 @@ const DEFAULT_UNKNOWN_MODEL_COST: ModelCosts = {
   webSearchRequests: 0.01,
 }
 
-// Fast mode pricing multiplier (6x normal pricing)
 const FAST_MODE_MULTIPLIER = 6
 
 function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {

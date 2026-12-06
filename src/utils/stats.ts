@@ -234,7 +234,7 @@ async function processSessionFiles(
       if (fromDate && isDateBefore(dateKey, fromDate)) continue
       if (toDate && isDateBefore(toDate, dateKey)) continue
 
-      // Track daily activity (use first message date as session date)
+      // The first message date is the session's date
       const existing = dailyActivityMap.get(dateKey) || {
         date: dateKey,
         messageCount: 0,
@@ -365,12 +365,10 @@ async function getAllSessionFiles(): Promise<string[]> {
       try {
         const entries = await fs.readdir(projectDir)
 
-        // Collect main session files (*.jsonl directly in project dir)
         const mainFiles = entries
           .filter(dirent => dirent.isFile() && dirent.name.endsWith('.jsonl'))
           .map(dirent => join(projectDir, dirent.name))
 
-        // Collect subagent files from session subdirectories in parallel
         // Structure: {projectDir}/{sessionId}/subagents/agent-{agentId}.jsonl
         const sessionDirs = entries.filter(dirent => dirent.isDirectory())
         const subagentResults = await Promise.all(

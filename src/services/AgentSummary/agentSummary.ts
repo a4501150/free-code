@@ -64,20 +64,16 @@ export function startAgentSummarization(
     logForDebugging(`[AgentSummary] Timer fired for agent ${agentId}`)
 
     try {
-      // Read current messages from transcript
       const transcript = await getAgentTranscript(agentId)
       if (!transcript || transcript.messages.length < 3) {
-        // Not enough context yet — finally block will schedule next attempt
         logForDebugging(
           `[AgentSummary] Skipping summary for ${taskId}: not enough messages (${transcript?.messages.length ?? 0})`,
         )
         return
       }
 
-      // Filter to clean message state
       const cleanMessages = filterIncompleteToolCalls(transcript.messages)
 
-      // Build fork params with current messages
       const forkParams: CacheSafeParams = {
         ...baseParams,
         forkContextMessages: cleanMessages,
@@ -87,7 +83,6 @@ export function startAgentSummarization(
         `[AgentSummary] Forking for summary, ${cleanMessages.length} messages in context`,
       )
 
-      // Create abort controller for this summary
       summaryAbortController = new AbortController()
 
       // Deny tools via callback, NOT by passing tools:[] - that busts cache
@@ -120,7 +115,6 @@ export function startAgentSummarization(
 
       if (stopped) return
 
-      // Extract summary text from result
       for (const msg of result.messages) {
         if (msg.type !== 'assistant') continue
         // Skip API error messages
@@ -172,7 +166,6 @@ export function startAgentSummarization(
     }
   }
 
-  // Start the first timer
   scheduleNext()
 
   return { stop }

@@ -11,9 +11,6 @@ export type ParsedSlashCommand = {
 /**
  * Parses a slash command input string into its component parts
  *
- * @param input - The raw input string (should start with '/')
- * @returns Parsed command name, args, and MCP flag, or null if invalid
- *
  * @example
  * parseSlashCommand('/search foo bar')
  * // => { commandName: 'search', args: 'foo bar', isMcp: false }
@@ -40,7 +37,6 @@ export function parseSlashCommand(input: string): ParsedSlashCommand | null {
   let isMcp = false
   let argsStartIndex = 1
 
-  // Check for MCP commands (second word is '(MCP)')
   if (words.length > 1 && words[1] === '(MCP)') {
     commandName = commandName + ' (MCP)'
     isMcp = true

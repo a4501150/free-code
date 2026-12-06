@@ -599,7 +599,7 @@ export const PowerShellTool = buildTool({
       // git/gh/glab/curl as external binaries with identical syntax, so the
       // shell-agnostic regex detection in trackGitOperations works as-is.
       // Called before the backgroundTaskId early-return so backgrounded
-      // commands are counted too (matches BashTool.tsx:912).
+      // commands are counted too (matches BashTool).
       //
       // Pre-flight sentinel guard: the two PS pre-flight paths (pwsh-not-found,
       // exec-spawn-catch) return code: 0 + empty stdout + stderr so call() can
@@ -629,7 +629,7 @@ export const PowerShellTool = buildTool({
       // Runs before the backgroundTaskId early-return: a command may change
       // CWD before being backgrounded (e.g. `Set-Location C:\temp;
       // Start-Sleep 60`), and BashTool has no such early return — its
-      // backgrounded results flow through resetCwdIfOutsideProject at :945.
+      // backgrounded results flow through resetCwdIfOutsideProject.
       let stderrForShellReset = ''
       if (isMainThread) {
         const appState = toolUseContext.getAppState()
@@ -671,15 +671,15 @@ export const PowerShellTool = buildTool({
 
       // getErrorParts() in toolErrors.ts already prepends 'Exit code N'
       // from error.code when building the ShellError message. Do not
-      // duplicate it into stdout here (BashTool's append at :939 is dead
-      // code — it throws before stdoutAccumulator.toString() is read).
+      // duplicate it into stdout here (BashTool's matching stdout append is
+      // dead code — it throws before the accumulator is read).
 
       let stdout = stripEmptyLines(stdoutAccumulator.toString())
 
       // preSpawnError means exec() succeeded but the inner shell failed before
       // the command ran (e.g. CWD deleted). createFailedCommand sets code=1,
       // which interpretCommandResult can mistake for grep-no-match / findstr
-      // string-not-found. Throw it directly. Matches BashTool.tsx:957.
+      // string-not-found. Throw it directly. Matches BashTool.
       if (result.preSpawnError) {
         throw new Error(result.preSpawnError)
       }
@@ -1064,7 +1064,7 @@ async function* runPowerShellCommand({
           // Command completed — cleanup stream listeners here. The finally
           // block's guard (!backgroundShellId && status !== 'backgrounded')
           // correctly skips cleanup for *running* backgrounded tasks, but
-          // in this race the process is done. Matches BashTool.tsx:1399.
+          // in this race the process is done. Matches BashTool.
           shellCommand.cleanup()
           return withRewriteInfo(fixedResult)
         }

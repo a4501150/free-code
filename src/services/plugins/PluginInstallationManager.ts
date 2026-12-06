@@ -59,7 +59,6 @@ export async function performBackgroundPluginInstallations(
   logForDebugging('performBackgroundPluginInstallations called')
 
   try {
-    // Compute diff upfront for initial UI status (pending spinners)
     const declared = getDeclaredMarketplaces()
     const materialized = await loadKnownMarketplacesConfig().catch(() => ({}))
     const diff = diffMarketplaces(declared, materialized)

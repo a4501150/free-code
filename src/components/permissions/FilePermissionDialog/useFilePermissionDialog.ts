@@ -41,9 +41,6 @@ export type UseFilePermissionDialogResult<T> = {
   noInputMode: boolean
 }
 
-/**
- * Hook for handling file permission dialogs with common logic
- */
 export function useFilePermissionDialog<T extends ToolInput>({
   filePath,
   completionType,
@@ -64,7 +61,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
   const [yesFeedbackModeEntered, setYesFeedbackModeEntered] = useState(false)
   const [noFeedbackModeEntered, setNoFeedbackModeEntered] = useState(false)
 
-  // Generate options based on context
   const options = useMemo(
     () =>
       getFilePermissionOptions({
@@ -79,7 +75,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
     [filePath, toolPermissionContext, operationType, yesInputMode, noInputMode],
   )
 
-  // Handle option selection using shared handlers
   const onChange = useCallback(
     (option: PermissionOption, input: T, feedback?: string) => {
       const params: PermissionHandlerParams = {
@@ -129,7 +124,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
     ],
   )
 
-  // Handler for confirm:cycleMode - select accept-session option
   const handleCycleMode = useCallback(() => {
     const sessionOption = options.find(o => o.option.type === 'accept-session')
     if (sessionOption) {
@@ -138,13 +132,11 @@ export function useFilePermissionDialog<T extends ToolInput>({
     }
   }, [options, parseInput, toolUseConfirm.input, onChange])
 
-  // Register keyboard shortcut handler via keybindings system
   useKeybindings(
     { 'confirm:cycleMode': handleCycleMode },
     { context: 'Confirmation' },
   )
 
-  // Wrap setFocusedOption and reset input mode when navigating away
   const handleFocusedOptionChange = useCallback(
     (value: string) => {
       // Reset input mode when navigating away, but only if no text typed
@@ -159,7 +151,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
     [yesInputMode, noInputMode, acceptFeedback, rejectFeedback],
   )
 
-  // Handle Tab key toggling input mode for Yes/No options
   const handleInputModeToggle = useCallback(
     (value: string) => {
       if (value === 'yes') {

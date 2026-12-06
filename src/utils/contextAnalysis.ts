@@ -54,7 +54,7 @@ export function analyzeContext(messages: Message[]): TokenStats {
   normalizedMessages.forEach(msg => {
     const { content } = msg.message
 
-    // Not sure if this path is still used, but adding as a fallback
+    //TODO: confirm this string-content token path is live or covered; remove it if dead.
     if (typeof content === 'string') {
       const tokens = countTokens(content)
       stats.total += tokens

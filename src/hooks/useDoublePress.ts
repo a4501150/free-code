@@ -20,7 +20,6 @@ export function useDoublePress(
     }
   }, [])
 
-  // Cleanup timeout on unmount
   useEffect(() => {
     return () => {
       clearTimeoutSafe()
@@ -35,16 +34,13 @@ export function useDoublePress(
       timeoutRef.current !== undefined
 
     if (isDoublePress) {
-      // Double press detected
       clearTimeoutSafe()
       setPending(false)
       onDoublePress()
     } else {
-      // First press
       onFirstPress?.()
       setPending(true)
 
-      // Clear any existing timeout and set new one
       clearTimeoutSafe()
       timeoutRef.current = setTimeout(
         (setPending, timeoutRef) => {

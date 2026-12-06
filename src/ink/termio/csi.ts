@@ -147,7 +147,6 @@ export const CURSOR_HOME = csi('H')
  */
 export function cursorMove(x: number, y: number): string {
   let result = ''
-  // Horizontal first
   if (x < 0) {
     result += cursorBack(-x)
   } else if (x > 0) {

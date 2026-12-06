@@ -10,7 +10,6 @@ export function getDefaultCharacters(): string[] {
     : ['·', '✢', '*', '✶', '✻', '✽']
 }
 
-// Interpolate between two RGB colors
 export function interpolateColor(
   color1: RGBColorType,
   color2: RGBColorType,
@@ -23,7 +22,6 @@ export function interpolateColor(
   }
 }
 
-// Convert RGB object to rgb() color string for Text component
 export function toRGBColor(color: RGBColorType): RGBColorString {
   return `rgb(${color.r},${color.g},${color.b})`
 }

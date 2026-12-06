@@ -6,9 +6,8 @@
  * `git -C /repo status --short` → `git status` (spec says -C takes a value,
  * skip it, find `status` as a known subcommand).
  *
- * Pure over (string, string[], CommandSpec) — no parser dependency. Extracted
- * from src/utils/bash/prefix.ts so PowerShell's extractor can reuse it;
- * external CLIs (git, npm, kubectl) are shell-agnostic.
+ * Pure over (string, string[], CommandSpec) — no parser dependency; external
+ * CLIs (git, npm, kubectl) are shell-agnostic.
  */
 
 import type { CommandSpec } from '../bash/registry.js'

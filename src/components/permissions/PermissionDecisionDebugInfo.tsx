@@ -256,7 +256,6 @@ export function PermissionDecisionDebugInfo({
 
     const suggestedRules = extractRules(suggestions)
 
-    // Filter to rules that match any of the suggested rules
     // A rule matches if it has the same toolName and ruleContent
     if (suggestedRules.length > 0) {
       return all.filter(u =>

@@ -44,9 +44,7 @@ export async function getCommandPrefixStatic(
   const [cmd, ...args] = cmdArgs
   if (!cmd) return { commandPrefix: null }
 
-  // Check if this is a wrapper command by looking at its spec
   const spec = await getCommandSpec(cmd)
-  // Check if this is a wrapper command
   let isWrapper =
     WRAPPER_COMMANDS.has(cmd) ||
     (spec?.args && toArray(spec.args).some(arg => arg?.isCommand))
@@ -154,7 +152,6 @@ export async function getCompoundCommandPrefixesStatic(
 
   if (prefixes.length === 0) return []
 
-  // Group prefixes by their first word (root command)
   const groups = new Map<string, string[]>()
   for (const prefix of prefixes) {
     const root = prefix.split(' ')[0]!
@@ -166,7 +163,6 @@ export async function getCompoundCommandPrefixesStatic(
     }
   }
 
-  // Collapse each group via word-aligned LCP
   const collapsed: string[] = []
   for (const [, group] of groups) {
     collapsed.push(longestCommonPrefix(group))

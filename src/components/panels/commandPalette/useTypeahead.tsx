@@ -63,7 +63,6 @@ import type {
 const HAS_AT_SYMBOL_RE = /(^|\s)@([\p{L}\p{N}\p{M}_\-./\\()[\]~:]*|"[^"]*"?)$/u
 const HASH_CHANNEL_RE = /(^|\s)#([a-z0-9][a-z0-9_-]*)$/
 
-// Type guard for path completion metadata
 function isPathMetadata(
   metadata: unknown,
 ): metadata is { type: 'directory' | 'file' } {
@@ -75,34 +74,28 @@ function isPathMetadata(
   )
 }
 
-// Helper to determine selectedSuggestion when updating suggestions
 function getPreservedSelection(
   prevSuggestions: SuggestionItem[],
   prevSelection: number,
   newSuggestions: SuggestionItem[],
 ): number {
-  // No new suggestions
   if (newSuggestions.length === 0) {
     return -1
   }
 
-  // No previous selection
   if (prevSelection < 0) {
     return 0
   }
 
-  // Get the previously selected item
   const prevSelectedItem = prevSuggestions[prevSelection]
   if (!prevSelectedItem) {
     return 0
   }
 
-  // Try to find the same item in the new list by ID
   const newIndex = newSuggestions.findIndex(
     item => item.id === prevSelectedItem.id,
   )
 
-  // Return the new index if found, otherwise default to 0
   return newIndex >= 0 ? newIndex : 0
 }
 
@@ -160,9 +153,8 @@ function applyTriggerSuggestion(
 let currentShellCompletionAbortController: AbortController | null = null
 
 /**
- * Generate bash shell completion suggestions. The fetcher arrives through
- * the data-source seam — spawning the shell is the classic host's idea of
- * this lookup, not the engine's.
+ * The fetcher arrives through the data-source seam — spawning the shell is
+ * the host's idea of this lookup, not the engine's.
  */
 async function generateBashSuggestions(
   getShellCompletions: (
@@ -220,10 +212,6 @@ function hasCommandWithArguments(
   // (but preserve the arguments).
   return !isAtEndWithWhitespace && value.includes(' ') && !value.endsWith(' ')
 }
-
-/**
- * Hook for handling typeahead functionality for both commands and file paths
- */
 
 /**
  * The prompt-mode mid-input slash-command ghost text, computed purely from
@@ -298,7 +286,6 @@ export function useTypeahead({
   // gate here so Tab/rightArrow can't accept what isn't displayed.
   const isViewingAgent = dataSources.isViewingAgentTask
 
-  // Access keybinding context to check for pending chord sequences
   const keybindingContext = useOptionalKeybindingContext()
 
   // Inline ghost text (bash history completion - async) lives in the
@@ -322,7 +309,6 @@ export function useTypeahead({
     [input, cursorOffset, mode, commands, suppressSuggestions],
   )
 
-  // Merged ghost text: prompt mode uses synchronous useMemo, bash mode uses async useState
   const effectiveGhostText = suppressSuggestions
     ? undefined
     : mode === 'prompt'
@@ -350,7 +336,6 @@ export function useTypeahead({
   // Track the input value when suggestions were manually dismissed to prevent re-triggering
   const dismissedForInputRef = useRef<string | null>(null)
 
-  // Clear all suggestions
   const clearSuggestions = useCallback(() => {
     store.setState(prev => ({
       ...prev,
@@ -365,7 +350,6 @@ export function useTypeahead({
     )
   }, [store])
 
-  // Expensive async operation to fetch file/resource suggestions
   const fetchFileSuggestions = useCallback(
     async (searchToken: string, isAtSymbol = false): Promise<void> => {
       latestSearchTokenRef.current = searchToken
@@ -468,7 +452,6 @@ export function useTypeahead({
     150,
   )
 
-  // Handle immediate suggestion logic (cheap operations)
   // biome-ignore lint/correctness/useExhaustiveDependencies: data sources read via ref at call-time
   const updateSuggestions = useCallback(
     async (value: string, inputCursorOffset?: number): Promise<void> => {
@@ -480,8 +463,6 @@ export function useTypeahead({
         return
       }
 
-      // Check for mid-input slash command (e.g., "help me /com")
-      // Only in prompt mode, not when input starts with "/" (handled separately)
       // Note: ghost text for prompt mode is computed synchronously via syncPromptGhostText useMemo.
       // We only need to clear dropdown suggestions here when ghost text is active.
       if (mode === 'prompt') {
@@ -495,7 +476,6 @@ export function useTypeahead({
             commands,
           )
           if (match) {
-            // Clear dropdown suggestions when showing ghost text
             store.setState(prev => ({
               ...prev,
               commandArgumentHint: undefined,
@@ -509,7 +489,6 @@ export function useTypeahead({
         }
       }
 
-      // Bash mode: check for history-based ghost text completion
       if (mode === 'bash' && value.trim()) {
         latestBashInputRef.current = value
         const historyMatch =
@@ -527,7 +506,6 @@ export function useTypeahead({
               insertPosition: value.length,
             },
           }))
-          // Clear dropdown suggestions when showing ghost text
           store.setState(prev => ({
             ...prev,
             commandArgumentHint: undefined,
@@ -538,7 +516,6 @@ export function useTypeahead({
           setMaxColumnWidth(undefined)
           return
         } else {
-          // No history match, clear ghost text
           store.setState(prev =>
             prev.inlineGhostText
               ? { ...prev, inlineGhostText: undefined }
@@ -589,7 +566,6 @@ export function useTypeahead({
         }
       }
 
-      // Check for # to trigger Slack channel suggestions (requires Slack MCP server)
       if (mode === 'prompt') {
         const hashMatch = value
           .substring(0, effectiveCursorOffset)
@@ -609,17 +585,13 @@ export function useTypeahead({
         .substring(0, effectiveCursorOffset)
         .match(HAS_AT_SYMBOL_RE)
 
-      // First, check for slash command suggestions (higher priority than @ symbol)
-      // Only show slash command selector if cursor is not on the "/" character itself
-      // Also don't show if cursor is at end of line with whitespace before it
-      // Don't show slash commands in bash mode
+      // Slash command suggestions take priority over @ symbol suggestions
       const isAtEndWithWhitespace =
         effectiveCursorOffset === value.length &&
         effectiveCursorOffset > 0 &&
         value.length > 0 &&
         value[effectiveCursorOffset - 1] === ' '
 
-      // Handle directory completion for commands
       if (
         mode === 'prompt' &&
         isCommandInput(value) &&
@@ -657,13 +629,11 @@ export function useTypeahead({
             return
           }
 
-          // No suggestions found - clear and return
           debouncedFetchFileSuggestions.cancel()
           clearSuggestions()
           return
         }
 
-        // Handle custom title completion for /resume command
         if (
           parsedCommand &&
           parsedCommand.commandName === 'resume' &&
@@ -672,7 +642,6 @@ export function useTypeahead({
         ) {
           const { args } = parsedCommand
 
-          // Get custom title suggestions using partial match
           const matches =
             await dataSourcesRef.current.searchSessionTitleSuggestions(args)
 
@@ -697,13 +666,11 @@ export function useTypeahead({
             return
           }
 
-          // No suggestions found - clear and return
           clearSuggestions()
           return
         }
       }
 
-      // Determine whether to display the argument hint and command suggestions.
       if (
         mode === 'prompt' &&
         isCommandInput(value) &&
@@ -712,10 +679,6 @@ export function useTypeahead({
       ) {
         let commandArgumentHint: string | undefined = undefined
         if (value.length > 1) {
-          // We have a partial or complete command without arguments
-          // Check if it matches a command exactly and has an argument hint
-
-          // Extract command name: everything after / until the first space (or end)
           const spaceIndex = value.indexOf(' ')
           const commandName =
             spaceIndex === -1 ? value.slice(1) : value.slice(1, spaceIndex)
@@ -763,9 +726,6 @@ export function useTypeahead({
               return
             }
           }
-
-          // Note: argument hint is only shown when there's exactly one trailing space
-          // (set above when hasExactlyOneTrailingSpace is true)
         }
 
         const commandItems = generateCommandSuggestions(value, commands)
@@ -804,8 +764,6 @@ export function useTypeahead({
       }
 
       if (suggestionType === 'custom-title') {
-        // If we had custom-title suggestions but the input is no longer /resume
-        // we need to clear the suggestions.
         clearSuggestions()
       }
 
@@ -815,8 +773,6 @@ export function useTypeahead({
           s.id?.startsWith('dm-'),
         )
       ) {
-        // If we had team member suggestions but the input no longer has @
-        // we need to clear the suggestions.
         const hasAt = value
           .substring(0, effectiveCursorOffset)
           .match(/(^|\s)@([\w-]*)$/)
@@ -825,10 +781,7 @@ export function useTypeahead({
         }
       }
 
-      // Check for @ symbol to trigger file and MCP resource suggestions
-      // Skip @ autocomplete in bash mode - @ has no special meaning in shell commands
       if (hasAtSymbol && mode !== 'bash') {
-        // Get the @ token (including the @ symbol)
         const completionToken = extractCompletionToken(
           value,
           effectiveCursorOffset,
@@ -874,7 +827,6 @@ export function useTypeahead({
         }
       }
 
-      // If we have active file suggestions or the input changed, check for file suggestions
       if (suggestionType === 'file') {
         const completionToken = extractCompletionToken(
           value,
@@ -889,13 +841,11 @@ export function useTypeahead({
           }
           void debouncedFetchFileSuggestions(searchToken, false)
         } else {
-          // If we had file suggestions but now there's no completion token
           debouncedFetchFileSuggestions.cancel()
           clearSuggestions()
         }
       }
 
-      // Clear shell suggestions if not in bash mode OR if input has changed
       if (suggestionType === 'shell') {
         const inputSnapshot = (
           suggestionsRef.current[0]?.metadata as { inputSnapshot?: string }
@@ -922,12 +872,10 @@ export function useTypeahead({
     ],
   )
 
-  // Update suggestions when input changes
   // Note: We intentionally don't depend on cursorOffset here - cursor movement alone
   // shouldn't re-trigger suggestions. The cursorOffsetRef is used to get the current
   // position when needed without causing re-renders.
   useEffect(() => {
-    // If suggestions were dismissed for this exact input, don't re-trigger
     if (dismissedForInputRef.current === input) {
       return
     }
@@ -938,18 +886,13 @@ export function useTypeahead({
       prevInputRef.current = input
       latestSearchTokenRef.current = null
     }
-    // Clear the dismissed state when input changes
     dismissedForInputRef.current = null
     void updateSuggestions(input)
   }, [input, updateSuggestions])
 
-  // Handle tab key press - complete suggestions or trigger file suggestions
   const handleTab = useCallback(async () => {
-    // If we have inline ghost text, apply it
     if (effectiveGhostText) {
-      // Check for bash mode history completion first
       if (mode === 'bash') {
-        // Replace the input with the full command from history
         onInputChange(effectiveGhostText.fullCommand)
         setCursorOffset(effectiveGhostText.fullCommand.length)
         store.setState(prev =>
@@ -958,10 +901,8 @@ export function useTypeahead({
         return
       }
 
-      // Find the mid-input command to get its position (for prompt mode)
       const midInputCommand = findMidInputSlashCommand(input, cursorOffset)
       if (midInputCommand) {
-        // Replace the partial command with the full command + space
         const before = input.slice(0, midInputCommand.startPos)
         const after = input.slice(
           midInputCommand.startPos + midInputCommand.token.length,
@@ -980,7 +921,6 @@ export function useTypeahead({
       }
     }
 
-    // If we have active suggestions, select one
     if (suggestions.length > 0) {
       // Cancel any pending debounced fetches to prevent flicker when accepting
       debouncedFetchFileSuggestions.cancel()
@@ -1002,7 +942,6 @@ export function useTypeahead({
           clearSuggestions()
         }
       } else if (suggestionType === 'custom-title' && suggestions.length > 0) {
-        // Apply custom title to /resume command with sessionId
         if (suggestion) {
           const newInput = buildResumeInputFromSuggestion(suggestion)
           onInputChange(newInput)
@@ -1012,12 +951,10 @@ export function useTypeahead({
       } else if (suggestionType === 'directory' && suggestions.length > 0) {
         const suggestion = suggestions[index]
         if (suggestion) {
-          // Check if this is a command context (e.g., /add-dir) or general path completion
           const isInCommandContext = isCommandInput(input)
 
           let newInput: string
           if (isInCommandContext) {
-            // Command context: replace just the argument portion
             const spaceIndex = input.indexOf(' ')
             const commandPart = input.slice(0, spaceIndex + 1) // Include the space
             const cmdSuffix =
@@ -1034,7 +971,6 @@ export function useTypeahead({
               isPathMetadata(suggestion.metadata) &&
               suggestion.metadata.type === 'directory'
             ) {
-              // For directories, fetch new suggestions for the updated path
               store.setState(prev => ({
                 ...prev,
                 commandArgumentHint: undefined,
@@ -1044,7 +980,6 @@ export function useTypeahead({
               clearSuggestions()
             }
           } else {
-            // General path completion: replace the path token in input with @-prefixed path
             // Try to get token with @ prefix first to check if already prefixed
             const completionTokenWithAt = extractCompletionToken(
               input,
@@ -1072,14 +1007,12 @@ export function useTypeahead({
               setCursorOffset(result.cursorPos)
 
               if (isDir) {
-                // For directories, fetch new suggestions for the updated path
                 store.setState(prev => ({
                   ...prev,
                   commandArgumentHint: undefined,
                 }))
                 void updateSuggestions(newInput, result.cursorPos)
               } else {
-                // For files, clear suggestions
                 clearSuggestions()
               }
             } else {
@@ -1146,7 +1079,6 @@ export function useTypeahead({
           return
         }
 
-        // Check if all suggestions share a common prefix longer than the current input
         const commonPrefix = findLongestCommonPrefix(suggestions)
 
         // Determine if token starts with @ to preserve it during replacement
@@ -1154,7 +1086,6 @@ export function useTypeahead({
         // The effective token length excludes the @ and quotes if present
         let effectiveTokenLength: number
         if (completionToken.isQuoted) {
-          // Remove @" prefix and optional closing " to get effective length
           effectiveTokenLength = completionToken.token
             .slice(2)
             .replace(/"$/, '').length
@@ -1164,8 +1095,6 @@ export function useTypeahead({
           effectiveTokenLength = completionToken.token.length
         }
 
-        // If there's a common prefix longer than what the user has typed,
-        // replace the current input with the common prefix
         if (commonPrefix.length > effectiveTokenLength) {
           const replacementValue = formatReplacementValue({
             displayText: commonPrefix,
@@ -1173,7 +1102,7 @@ export function useTypeahead({
             hasAtPrefix,
             needsQuotes: false, // common prefix doesn't need quotes unless already quoted
             isQuoted: completionToken.isQuoted,
-            isComplete: false, // partial completion
+            isComplete: false,
           })
 
           applyFileSuggestion(
@@ -1191,7 +1120,6 @@ export function useTypeahead({
             cursorOffset,
           )
         } else if (index < suggestions.length) {
-          // Otherwise, apply the selected suggestion
           const suggestion = suggestions[index]
           if (suggestion) {
             const needsQuotes = suggestion.displayText.includes(' ')
@@ -1201,7 +1129,7 @@ export function useTypeahead({
               hasAtPrefix,
               needsQuotes,
               isQuoted: completionToken.isQuoted,
-              isComplete: true, // complete suggestion
+              isComplete: true,
             })
 
             applyFileSuggestion(
@@ -1229,7 +1157,6 @@ export function useTypeahead({
           cursorOffset,
         )
         if (bashSuggestions.length === 1) {
-          // If single suggestion, apply it immediately
           const suggestion = bashSuggestions[0]
           if (suggestion) {
             const metadata = suggestion.metadata as
@@ -1250,10 +1177,8 @@ export function useTypeahead({
         }
       } else {
         suggestionType = 'file'
-        // If no suggestions, fetch file and MCP resource suggestions
         const completionInfo = extractCompletionToken(input, cursorOffset, true)
         if (completionInfo) {
-          // If token starts with @, search without the @ prefix
           const isAtSymbol = completionInfo.token.startsWith('@')
           const searchToken = isAtSymbol
             ? completionInfo.token.substring(1)
@@ -1272,7 +1197,6 @@ export function useTypeahead({
       }
 
       if (suggestionItems.length > 0) {
-        // Multiple suggestions or not bash mode: show list
         store.setState(prev => ({
           commandArgumentHint: undefined,
           suggestions: suggestionItems,
@@ -1307,7 +1231,6 @@ export function useTypeahead({
     effectiveGhostText,
   ])
 
-  // Handle enter key press - apply and execute suggestions
   const handleEnter = useCallback(() => {
     if (selectedSuggestion < 0 || suggestions.length === 0) return
 
@@ -1333,7 +1256,6 @@ export function useTypeahead({
       suggestionType === 'custom-title' &&
       selectedSuggestion < suggestions.length
     ) {
-      // Apply custom title and execute /resume command with sessionId
       if (suggestion) {
         const newInput = buildResumeInputFromSuggestion(suggestion)
         onInputChange(newInput)
@@ -1397,7 +1319,6 @@ export function useTypeahead({
       suggestionType === 'file' &&
       selectedSuggestion < suggestions.length
     ) {
-      // Extract completion token directly when needed
       const completionInfo = extractCompletionToken(input, cursorOffset, true)
       if (completionInfo) {
         if (suggestion) {
@@ -1409,7 +1330,7 @@ export function useTypeahead({
             hasAtPrefix,
             needsQuotes,
             isQuoted: completionInfo.isQuoted,
-            isComplete: true, // complete suggestion
+            isComplete: true,
           })
 
           applyFileSuggestion(
@@ -1438,7 +1359,6 @@ export function useTypeahead({
           return
         }
 
-        // General path completion: replace the path token
         const completionTokenWithAt = extractCompletionToken(
           input,
           cursorOffset,
@@ -1485,12 +1405,10 @@ export function useTypeahead({
     debouncedFetchSlackChannels,
   ])
 
-  // Handler for autocomplete:accept - accepts current suggestion via Tab or Right Arrow
   const handleAutocompleteAccept = useCallback(() => {
     void handleTab()
   }, [handleTab])
 
-  // Handler for autocomplete:dismiss - clears suggestions and prevents re-triggering
   const handleAutocompleteDismiss = useCallback(() => {
     debouncedFetchFileSuggestions.cancel()
     debouncedFetchSlackChannels.cancel()
@@ -1504,7 +1422,6 @@ export function useTypeahead({
     input,
   ])
 
-  // Handler for autocomplete:previous - selects previous suggestion
   const handleAutocompletePrevious = useCallback(() => {
     store.setState(prev => ({
       ...prev,
@@ -1515,7 +1432,6 @@ export function useTypeahead({
     }))
   }, [suggestions.length, store])
 
-  // Handler for autocomplete:next - selects next suggestion
   const handleAutocompleteNext = useCallback(() => {
     store.setState(prev => ({
       ...prev,
@@ -1526,7 +1442,6 @@ export function useTypeahead({
     }))
   }, [suggestions.length, store])
 
-  // Autocomplete context keybindings - only active when suggestions are visible
   const autocompleteHandlers = useMemo(
     () => ({
       'autocomplete:accept': handleAutocompleteAccept,
@@ -1573,7 +1488,6 @@ export function useTypeahead({
 
   // Handle keyboard input for behaviors not covered by keybindings
   const handleKeyDown = (e: KeyboardEvent): void => {
-    // Handle right arrow to accept prompt suggestion ghost text
     if (e.key === 'right' && !isViewingAgent) {
       const suggestionText = promptSuggestion.text
       const suggestionShownAt = promptSuggestion.shownAt
@@ -1585,14 +1499,11 @@ export function useTypeahead({
       }
     }
 
-    // Handle Tab key fallback behaviors when no autocomplete suggestions
     // Don't handle tab if shift is pressed (used for mode cycle)
     if (e.key === 'tab' && !e.shift) {
-      // Skip if autocomplete is handling this (suggestions or ghost text exist)
       if (suggestions.length > 0 || effectiveGhostText) {
         return
       }
-      // Accept prompt suggestion if it exists in AppState
       const suggestionText = promptSuggestion.text
       const suggestionShownAt = promptSuggestion.shownAt
       if (
@@ -1606,7 +1517,6 @@ export function useTypeahead({
         acceptSuggestionText(suggestionText)
         return
       }
-      // Remind user about thinking toggle shortcut if empty input
       if (input.trim() === '') {
         e.preventDefault()
         dataSourcesRef.current.addNotification({
@@ -1619,10 +1529,8 @@ export function useTypeahead({
       return
     }
 
-    // Only continue with navigation if we have suggestions
     if (suggestions.length === 0) return
 
-    // Handle Ctrl-N/P for navigation (arrows handled by keybindings)
     // Skip if we're in the middle of a chord sequence to allow chords like ctrl+f n
     const hasPendingChord = keybindingContext?.pendingChord != null
     if (e.ctrl && e.key === 'n' && !hasPendingChord) {
@@ -1637,7 +1545,6 @@ export function useTypeahead({
       return
     }
 
-    // Handle selection and execution via return/enter
     // Shift+Enter and Meta+Enter insert newlines (handled by useTextInput),
     // so don't accept the suggestion for those.
     if (e.key === 'return' && !e.shift && !e.meta) {

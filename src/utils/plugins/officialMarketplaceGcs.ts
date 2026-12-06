@@ -1,12 +1,7 @@
-/**
- * Fetch the official marketplace from a GCS mirror instead of
- * git-cloning GitHub on every startup.
- *
- * The backend publishes a marketplace-only zip alongside the
- * titanium squashfs, keyed by base repo SHA. This module fetches the `latest`
- * pointer, compares against a local sentinel, and downloads+extracts the zip
- * when there's a new SHA. Callers decide fallback behavior on failure.
- */
+// GCS mirror of the official marketplace (backend publishes a zip keyed by
+// repo SHA alongside the titanium squashfs): fetch `latest`, compare against
+// a local `.gcs-sha` sentinel, download+extract on change.
+// Callers decide git-fallback behavior on failure.
 
 import axios from 'axios'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
@@ -20,10 +15,8 @@ import { errorMessage, getErrnoCode } from '../errors.js'
 type SafeString = string
 
 // CDN-fronted domain for the public GCS bucket (same bucket the native
-// binary ships from — nativeInstaller/download.ts:24 uses the raw GCS URL).
-// `{sha}.zip` is content-addressed so CDN can cache it indefinitely;
-// `latest` has Cache-Control: max-age=300 so CDN staleness is bounded.
-// Backend populates this prefix.
+// binary ships from). `{sha}.zip` is content-addressed (CDN-cacheable forever);
+// `latest` is max-age=300 so CDN staleness is bounded.
 const GCS_BASE =
   'https://downloads.claude.ai/claude-code-releases/plugins/claude-plugins-official'
 
@@ -32,27 +25,20 @@ const GCS_BASE =
 // extracting for a laptop install.
 const ARC_PREFIX = 'marketplaces/claude-plugins-official/'
 
-/**
- * Fetch the official marketplace from GCS and extract to installLocation.
- * Idempotent — checks a `.gcs-sha` sentinel before downloading the ~3.5MB zip.
- *
- * @param installLocation where to extract (must be inside marketplacesCacheDir)
- * @param marketplacesCacheDir the plugins marketplace cache root — passed in
- *   by callers (rather than imported from pluginDirectories) to break a
- *   circular-dep edge through marketplaceManager
- * @returns the fetched SHA on success (including no-op), null on any failure
- *   (network, 404, zip parse). Caller decides whether to fall through to git.
- */
+// installLocation must be inside marketplacesCacheDir. marketplacesCacheDir
+// is passed in (not imported from pluginDirectories) to break a circular-dep
+// edge through marketplaceManager.
+// Returns the fetched SHA on success (including no-op), null on any failure;
+// caller decides whether to fall through to git.
 export async function fetchOfficialMarketplaceFromGcs(
   installLocation: string,
   marketplacesCacheDir: string,
 ): Promise<string | null> {
-  // Defense in depth: this function does `rm(installLocation, {recursive})`
-  // during the atomic swap. A corrupted known_marketplaces.json (gh-32793 —
-  // Windows path read on WSL, literal tilde, manual edit) could point at the
-  // user's project. Refuse any path outside the marketplaces cache dir.
-  // Same guard as refreshMarketplace() at marketplaceManager.ts:~2392 but
-  // inside the function so ALL callers are covered.
+  // Defense in depth: the atomic swap does `rm(installLocation, {recursive})`.
+  // A corrupted known_marketplaces.json (Windows path read on WSL, literal
+  // tilde, manual edit) could point at the user's project. Same guard as
+  // refreshMarketplace() in marketplaceManager.ts, inside the function so
+  // ALL callers are covered.
   const cacheDir = resolve(marketplacesCacheDir)
   const resolvedLoc = resolve(installLocation)
   if (resolvedLoc !== cacheDir && !resolvedLoc.startsWith(cacheDir + sep)) {
@@ -111,8 +97,7 @@ export async function fetchOfficialMarketplaceFromGcs(
     bytes = zipBuf.length
     const files = await unzipFile(zipBuf)
     // fflate doesn't surface external_attr, so parse the central directory
-    // ourselves to recover exec bits. Without this, hooks/scripts extract as
-    // 0644 and `sh -c "/path/script.sh"` (hooks.ts:~1002) fails with EACCES
+    // for exec bits — otherwise hooks/scripts extract 0644 and fail EACCES
     // on Unix. Git-clone preserves +x natively; this keeps GCS at parity.
     const modes = parseZipModes(zipBuf)
 
@@ -152,9 +137,8 @@ export async function fetchOfficialMarketplaceFromGcs(
     )
     return null
   } finally {
-    // tengu_plugin_remote_fetch schema shared with the telemetry PR
-    // adds source:'marketplace_gcs'. All string
-    // values below are static enums or a git SHA — not code/filepaths/PII.
+    // tengu_plugin_remote_fetch: all string values below are static enums
+    // or a git SHA — not code/filepaths/PII.
   }
 }
 
@@ -173,15 +157,9 @@ const KNOWN_FS_CODES = new Set([
   'ENAMETOOLONG',
 ])
 
-/**
- * Classify a GCS fetch error into a stable telemetry bucket.
- *
- * Telemetry from v2.1.83+ showed 50% of failures landing in 'other' — and
- * 99.99% of those had both sha+bytes set, meaning download succeeded but
- * extraction/fs failed. This splits that bucket so we can see whether the
- * failures are fixable (wrong staging dir, cross-device rename) or inherent
- * (disk full, permission denied) before flipping the git-fallback kill switch.
- */
+// Splits the old 'other' bucket (mostly successful downloads whose
+// extraction/fs step failed) into fixable vs inherent causes before the
+// git-fallback kill switch flips.
 export function classifyGcsError(e: unknown): string {
   if (axios.isAxiosError(e)) {
     if (e.code === 'ECONNABORTED') return 'timeout'

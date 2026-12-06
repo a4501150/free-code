@@ -22,14 +22,10 @@ export function getCLISyspromptPrefix(): CLISyspromptPrefix {
 }
 
 /**
- * Get attribution header for API requests.
- * Returns a header string with cc_version (including fingerprint) and cc_entrypoint.
  * The caller gates on isAnthropicType() — this function always returns the block.
- *
- * Includes a `cch=00000` placeholder that is replaced with a computed
- * xxHash64-based integrity hash before the request is sent. The fetch
- * wrapper in the Anthropic adapter handles the replacement. The server verifies
- * this token to gate features like fast mode.
+ * The `cch=00000` placeholder is replaced with a computed xxHash64-based
+ * integrity hash by the fetch wrapper in the Anthropic adapter; the server
+ * verifies this token to gate features like fast mode.
  */
 export function getAttributionHeader(fingerprint: string): string {
   const version = `${MACRO.VERSION}.${fingerprint}`
@@ -38,10 +34,9 @@ export function getAttributionHeader(fingerprint: string): string {
   const cch = ' cch=00000;'
   // cc_workload: turn-scoped hint so the API can route e.g. cron-initiated
   // requests to a lower QoS pool. Absent = interactive default. Safe re:
-  // fingerprint (computed from msg chars + version only, line 78 above) and
-  // cch attestation (placeholder overwritten in serialized body bytes after
-  // this string is built). Server _parse_cc_header tolerates unknown extra
-  // fields so old API deploys silently ignore this.
+  // fingerprint and cch attestation (placeholder overwritten in serialized
+  // body bytes after this string is built). Server header parsing tolerates
+  // unknown extra fields so old API deploys silently ignore this.
   const workload = getWorkload()
   const workloadPair = workload ? ` cc_workload=${workload};` : ''
   const header = `x-anthropic-billing-header: cc_version=${version}; cc_entrypoint=${entrypoint};${cch}${workloadPair}`

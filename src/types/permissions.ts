@@ -304,8 +304,6 @@ export type ToolPermissionRulesBySource = {
   [T in PermissionRuleSource]?: string[]
 }
 
-/**
- */
 export type ToolPermissionContext = {
   readonly mode: PermissionMode
   readonly additionalWorkingDirectories: ReadonlyMap<

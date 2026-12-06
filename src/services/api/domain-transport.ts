@@ -85,5 +85,4 @@ export type DomainMessageRequest = {
   stopSequences?: string[]
 }
 
-// Re-export domain types that adapters and the main loop both need
 export type { DomainStreamEvent, DomainAssistantContent }

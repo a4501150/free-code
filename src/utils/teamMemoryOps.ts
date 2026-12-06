@@ -35,10 +35,6 @@ export function isTeamMemoryWriteOrEdit(
   return filePath !== undefined && isTeamMemFile(filePath)
 }
 
-/**
- * Append team memory summary parts to the parts array.
- * Encapsulates all team memory verb/string logic for getSearchReadSummaryText.
- */
 export function appendTeamMemorySummaryParts(
   memoryCounts: {
     teamMemoryReadCount?: number

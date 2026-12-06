@@ -170,11 +170,9 @@ function handleInteractivePermission(
     )
 
     if (channelClients.length > 0) {
-      // Outbound is structured too (Kenneth's symmetry ask) — server owns
+      // Outbound is structured too — server owns
       // message formatting for its platform (Telegram markdown, iMessage
       // rich text, Discord embed). CC sends the RAW parts; server composes.
-      // The old callTool('send_message', {text,content,message}) triple-key
-      // hack is gone — no more guessing which arg name each plugin takes.
       const params: ChannelPermissionRequestParams = {
         request_id: channelRequestId,
         tool_name: ctx.tool.name,
@@ -199,15 +197,14 @@ function handleInteractivePermission(
 
       const channelSignal = ctx.toolUseContext.abortController.signal
       // Wrap so BOTH the map delete AND the abort-listener teardown happen
-      // at every call site. The local/hook wins previously only deleted the
-      // map entry — the dead closure stayed registered on the session-scoped abort signal
-      // until the session ended. Not a functional bug (Map.delete is
-      // idempotent), but it held the closure alive.
+      // at every call site. A local/hook win that only deleted the map
+      // entry leaves the dead closure registered on the session-scoped abort
+      // signal until the session ends, holding it alive.
       const mapUnsub = channelCallbacks.onResponse(
         channelRequestId,
         response => {
           if (!claim()) return // Another racer won
-          cleanupRemoteRacers() // map delete + listener remove, both racers
+          cleanupRemoteRacers()
           ctx.removeFromQueue()
           if (response.behavior === 'allow') {
             ctx.logDecision(
@@ -325,7 +322,7 @@ function handleInteractivePermission(
     webSignal.addEventListener('abort', webUnsubscribe, { once: true })
   }
 
-  // Skip hooks if they were already awaited in the coordinator branch above
+  // Skip hooks if they were already awaited before this dialog (coordinator flow)
   if (!awaitAutomatedChecksBeforeDialog) {
     // Execute PermissionRequest hooks asynchronously
     // If hook returns a decision before user responds, apply it
@@ -345,8 +342,6 @@ function handleInteractivePermission(
     })()
   }
 }
-
-// --
 
 export { handleInteractivePermission }
 export type { InteractivePermissionParams }

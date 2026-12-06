@@ -32,7 +32,6 @@ export function parseSessionIdentifier(
     }
   }
 
-  // Check if it's a plain UUID
   if (validateUuid(resumeIdentifier)) {
     return {
       sessionId: resumeIdentifier as UUID,
@@ -43,7 +42,6 @@ export function parseSessionIdentifier(
     }
   }
 
-  // Check if it's a URL
   try {
     const url = new URL(resumeIdentifier)
 

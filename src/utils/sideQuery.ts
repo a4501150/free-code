@@ -34,7 +34,6 @@ type ToolChoice = { type: string; name?: string; [key: string]: unknown }
 type BetaJSONOutputFormat = Record<string, unknown>
 
 export type SideQueryOptions = {
-  /** Model to use for the query */
   model: string
   /**
    * System prompt - string or array of text blocks (will be prefixed with CLI attribution).
@@ -50,17 +49,14 @@ export type SideQueryOptions = {
   tools?: Tool[] | ToolSchemaUnion[]
   /** Optional tool choice (use { type: 'tool', name: 'x' } for forced output) */
   tool_choice?: ToolChoice
-  /** Optional JSON output format for structured responses */
   output_format?: BetaJSONOutputFormat
   /** Max tokens (default: 1024) */
   max_tokens?: number
   /** Max retries (default: 2) */
   maxRetries?: number
-  /** Abort signal */
   signal?: AbortSignal
   /** Skip CLI system prompt prefix (keeps attribution header for OAuth). For internal classifiers that provide their own prompt. */
   skipSystemPromptPrefix?: boolean
-  /** Temperature override */
   temperature?: number
   /** Thinking budget (enables thinking), or `false` to send `{ type: 'disabled' }`. */
   thinking?: number | false
@@ -80,7 +76,6 @@ function extractFirstUserMessageText(messages: MessageParam[]): string {
   const content = firstUserMessage.content
   if (typeof content === 'string') return content
 
-  // Array of content blocks - find first text block
   const textBlock = content.find(block => block.type === 'text')
   return textBlock?.type === 'text' ? textBlock.text : ''
 }
@@ -131,7 +126,6 @@ export async function sideQuery(
   } = opts
 
   const betas = [...getModelBetas(model)]
-  // Add structured-outputs beta if using output_format and provider supports it
   if (
     output_format &&
     modelSupportsStructuredOutputs(model) &&
@@ -140,10 +134,7 @@ export async function sideQuery(
     betas.push(STRUCTURED_OUTPUTS_BETA_HEADER)
   }
 
-  // Extract first user message text for fingerprint
   const messageText = extractFirstUserMessageText(messages)
-
-  // Compute fingerprint for OAuth attribution
   const fingerprint = computeFingerprint(messageText, MACRO.VERSION)
   const attributionHeader = getProviderRegistry().isAnthropicType(model)
     ? getAttributionHeader(fingerprint)

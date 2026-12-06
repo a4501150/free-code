@@ -52,15 +52,12 @@ export function generateHeatmap(
   const today = new Date()
   today.setHours(0, 0, 0, 0)
 
-  // Find the Sunday of the current week (start of the week containing today)
   const currentWeekStart = new Date(today)
   currentWeekStart.setDate(today.getDate() - today.getDay())
 
   const startDate = new Date(currentWeekStart)
   startDate.setDate(startDate.getDate() - (width - 1) * 7)
 
-  // Generate grid (7 rows for days of week, width columns for weeks)
-  // Also track which week each month starts for labels
   const grid: string[][] = Array.from({ length: 7 }, () =>
     Array(width).fill(''),
   )
@@ -160,7 +157,6 @@ function getIntensity(
   return 1
 }
 
-// Claude orange color (hex #da7756)
 const claudeOrange = chalk.hex('#da7756')
 
 function getHeatmapChar(intensity: number): string {

@@ -390,7 +390,6 @@ export function ToolSelector({
         {focusIndex === 0 ? `${figures.pointer} ` : '  '}[ Continue ]
       </Text>
 
-      {/* Separator */}
       <Divider width={40} />
 
       {navigableItems.slice(1).map((item, index) => {
@@ -400,10 +399,8 @@ export function ToolSelector({
 
         return (
           <React.Fragment key={item.id}>
-            {/* Add separator before toggle button */}
             {isToggleButton && <Divider width={40} />}
 
-            {/* Add margin before headers */}
             {isHeader && index > 0 && <Box marginTop={1} />}
 
             <Text

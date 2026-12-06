@@ -130,12 +130,10 @@ export class MockAnthropicServer {
       return this.handleCountTokensRequest(req)
     }
 
-    // Only handle POST /v1/messages (the Anthropic SDK endpoint)
     if (req.method === 'POST' && url.pathname === '/v1/messages') {
       return this.handleMessagesRequest(req)
     }
 
-    // Return 404 for anything else
     return new Response('Not Found', { status: 404 })
   }
 
@@ -160,7 +158,6 @@ export class MockAnthropicServer {
   }
 
   private async handleMessagesRequest(req: Request): Promise<Response> {
-    // Parse and log the request body
     let body: RequestLogEntry['body'] = {}
     try {
       body = (await req.json()) as RequestLogEntry['body']

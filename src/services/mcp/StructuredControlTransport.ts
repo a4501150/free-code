@@ -78,10 +78,8 @@ export class StructuredControlClientTransport implements Transport {
       throw new Error('Transport is closed')
     }
 
-    // Send the message and wait for the response
     const response = await this.sendMcpMessage(this.serverName, message)
 
-    // Pass the response back to the MCP client
     if (this.onmessage) {
       this.onmessage(response)
     }
@@ -124,7 +122,6 @@ export class StructuredControlServerTransport implements Transport {
       throw new Error('Transport is closed')
     }
 
-    // Simply pass the response back through the callback
     this.sendMcpMessage(message)
   }
 

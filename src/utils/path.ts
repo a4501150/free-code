@@ -9,34 +9,13 @@ import { getPlatform } from './platform.js'
 import { posixPathToWindowsPath } from './windowsPaths.js'
 
 /**
- * Expands a path that may contain tilde notation (~) to an absolute path.
- *
- * On Windows, POSIX-style paths (e.g., `/c/Users/...`) are automatically converted
- * to Windows format (e.g., `C:\Users\...`). The function always returns paths in
- * the native format for the current platform.
- *
- * @param path - The path to expand, may contain:
- *   - `~` - expands to user's home directory
- *   - `~/path` - expands to path within user's home directory
- *   - absolute paths - returned normalized
- *   - relative paths - resolved relative to baseDir
- *   - POSIX paths on Windows - converted to Windows format
- * @param baseDir - The base directory for resolving relative paths (defaults to current working directory)
- * @returns The expanded absolute path in the native format for the current platform
- *
- * @throws {Error} If path is invalid
- *
- * @example
- * expandPath('~') // '/home/user'
- * expandPath('~/Documents') // '/home/user/Documents'
- * expandPath('./src', '/project') // '/project/src'
- * expandPath('/absolute/path') // '/absolute/path'
+ * Expands tilde notation to an absolute path. On Windows, POSIX-style paths
+ * (e.g. `/c/Users/...`) are converted to Windows format; the result is always
+ * in the native format for the current platform.
  */
 export function expandPath(path: string, baseDir?: string): string {
-  // Set default baseDir to getCwd() if not provided
   const actualBaseDir = baseDir ?? getCwd() ?? getFsImplementation().cwd()
 
-  // Input validation
   if (typeof path !== 'string') {
     throw new TypeError(`Path must be a string, received ${typeof path}`)
   }
@@ -47,18 +26,15 @@ export function expandPath(path: string, baseDir?: string): string {
     )
   }
 
-  // Security: Check for null bytes
   if (path.includes('\0') || actualBaseDir.includes('\0')) {
     throw new Error('Path contains null bytes')
   }
 
-  // Handle empty or whitespace-only paths
   const trimmedPath = path.trim()
   if (!trimmedPath) {
     return normalize(actualBaseDir).normalize('NFC')
   }
 
-  // Handle home directory notation
   if (trimmedPath === '~') {
     return homedir().normalize('NFC')
   }
@@ -67,34 +43,23 @@ export function expandPath(path: string, baseDir?: string): string {
     return join(homedir(), trimmedPath.slice(2)).normalize('NFC')
   }
 
-  // On Windows, convert POSIX-style paths (e.g., /c/Users/...) to Windows format
   let processedPath = trimmedPath
   if (getPlatform() === 'windows' && trimmedPath.match(/^\/[a-z]\//i)) {
     try {
       processedPath = posixPathToWindowsPath(trimmedPath)
     } catch {
-      // If conversion fails, use original path
       processedPath = trimmedPath
     }
   }
 
-  // Handle absolute paths
   if (isAbsolute(processedPath)) {
     return normalize(processedPath).normalize('NFC')
   }
 
-  // Handle relative paths
   return resolve(actualBaseDir, processedPath).normalize('NFC')
 }
 
-/**
- * Gets the directory path for a given file or directory path.
- * If the path is a directory, returns the path itself.
- * If the path is a file or doesn't exist, returns the parent directory.
- *
- * @param path - The file or directory path
- * @returns The directory path
- */
+/** The path itself when it's an existing directory; otherwise the parent directory. */
 export function getDirectoryForPath(path: string): string {
   const absolutePath = expandPath(path)
   // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
@@ -109,16 +74,9 @@ export function getDirectoryForPath(path: string): string {
   } catch {
     // Path doesn't exist or can't be accessed
   }
-  // If it's not a directory or doesn't exist, return the parent directory
   return dirname(absolutePath)
 }
 
-/**
- * Checks if a path contains directory traversal patterns that navigate to parent directories.
- *
- * @param path - The path to check for traversal patterns
- * @returns true if the path contains traversal (e.g., '../', '..\', or ends with '..')
- */
 export function containsPathTraversal(path: string): boolean {
   return /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(path)
 }
@@ -140,18 +98,13 @@ export { sanitizePath } from './sessionStoragePortable.js'
  * Best-effort: for a path that does not exist (yet), the deepest existing
  * ancestor is resolved; when no existing ancestor is under a symlink, or
  * resolution fails, the normalized logical path is kept.
- *
- * @param path - The path to normalize
- * @returns The normalized, symlink-resolved path with forward slashes
  */
 export function normalizePathForConfigKey(path: string): string {
-  // First use Node's normalize to resolve . and .. segments
   const normalized = normalize(path)
   const resolved = resolveDeepestExistingAncestorSync(
     getFsImplementation(),
     normalized,
   )
-  // Then convert all backslashes to forward slashes for consistent JSON keys
-  // This is safe because forward slashes work in Windows paths for most operations
+  // Safe on Windows: forward slashes work in paths for most operations.
   return (resolved ?? normalized).replace(/\\/g, '/')
 }

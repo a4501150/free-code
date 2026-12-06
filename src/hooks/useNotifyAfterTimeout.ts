@@ -5,7 +5,6 @@ import {
 } from '../bootstrap/state.js'
 import { useTerminalNotification } from '../ink/useTerminalNotification.js'
 import { sendNotification } from '../services/notifier.js'
-// The time threshold in milliseconds for considering an interaction "recent" (6 seconds)
 export const DEFAULT_INTERACTION_THRESHOLD_MS = 6000
 
 function getTimeSinceLastInteraction(): number {
@@ -20,10 +19,10 @@ function shouldNotify(threshold: number): boolean {
   return process.env.NODE_ENV !== 'test' && !hasRecentInteraction(threshold)
 }
 
-// NOTE: User interaction tracking is now done in App.tsx's processKeysInBatch
-// function, which calls updateLastInteractionTime() when any input is received.
-// This avoids having a separate stdin 'data' listener that would compete with
-// the main 'readable' listener and cause dropped input characters.
+// Interaction tracking lives in App.tsx's processKeysInBatch (calls
+// updateLastInteractionTime() on any input) — a separate stdin 'data'
+// listener here would compete with the main 'readable' listener and drop
+// input characters.
 
 /**
  * Hook that manages desktop notifications after a timeout period.
@@ -31,9 +30,6 @@ function shouldNotify(threshold: number): boolean {
  * Shows a notification in two cases:
  * 1. Immediately if the app has been idle for longer than the threshold
  * 2. After the specified timeout if the user doesn't interact within that time
- *
- * @param message - The notification message to display
- * @param timeout - The timeout in milliseconds (defaults to 6000ms)
  */
 export function useNotifyAfterTimeout(
   message: string,

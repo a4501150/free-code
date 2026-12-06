@@ -38,14 +38,9 @@ function envSessionKind(): SessionKind | undefined {
 }
 
 /**
- * Write a PID file for this session and register cleanup.
- *
  * Registers all top-level sessions — interactive CLI, SDK (vscode, desktop,
  * typescript, python, -p), and daemon spawns — so concurrency checks see
- * active sessions.
- *
- * Returns true if registered, false if skipped.
- * Errors logged to debug, never thrown.
+ * active sessions. Errors logged to debug, never thrown.
  */
 export async function registerSession(): Promise<boolean> {
   const kind: SessionKind = envSessionKind() ?? 'interactive'

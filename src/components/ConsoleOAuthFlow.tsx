@@ -73,7 +73,6 @@ export function ConsoleOAuthFlow({
     }
   }, [oauthStatus])
 
-  // Handle Enter to continue on success state
   useKeybinding(
     'confirm:yes',
     () => {
@@ -85,7 +84,6 @@ export function ConsoleOAuthFlow({
     },
   )
 
-  // Handle Enter to continue from platform setup
   useKeybinding(
     'confirm:yes',
     () => {
@@ -97,7 +95,6 @@ export function ConsoleOAuthFlow({
     },
   )
 
-  // Handle Enter to retry on error state
   useKeybinding(
     'confirm:yes',
     () => {
@@ -247,7 +244,6 @@ export function ConsoleOAuthFlow({
     }
   }, [oauthStatus.state, startOAuth])
 
-  // Auto-exit for setup-token mode
   useEffect(() => {
     if (mode === 'setup-token' && oauthStatus.state === 'success') {
       // Delay to ensure static content is fully rendered before exiting

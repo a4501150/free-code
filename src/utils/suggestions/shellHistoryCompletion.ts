@@ -26,7 +26,6 @@ async function getShellHistoryCommands(): Promise<string[]> {
   try {
     for await (const entry of getHistory()) {
       if (entry.display && entry.display.startsWith('!')) {
-        // Remove the '!' prefix to get the actual command
         const command = entry.display.slice(1).trim()
         if (command && !seen.has(command)) {
           seen.add(command)
@@ -67,7 +66,6 @@ export function prependToShellHistoryCache(command: string): void {
 export async function getShellHistoryCompletion(
   input: string,
 ): Promise<ShellHistoryMatch | null> {
-  // Don't suggest for empty or very short input
   if (!input || input.length < 2) {
     return null
   }

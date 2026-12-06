@@ -23,8 +23,6 @@ describe('REPL E2E', () => {
 
   let session: TmuxSession
 
-  // ─── Startup ─────────────────────────────────────────────
-
   describe('Startup', () => {
     test('shows welcome screen, input prompt, model, and billing info', async () => {
       server.reset([])
@@ -38,8 +36,6 @@ describe('REPL E2E', () => {
       expect(screen).toContain('API Usage Billing')
     })
   })
-
-  // ─── Text Responses and Prompt Submission ─────────────────
 
   describe('Text Responses and Prompt Submission', () => {
     test('renders text responses and returns to the prompt', async () => {
@@ -97,8 +93,6 @@ describe('REPL E2E', () => {
     })
   })
 
-  // ─── Multiple Turns ──────────────────────────────────────
-
   describe('Multiple Turns', () => {
     test('user can submit multiple prompts in one session', async () => {
       server.reset([
@@ -120,8 +114,6 @@ describe('REPL E2E', () => {
       expect(server.getRequestCount()).toBeGreaterThanOrEqual(2)
     })
   })
-
-  // ─── Slash Commands ──────────────────────────────────────
 
   describe('Slash Commands', () => {
     test('/help and /model render their UI', async () => {
@@ -154,8 +146,6 @@ describe('REPL E2E', () => {
       ).toBe(true)
     })
   })
-
-  // ─── Keyboard Interaction ────────────────────────────────
 
   describe('Keyboard Interaction', () => {
     test('Ctrl+C does not crash the REPL', async () => {

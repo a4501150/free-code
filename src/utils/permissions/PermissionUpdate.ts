@@ -42,12 +42,6 @@ export function extractRules(
   })
 }
 
-/**
- * Applies a single permission update to the context and returns the updated context
- * @param context The current permission context
- * @param update The permission update to apply
- * @returns The updated permission context
- */
 export function applyPermissionUpdate(
   context: ToolPermissionContext,
   update: PermissionUpdate,
@@ -70,7 +64,6 @@ export function applyPermissionUpdate(
         `Applying permission update: Adding ${update.rules.length} ${update.behavior} rule(s) to destination '${update.destination}': ${jsonStringify(ruleStrings)}`,
       )
 
-      // Determine which collection to update based on behavior
       const ruleKind =
         update.behavior === 'allow'
           ? 'alwaysAllowRules'
@@ -98,7 +91,6 @@ export function applyPermissionUpdate(
         `Replacing all ${update.behavior} rules for destination '${update.destination}' with ${update.rules.length} rule(s): ${jsonStringify(ruleStrings)}`,
       )
 
-      // Determine which collection to update based on behavior
       const ruleKind =
         update.behavior === 'allow'
           ? 'alwaysAllowRules'
@@ -110,7 +102,7 @@ export function applyPermissionUpdate(
         ...context,
         [ruleKind]: {
           ...context[ruleKind],
-          [update.destination]: ruleStrings, // Replace all rules for this source
+          [update.destination]: ruleStrings,
         },
       }
     }
@@ -140,7 +132,6 @@ export function applyPermissionUpdate(
         `Applying permission update: Removing ${update.rules.length} ${update.behavior} rule(s) from source '${update.destination}': ${jsonStringify(ruleStrings)}`,
       )
 
-      // Determine which collection to update based on behavior
       const ruleKind =
         update.behavior === 'allow'
           ? 'alwaysAllowRules'
@@ -148,7 +139,6 @@ export function applyPermissionUpdate(
             ? 'alwaysDenyRules'
             : 'alwaysAskRules'
 
-      // Filter out the rules to be removed
       const existingRules = context[ruleKind][update.destination] || []
       const rulesToRemove = new Set(ruleStrings)
       const filteredRules = existingRules.filter(
@@ -201,12 +191,6 @@ export function createSessionToolAllowUpdate(
   }
 }
 
-/**
- * Applies multiple permission updates to the context and returns the updated context
- * @param context The current permission context
- * @param updates The permission updates to apply
- * @returns The updated permission context
- */
 export function applyPermissionUpdates(
   context: ToolPermissionContext,
   updates: PermissionUpdate[],
@@ -229,10 +213,6 @@ export function supportsPersistence(
   )
 }
 
-/**
- * Persists a permission update to the appropriate settings source
- * @param update The permission update to persist
- */
 export function persistPermissionUpdate(update: PermissionUpdate): void {
   if (!supportsPersistence(update.destination)) return
 
@@ -263,7 +243,6 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
       const existingDirs =
         existingSettings?.permissions?.additionalDirectories || []
 
-      // Add new directories, avoiding duplicates
       const dirsToAdd = update.directories.filter(
         dir => !existingDirs.includes(dir),
       )
@@ -280,7 +259,6 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
     }
 
     case 'removeRules': {
-      // Handle rule removal
       logForDebugging(
         `Removing ${update.rules.length} ${update.behavior} rule(s) from ${update.destination}`,
       )
@@ -288,7 +266,6 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
       const existingPermissions = existingSettings?.permissions || {}
       const existingRules = existingPermissions[update.behavior] || []
 
-      // Convert rules to normalized strings for comparison
       // Normalize via parse→serialize roundtrip so "Bash(*)" and "Bash" match
       const rulesToRemove = new Set(
         update.rules.map(permissionRuleValueToString),
@@ -316,7 +293,6 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
       const existingDirs =
         existingSettings?.permissions?.additionalDirectories || []
 
-      // Remove specified directories
       const dirsToRemove = new Set(update.directories)
       const filteredDirs = existingDirs.filter(dir => !dirsToRemove.has(dir))
 
@@ -355,28 +331,16 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
   }
 }
 
-/**
- * Persists multiple permission updates to the appropriate settings sources
- * Only persists updates with persistable sources
- * @param updates The permission updates to persist
- */
 export function persistPermissionUpdates(updates: PermissionUpdate[]): void {
   for (const update of updates) {
     persistPermissionUpdate(update)
   }
 }
 
-/**
- * Creates a Read rule suggestion for a directory.
- * @param dirPath The directory path to create a rule for
- * @param destination The destination for the permission rule (defaults to 'session')
- * @returns A PermissionUpdate for a Read rule, or undefined for the root directory
- */
 export function createReadRuleSuggestion(
   dirPath: string,
   destination: PermissionUpdateDestination = 'session',
 ): PermissionUpdate | undefined {
-  // Convert to POSIX format for pattern matching (handles Windows internally)
   const pathForPattern = toPosixPath(dirPath)
 
   // Root directory is too broad to be a reasonable permission target

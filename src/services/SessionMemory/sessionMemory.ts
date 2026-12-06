@@ -85,10 +85,6 @@ function getSessionMemoryRemoteConfig(): Partial<SessionMemoryConfig> {
   }
 }
 
-// ============================================================================
-// Module State
-// ============================================================================
-
 let lastMemoryMessageUuid: string | undefined
 
 function countToolCallsSince(
@@ -272,7 +268,6 @@ const extractSessionMemory = sequential(async function (
   )
 
   // Run session memory extraction using runForkedAgent for prompt caching
-  // runForkedAgent creates an isolated context to prevent mutation of parent state
   // Pass setupContext.readFileState so the forked agent can edit the memory file
   await runForkedAgent({
     promptMessages: [createUserMessage({ content: userPrompt })],

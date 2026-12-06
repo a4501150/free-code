@@ -61,7 +61,6 @@ import { registerElicitationHandler } from './elicitationHandler.js'
 import { getMcpPrefix } from './mcpStringUtils.js'
 import { commandBelongsToServer, excludeStalePluginClients } from './utils.js'
 
-// Constants for reconnection with exponential backoff
 const MAX_RECONNECT_ATTEMPTS = 5
 const INITIAL_BACKOFF_MS = 1000
 const MAX_BACKOFF_MS = 30000
@@ -339,7 +338,6 @@ export function useManageMCPConnections(
                 `${transportType} transport closed/disconnected, attempting automatic reconnection`,
               )
 
-              // Cancel any existing reconnection attempt for this server
               const existingTimer = reconnectTimersRef.current.get(client.name)
               if (existingTimer) {
                 clearTimeout(existingTimer)
@@ -879,7 +877,6 @@ export function useManageMCPConnections(
     _pluginReconnectKey,
   ])
 
-  // Cleanup all timers on unmount
   useEffect(() => {
     const timers = reconnectTimersRef.current
     return () => {
@@ -887,7 +884,6 @@ export function useManageMCPConnections(
         clearTimeout(timer)
       }
       timers.clear()
-      // Flush any pending batched MCP updates before unmount
       if (flushTimerRef.current !== null) {
         clearTimeout(flushTimerRef.current)
         flushTimerRef.current = null

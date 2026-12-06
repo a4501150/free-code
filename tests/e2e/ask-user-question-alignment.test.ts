@@ -131,14 +131,12 @@ describe('AskUserQuestion Alignment', () => {
 
     await session.waitForText('Chat about this', 30_000)
 
-    // Navigate to the "Other" input option and type
     await session.sendSpecialKey('Down')
     await sleep(200)
     await session.sendSpecialKey('Down')
     await sleep(200)
     await session.sendText('I prefer a different approach')
 
-    // Wait for the typed text to render in the Other input
     await session.waitForScreen(
       s => s.includes('I prefer a different approach'),
       {

@@ -423,10 +423,6 @@ export function restoreDangerousPermissions(
  *
  * Returns the (possibly modified) context. Caller is responsible for setting
  * the mode on the returned context.
- *
- * @param fromMode The current permission mode
- * @param toMode The target permission mode
- * @param context The current tool permission context
  */
 export function transitionPermissionMode(
   fromMode: string,

@@ -2,10 +2,6 @@ import { isShiftEnterKeyBindingInstalled } from '../../commands/terminalSetup/te
 import type { Key } from '../../ink.js'
 import { env } from '../../utils/env.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
-/**
- * Helper function to check if vim mode is currently enabled
- * @returns boolean indicating if vim mode is active
- */
 export function isVimModeEnabled(): boolean {
   return (getInitialSettings().editorMode ?? 'normal') === 'vim'
 }
@@ -16,7 +12,6 @@ export function getNewlineInstructions(): string {
     return 'shift + ⏎ for newline'
   }
 
-  // For iTerm2 and VSCode, show Shift+Enter instructions if installed
   if (isShiftEnterKeyBindingInstalled()) {
     return 'shift + ⏎ for newline'
   }

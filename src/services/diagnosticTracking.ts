@@ -328,13 +328,6 @@ export class DiagnosticTrackingService {
     }
   }
 
-  /**
-   * Format diagnostics into a human-readable summary string.
-   * This is useful for displaying diagnostics in messages or logs.
-   *
-   * @param files Array of diagnostic files to format
-   * @returns Formatted string representation of the diagnostics
-   */
   static formatDiagnosticsSummary(files: DiagnosticFile[]): string {
     const truncationMarker = '…[truncated]'
     const result = files
@@ -365,9 +358,6 @@ export class DiagnosticTrackingService {
     return result
   }
 
-  /**
-   * Get the severity symbol for a diagnostic
-   */
   static getSeveritySymbol(severity: Diagnostic['severity']): string {
     return (
       {

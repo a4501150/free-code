@@ -1,17 +1,6 @@
-/**
- * Manages plugin installation metadata stored in installed_plugins.json
- *
- * This module separates plugin installation state (global) from enabled/disabled
- * state (per-repository). The installed_plugins.json file tracks:
- * - Which plugins are installed globally
- * - Installation metadata (version, timestamps, paths)
- *
- * The enabled/disabled state remains in .freecode/freecode.json for per-repo control.
- *
- * Rationale: Installation is global (a plugin is either on disk or not), while
- * enabled/disabled state is per-repository (different projects may want different
- * plugins active).
- */
+// installed_plugins.json holds global installation state + metadata (version,
+// timestamps, paths); enabled/disabled stays in .freecode/freecode.json:
+// installation is global (on disk or not), activation is per-repository.
 
 import { join } from 'path'
 import { logForDebugging } from '../debug.js'
@@ -73,15 +62,8 @@ export function getInstalledPluginsV2FilePath(): string {
   return join(getPluginsDirectory(), 'installed_plugins_v2.json')
 }
 
-/**
- * Clear the installed plugins cache
- * Call this when the file is modified to force a reload
- *
- * Note: This also clears the in-memory session state (inMemoryInstalledPlugins).
- * In most cases, this is only called during initialization or testing.
- * For background updates, use updateInstallationPathOnDisk() which preserves
- * the in-memory state.
- */
+// Also clears the in-memory session state, so background updates should use
+// updateInstallationPathOnDisk() instead, which preserves it.
 export function clearInstalledPluginsCache(): void {
   installedPluginsCacheV2 = null
   inMemoryInstalledPlugins = null
@@ -344,13 +326,8 @@ export function removePluginInstallation(
   logForDebugging(`Removed installation for ${pluginId} at scope ${scope}`)
 }
 
-/**
- * Get the in-memory installed plugins (session state).
- * This snapshot is loaded at startup and used for the entire session.
- * It is NOT updated by background operations.
- *
- * @returns V2 format data representing the session's view of installed plugins
- */
+// The startup snapshot; NOT updated by background operations (see
+// inMemoryInstalledPlugins above).
 export function getInMemoryInstalledPlugins(): InstalledPluginsFileV2 {
   if (inMemoryInstalledPlugins === null) {
     inMemoryInstalledPlugins = loadInstalledPluginsV2()
@@ -358,13 +335,8 @@ export function getInMemoryInstalledPlugins(): InstalledPluginsFileV2 {
   return inMemoryInstalledPlugins
 }
 
-/**
- * Load installed plugins directly from disk, bypassing all caches.
- * Used by background updater to check for changes without affecting
- * the running session's view.
- *
- * @returns V2 format data read fresh from disk
- */
+// Bypasses all caches; used by the background updater so disk checks don't
+// disturb the running session's view.
 export function loadInstalledPluginsFromDisk(): InstalledPluginsFileV2 {
   try {
     const rawData = readInstalledPluginsFileRaw()
@@ -387,17 +359,8 @@ export function loadInstalledPluginsFromDisk(): InstalledPluginsFileV2 {
   }
 }
 
-/**
- * Update a plugin's install path on disk only, without modifying in-memory state.
- * Used by background updater to record new version on disk while session
- * continues using the old version.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
- * @param scope - Installation scope
- * @param projectPath - Project path (for project/local scopes)
- * @param newPath - New install path (to new version directory)
- * @param newVersion - New version string
- */
+// Disk only, in-memory state untouched: the background updater records the new
+// version while the session keeps running the old one.
 export function updateInstallationPathOnDisk(
   pluginId: string,
   scope: PersistableScope,
@@ -448,14 +411,8 @@ export function updateInstallationPathOnDisk(
   }
 }
 
-/**
- * Initialize the versioned plugins system.
- * This triggers V1→V2 migration and initializes the in-memory session state.
- *
- * This should be called early during startup in all modes (REPL and headless).
- *
- * @returns Promise that resolves when initialization is complete
- */
+// Triggers V1→V2 migration + session state init. Must be called early during
+// startup in all modes (REPL and headless).
 export async function initializeVersionedPlugins(): Promise<void> {
   migrateToSinglePluginFile()
 
@@ -473,13 +430,8 @@ export async function initializeVersionedPlugins(): Promise<void> {
   )
 }
 
-/**
- * Remove all plugin entries belonging to a specific marketplace from installed_plugins.json.
- *
- * @param marketplaceName - The marketplace name (matched against `@{name}` suffix)
- * @returns orphanedPaths (for markPluginVersionOrphaned) and removedPluginIds
- *   (for deletePluginOptions) from the removed entries
- */
+// Returns orphanedPaths (for markPluginVersionOrphaned) and removedPluginIds
+// (for deletePluginOptions) from the removed entries.
 export function removeAllPluginsForMarketplace(marketplaceName: string): {
   orphanedPaths: string[]
   removedPluginIds: string[]
@@ -526,11 +478,8 @@ export function removeAllPluginsForMarketplace(marketplaceName: string): {
  * "is this plugin installed" almost always mean "installed in a way that's
  * active here" — not "installed anywhere on this machine".
  *
- * - user scope: always relevant (global)
- * - project/local scopes: only if projectPath matches the current project
- *
- * getOriginalCwd() (not getCwd()) because "current project" is where Claude
- * Code was launched from, not wherever the working directory has drifted to.
+ * getOriginalCwd() (not getCwd()) because "current project" is where the CLI
+ * was launched from, not wherever the cwd has drifted to.
  */
 export function isInstallationRelevantToCurrentProject(
   inst: PluginInstallationEntry,
@@ -560,8 +509,6 @@ export function isPluginInstalled(pluginId: string): boolean {
  * A user-scope install means the plugin is available everywhere —
  * there's nothing the user can add. A project/local-scope install means the
  * user might still want to install at user scope to make it global.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
  */
 export function isPluginGloballyInstalled(pluginId: string): boolean {
   const v2Data = loadInstalledPluginsV2()
@@ -708,8 +655,7 @@ export async function migrateFromEnabledPlugins(): Promise<void> {
     for (const pluginId of Object.keys(sourceEnabledPlugins)) {
       if (!pluginId.includes('@')) continue
 
-      // Settings.json is source of truth - always update scope
-      // Use the most specific scope (last one wins: local > project > user)
+      // Most specific scope wins (last iteration: local > project > user)
       const scope = settingSourceToScope(source)
       pluginScopeFromSettings.set(pluginId, {
         scope,

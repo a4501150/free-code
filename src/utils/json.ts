@@ -12,13 +12,9 @@ import { jsonStringify } from './slowOperations.js'
 
 type CachedParse = { ok: true; value: unknown } | { ok: false }
 
-// Memoized inner parse. Uses a discriminated-union wrapper because:
-// 1. memoizeWithLRU requires NonNullable<unknown>, but JSON.parse can return
-//    null (e.g. JSON.parse("null")).
-//    bad string re-parse and re-log every time.
-//    old lodash memoize which wrapped the entire try/catch).
-// Bounded to 50 entries to prevent unbounded memory growth.
-// Note: shouldLogError is intentionally excluded from the cache key.
+// The discriminated-union wrapper exists because memoizeWithLRU requires
+// NonNullable<unknown> while JSON.parse can return null. Cache is bounded to
+// 50 entries; shouldLogError is intentionally excluded from the cache key.
 // Skip caching above this size — the LRU stores the full string as the key,
 // so a 200KB config file would pin ~10MB in #keyList across 50 slots. Large
 // inputs like freecode.json can also change between reads, so the cache may
@@ -96,12 +92,6 @@ export function safeParseJSONC(
   }
 }
 
-/**
- * Modify a jsonc string by adding a new item to an array, preserving comments and formatting.
- * @param content The jsonc string to modify
- * @param newItem The new item to add to the array
- * @returns The modified jsonc string
- */
 /**
  * Bun.JSONL.parseChunk if available, false otherwise.
  * Supports both strings and Buffers, minimizing memory usage and copies.
@@ -361,7 +351,6 @@ export function patchJsoncFile(
   const deepKeys = opts.deepKeys ?? SETTINGS_DEEP_KEYS
   const tabSize = opts.tabSize ?? 2
 
-  // Fresh file: no comments to preserve, emit plain JSON.
   if (!content || content.trim() === '') {
     return jsonStringify(partial, null, tabSize) + '\n'
   }

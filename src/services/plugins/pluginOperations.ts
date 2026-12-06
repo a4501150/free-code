@@ -704,9 +704,6 @@ export async function setPluginEnabledOp(
   }
 }
 
-/**
- * Enable a plugin
- */
 export async function enablePluginOp(
   plugin: string,
   scope?: InstallableScope,
@@ -714,9 +711,6 @@ export async function enablePluginOp(
   return setPluginEnabledOp(plugin, true, scope)
 }
 
-/**
- * Disable a plugin
- */
 export async function disablePluginOp(
   plugin: string,
   scope?: InstallableScope,
@@ -724,9 +718,6 @@ export async function disablePluginOp(
   return setPluginEnabledOp(plugin, false, scope)
 }
 
-/**
- * Disable all enabled plugins
- */
 export async function disableAllPluginsOp(): Promise<PluginOperationResult> {
   const enabledPlugins = getPluginEditableScopes()
 

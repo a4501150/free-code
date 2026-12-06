@@ -7,8 +7,6 @@
  * later auto-fired turn. Also asserts the monitor lifecycle stays on
  * BackgroundTaskList/BackgroundTaskStop (no MonitorList/MonitorStop tools)
  * and that Bash no longer exposes a monitor mode.
- *
- * Modeled on background-task-kill-notification.test.ts.
  */
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'

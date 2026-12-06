@@ -11,9 +11,6 @@
  * Fix: killTask now calls enqueueShellNotification directly so the killed
  * notification reaches the next user-message body. This test exercises the
  * UI path (long-running bash → /tasks dialog → 'x' → next request body).
- *
- * See plan: "Background task UX cleanup (description, kill, scrollable shell
- * detail, live pending tail)" Change 2.
  */
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'

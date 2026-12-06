@@ -21,22 +21,13 @@ import {
 import { jsonParse, jsonStringify } from '../slowOperations.js'
 import { getSystemDirectories } from '../systemDirectories.js'
 import { classifyFetchError, logPluginFetch } from './fetchTelemetry.js'
-/**
- * User configuration values for MCPB
- */
 export type UserConfigValues = Record<
   string,
   string | number | boolean | string[]
 >
 
-/**
- * User configuration schema from DXT manifest
- */
 export type UserConfigSchema = Record<string, McpbUserConfigurationOption>
 
-/**
- * Result of loading an MCPB file (success case)
- */
 export type McpbLoadResult = {
   manifest: McpbManifest
   mcpConfig: McpServerConfig
@@ -44,9 +35,6 @@ export type McpbLoadResult = {
   contentHash: string
 }
 
-/**
- * Result when MCPB needs user configuration
- */
 export type McpbNeedsConfigResult = {
   status: 'needs-config'
   manifest: McpbManifest
@@ -57,9 +45,6 @@ export type McpbNeedsConfigResult = {
   validationErrors: string[]
 }
 
-/**
- * Metadata stored for each cached MCPB
- */
 export type McpbCacheMetadata = {
   source: string
   contentHash: string
@@ -68,42 +53,24 @@ export type McpbCacheMetadata = {
   lastChecked: string
 }
 
-/**
- * Progress callback for download and extraction operations
- */
 export type ProgressCallback = (status: string) => void
 
-/**
- * Check if a source string is an MCPB file reference
- */
 export function isMcpbSource(source: string): boolean {
   return source.endsWith('.mcpb') || source.endsWith('.dxt')
 }
 
-/**
- * Check if a source is a URL
- */
 function isUrl(source: string): boolean {
   return source.startsWith('http://') || source.startsWith('https://')
 }
 
-/**
- * Generate content hash for an MCPB file
- */
 function generateContentHash(data: Uint8Array): string {
   return createHash('sha256').update(data).digest('hex').substring(0, 16)
 }
 
-/**
- * Get cache directory for MCPB files
- */
 function getMcpbCacheDir(pluginPath: string): string {
   return join(pluginPath, '.mcpb-cache')
 }
 
-/**
- * Get metadata file path for cached MCPB
- */
 function getMetadataPath(cacheDir: string, source: string): string {
   const sourceHash = createHash('md5')
     .update(source)
@@ -112,32 +79,20 @@ function getMetadataPath(cacheDir: string, source: string): string {
   return join(cacheDir, `${sourceHash}.metadata.json`)
 }
 
-/**
- * Compose the secureStorage key for a per-server secret bucket.
- * `pluginSecrets` is a flat map — per-server secrets share it with top-level
- * plugin options (pluginOptionsStorage.ts) using a `${pluginId}/${server}`
- * composite key. `/` can't appear in plugin IDs (`name@marketplace`) or
- * server names (MCP identifier constraints), so it's unambiguous. Keeps the
- * SecureStorageData schema unchanged and the single-keychain-entry size
- * budget (~2KB stdin-safe, see INC-3028) shared across all plugin secrets.
- */
+// `pluginSecrets` is a flat map — per-server secrets share it with top-level
+// plugin options (pluginOptionsStorage.ts) via a `${pluginId}/${server}` key;
+// `/` can't appear in plugin IDs or server names (MCP identifier constraints),
+// so it's unambiguous. Keeps the SecureStorageData schema unchanged and the
+// single-keychain-entry size budget (~2KB stdin-safe) shared by all secrets.
 function serverSecretsKey(pluginId: string, serverName: string): string {
   return `${pluginId}/${serverName}`
 }
 
-/**
- * Load user configuration for an MCP server, merging non-sensitive values
- * (from freecode.json) with sensitive values (from secureStorage keychain).
- * secureStorage wins on collision — schema determines destination so
- * collision shouldn't happen, but if a user hand-edits freecode.json we
- * trust the more secure source.
- *
- * Returns null only if NEITHER source has anything — callers skip
- * ${user_config.X} substitution in that case.
- *
- * @param pluginId - Plugin identifier in "plugin@marketplace" format
- * @param serverName - MCP server name from DXT manifest
- */
+// Merges non-sensitive values (freecode.json) with sensitive values
+// (secureStorage); secureStorage wins on collision — schema determines the
+// destination so collision shouldn't happen, but if freecode.json was
+// hand-edited we trust the more secure source. Returns null only if NEITHER
+// source has anything; callers then skip ${user_config.X} substitution.
 export function loadMcpServerUserConfig(
   pluginId: string,
   serverName: string,
@@ -171,25 +126,13 @@ export function loadMcpServerUserConfig(
   }
 }
 
-/**
- * Save user configuration for an MCP server, splitting by `schema[key].sensitive`.
- * Mirrors savePluginOptions (pluginOptionsStorage.ts:90) for top-level options:
- *   - `sensitive: true` → secureStorage (keychain on macOS, .credentials.json 0600 elsewhere)
- *   - everything else   → freecode.json pluginConfigs[pluginId].mcpServers[serverName]
- *
- * Without this split, per-channel `sensitive: true` was a false sense of
- * security — the dialog masked the input but the save went to plaintext
- * freecode.json anyway. H1 #3617646 (Telegram/Discord bot tokens in
- * world-readable .env) surfaced this as the gap to close.
- *
- * Writes are skipped if nothing in that category is present.
- *
- * @param pluginId - Plugin identifier in "plugin@marketplace" format
- * @param serverName - MCP server name from DXT manifest
- * @param config - User configuration values
- * @param schema - The userConfig schema for this server (manifest.user_config
- *   or channels[].userConfig) — drives the sensitive/non-sensitive split
- */
+// Splits by `schema[key].sensitive`, mirroring savePluginOptions in
+// pluginOptionsStorage.ts: `sensitive: true` → secureStorage (keychain on
+// macOS, .credentials.json 0600 elsewhere), everything else → freecode.json
+// pluginConfigs[pluginId].mcpServers[serverName]. Without the split,
+// per-channel `sensitive: true` was a false sense of security — masked
+// dialog, plaintext save anyway (audit finding: bot tokens in a
+// world-readable .env). Writes skip categories with nothing to store.
 export function saveMcpServerUserConfig(
   pluginId: string,
   serverName: string,
@@ -281,16 +224,12 @@ export function saveMcpServerUserConfig(
     // AFTER the secureStorage write succeeded, so the scrub can't leave you
     // with zero copies of the secret.
     //
-    // updateSettingsForSource does mergeWith(diskSettings, ourSettings, ...)
-    // which PRESERVES destination keys absent from source — so simply omitting
-    // sensitive keys doesn't scrub them, the disk copy merges back in. Instead:
-    // set each sensitive key to explicit `undefined` — mergeWith (with the
-    // customizer at settings.ts:349) treats explicit undefined as a delete.
-    // Read and write ONLY the user-scope file's
-    // pluginConfigs[pluginId].mcpServers[serverName] subtree: the merged
-    // all-scope settings would leak other scopes' keys into
-    // ~/.freecode/freecode.json. updateSettingsForSource merges onto the
-    // file's current contents, so a minimal subtree loses nothing else.
+    // updateSettingsForSource's mergeWith PRESERVES destination keys absent
+    // from source, so omitting sensitive keys doesn't scrub them — set each
+    // to explicit `undefined`, which the customizer in settings.ts treats as
+    // a delete. Read and write ONLY the user-scope file's
+    // pluginConfigs[pluginId].mcpServers[serverName] subtree: merged
+    // all-scope settings would leak other scopes' keys into the user file.
     const userSettings = getSettingsForSource('userSettings')
     const existingInSettings =
       userSettings?.pluginConfigs?.[pluginId]?.mcpServers?.[serverName] ?? {}
@@ -305,7 +244,7 @@ export function saveMcpServerUserConfig(
       // include undefined, but updateSettingsForSource's mergeWith customizer
       // needs explicit undefined to delete — cast is deliberate internal
       // plumbing (same rationale as deletePluginOptions in
-      // pluginOptionsStorage.ts:184, see CLAUDE.md's 10% case).
+      // pluginOptionsStorage.ts).
       const scrubbed = Object.fromEntries(
         keysToScrubFromSettings.map(k => [k, undefined]),
       ) as Record<string, undefined>
@@ -343,31 +282,24 @@ export function saveMcpServerUserConfig(
   }
 }
 
-/**
- * Validate user configuration values against DXT user_config schema
- */
 export function validateUserConfig(
   values: UserConfigValues,
   schema: UserConfigSchema,
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = []
 
-  // Check each field in the schema
   for (const [key, fieldSchema] of Object.entries(schema)) {
     const value = values[key]
 
-    // Check required fields
     if (fieldSchema.required && (value === undefined || value === '')) {
       errors.push(`${fieldSchema.title || key} is required but not provided`)
       continue
     }
 
-    // Skip validation for optional fields that aren't provided
     if (value === undefined || value === '') {
       continue
     }
 
-    // Type validation
     if (fieldSchema.type === 'string') {
       if (Array.isArray(value)) {
         // String arrays are allowed if multiple: true
@@ -392,7 +324,6 @@ export function validateUserConfig(
       errors.push(`${fieldSchema.title || key} must be a path string`)
     }
 
-    // Number range validation
     if (fieldSchema.type === 'number' && typeof value === 'number') {
       const minVal = fieldSchema.min as number | null | undefined
       const maxVal = fieldSchema.max as number | null | undefined
@@ -412,9 +343,6 @@ export function validateUserConfig(
   return { valid: errors.length === 0, errors }
 }
 
-/**
- * Generate MCP server configuration from DXT manifest
- */
 async function generateMcpConfig(
   manifest: McpbManifest,
   extractedPath: string,
@@ -439,9 +367,6 @@ async function generateMcpConfig(
   return mcpConfig as McpServerConfig
 }
 
-/**
- * Load cache metadata for an MCPB source
- */
 async function loadCacheMetadata(
   cacheDir: string,
   source: string,
@@ -464,9 +389,6 @@ async function loadCacheMetadata(
   }
 }
 
-/**
- * Save cache metadata for an MCPB source
- */
 async function saveCacheMetadata(
   cacheDir: string,
   source: string,
@@ -478,9 +400,6 @@ async function saveCacheMetadata(
   await writeFile(metadataPath, jsonStringify(metadata, null, 2), 'utf-8')
 }
 
-/**
- * Download MCPB file from URL
- */
 async function downloadMcpb(
   url: string,
   destPath: string,
@@ -515,7 +434,6 @@ async function downloadMcpb(
     logPluginFetch('mcpb', url, 'success', performance.now() - started)
     fetchTelemetryFired = true
 
-    // Save to disk (binary data)
     await writeFile(destPath, Buffer.from(data))
 
     logForDebugging(`Downloaded ${data.length} bytes to ${destPath}`)
@@ -543,12 +461,8 @@ async function downloadMcpb(
   }
 }
 
-/**
- * Extract MCPB file and write contents to extraction directory.
- *
- * @param modes - name→mode map from `parseZipModes`. MCPB bundles can ship
- *   native MCP server binaries, so preserving the exec bit matters here.
- */
+// `modes` is the name→mode map from `parseZipModes`; MCPB bundles can ship
+// native binaries, so the exec bit must survive extraction.
 async function extractMcpbContents(
   unzipped: Record<string, Uint8Array>,
   extractPath: string,
@@ -559,7 +473,6 @@ async function extractMcpbContents(
     onProgress('Extracting files...')
   }
 
-  // Create extraction directory
   await getFsImplementation().mkdir(extractPath)
 
   // Write all files. Filter directory entries from the count so progress
@@ -577,12 +490,10 @@ async function extractMcpbContents(
     const fullPath = join(extractPath, filePath)
     const dir = dirname(fullPath)
 
-    // Ensure directory exists (recursive handles already-existing)
     if (dir !== extractPath) {
       await getFsImplementation().mkdir(dir)
     }
 
-    // Determine if text or binary
     const isTextFile =
       filePath.endsWith('.json') ||
       filePath.endsWith('.js') ||
@@ -602,7 +513,7 @@ async function extractMcpbContents(
     const mode = modes[filePath]
     if (mode && mode & 0o111) {
       // Swallow EPERM/ENOTSUP (NFS root_squash, some FUSE mounts) — losing +x
-      // is the pre-PR behavior and better than aborting mid-extraction.
+      // is acceptable and better than aborting mid-extraction.
       await chmod(fullPath, mode & 0o777).catch(() => {})
     }
 
@@ -618,9 +529,6 @@ async function extractMcpbContents(
   }
 }
 
-/**
- * Check if an MCPB source has changed and needs re-extraction
- */
 export async function checkMcpbChanged(
   source: string,
   pluginPath: string,
@@ -630,11 +538,9 @@ export async function checkMcpbChanged(
   const metadata = await loadCacheMetadata(cacheDir, source)
 
   if (!metadata) {
-    // No cache metadata, needs loading
     return true
   }
 
-  // Check if extraction directory still exists
   try {
     await fs.stat(metadata.extractedPath)
   } catch (error) {
@@ -650,7 +556,7 @@ export async function checkMcpbChanged(
     return true
   }
 
-  // For local files, check mtime
+  // Local files: compare mtime
   if (!isUrl(source)) {
     const localPath = join(pluginPath, source)
     let stats
@@ -687,16 +593,7 @@ export async function checkMcpbChanged(
   return false
 }
 
-/**
- * Load and extract an MCPB file, with caching and user configuration support
- *
- * @param source - MCPB file path or URL
- * @param pluginPath - Plugin directory path
- * @param pluginId - Plugin identifier in "plugin@marketplace" format (for config storage)
- * @param onProgress - Progress callback
- * @param providedUserConfig - User configuration values (for initial setup or reconfiguration)
- * @returns Success with MCP config, or needs-config status with schema
- */
+// Returns success with MCP config, or needs-config status with schema.
 export async function loadMcpbFile(
   source: string,
   pluginPath: string,
@@ -711,14 +608,12 @@ export async function loadMcpbFile(
 
   logForDebugging(`Loading MCPB from source: ${source}`)
 
-  // Check cache first
   const metadata = await loadCacheMetadata(cacheDir, source)
   if (metadata && !(await checkMcpbChanged(source, pluginPath))) {
     logForDebugging(
       `Using cached MCPB from ${metadata.extractedPath} (hash: ${metadata.contentHash})`,
     )
 
-    // Load manifest from cache
     const manifestPath = join(metadata.extractedPath, 'manifest.json')
     let manifestContent: string
     try {
@@ -735,19 +630,14 @@ export async function loadMcpbFile(
     const manifestData = new TextEncoder().encode(manifestContent)
     const manifest = await parseAndValidateManifestFromBytes(manifestData)
 
-    // Check for user_config requirement
     if (manifest.user_config && Object.keys(manifest.user_config).length > 0) {
-      // Server name from DXT manifest
       const serverName = manifest.name
 
-      // Try to load existing config from freecode.json or use provided config
       const savedConfig = loadMcpServerUserConfig(pluginId, serverName)
       const userConfig = providedUserConfig || savedConfig || {}
 
-      // Validate we have all required fields
       const validation = validateUserConfig(userConfig, manifest.user_config)
 
-      // Return needs-config if: forced (reconfiguration) OR validation failed
       if (forceConfigDialog || !validation.valid) {
         return {
           status: 'needs-config',
@@ -760,7 +650,6 @@ export async function loadMcpbFile(
         }
       }
 
-      // Save config if it was provided (first time or reconfiguration)
       if (providedUserConfig) {
         saveMcpServerUserConfig(
           pluginId,
@@ -770,7 +659,6 @@ export async function loadMcpbFile(
         )
       }
 
-      // Generate MCP config WITH user config
       const mcpConfig = await generateMcpConfig(
         manifest,
         metadata.extractedPath,
@@ -785,7 +673,6 @@ export async function loadMcpbFile(
       }
     }
 
-    // No user_config required - generate config without it
     const mcpConfig = await generateMcpConfig(manifest, metadata.extractedPath)
 
     return {
@@ -796,12 +683,10 @@ export async function loadMcpbFile(
     }
   }
 
-  // Not cached or changed - need to download/load and extract
   let mcpbData: Uint8Array
   let mcpbFilePath: string
 
   if (isUrl(source)) {
-    // Download from URL
     const sourceHash = createHash('md5')
       .update(source)
       .digest('hex')
@@ -809,7 +694,6 @@ export async function loadMcpbFile(
     mcpbFilePath = join(cacheDir, `${sourceHash}.mcpb`)
     mcpbData = await downloadMcpb(source, mcpbFilePath, onProgress)
   } else {
-    // Load from local path
     const localPath = join(pluginPath, source)
 
     if (onProgress) {
@@ -829,11 +713,9 @@ export async function loadMcpbFile(
     }
   }
 
-  // Generate content hash
   const contentHash = generateContentHash(mcpbData)
   logForDebugging(`MCPB content hash: ${contentHash}`)
 
-  // Extract ZIP
   if (onProgress) {
     onProgress('Extracting MCPB archive...')
   }
@@ -843,7 +725,6 @@ export async function loadMcpbFile(
   // native MCP server binaries keep their exec bit after extraction.
   const modes = parseZipModes(mcpbData)
 
-  // Check for manifest.json
   const manifestData = unzipped['manifest.json']
   if (!manifestData) {
     const error = new Error('No manifest.json found in MCPB file')
@@ -851,13 +732,11 @@ export async function loadMcpbFile(
     throw error
   }
 
-  // Parse and validate manifest
   const manifest = await parseAndValidateManifestFromBytes(manifestData)
   logForDebugging(
     `MCPB manifest: ${manifest.name} v${manifest.version} by ${manifest.author.name}`,
   )
 
-  // Check if manifest has server config
   if (!manifest.server) {
     const error = new Error(
       `MCPB manifest for "${manifest.name}" does not define a server configuration`,
@@ -866,20 +745,16 @@ export async function loadMcpbFile(
     throw error
   }
 
-  // Extract to cache directory
   const extractPath = join(cacheDir, contentHash)
   await extractMcpbContents(unzipped, extractPath, modes, onProgress)
 
   // Check for user_config requirement
   if (manifest.user_config && Object.keys(manifest.user_config).length > 0) {
-    // Server name from DXT manifest
     const serverName = manifest.name
 
-    // Try to load existing config from freecode.json or use provided config
     const savedConfig = loadMcpServerUserConfig(pluginId, serverName)
     const userConfig = providedUserConfig || savedConfig || {}
 
-    // Validate we have all required fields
     const validation = validateUserConfig(userConfig, manifest.user_config)
 
     if (!validation.valid) {
@@ -893,7 +768,6 @@ export async function loadMcpbFile(
       }
       await saveCacheMetadata(cacheDir, source, newMetadata)
 
-      // Return "needs configuration" status
       return {
         status: 'needs-config',
         manifest,
@@ -905,7 +779,6 @@ export async function loadMcpbFile(
       }
     }
 
-    // Save config if it was provided (first time or reconfiguration)
     if (providedUserConfig) {
       saveMcpServerUserConfig(
         pluginId,
@@ -915,14 +788,12 @@ export async function loadMcpbFile(
       )
     }
 
-    // Generate MCP config WITH user config
     if (onProgress) {
       onProgress('Generating MCP server configuration...')
     }
 
     const mcpConfig = await generateMcpConfig(manifest, extractPath, userConfig)
 
-    // Save cache metadata
     const newMetadata: McpbCacheMetadata = {
       source,
       contentHash,
@@ -940,14 +811,12 @@ export async function loadMcpbFile(
     }
   }
 
-  // No user_config required - generate config without it
   if (onProgress) {
     onProgress('Generating MCP server configuration...')
   }
 
   const mcpConfig = await generateMcpConfig(manifest, extractPath)
 
-  // Save cache metadata
   const newMetadata: McpbCacheMetadata = {
     source,
     contentHash,

@@ -76,7 +76,6 @@ describe('Auto Mode Classifier Deny E2E', () => {
       // mode-name banner ("⏵⏵ auto mode on …"), so the default readyText
       // never matches.
       readyText: 'shift+tab to cycle',
-      // Mark this session as auto mode.
       settings: {
         autoMode: { enabled: true },
         permissions: {

@@ -33,7 +33,6 @@ export function decreset(mode: number): string {
   return csi(`?${mode}l`)
 }
 
-// Pre-generated sequences for common modes
 export const BSU = decset(DEC.SYNCHRONIZED_UPDATE)
 export const ESU = decreset(DEC.SYNCHRONIZED_UPDATE)
 export const EBP = decset(DEC.BRACKETED_PASTE)

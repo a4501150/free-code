@@ -266,7 +266,6 @@ export function registerLoremIpsumSkill(): void {
 
       const loremText = generateLoremIpsum(cappedTokens)
 
-      // Just dump the lorem ipsum text into the conversation
       return [
         {
           type: 'text',

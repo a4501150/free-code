@@ -51,11 +51,9 @@ export function useTaskPanelCompletedHold(): boolean {
  * so the log-update shift fast path scrolls instead of repainting
  * (tests/e2e/thinking-swap-repaint.test.ts guards this).
  *
- * Item updates reconcile in place (TaskList keys rows by task.id), and
- * because the spinner now stays mounted for the whole busy stretch
- * the block is only ever removed and re-inserted as a whole at
- * genuine turn boundaries — which is what justified extracting this panel
- * out of SpinnerWithVerb before, and no longer does.
+ * Item updates reconcile in place (TaskList keys rows by task.id), and the
+ * block is only ever removed and re-inserted as a whole at genuine turn
+ * boundaries.
  */
 export function TaskPanelRows({ tasks }: { tasks: Task[] }): React.ReactNode {
   return (

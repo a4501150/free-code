@@ -25,7 +25,6 @@ export function expandEnvVarsInString(value: string): {
       return defaultValue
     }
 
-    // Track missing variable for error reporting
     missingVars.push(varName)
     // Return original if not found (allows debugging but will be reported as error)
     return match

@@ -35,7 +35,6 @@ describe('Edge Cases', () => {
         'Test with "double quotes" and backslashes',
       )
 
-      // Verify the prompt was sent correctly to the API
       const log = server.getRequestLog()
       expect(log.length).toBe(1)
 
@@ -67,7 +66,6 @@ describe('Edge Cases', () => {
 
       session = await startSession()
 
-      // 1 tool use = 1 permission approval
       await session.submitAndApprove('Large input test', 30_000)
 
       expect(server.getRequestCount()).toBeGreaterThanOrEqual(2)
@@ -86,7 +84,6 @@ describe('Edge Cases', () => {
 
       session = await startSession()
 
-      // 1 tool use = 1 permission approval
       await session.submitAndApprove('Large output test', 30_000)
 
       expect(server.getRequestCount()).toBeGreaterThanOrEqual(2)
@@ -181,7 +178,6 @@ describe('Edge Cases', () => {
 
         session = await startSession()
 
-        // Submit a prompt to trigger the agent loop
         await session.sendLine('Run echo command')
         await sleep(300)
 
@@ -194,13 +190,10 @@ describe('Edge Cases', () => {
         // Under the bug, this would time out because the dialog is suppressed.
         await session.waitForText('Do you want to proceed', 15_000)
 
-        // Approve the permission
         await session.sendSpecialKey('Enter')
 
-        // Wait for completion
         await session.waitForPrompt()
 
-        // The agent should have completed — verify API got 2 requests
         expect(server.getRequestCount()).toBeGreaterThanOrEqual(2)
       },
       30_000,
@@ -221,7 +214,6 @@ describe('Edge Cases', () => {
 
         session = await startSession()
 
-        // Submit prompt to trigger agent loop
         await session.sendLine('Run a command')
         await sleep(300)
 
@@ -229,20 +221,15 @@ describe('Edge Cases', () => {
         await session.sendText('draft')
         await sleep(200)
 
-        // Permission dialog should appear (regardless of typed text)
         await session.waitForText('Do you want to proceed', 15_000)
 
-        // Approve the permission
         await session.sendSpecialKey('Enter')
 
-        // Wait for idle — agent should complete the full round trip
         await session.waitForPrompt()
 
-        // Verify the tool ran and the follow-up response was sent
         const log = server.getRequestLog()
         expect(log.length).toBeGreaterThanOrEqual(2)
 
-        // Verify the final response appears on screen
         const screen = await session.capturePaneWithHistory()
         expect(screen).toContain('Done after approval')
       },
@@ -269,7 +256,6 @@ describe('Edge Cases', () => {
 
       session = await startSession()
 
-      // No tool use — just text blocks, no permission needed
       const screen = await session.submitAndWaitForResponse('Multiple blocks')
 
       expect(

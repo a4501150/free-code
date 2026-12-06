@@ -55,13 +55,6 @@ const VCS_MARKERS: Array<[string, string]> = [
   ['.sl', 'sapling'],
 ]
 
-/**
- * Checks if we're currently running inside iTerm2.
- * Uses multiple detection methods:
- * 1. TERM_PROGRAM env var set to "iTerm.app"
- * 2. ITERM_SESSION_ID env var is present
- * 3. env.terminal detection from utils/env.ts
- */
 export const isInITerm2 = memoize((): boolean => {
   const termProgram = process.env.TERM_PROGRAM
   const hasItermSessionId = !!process.env.ITERM_SESSION_ID

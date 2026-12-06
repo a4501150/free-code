@@ -246,8 +246,6 @@ export function getProjectDirsUpToHome(
       }
     }
 
-    // Stop after processing the git root directory - this prevents commands from parent
-    // directories outside the repository from appearing in the project
     if (
       gitRoot &&
       normalizePathForComparison(current) ===
@@ -258,7 +256,6 @@ export function getProjectDirsUpToHome(
 
     const parent = dirname(current)
 
-    // Safety check: if parent is the same as current, we've reached the root
     if (parent === current) {
       break
     }
@@ -269,9 +266,6 @@ export function getProjectDirsUpToHome(
   return dirs
 }
 
-/**
- * Loads markdown files from user and project directories
- */
 export const loadMarkdownFilesForSubdir = memoize(
   async function (
     subdir: ClaudeConfigDirectory,
@@ -381,7 +375,6 @@ export const loadMarkdownFilesForSubdir = memoize(
 
     return deduplicatedFiles
   },
-  // Custom resolver creates cache key from both subdir and cwd parameters
   (subdir: ClaudeConfigDirectory, cwd: string) => `${subdir}:${cwd}`,
 )
 

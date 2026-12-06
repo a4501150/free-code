@@ -50,18 +50,11 @@ import { getFsImplementation } from '../fsOperations.js'
 import { expandTilde } from '../permissions/pathValidation.js'
 import type { MarketplaceSource } from './schemas.js'
 
-/**
- * Check if the plugin zip cache mode is enabled.
- */
 export function isPluginZipCacheEnabled(): boolean {
   return getInitialSettings().pluginZipCacheEnabled === true
 }
 
-/**
- * Get the path to the zip cache directory.
- * Requires the pluginCacheDir setting. Returns undefined if zip cache
- * is not enabled or no cache dir is configured.
- */
+// Requires the pluginCacheDir setting; undefined if zip cache is disabled.
 export function getPluginZipCachePath(): string | undefined {
   if (!isPluginZipCacheEnabled()) {
     return undefined
@@ -70,9 +63,6 @@ export function getPluginZipCachePath(): string | undefined {
   return dir ? expandTilde(dir) : undefined
 }
 
-/**
- * Get the path to known_marketplaces.json in the zip cache.
- */
 export function getZipCacheKnownMarketplacesPath(): string {
   const cachePath = getPluginZipCachePath()
   if (!cachePath) {
@@ -81,9 +71,6 @@ export function getZipCacheKnownMarketplacesPath(): string {
   return join(cachePath, 'known_marketplaces.json')
 }
 
-/**
- * Get the marketplaces directory within the zip cache.
- */
 export function getZipCacheMarketplacesDir(): string {
   const cachePath = getPluginZipCachePath()
   if (!cachePath) {
@@ -92,9 +79,6 @@ export function getZipCacheMarketplacesDir(): string {
   return join(cachePath, 'marketplaces')
 }
 
-/**
- * Get the plugins directory within the zip cache.
- */
 export function getZipCachePluginsDir(): string {
   const cachePath = getPluginZipCachePath()
   if (!cachePath) {
@@ -108,10 +92,6 @@ export function getZipCachePluginsDir(): string {
 let sessionPluginCachePath: string | null = null
 let sessionPluginCachePromise: Promise<string> | null = null
 
-/**
- * Get or create the session plugin cache directory.
- * This is a temp directory on local disk where plugins are extracted for the session.
- */
 export async function getSessionPluginCachePath(): Promise<string> {
   if (sessionPluginCachePath) {
     return sessionPluginCachePath
@@ -129,10 +109,7 @@ export async function getSessionPluginCachePath(): Promise<string> {
   return sessionPluginCachePromise
 }
 
-/**
- * Clean up the session plugin cache directory.
- * Should be called when the session ends.
- */
+// Called when the session ends.
 export async function cleanupSessionPluginCache(): Promise<void> {
   if (!sessionPluginCachePath) {
     return
@@ -172,7 +149,6 @@ export async function atomicWriteToZipCache(
     }
     await rename(tmpPath, targetPath)
   } catch (error) {
-    // Clean up tmp file on failure
     try {
       await rm(tmpPath, { force: true })
     } catch {
@@ -186,15 +162,9 @@ export async function atomicWriteToZipCache(
 // store {os, attrs} so parseZipModes can recover exec bits on extraction.
 type ZipEntry = [Uint8Array, { os: number; attrs: number }]
 
-/**
- * Create a ZIP archive from a directory.
- * Resolves symlinks to actual file contents (replaces symlinks with real data).
- * Stores Unix mode bits in external_attr so extractZipToDirectory can restore
- * +x — otherwise the round-trip (git clone → zip → extract) loses exec bits.
- *
- * @param sourceDir - Directory to zip
- * @returns ZIP file as Uint8Array
- */
+// Symlinks resolve to real contents. Unix mode bits go into external_attr so
+// extractZipToDirectory can restore +x — otherwise the round-trip
+// (git clone → zip → extract) loses exec bits.
 export async function createZipFromDirectory(
   sourceDir: string,
 ): Promise<Uint8Array> {
@@ -235,7 +205,7 @@ async function collectFilesForZip(
   // same JS number, causing subdirs to be silently skipped as "cycles". This
   // broke the round-trip test on Windows CI when sharding shuffled which tests
   // ran first and pushed MFT sequence numbers over the precision cliff.
-  // See also: markdownConfigLoader.ts getFileIdentity, anthropics/claude-code#13893
+  // See also: markdownConfigLoader.ts getFileIdentity.
   try {
     const dirStat = await stat(currentDir, { bigint: true })
     // ReFS (Dev Drive), NFS, some FUSE mounts report dev=0 and ino=0 for
@@ -255,7 +225,6 @@ async function collectFilesForZip(
   }
 
   for (const entry of entries) {
-    // Skip hidden files that are git-related
     if (entry === '.git') {
       continue
     }
@@ -303,12 +272,6 @@ async function collectFilesForZip(
   }
 }
 
-/**
- * Extract a ZIP file to a target directory.
- *
- * @param zipPath - Path to the ZIP file
- * @param targetDir - Directory to extract into
- */
 export async function extractZipToDirectory(
   zipPath: string,
   targetDir: string,
@@ -334,7 +297,7 @@ export async function extractZipToDirectory(
     const mode = modes[relPath]
     if (mode && mode & 0o111) {
       // Swallow EPERM/ENOTSUP (NFS root_squash, some FUSE mounts) — losing +x
-      // is the pre-PR behavior and better than aborting mid-extraction.
+      // is acceptable and better than aborting mid-extraction.
       await chmod(fullPath, mode & 0o777).catch(() => {})
     }
   }
@@ -358,10 +321,7 @@ export async function convertDirectoryToZipInPlace(
   await rm(dirPath, { recursive: true, force: true })
 }
 
-/**
- * Get the relative path for a marketplace JSON file within the zip cache.
- * Format: marketplaces/{marketplace-name}.json
- */
+// Format: marketplaces/{marketplace-name}.json
 export function getMarketplaceJsonRelativePath(
   marketplaceName: string,
 ): string {

@@ -21,7 +21,6 @@ import { jsonStringify } from './slowOperations.js'
 // Detailed profiling mode - same env var as startupProfiler
 const DETAILED_PROFILING = isEnvTruthy(process.env.CLAUDE_CODE_PROFILE_STARTUP)
 
-// Sampling for Statsig logging: 100% ant, 5% external
 // Decision made once at module load - non-sampled users pay no profiling cost
 const STATSIG_SAMPLE_RATE = 0.05
 const STATSIG_LOGGING_SAMPLED = Math.random() < STATSIG_SAMPLE_RATE

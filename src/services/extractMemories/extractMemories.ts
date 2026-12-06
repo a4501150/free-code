@@ -426,8 +426,6 @@ export function initExtractMemories(): void {
       )
       const teamCount = count(memoryPaths, teamMemPaths.isTeamMemPath)
 
-      // Log extraction event with usage from the forked agent
-
       logForDebugging(
         `[extractMemories] writtenPaths=${writtenPaths.length} memoryPaths=${memoryPaths.length} appendSystemMessage defined=${appendSystemMessage != null}`,
       )
@@ -467,12 +465,10 @@ export function initExtractMemories(): void {
     context: REPLHookContext,
     appendSystemMessage?: AppendSystemMessageFn,
   ): Promise<void> {
-    // Only run for the main agent, not subagents
     if (context.toolUseContext.agentId) {
       return
     }
 
-    // Check auto-memory is enabled
     if (!isAutoMemoryEnabled()) {
       return
     }

@@ -44,7 +44,6 @@ export function clearSessionCaches(
   preservedAgentIds: ReadonlySet<string> = new Set(),
 ): void {
   const hasPreserved = preservedAgentIds.size > 0
-  // Clear context caches
   getUserContext.cache.clear?.()
   getSystemContext.cache.clear?.()
   getGitStatus.cache.clear?.()
@@ -52,10 +51,8 @@ export function clearSessionCaches(
   // Clear file suggestion caches (for @ mentions)
   clearFileSuggestionCaches()
 
-  // Clear commands/skills cache
   clearCommandsCache()
 
-  // Clear prompt cache break detection state
   if (!hasPreserved) resetPromptCacheBreakDetection()
 
   // Clear last emitted date so it's re-detected on next turn
@@ -75,22 +72,17 @@ export function clearSessionCaches(
   // 'session_start' on the next getMemoryFiles() call.
   resetGetMemoryFilesCache('session_start')
 
-  // Clear stored image paths cache
   clearStoredImagePaths()
 
-  // Clear repository detection caches
   clearRepositoryCaches()
   // Clear bash command prefix caches (Haiku-extracted prefixes)
   clearCommandPrefixCaches()
-  // Clear dump prompts state
   if (!hasPreserved) clearAllDumpState()
   // Clear invoked skills cache (each entry holds full skill file content)
   clearInvokedSkills(preservedAgentIds)
-  // Clear git dir resolution cache
   clearResolveGitDirCache()
   // Clear dynamic skills (loaded from skill directories)
   clearDynamicSkills()
-  // Clear session environment variables
   clearSessionEnvVars()
   clearAgentDefinitionsCache()
   clearPromptCache()

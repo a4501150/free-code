@@ -46,7 +46,7 @@ export function getLegacyToolNames(canonicalName: string): string[] {
  */
 export function escapeRuleContent(content: string): string {
   return content
-    .replace(/\\/g, '\\\\') // Escape backslashes first
+    .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
     .replace(/\)/g, '\\)')
 }
@@ -67,7 +67,7 @@ export function unescapeRuleContent(content: string): string {
   return content
     .replace(/\\\(/g, '(')
     .replace(/\\\)/g, ')')
-    .replace(/\\\\/g, '\\') // Unescape backslashes last
+    .replace(/\\\\/g, '\\')
 }
 
 /**
@@ -139,14 +139,12 @@ export function permissionRuleValueToString(
 function findFirstUnescapedChar(str: string, char: string): number {
   for (let i = 0; i < str.length; i++) {
     if (str[i] === char) {
-      // Count preceding backslashes
       let backslashCount = 0
       let j = i - 1
       while (j >= 0 && str[j] === '\\') {
         backslashCount++
         j--
       }
-      // If even number of backslashes, the char is unescaped
       if (backslashCount % 2 === 0) {
         return i
       }
@@ -159,14 +157,12 @@ function findFirstUnescapedChar(str: string, char: string): number {
 function findLastUnescapedChar(str: string, char: string): number {
   for (let i = str.length - 1; i >= 0; i--) {
     if (str[i] === char) {
-      // Count preceding backslashes
       let backslashCount = 0
       let j = i - 1
       while (j >= 0 && str[j] === '\\') {
         backslashCount++
         j--
       }
-      // If even number of backslashes, the char is unescaped
       if (backslashCount % 2 === 0) {
         return i
       }

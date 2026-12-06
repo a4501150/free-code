@@ -57,10 +57,7 @@ export const PermissionsSchema = z
   })
   .passthrough()
 
-/**
- * Schema for extra marketplaces defined in repository settings
- * Same as KnownMarketplace but without lastUpdated (which is managed automatically)
- */
+// Same as KnownMarketplace but without lastUpdated (which is managed automatically)
 export const ExtraKnownMarketplaceSchema = z.object({
   source: MarketplaceSourceSchema.describe(
     'Where to fetch the marketplace from',
@@ -79,10 +76,6 @@ export const ExtraKnownMarketplaceSchema = z.object({
     ),
 })
 
-/**
- * Schema for allowed MCP server entry in enterprise allowlist.
- * Supports matching by serverName, serverCommand, or serverUrl (mutually exclusive).
- */
 export const AllowedMcpServerEntrySchema = z
   .object({
     serverName: z
@@ -125,10 +118,6 @@ export const AllowedMcpServerEntrySchema = z
     },
   )
 
-/**
- * Schema for denied MCP server entry in enterprise denylist.
- * Supports matching by serverName, serverCommand, or serverUrl (mutually exclusive).
- */
 export const DeniedMcpServerEntrySchema = z
   .object({
     serverName: z
@@ -172,37 +161,17 @@ export const DeniedMcpServerEntrySchema = z
   )
 
 /**
- * Unified schema for settings files
+ * Unified schema for settings files.
  *
- * ⚠️ BACKWARD COMPATIBILITY NOTICE ⚠️
+ * ⚠️ User-facing on-disk format — changes must be backward compatible:
+ * add optional fields / enum values / widen validation; never remove or
+ * rename fields, never make optional fields required, never narrow types.
+ * Verify with: npm run test:file -- test/utils/settings/backward-compatibility.test.ts
+ * and add a BACKWARD_COMPATIBILITY_CONFIGS entry when adding new fields.
  *
- * This schema defines the structure of user settings files (freecode.json).
- * We support backward-compatible changes! Here's how:
- *
- * ✅ ALLOWED CHANGES:
- * - Adding new optional fields (always use .optional())
- * - Adding new enum values (keeping existing ones)
- * - Adding new properties to objects
- * - Making validation more permissive
- * - Using union types for gradual migration (e.g., z.union([oldType, newType]))
- *
- * ❌ BREAKING CHANGES TO AVOID:
- * - Removing fields (mark as deprecated instead)
- * - Removing enum values
- * - Making optional fields required
- * - Making types more restrictive
- * - Renaming fields without keeping the old name
- *
- * TO ENSURE BACKWARD COMPATIBILITY:
- * 1. Run: npm run test:file -- test/utils/settings/backward-compatibility.test.ts
- * 2. If tests fail, you've introduced a breaking change
- * 3. When adding new fields, add a test to BACKWARD_COMPATIBILITY_CONFIGS
- *
- * The settings system handles backward compatibility automatically:
- * - When updating settings, invalid fields are preserved in the file (see settings.ts lines 233-249)
- * - Type coercion via z.coerce (e.g., env vars convert numbers to strings)
- * - .passthrough() preserves unknown fields in permissions object
- * - Invalid settings are simply not used, but remain in the file to be fixed by the user
+ * Compatibility is handled by: z.coerce type conversion, .passthrough()
+ * preserving unknown fields, and invalid fields being unused but never
+ * rewritten away — they remain in the file for the user to fix.
  */
 
 // ── Provider config schemas ──────────────────────────────────────────
@@ -667,7 +636,7 @@ export type ProviderAuthConfig = z.infer<typeof ProviderAuthSchema>
 // settings.ts imports SettingsSchema from types.ts, but types.ts's module-level
 // evaluation can transitively trigger settings.ts's getSettingsWithErrors()
 // before types.ts finishes exporting. The thunk defers the binding resolution
-// to call time, matching the original lazySchema() behavior.
+// to call time.
 const _settingsSchemaValue = z
   .object({
     $schema: z
@@ -1252,12 +1221,10 @@ const _settingsSchemaValue = z
       .describe(
         'Whether to automatically approve all MCP servers in the project',
       ),
-    // List of approved MCP servers from .mcp.json
     enabledMcpjsonServers: z
       .array(z.string())
       .optional()
       .describe('List of approved MCP servers from .mcp.json'),
-    // List of rejected MCP servers from .mcp.json
     disabledMcpjsonServers: z
       .array(z.string())
       .optional()
@@ -1305,7 +1272,6 @@ const _settingsSchemaValue = z
       .boolean()
       .optional()
       .describe('Disable all hooks and statusLine execution'),
-    // Which shell backs input-box `!` (see docs/design/ps-shell-selection.md §4.2)
     defaultShell: z
       .enum(['bash', 'powershell'])
       .optional()
@@ -1323,7 +1289,6 @@ const _settingsSchemaValue = z
           'If undefined, all URLs are allowed. If empty array, no HTTP hooks are allowed. ' +
           'Arrays merge across settings sources (same semantics as allowedMcpServers).',
       ),
-    // Allowlist of env var names HTTP hooks may interpolate into headers
     httpHookAllowedEnvVars: z
       .array(z.string())
       .optional()
@@ -1341,8 +1306,7 @@ const _settingsSchemaValue = z
           '"compact" truncates values at 80 chars and limits to 6 params. ' +
           '"full" shows all params with values truncated at 200 chars. Defaults to "compact".',
       ),
-    // Status line for custom status line display. Absent = embedded default
-    // script (src/statusline/default-statusline.sh); "off" hides it.
+    // Absent = embedded default script (src/statusline/default-statusline.sh)
     statusLine: z
       .discriminatedUnion('type', [
         z.object({
@@ -1358,7 +1322,6 @@ const _settingsSchemaValue = z
       .describe(
         'Status line display configuration. Omit for the built-in default; {"type":"off"} hides it.',
       ),
-    // Enabled plugins using marketplace-first format
     enabledPlugins: z
       .record(
         z.string(),

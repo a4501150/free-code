@@ -8,10 +8,10 @@ type Options = {
   progressMessage: string
   pluginName: string
   pluginCommand: string
+  //TODO: remove this parameter and its fallback prompt once the plugin marketplace is public.
   /**
    * The prompt to use while the marketplace is private.
-   * External users will get this prompt. Once the marketplace is public,
-   * this parameter and the fallback logic can be removed.
+   * External users will get this prompt.
    */
   getPromptWhileMarketplaceIsPrivate: (
     args: string,

@@ -100,7 +100,7 @@ export const ExitPlanModeTool: Tool<InputSchema, Output> = buildTool({
     return true
   },
   isReadOnly() {
-    return false // Now writes to disk
+    return false // writes the plan to disk
   },
   requiresUserInteraction() {
     return true

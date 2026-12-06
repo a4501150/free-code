@@ -21,30 +21,23 @@ import { countCharInString } from '../../utils/stringUtils.js'
 export function stripEmptyLines(content: string): string {
   const lines = content.split('\n')
 
-  // Find the first non-empty line
   let startIndex = 0
   while (startIndex < lines.length && lines[startIndex]?.trim() === '') {
     startIndex++
   }
 
-  // Find the last non-empty line
   let endIndex = lines.length - 1
   while (endIndex >= 0 && lines[endIndex]?.trim() === '') {
     endIndex--
   }
 
-  // If all lines are empty, return empty string
   if (startIndex > endIndex) {
     return ''
   }
 
-  // Return the slice with non-empty lines
   return lines.slice(startIndex, endIndex + 1).join('\n')
 }
 
-/**
- * Check if content is a base64 encoded image data URL
- */
 export function isImageOutput(content: string): boolean {
   return /^data:image\/[a-z0-9.+_-]+;base64,/i.test(content)
 }
@@ -101,7 +94,7 @@ const MAX_IMAGE_FILE_SIZE = 20 * 1024 * 1024
  * would decode to a corrupt image that either throws here or gets rejected by
  * the API. Caps dimensions too: compressImageBuffer only checks byte size, so
  * a small-but-high-DPI PNG (e.g. matplotlib at dpi=300) sails through at full
- * resolution and poisons many-image requests (CC-304).
+ * resolution and poisons many-image requests.
  *
  * Returns the re-encoded data URI on success, or null if the source didn't
  * parse as a data URI (caller decides whether to flip isImage).

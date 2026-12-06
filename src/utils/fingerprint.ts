@@ -50,12 +50,7 @@ export function computeFingerprint(
   return hash.slice(0, 3)
 }
 
-/**
- * Computes fingerprint from the first user message.
- *
- * @param messages - Array of normalized messages
- * @returns 3-character hex fingerprint
- */
+/** Computes fingerprint from the first user message. */
 export function computeFingerprintFromMessages(
   messages: (UserMessage | AssistantMessage)[],
 ): string {

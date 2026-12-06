@@ -1,6 +1,3 @@
-/**
- * Unit test: bedrock adapter normalizeError.
- */
 import { describe, test, expect } from 'bun:test'
 import { bedrockAdapter } from '../../src/services/api/adapters/bedrock-adapter-impl.js'
 

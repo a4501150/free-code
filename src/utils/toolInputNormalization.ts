@@ -49,14 +49,13 @@ export function normalizeToolInput<T extends Tool>(
 }
 
 // Strips fields that were added by normalizeToolInput before sending to API
-// (e.g., plan field from ExitPlanModeV2 which has an empty input schema)
+// (e.g., plan field from ExitPlanMode which has an empty input schema)
 export function normalizeToolInputForAPI<T extends Tool>(
   tool: T,
   input: z.infer<T['inputSchema']>,
 ): z.infer<T['inputSchema']> {
   switch (tool.name) {
     case EXIT_PLAN_MODE_TOOL_NAME: {
-      // Strip injected fields before sending to API (schema expects empty object)
       if (
         input &&
         typeof input === 'object' &&

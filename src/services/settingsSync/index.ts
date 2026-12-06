@@ -30,9 +30,9 @@ import {
   UserSyncDataSchema,
 } from './types.js'
 
-const SETTINGS_SYNC_TIMEOUT_MS = 10000 // 10 seconds
+const SETTINGS_SYNC_TIMEOUT_MS = 10000
 const DEFAULT_MAX_RETRIES = 3
-const MAX_FILE_SIZE_BYTES = 500 * 1024 // 500 KB per file (matches backend limit)
+const MAX_FILE_SIZE_BYTES = 500 * 1024 // matches backend limit
 
 // Cached so the fire-and-forget at runHeadless entry and the await in
 // installPluginsAndApplyMcpInBackground share one fetch.
@@ -268,7 +268,6 @@ async function buildEntriesFromLocalFiles(
 ): Promise<Record<string, string>> {
   const entries: Record<string, string> = {}
 
-  // Global user settings
   const userSettingsPath = getSettingsFilePathForSource('userSettings')
   if (userSettingsPath) {
     const content = await tryReadFileForSync(userSettingsPath)
@@ -277,7 +276,6 @@ async function buildEntriesFromLocalFiles(
     }
   }
 
-  // Global user memory
   const userMemoryPath = getMemoryPath('User')
   const userMemoryContent = await tryReadFileForSync(userMemoryPath)
   if (userMemoryContent) {
@@ -286,7 +284,6 @@ async function buildEntriesFromLocalFiles(
 
   // Project-specific files (only if we have a project ID from git remote)
   if (projectId) {
-    // Project local settings
     const localSettingsPath = getSettingsFilePathForSource('localSettings')
     if (localSettingsPath) {
       const content = await tryReadFileForSync(localSettingsPath)
@@ -295,7 +292,6 @@ async function buildEntriesFromLocalFiles(
       }
     }
 
-    // Project local memory
     const localMemoryPath = getMemoryPath('Local')
     const localMemoryContent = await tryReadFileForSync(localMemoryPath)
     if (localMemoryContent) {
@@ -354,7 +350,6 @@ async function applyRemoteEntriesToLocal(
     return false
   }
 
-  // Apply global user settings
   const userSettingsContent = entries[SYNC_KEYS.USER_SETTINGS]
   if (userSettingsContent) {
     const userSettingsPath = getSettingsFilePathForSource('userSettings')
@@ -371,7 +366,6 @@ async function applyRemoteEntriesToLocal(
     }
   }
 
-  // Apply global user memory
   const userMemoryContent = entries[SYNC_KEYS.USER_MEMORY]
   if (userMemoryContent) {
     const userMemoryPath = getMemoryPath('User')

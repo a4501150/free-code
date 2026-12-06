@@ -24,12 +24,6 @@ export function isProcessRunning(pid: number): boolean {
   }
 }
 
-/**
- * Gets the ancestor process chain for a given process (up to maxDepth levels)
- * @param pid - The starting process ID
- * @param maxDepth - Maximum number of ancestors to fetch (default: 10)
- * @returns Array of ancestor PIDs from immediate parent to furthest ancestor
- */
 export async function getAncestorPidsAsync(
   pid: string | number,
   maxDepth = 10,
@@ -80,12 +74,6 @@ export async function getAncestorPidsAsync(
     .filter(p => !isNaN(p))
 }
 
-/**
- * Gets the command lines for a process and its ancestors in a single call
- * @param pid - The starting process ID
- * @param maxDepth - Maximum depth to traverse (default: 10)
- * @returns Array of command strings for the process chain
- */
 export async function getAncestorCommandsAsync(
   pid: string | number,
   maxDepth = 10,

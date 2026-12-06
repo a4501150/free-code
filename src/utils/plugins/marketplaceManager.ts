@@ -1,22 +1,13 @@
-/**
- * Marketplace manager for Claude Code plugins
- *
- * This module provides functionality to:
- * - Manage known marketplace sources (URLs, GitHub repos, npm packages, local files)
- * - Cache marketplace manifests locally for offline access
- * - Install plugins from marketplace entries
- * - Track and update marketplace configurations
- *
- * File structure managed by this module:
- * ~/.freecode/
- *   └── plugins/
- *       ├── known_marketplaces.json    # Configuration of all known marketplaces
- *       └── marketplaces/              # Cache directory for marketplace data
- *           ├── my-marketplace.json    # Cached marketplace from URL source
- *           └── github-marketplace/    # Cloned repository for GitHub source
- *               └── .claude-plugin/
- *                   └── marketplace.json
- */
+/* File layout owned by this module:
+   ~/.freecode/
+     └── plugins/
+         ├── known_marketplaces.json    # Configuration of all known marketplaces
+         └── marketplaces/              # Cache directory for marketplace data
+             ├── my-marketplace.json    # Cached marketplace from URL source
+             └── github-marketplace/    # Cloned repository for GitHub source
+                 └── .claude-plugin/
+                     └── marketplace.json
+*/
 
 import axios from 'axios'
 import { writeFile } from 'fs/promises'
@@ -83,18 +74,12 @@ type LoadedPluginMarketplace = {
   cachePath: string
 }
 
-/**
- * Get the path to the known marketplaces configuration file
- * Using a function instead of a constant allows proper mocking in tests
- */
+// Function, not constant, so tests can mock it.
 function getKnownMarketplacesFile(): string {
   return join(getPluginsDirectory(), 'known_marketplaces.json')
 }
 
-/**
- * Get the path to the marketplaces cache directory
- * Using a function instead of a constant allows proper mocking in tests
- */
+// Mockable in tests (see getKnownMarketplacesFile).
 export function getMarketplacesCacheDir(): string {
   return join(getPluginsDirectory(), 'marketplaces')
 }
@@ -191,14 +176,7 @@ export function getMarketplaceDeclaringSource(
   return null
 }
 
-/**
- * Save a marketplace entry to settings (intent layer).
- * Does NOT touch known_marketplaces.json (state layer).
- *
- * @param name - The marketplace name
- * @param entry - The marketplace config
- * @param settingSource - Which settings source to write to (defaults to userSettings)
- */
+// Intent layer only — does NOT touch known_marketplaces.json (state layer).
 export function saveMarketplaceToSettings(
   name: string,
   entry: DeclaredMarketplace,
@@ -213,30 +191,6 @@ export function saveMarketplaceToSettings(
   updateSettingsForSource(settingSource, { extraKnownMarketplaces: current })
 }
 
-/**
- * Load known marketplaces configuration from disk
- *
- * Reads the configuration file at ~/.freecode/plugins/known_marketplaces.json
- * which contains a mapping of marketplace names to their sources and metadata.
- *
- * Example configuration file content:
- * ```json
- * {
- *   "official-marketplace": {
- *     "source": { "source": "url", "url": "https://example.com/marketplace.json" },
- *     "installLocation": "/Users/me/.claude/plugins/marketplaces/official-marketplace.json",
- *     "lastUpdated": "2024-01-15T10:30:00.000Z"
- *   },
- *   "company-plugins": {
- *     "source": { "source": "github", "repo": "mycompany/plugins" },
- *     "installLocation": "/Users/me/.claude/plugins/marketplaces/company-plugins",
- *     "lastUpdated": "2024-01-14T15:45:00.000Z"
- *   }
- * }
- * ```
- *
- * @returns Configuration object mapping marketplace names to their metadata
- */
 export async function loadKnownMarketplacesConfig(): Promise<KnownMarketplacesConfig> {
   const fs = getFsImplementation()
   const configFile = getKnownMarketplacesFile()
@@ -292,14 +246,6 @@ export async function loadKnownMarketplacesConfigSafe(): Promise<KnownMarketplac
   }
 }
 
-/**
- * Save known marketplaces configuration to disk
- *
- * Writes the configuration to ~/.freecode/plugins/known_marketplaces.json,
- * creating the directory structure if it doesn't exist.
- *
- * @param config - The marketplace configuration to save
- */
 export async function saveKnownMarketplacesConfig(
   config: KnownMarketplacesConfig,
 ): Promise<void> {
@@ -323,34 +269,15 @@ export async function saveKnownMarketplacesConfig(
   })
 }
 
-/**
- * Register marketplaces from the read-only seed directories into the primary
- * known_marketplaces.json.
- *
- * The seed's known_marketplaces.json contains installLocation paths pointing
- * into the seed dir itself. Registering those entries into the primary JSON
- * makes them visible to all marketplace readers (getMarketplaceCacheOnly,
- * getPluginByIdCacheOnly, etc.) without any loader changes — they just follow
- * the installLocation wherever it points.
- *
- * Seed entries always win for marketplaces declared in the seed — the seed is
- * admin-managed (baked into the container image). If admin updates the seed
- * in a new image, those changes propagate on next boot. Users opt out of seed
- * plugins via `plugin disable`, not by removing the marketplace.
- *
- * With multiple seed dirs (path-delimiter-separated), first-seed-wins: a
- * marketplace name claimed by an earlier seed is skipped by later seeds.
- *
- * autoUpdate is forced to false since the seed is read-only and git-pull would
- * fail. installLocation is computed from the runtime seedDir, not trusted from
- * the seed's JSON (handles multi-stage Docker mount-path drift).
- *
- * Idempotent: second call with unchanged seed writes nothing.
- *
- * @returns true if any marketplace entries were written/changed (caller should
- *   clear caches so earlier plugin-load passes don't keep stale "marketplace
- *   not found" state)
- */
+// Seed entries are copied into the primary known_marketplaces.json so all
+// marketplace readers see them without loader changes.
+// Seed always wins — it is admin-managed (baked into the container image);
+// users opt out via `plugin disable`, not by removing the marketplace. With
+// multiple seed dirs, first-seed-wins. autoUpdate is forced false (seed is
+// read-only); installLocation is computed from the runtime seedDir, never
+// trusted from the seed's JSON (multi-stage Docker mount-path drift).
+// Idempotent. Returns true if anything was written — caller should clear
+// caches so earlier plugin-load passes don't keep stale "not found" state.
 export async function registerSeedMarketplaces(): Promise<boolean> {
   const seedDirs = getPluginSeedDirs()
   if (seedDirs.length === 0) return false
@@ -434,15 +361,8 @@ async function readSeedKnownMarketplaces(
   }
 }
 
-/**
- * Locate a marketplace in the seed directory by name.
- *
- * Probes the canonical locations under seedDir/marketplaces/ rather than
- * trusting the seed's stored installLocation (which may have a stale absolute
- * path from a different build-time mount point).
- *
- * @returns Readable location, or null if neither format exists/validates
- */
+// Probes canonical locations under seedDir/marketplaces/ rather than trusting
+// the seed's stored installLocation (stale build-time mount paths).
 async function findSeedMarketplaceLocation(
   seedDir: string,
   name: string,
@@ -472,14 +392,9 @@ function seedDirFor(installLocation: string): string | undefined {
   )
 }
 
-/**
- * Git pull operation (exported for testing)
- *
- * Pulls latest changes with a configurable timeout (default 120s, override via pluginGitTimeoutMs setting).
- * Provides helpful error messages for common failure scenarios.
- * If a ref is specified, fetches and checks out that specific branch or tag.
- */
-// Environment variables to prevent git from prompting for credentials
+// Configurable timeout (default 120s, pluginGitTimeoutMs setting); fetches and
+// checks out `ref` when given.
+// Prevents git from prompting for credentials:
 const GIT_NO_PROMPT_ENV = {
   GIT_TERMINAL_PROMPT: '0', // Prevent terminal credential prompts
   GIT_ASKPASS: '', // Disable askpass GUI programs
@@ -549,31 +464,18 @@ export async function gitPull(
   return result
 }
 
-/**
- * Sync submodule working dirs after a successful pull. gitClone() uses
- * --recurse-submodules, but gitPull() didn't — the parent repo's submodule
- * pointer would advance while the working dir stayed at the old commit,
- * making plugin sources in submodules unresolvable after marketplace update.
- * Non-fatal: a failed submodule update logs a warning; most marketplaces
- * don't use submodules at all.
- *
- * Skipped for sparse clones — gitClone's sparse path intentionally omits
- * --recurse-submodules to preserve partial-clone bandwidth savings, and
- * .gitmodules is a root file that cone-mode sparse-checkout always
- * materializes, so the .gitmodules gate alone can't distinguish sparse repos.
- *
- * Perf: git-submodule is a bash script that spawns ~20 subprocesses (~35ms+)
- * even when no submodules exist. .gitmodules is a tracked file — pull
- * materializes it iff the repo has submodules — so gate on its presence to
- * skip the spawn for the common case.
- *
- * --init performs first-contact clone of newly-added submodules, so maintain
- * parity with gitClone's non-sparse path: StrictHostKeyChecking=yes for
- * fail-closed SSH (unknown hosts reject rather than silently populate
- * known_hosts), and --depth 1 for shallow clone (matching --shallow-submodules).
- * --depth only affects not-yet-initialized submodules; existing shallow
- * submodules are unaffected.
- */
+// Without this, a pull advances the submodule pointer while the working dir
+// stays at the old commit and plugin sources in submodules go unresolvable.
+// Non-fatal: failure logs a warning.
+// Skipped for sparse clones (the sparse path intentionally omits submodules
+// and cone mode always materializes .gitmodules, so the gate below can't
+// distinguish sparse repos).
+// Gate on .gitmodules existing: git-submodule is a bash script spawning ~20
+// subprocesses (~35ms+) even with no submodules, and pull only materializes
+// the file when the repo has submodules.
+// --init clones newly-added submodules, so mirror gitClone's flags:
+// StrictHostKeyChecking=yes (fail-closed SSH) and --depth 1 (shallow, like
+// --shallow-submodules; existing shallow submodules unaffected).
 async function gitSubmoduleUpdate(
   cwd: string,
   credentialArgs: string[],
@@ -721,10 +623,6 @@ async function isGitHubSshLikelyConfigured(): Promise<boolean> {
   }
 }
 
-/**
- * Check if a git error indicates authentication failure.
- * Used to provide enhanced error messages for auth failures.
- */
 function isAuthenticationError(stderr: string): boolean {
   return (
     stderr.includes('Authentication failed') ||
@@ -735,32 +633,19 @@ function isAuthenticationError(stderr: string): boolean {
   )
 }
 
-/**
- * Extract the SSH host from a git URL for error messaging.
- * Matches the SSH format user@host:path (e.g., git@github.com:owner/repo.git).
- */
 function extractSshHost(gitUrl: string): string | null {
   const match = gitUrl.match(/^[^@]+@([^:]+):/)
   return match?.[1] ?? null
 }
 
-/**
- * Git clone operation (exported for testing)
- *
- * Clones a git repository with a configurable timeout (default 120s, override via pluginGitTimeoutMs setting)
- * and larger repositories. Provides helpful error messages for common failure scenarios.
- * Optionally checks out a specific branch or tag.
- *
- * Does NOT disable credential helpers — this allows the user's existing auth setup
- * (gh auth, keychain, git-credential-store, etc.) to work natively for private repos.
- * Interactive prompts are still prevented via GIT_TERMINAL_PROMPT=0, GIT_ASKPASS='',
- * stdin: 'ignore', and BatchMode=yes for SSH.
- *
- * Uses StrictHostKeyChecking=yes (not accept-new): unknown SSH hosts fail closed
- * with a clear message rather than being silently trusted on first contact. For
- * the github source type, the preflight check routes unknown-host users to HTTPS
- * automatically; for explicit git@host:… URLs, users see an actionable error.
- */
+// Timeout configurable via pluginGitTimeoutMs; optionally checks out a ref.
+// Does NOT disable credential helpers — the user's existing auth setup (gh
+// auth, keychain, git-credential-store) works natively for private repos;
+// prompts are still prevented via GIT_TERMINAL_PROMPT=0, GIT_ASKPASS='',
+// stdin: 'ignore', and BatchMode=yes.
+// StrictHostKeyChecking=yes (not accept-new): unknown hosts fail closed.
+// github source type: the preflight routes unknown-host users to HTTPS;
+// explicit git@host:… URLs get an actionable error.
 export async function gitClone(
   gitUrl: string,
   targetPath: string,
@@ -943,26 +828,10 @@ export async function gitClone(
   return result
 }
 
-/**
- * Progress callback for marketplace operations.
- *
- * This callback is invoked at various stages during marketplace operations
- * (downloading, git operations, validation, etc.) to provide user feedback.
- *
- * IMPORTANT: Implementations should handle errors internally and not throw exceptions.
- * If a callback throws, it will be caught and logged but won't abort the operation.
- *
- * @param message - Human-readable progress message to display to the user
- */
+// Implementations should handle errors internally: a throwing callback is
+// caught and logged but does not abort the operation.
 export type MarketplaceProgressCallback = (message: string) => void
 
-/**
- * Safely invoke a progress callback, catching and logging any errors.
- * Prevents callback errors from aborting marketplace operations.
- *
- * @param onProgress - The progress callback to invoke
- * @param message - Progress message to pass to the callback
- */
 function safeCallProgress(
   onProgress: MarketplaceProgressCallback | undefined,
   message: string,
@@ -1019,27 +888,8 @@ export async function reconcileSparseCheckout(
   return { code: 0, stderr: '' }
 }
 
-/**
- * Cache a marketplace from a git repository
- *
- * Clones or updates a git repository containing marketplace data.
- * If the repository already exists at cachePath, pulls the latest changes.
- * If pulling fails, removes the directory and re-clones.
- *
- * Example repository structure:
- * ```
- * my-marketplace/
- *   ├── .claude-plugin/
- *   │   └── marketplace.json    # Default location for marketplace manifest
- *   ├── plugins/                # Plugin implementations
- *   └── README.md
- * ```
- *
- * @param gitUrl - The git URL to clone (https or ssh)
- * @param cachePath - Local directory path to clone/update the repository
- * @param ref - Optional git branch or tag to checkout
- * @param onProgress - Optional callback to report progress
- */
+// Pull-first: if the repo exists at cachePath pull, and on pull failure
+// rm + re-clone.
 async function cacheMarketplaceFromGit(
   gitUrl: string,
   cachePath: string,
@@ -1134,12 +984,6 @@ async function cacheMarketplaceFromGit(
   safeCallProgress(onProgress, 'Clone complete, validating marketplace…')
 }
 
-/**
- * Redact header values for safe logging
- *
- * @param headers - Headers to redact
- * @returns Headers with values replaced by '***REDACTED***'
- */
 function redactHeaders(
   headers: Record<string, string>,
 ): Record<string, string> {
@@ -1148,25 +992,11 @@ function redactHeaders(
   )
 }
 
-/**
- * Redact userinfo (username:password) in a URL to avoid logging credentials.
- *
- * Marketplace URLs may embed credentials (e.g. GitHub PATs in
- * `https://user:token@github.com/org/repo`). Debug logs and progress output
- * are written to disk and may be included in bug reports, so credentials must
- * be redacted before logging.
- *
- * Redacts all credentials from http(s) URLs:
- *   https://user:token@github.com/repo → https://***:***@github.com/repo
- *   https://:token@github.com/repo     → https://:***@github.com/repo
- *   https://token@github.com/repo      → https://***@github.com/repo
- *
- * Both username and password are redacted unconditionally on http(s) because
- * it is impossible to distinguish `placeholder:secret` (e.g. x-access-token:ghp_...)
- * from `secret:placeholder` (e.g. ghp_...:x-oauth-basic) by parsing alone.
- * Non-http(s) schemes (ssh://git@...) and non-URL inputs (`owner/repo` shorthand)
- * pass through unchanged.
- */
+// Marketplace URLs may embed credentials (GitHub PATs); logs are written to
+// disk and ship in bug reports. On http(s) both username and password are
+// redacted unconditionally — `placeholder:secret` vs `secret:placeholder`
+// can't be told apart by parsing. Non-http(s) schemes (ssh://git@...) and
+// non-URL inputs (`owner/repo`) pass through.
 function redactUrlCredentials(urlString: string): string {
   try {
     const parsed = new URL(urlString)
@@ -1182,34 +1012,7 @@ function redactUrlCredentials(urlString: string): string {
   return urlString
 }
 
-/**
- * Cache a marketplace from a URL
- *
- * Downloads a marketplace.json file from a URL and saves it locally.
- * Creates the cache directory structure if it doesn't exist.
- *
- * Example marketplace.json structure:
- * ```json
- * {
- *   "name": "my-marketplace",
- *   "owner": { "name": "John Doe", "email": "john@example.com" },
- *   "plugins": [
- *     {
- *       "id": "my-plugin",
- *       "name": "My Plugin",
- *       "source": "./plugins/my-plugin.json",
- *       "category": "productivity",
- *       "description": "A helpful plugin"
- *     }
- *   ]
- * }
- * ```
- *
- * @param url - The URL to download the marketplace.json from
- * @param cachePath - Local file path to save the downloaded marketplace
- * @param customHeaders - Optional custom HTTP headers for authentication
- * @param onProgress - Optional callback to report progress
- */
+// Downloads marketplace.json from a URL and saves it locally.
 async function cacheMarketplaceFromUrl(
   url: string,
   cachePath: string,
@@ -1352,33 +1155,9 @@ async function parseFileWithSchema<T>(
   return result.data!
 }
 
-/**
- * Load and cache a marketplace from its source
- *
- * Handles different source types:
- * - URL: Downloads marketplace.json directly
- * - GitHub: Clones repo and looks for .claude-plugin/marketplace.json
- * - Git: Clones repository from git URL
- * - NPM: Installs the package via npm (cached under plugins/npm-cache) and
- *   reads .claude-plugin/marketplace.json from it
- * - File: Reads from local filesystem
- *
- * After loading, validates the marketplace schema and renames the cache
- * to match the marketplace's actual name from the manifest.
- *
- * Cache structure:
- * ~/.freecode/plugins/marketplaces/
- *   ├── official-marketplace.json     # From URL source
- *   ├── github-marketplace/          # From GitHub/Git source
- *   │   └── .claude-plugin/
- *   │       └── marketplace.json
- *   └── local-marketplace.json       # From file source
- *
- * @param source - The marketplace source to load from
- * @param onProgress - Optional callback to report progress
- * @returns Object containing the validated marketplace and its cache path
- * @throws If marketplace file not found or validation fails
- */
+// After loading, validates the schema and renames the cache to the
+// marketplace's actual name from the manifest (throws on validation
+// failure or missing file).
 async function loadAndCacheMarketplace(
   source: MarketplaceSource,
   onProgress?: MarketplaceProgressCallback,
@@ -1419,7 +1198,6 @@ async function loadAndCacheMarketplace(
 
         let lastError: Error | null = null
 
-        // Quick check if SSH is likely to work
         const sshConfigured = await isGitHubSshLikelyConfigured()
 
         if (sshConfigured) {
@@ -1563,11 +1341,9 @@ async function loadAndCacheMarketplace(
       }
 
       case 'file': {
-        // For local files, resolve paths relative to marketplace root directory
-        // File sources point to .claude-plugin/marketplace.json, so the marketplace
-        // root is two directories up (parent of .claude-plugin/)
-        // Resolve to absolute so error messages show the actual path checked
-        // (legacy known_marketplaces.json entries may have relative paths)
+        // File sources point to .claude-plugin/marketplace.json, so the
+        // marketplace root is two directories up. Resolve absolute so error
+        // messages show the real path (legacy entries may be relative).
         const absPath = resolve(source.path)
         marketplacePath = absPath
         temporaryCachePath = dirname(dirname(absPath))
@@ -1576,9 +1352,8 @@ async function loadAndCacheMarketplace(
       }
 
       case 'directory': {
-        // For directories, look for .claude-plugin/marketplace.json
-        // Resolve to absolute so error messages show the actual path checked
-        // (legacy known_marketplaces.json entries may have relative paths)
+        // Resolve absolute so error messages show the real path (legacy
+        // entries may be relative).
         const absPath = resolve(source.path)
         marketplacePath = join(absPath, '.claude-plugin', 'marketplace.json')
         temporaryCachePath = absPath
@@ -1587,18 +1362,14 @@ async function loadAndCacheMarketplace(
       }
 
       case 'settings': {
-        // Inline manifest from freecode.json — no fetch. Synthesize the
-        // marketplace.json on disk so getMarketplaceCacheOnly reads it
-        // like any other source. The plugins array already passed
-        // PluginMarketplaceEntrySchema validation when settings were parsed;
-        // the post-switch parseFileWithSchema re-validates the full
-        // PluginMarketplaceSchema (catches schema drift between the two).
-        //
-        // Writing to source.name up front means the rename below is a no-op
-        // (temporaryCachePath === finalCachePath). known_marketplaces.json
-        // stores this source object including the plugins array, so
-        // diffMarketplaces detects settings edits via isEqual — no special
-        // dirty-tracking needed.
+        // Inline manifest from freecode.json — synthesize marketplace.json
+        // on disk so getMarketplaceCacheOnly reads it like any other source.
+        // The post-switch parseFileWithSchema re-validates the full schema
+        // (settings parsing already checked PluginMarketplaceEntrySchema;
+        // the second pass catches drift).
+        // Writing to source.name up front makes the rename below a no-op;
+        // known_marketplaces.json stores the plugins array, so
+        // diffMarketplaces spots settings edits via isEqual.
         temporaryCachePath = join(cacheDir, source.name)
         marketplacePath = join(
           temporaryCachePath,
@@ -1703,18 +1474,8 @@ async function loadAndCacheMarketplace(
   }
 }
 
-/**
- * Add a marketplace source to the known marketplaces
- *
- * The marketplace is fetched, validated, and cached locally.
- * The configuration is saved to ~/.freecode/plugins/known_marketplaces.json.
- *
- * @param source - MarketplaceSource object representing the marketplace source.
- *                 Callers should parse user input into MarketplaceSource format
- *                 (see AddMarketplace.parseMarketplaceInput for handling shortcuts like "owner/repo").
- * @param onProgress - Optional callback for progress updates during marketplace installation
- * @throws If source format is invalid or marketplace cannot be loaded
- */
+// Callers parse user input into MarketplaceSource first (see
+// AddMarketplace.parseMarketplaceInput for "owner/repo" shortcuts).
 export async function addMarketplaceSource(
   source: MarketplaceSource,
   onProgress?: MarketplaceProgressCallback,
@@ -1819,17 +1580,8 @@ export async function addMarketplaceSource(
   return { name: marketplace.name, alreadyMaterialized: false, resolvedSource }
 }
 
-/**
- * Remove a marketplace source from known marketplaces
- *
- * Removes the marketplace configuration and cleans up cached files.
- * Deletes both directory caches (for git sources) and file caches (for URL sources).
- * Also cleans up the marketplace from freecode.json (extraKnownMarketplaces) and
- * removes related plugin entries from enabledPlugins.
- *
- * @param name - The marketplace name to remove
- * @throws If marketplace with given name is not found
- */
+// Also cleans up freecode.json (extraKnownMarketplaces) and related
+// enabledPlugins entries. Throws if the name isn't found.
 export async function removeMarketplaceSource(name: string): Promise<void> {
   const config = await loadKnownMarketplacesConfig()
 
@@ -1935,13 +1687,7 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
   logForDebugging(`Removed marketplace source: ${name}`)
 }
 
-/**
- * Read a cached marketplace from disk without updating it
- *
- * @param installLocation - Path to the cached marketplace
- * @returns The marketplace object
- * @throws If marketplace file not found or invalid
- */
+// Reads without updating; throws if missing or invalid.
 async function readCachedMarketplace(
   installLocation: string,
 ): Promise<PluginMarketplace> {
@@ -1995,19 +1741,8 @@ export async function getMarketplaceCacheOnly(
   }
 }
 
-/**
- * Get a specific marketplace by name
- *
- * First attempts to read from cache. Only fetches from source if:
- * - No cached version exists
- * - Cache is invalid/corrupted
- *
- * This avoids unnecessary network/git operations on every access.
- * Use refreshMarketplace() to explicitly update from source.
- *
- * @param name - The marketplace name to fetch
- * @returns The marketplace object or null if not found/failed
- */
+// Cache-first; only fetches when the cache is missing or corrupted.
+// Use refreshMarketplace() to explicitly update from source.
 export const getMarketplace = memoize(
   async (name: string): Promise<PluginMarketplace> => {
     const config = await loadKnownMarketplacesConfig()
@@ -2063,14 +1798,8 @@ export const getMarketplace = memoize(
   },
 )
 
-/**
- * Get plugin by ID from cache only (no network calls).
- * Returns null if marketplace cache is missing or corrupted.
- * Use this for startup paths that should never block on network.
- *
- * @param pluginId - The plugin ID in format "name@marketplace"
- * @returns The plugin entry or null if not found/cache missing
- */
+// Startup-safe: returns null when the marketplace cache is missing or
+// corrupted (pluginId is "name@marketplace").
 export async function getPluginByIdCacheOnly(pluginId: string): Promise<{
   entry: PluginMarketplaceEntry
   marketplaceInstallLocation: string
@@ -2114,15 +1843,6 @@ export async function getPluginByIdCacheOnly(pluginId: string): Promise<{
   }
 }
 
-/**
- * Get plugin by ID from a specific marketplace
- *
- * First tries cache-only lookup. If cache is missing/corrupted,
- * falls back to fetching from source.
- *
- * @param pluginId - The plugin ID in format "name@marketplace"
- * @returns The plugin entry or null if not found
- */
 export async function getPluginById(pluginId: string): Promise<{
   entry: PluginMarketplaceEntry
   marketplaceInstallLocation: string
@@ -2165,20 +1885,8 @@ export async function getPluginById(pluginId: string): Promise<{
   }
 }
 
-/**
- * Refresh all marketplace caches
- *
- * Updates all configured marketplaces from their sources.
- * Continues refreshing even if some marketplaces fail.
- * Updates lastUpdated timestamps for successful refreshes.
- *
- * This is useful for:
- * - Periodic updates to get new plugins
- * - Syncing after network connectivity is restored
- * - Ensuring caches are up-to-date before browsing
- *
- * @returns Promise that resolves when all refresh attempts complete
- */
+// Continues past individual marketplace failures; lastUpdated is bumped only
+// for successful refreshes.
 export async function refreshAllMarketplaces(): Promise<void> {
   const config = await loadKnownMarketplacesConfig()
 
@@ -2225,18 +1933,8 @@ export async function refreshAllMarketplaces(): Promise<void> {
   await saveKnownMarketplacesConfig(config)
 }
 
-/**
- * Refresh a single marketplace cache
- *
- * Updates a specific marketplace from its source by doing an in-place update.
- * For git sources, runs git pull in the existing directory.
- * For URL sources, re-downloads to the existing file.
- * Clears the memoization cache and updates the lastUpdated timestamp.
- *
- * @param name - The name of the marketplace to refresh
- * @param onProgress - Optional callback to report progress
- * @throws If marketplace not found or refresh fails
- */
+// In-place: git pull for git sources, re-download for URL sources. Clears the
+// memoization cache and bumps lastUpdated.
 export async function refreshMarketplace(
   name: string,
   onProgress?: MarketplaceProgressCallback,
@@ -2428,16 +2126,7 @@ export async function refreshMarketplace(
   }
 }
 
-/**
- * Set the autoUpdate flag for a marketplace
- *
- * When autoUpdate is enabled, the marketplace and its installed plugins
- * will be automatically updated on startup.
- *
- * @param name - The name of the marketplace to update
- * @param autoUpdate - Whether to enable auto-update
- * @throws If marketplace not found
- */
+// When enabled, the marketplace and its installed plugins update on startup.
 export async function setMarketplaceAutoUpdate(
   name: string,
   autoUpdate: boolean,

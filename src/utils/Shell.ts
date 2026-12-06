@@ -94,7 +94,6 @@ export async function findSuitableShell(): Promise<string> {
   }
 
   const env_shell = process.env.SHELL
-  // Only consider SHELL if it's bash or zsh
   const isEnvShellSupported =
     env_shell && (env_shell.includes('bash') || env_shell.includes('zsh'))
   const preferBash = env_shell?.includes('bash')
@@ -399,7 +398,6 @@ export async function exec(
       })
     }
 
-    // Attach cleanup to the command result
     // NOTE: readFileSync/unlinkSync are intentional here — these must complete
     // synchronously within the .then() microtask so that callers who
     // `await shellCommand.result` see the updated cwd immediately after.
@@ -487,8 +485,6 @@ export function setCwd(path: string, relativeTo?: string): void {
   setCwdState(physicalPath)
   if (process.env.NODE_ENV !== 'test') {
     try {
-    } catch (_error) {
-      // Ignore logging errors to prevent test failures
-    }
+    } catch (_error) {}
   }
 }

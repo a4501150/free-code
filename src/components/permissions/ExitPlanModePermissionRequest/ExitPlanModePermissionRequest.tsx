@@ -221,7 +221,6 @@ export function ExitPlanModePermissionRequest({
 
   const planFilePath = getPlanFilePath()
 
-  // Get the raw plan to check if it's empty
   const rawPlan = getPlan()
   const isEmpty = !rawPlan || rawPlan.trim() === ''
 
@@ -237,7 +236,6 @@ export function ExitPlanModePermissionRequest({
   // the model already has it in context from writing the plan file).
   const [planEditedLocally, setPlanEditedLocally] = useState(false)
 
-  // Auto-hide save message after 5 seconds
   useEffect(() => {
     if (showSaveMessage) {
       const timer = setTimeout(setShowSaveMessage, 5000, false)
@@ -245,7 +243,6 @@ export function ExitPlanModePermissionRequest({
     }
   }, [showSaveMessage])
 
-  // Handle Ctrl+G to edit plan in $EDITOR, Shift+Tab for auto-accept edits
   const handleKeyDown = (e: KeyboardEvent): void => {
     if (e.ctrl && e.key === 'g') {
       e.preventDefault()
@@ -269,7 +266,6 @@ export function ExitPlanModePermissionRequest({
       return
     }
 
-    // Shift+Tab immediately selects "auto-accept edits"
     if (e.shift && e.key === 'tab') {
       e.preventDefault()
       void handleResponse(
@@ -324,7 +320,6 @@ export function ExitPlanModePermissionRequest({
     }
 
     if (value !== 'no' && !isKeepContextOption) {
-      // Determine the permission mode based on the selected option
       let mode: PermissionMode = 'default'
       if (value === 'yes-bypass-permissions') {
         mode = 'bypassPermissions'
@@ -339,8 +334,6 @@ export function ExitPlanModePermissionRequest({
         mode = 'auto'
         autoModeStateNs.setAutoModeActive(true)
       }
-
-      // Log plan exit event
 
       // Set initial message - REPL will handle context clear and fresh query.
       // Capture the transcript path before context is cleared (session ID will be regenerated)
@@ -425,7 +418,6 @@ export function ExitPlanModePermissionRequest({
       return
     }
 
-    // Handle standard approval options
     const standardModes: Record<string, PermissionMode> = {
       'yes-bypass-permissions': 'bypassPermissions',
       'yes-accept-edits': 'acceptEdits',
@@ -450,7 +442,6 @@ export function ExitPlanModePermissionRequest({
         return
       }
 
-      // Convert pasted images to DomainUserImageBlock[] with resizing
       let imageBlocks: DomainUserImageBlock[] | undefined
       if (hasImages) {
         imageBlocks = await Promise.all(

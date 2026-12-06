@@ -29,8 +29,8 @@ export function formatAgentAsMarkdown(
   // - Newlines: \n -> \\n (so yaml reads it as literal backslash-n, not newline)
   const escapedWhenToUse = whenToUse
     .replace(/\\/g, '\\\\') // Escape backslashes first
-    .replace(/"/g, '\\"') // Escape double quotes
-    .replace(/\n/g, '\\\\n') // Escape newlines as \\n so yaml preserves them as \n
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\\\n')
 
   // Omit tools field entirely when tools is undefined or ['*'] (all tools allowed)
   const isAllTools =
@@ -132,10 +132,7 @@ async function ensureAgentDirectoryExists(
   return dirPath
 }
 
-/**
- * Saves an agent to the filesystem
- * @param checkExists - If true, throws error if file already exists
- */
+/** @param checkExists - throws error if the file already exists */
 export async function saveAgentToFile(
   source: SettingSource | 'built-in',
   agentType: string,

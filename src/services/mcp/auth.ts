@@ -1050,7 +1050,6 @@ export async function performMCPOAuthFlow(
           const errorDescription = parsedUrl.query.error_description as string
           const errorUri = parsedUrl.query.error_uri as string
 
-          // Validate OAuth state to prevent CSRF attacks
           if (!error && state !== oauthState) {
             res.writeHead(400, { 'Content-Type': 'text/html' })
             res.end(
@@ -1063,7 +1062,6 @@ export async function performMCPOAuthFlow(
 
           if (error) {
             res.writeHead(200, { 'Content-Type': 'text/html' })
-            // Sanitize error messages to prevent XSS
             const sanitizedError = xss(String(error))
             const sanitizedErrorDescription = errorDescription
               ? xss(String(errorDescription))
@@ -1149,7 +1147,7 @@ export async function performMCPOAuthFlow(
           cleanup()
           rejectOnce(new Error('Authentication timeout'))
         },
-        5 * 60 * 1000, // 5 minutes
+        5 * 60 * 1000,
         cleanup,
         rejectOnce,
       )
@@ -1229,7 +1227,6 @@ export async function performMCPOAuthFlow(
       if (statusMatch) {
         httpStatus = Number(statusMatch[1])
       }
-      // If client not found, clear the stored client ID and suggest retry
       if (
         error.code === OAuthErrorCode.InvalidClient &&
         error.message.includes('Client not found')
@@ -1535,7 +1532,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       )
     }
 
-    // If token is expired and we don't have a refresh token, return undefined
     if (expiresIn <= 0 && !tokenData.refreshToken) {
       logMCPDebug(this.serverName, `Token expired without refresh token`)
       return undefined
@@ -1815,7 +1811,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       return
     }
 
-    // Validate URL scheme for security
     const urlString = authorizationUrl.toString()
     if (!urlString.startsWith('http://') && !urlString.startsWith('https://')) {
       throw new Error(

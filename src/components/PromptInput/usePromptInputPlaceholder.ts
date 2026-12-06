@@ -24,7 +24,6 @@ export function usePromptInputPlaceholder({
       return
     }
 
-    // Show agent hint when viewing a named agent
     if (viewingAgentName) {
       const displayName =
         viewingAgentName.length > MAX_AGENT_NAME_LENGTH
@@ -39,7 +38,6 @@ export function usePromptInputPlaceholder({
       return 'Press up to edit queued messages'
     }
 
-    // Show example command if user has not submitted yet and suggestions are enabled.
     if (submitCount < 1 && promptSuggestionEnabled) {
       return getExampleCommandFromCache()
     }

@@ -8,8 +8,7 @@ import { logError } from '../../utils/log.js'
 type Result = Notification | Notification[] | null
 
 /**
- * Fires notification(s) once on mount. Encapsulates the
- * once-per-session ref guard that was hand-rolled across 10+ notifs/ hooks.
+ * Fires notification(s) once on mount via a once-per-session ref guard.
  *
  * The compute fn runs exactly once on first effect. Return null to skip,
  * a Notification to fire one, or an array to fire several. Sync or async.

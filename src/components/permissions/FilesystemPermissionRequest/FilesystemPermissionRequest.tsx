@@ -39,7 +39,6 @@ export function FilesystemPermissionRequest({
   // Use simple singular form - the actual operation details are shown in content
   const title = `${userFacingReadOrEdit} file`
 
-  // Simple pass-through parser since we don't need to transform the input
   const parseInput = (input: unknown): ToolInput => input as ToolInput
 
   if (!path) {

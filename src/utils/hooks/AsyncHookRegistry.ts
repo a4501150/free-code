@@ -47,7 +47,7 @@ export function registerPendingAsyncHook({
   toolName?: string
   pluginId?: string
 }): void {
-  const timeout = asyncResponse.asyncTimeout || 15000 // Default 15s
+  const timeout = asyncResponse.asyncTimeout || 15000
   logForDebugging(
     `Hooks: Registering async hook ${processId} (${hookName}) with timeout ${timeout}ms`,
   )

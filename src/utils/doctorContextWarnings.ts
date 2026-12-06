@@ -16,7 +16,6 @@ import {
 } from './statusNoticeHelpers.js'
 import { plural } from './stringUtils.js'
 
-// Thresholds (matching status notices and existing patterns)
 const MCP_TOOLS_THRESHOLD = 25_000
 
 export type ContextWarning = {
@@ -66,9 +65,6 @@ async function checkClaudeMdFiles(): Promise<ContextWarning | null> {
   }
 }
 
-/**
- * Check agent descriptions token count
- */
 async function checkAgentDescriptions(
   agentInfo: AgentDefinitionsResult | null,
 ): Promise<ContextWarning | null> {
@@ -111,9 +107,6 @@ async function checkAgentDescriptions(
   }
 }
 
-/**
- * Check MCP tools token count
- */
 async function checkMcpTools(
   tools: Tool[],
   getToolPermissionContext: () => Promise<ToolPermissionContext>,

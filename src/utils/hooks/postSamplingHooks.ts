@@ -52,7 +52,6 @@ export async function executePostSamplingHooks(
     try {
       await hook(context)
     } catch (error) {
-      // Log but don't fail on hook errors
       logError(toError(error))
     }
   }

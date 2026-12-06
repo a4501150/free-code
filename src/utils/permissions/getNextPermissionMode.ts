@@ -12,7 +12,7 @@ import {
 // verifyAutoModeGateAccess) and the live isAutoModeGateEnabled() — these can
 // diverge if the circuit breaker or settings change mid-session. The
 // live check prevents transitionPermissionMode from throwing
-// (permissionSetup.ts:~559), which would silently crash the shift+tab handler
+// (permissionSetup.ts), which would silently crash the shift+tab handler
 // and leave the user stuck at the current mode.
 function canCycleToAuto(ctx: ToolPermissionContext): boolean {
   const gateEnabled = isAutoModeGateEnabled()
@@ -73,8 +73,6 @@ export function getNextPermissionMode(
  * Computes the next permission mode and prepares the context for it.
  * Handles any context cleanup needed for the target mode (e.g., stripping
  * dangerous permissions when entering auto mode).
- *
- * @returns The next mode and the context to use (with dangerous permissions stripped if needed)
  */
 export function cyclePermissionMode(
   toolPermissionContext: ToolPermissionContext,

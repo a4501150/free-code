@@ -1,12 +1,5 @@
-/**
- * Plugin install counts data layer
- *
- * This module fetches and caches plugin install counts from the official
- * Claude plugins statistics repository. The cache is refreshed if older
- * than 24 hours.
- *
- * Cache location: ~/.freecode/plugins/install-counts-cache.json
- */
+// Fetches plugin install counts from the official Claude plugins statistics
+// repository; disk cache refreshed when older than 24h.
 
 import axios from 'axios'
 import { randomBytes } from 'crypto'
@@ -126,10 +119,7 @@ async function loadInstallCountsCache(): Promise<InstallCountsCache | null> {
   }
 }
 
-/**
- * Save the install counts cache to disk atomically.
- * Uses a temp file + rename pattern to prevent corruption.
- */
+// Temp file + rename so a crash mid-write can't corrupt the cache.
 async function saveInstallCountsCache(
   cache: InstallCountsCache,
 ): Promise<void> {
@@ -190,13 +180,8 @@ async function fetchInstallCountsFromGitHub(): Promise<
   }
 }
 
-/**
- * Get plugin install counts as a Map.
- * Uses cached data if available and less than 24 hours old.
- * Returns null on errors so UI can hide counts rather than show misleading zeros.
- *
- * @returns Map of plugin ID (name@marketplace) to install count, or null if unavailable
- */
+// null on errors so the UI hides counts rather than showing misleading zeros.
+// Keys are plugin IDs (name@marketplace).
 export async function getInstallCounts(): Promise<Map<string, number> | null> {
   const cache = await loadInstallCountsCache()
   if (cache) {
@@ -231,15 +216,7 @@ export async function getInstallCounts(): Promise<Map<string, number> | null> {
   }
 }
 
-/**
- * Format an install count for display.
- *
- * @param count - The raw install count
- * @returns Formatted string:
- *   - <1000: raw number (e.g., "42")
- *   - >=1000: K suffix with 1 decimal (e.g., "1.2K", "36.2K")
- *   - >=1000000: M suffix with 1 decimal (e.g., "1.2M")
- */
+// Display format: raw <1000, else 1-decimal K/M suffix ("1.2K", "1.2M").
 export function formatInstallCount(count: number): string {
   if (count < 1000) {
     return String(count)

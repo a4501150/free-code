@@ -13,7 +13,6 @@ type SystemPromptSection = {
 }
 
 /**
- * Create a memoized system prompt section.
  * Computed once, cached until /clear or /compact. Every section must be
  * byte-stable for the session's lifetime; mid-session-dynamic content rides
  * attachments instead (src/utils/attachments.ts).
@@ -42,11 +41,8 @@ export async function resolveSystemPromptSections(
   )
 }
 
-/**
- * Clear all system prompt section state. Called on /clear and /compact.
- * Also resets beta header latches so a fresh conversation gets fresh
- * evaluation of AFK/fast-mode/cache-editing headers.
- */
+// Also resets beta header latches so a fresh conversation gets fresh
+// evaluation of AFK/fast-mode/cache-editing headers.
 export function clearSystemPromptSections(): void {
   clearSystemPromptSectionState()
   clearBetaHeaderLatches()

@@ -297,7 +297,6 @@ export function groupHooksByEventAndMatcher(
     }
   })
 
-  // Include registered hooks (e.g., plugin hooks)
   const registeredHooks = getRegisteredHooks()
   if (registeredHooks) {
     for (const [event, matchers] of Object.entries(registeredHooks)) {

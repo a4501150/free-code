@@ -529,7 +529,7 @@ export function popAllEditable(
   const cursorOffset = queuedTexts.join('\n').length + 1 + currentCursorOffset
 
   const images: PastedContent[] = []
-  let nextImageId = Date.now() // Use timestamp as base for unique IDs
+  let nextImageId = Date.now()
   for (const cmd of editable) {
     // handlePromptSubmit queues images in pastedContents (value is a string).
     // Preserve the original PastedContent id so imageStore lookups still work.

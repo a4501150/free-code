@@ -115,12 +115,10 @@ export const loadPluginHooks = memoize(async (): Promise<void> => {
     }
   }
 
-  // Clear-then-register as an atomic pair. A clear elsewhere (e.g. from
-  // clearAllCaches()) would leave plugin hooks wiped until someone happened
-  // to call loadPluginHooks() again: SessionStart awaits it, Stop does not,
-  // so plugin Stop hooks silently never fired after any plugin management
-  // operation. Doing the clear here makes the swap atomic — old hooks stay
-  // valid until this point, new hooks take over.
+  // Clear-then-register as an atomic pair: a clear elsewhere (e.g.
+  // clearAllCaches()) left plugin hooks wiped until someone called
+  // loadPluginHooks() again — SessionStart awaits it, Stop does not, so plugin
+  // Stop hooks silently never fired after plugin management operations.
   clearRegisteredPluginHooks()
   registerHookCallbacks(allPluginHooks)
 
@@ -134,22 +132,14 @@ export const loadPluginHooks = memoize(async (): Promise<void> => {
 })
 
 export function clearPluginHookCache(): void {
-  // Only invalidate the memoize — do NOT wipe STATE.registeredHooks here.
-  // The clear lives inside loadPluginHooks() as an atomic clear-then-register,
-  // so old hooks stay valid until the fresh load swaps them out.
+  // Only invalidate the memoize — the clear lives inside loadPluginHooks()'s
+  // atomic pair.
   loadPluginHooks.cache?.clear?.()
 }
 
-/**
- * Remove hooks from plugins no longer in the enabled set, without adding
- * hooks from newly-enabled plugins. Called from clearAllCaches() so
- * uninstalled/disabled plugins stop firing hooks immediately,
- * while newly-enabled plugins wait for /reload-plugins — consistent with
- * how commands/agents/MCP behave.
- *
- * The full swap (clear + register all) still happens via loadPluginHooks(),
- * which /reload-plugins awaits.
- */
+// Prune-only: uninstalled/disabled plugins stop firing immediately while
+// newly-enabled ones wait for /reload-plugins, consistent with
+// commands/agents/MCP. The full swap happens via loadPluginHooks().
 export async function pruneRemovedPluginHooks(): Promise<void> {
   // Early return when nothing to prune — avoids seeding the loadAllPluginsCacheOnly
   // memoize in test/preload.ts beforeEach (which clears registeredHooks).
@@ -157,16 +147,14 @@ export async function pruneRemovedPluginHooks(): Promise<void> {
   const { enabled } = await loadAllPluginsCacheOnly()
   const enabledRoots = new Set(enabled.map(p => p.path))
 
-  // Re-read after the await: a concurrent loadPluginHooks() (hot-reload)
-  // could have swapped STATE.registeredHooks during the gap. Holding the
-  // pre-await reference would compute survivors from stale data.
+  // Re-read after the await: a concurrent loadPluginHooks() (hot-reload) may
+  // have swapped STATE.registeredHooks in the gap — the pre-await reference
+  // would compute survivors from stale data.
   const current = getRegisteredHooks()
   if (!current) return
 
-  // Collect plugin hooks whose pluginRoot is still enabled, then swap via
-  // the existing clear+register pair (same atomic-pair pattern as
-  // loadPluginHooks above). Callback hooks are preserved by
-  // clearRegisteredPluginHooks; we only need to re-register survivors.
+  // Swap via the clear+register pair; callback hooks are preserved by
+  // clearRegisteredPluginHooks, so only survivors need re-registering.
   const survivors: Partial<Record<HookEvent, PluginHookMatcher[]>> = {}
   for (const [event, matchers] of Object.entries(current)) {
     const kept = matchers.filter(
@@ -180,17 +168,10 @@ export async function pruneRemovedPluginHooks(): Promise<void> {
   registerHookCallbacks(survivors)
 }
 
-/**
- * Build a stable string snapshot of the settings that feed into
- * `loadAllPluginsCacheOnly()` for change detection. Sorts keys so comparison is
- * deterministic regardless of insertion order.
- *
- * Hashes extraKnownMarketplaces as well as enabledPlugins because the memoized
- * loadAllPluginsCacheOnly() reads both. Keying only on enabledPlugins would let a
- * marketplace-only change slip through: the snapshot would never diff, the
- * listener would skip, and the memoized result would retain a stale marketplace
- * list.
- */
+// Must hash extraKnownMarketplaces too, not just enabledPlugins: the memoized
+// loadAllPluginsCacheOnly() reads both, and a marketplace-only change would
+// never diff the snapshot (stale marketplace list). Keys sorted for a
+// deterministic hash.
 export function getPluginAffectingSettingsSnapshot(): string {
   const merged = getSettings_DEPRECATED()
   // Key-sort both Record fields so insertion order doesn't flap the hash.
@@ -202,11 +183,8 @@ export function getPluginAffectingSettingsSnapshot(): string {
   })
 }
 
-/**
- * Set up hot reload for plugin hooks when settings change. Compares the
- * plugin-affecting settings snapshot and only reloads if it actually changed,
- * so unrelated settings edits don't churn the plugin cache.
- */
+// Reload only when the plugin-affecting settings snapshot actually changed,
+// so unrelated settings edits don't churn the plugin cache.
 export function setupPluginHookHotReload(): void {
   if (hotReloadSubscribed) {
     return

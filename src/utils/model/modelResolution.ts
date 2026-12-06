@@ -1,11 +1,3 @@
-/**
- * Model resolution utilities.
- *
- * Determines which model to use based on user settings, provider configuration,
- * and environment variables. Pure resolution logic — no display string
- * generation (that lives in modelDisplay.ts).
- */
-
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
 import type { PermissionMode } from '../permissions/PermissionMode.js'
@@ -24,17 +16,7 @@ export function getUtilityModel(): ModelName {
   return getDefaultMainLoopModel()
 }
 
-/**
- * Helper to get the model from /model (including via /config), the --model flag,
- * or the saved settings. The returned value is always a full model ID.
- * Undefined if the user didn't configure anything, in which case we fall back to
- * the default (null).
- *
- * Priority order within this function:
- * 1. Model override during session (from /model command) - highest priority
- * 2. Model override at startup (from --model flag)
- * 3. Settings (modelSettings.json defaultModel)
- */
+/** Model from /model (incl. /config), the --model flag, or saved settings; undefined if the user configured none. */
 export function getUserSpecifiedModelSetting(): ModelSetting | undefined {
   let specifiedModel: ModelSetting | undefined
 
@@ -49,17 +31,6 @@ export function getUserSpecifiedModelSetting(): ModelSetting | undefined {
   return specifiedModel
 }
 
-/**
- * Get the main loop model to use for the current session.
- *
- * Model Selection Priority Order:
- * 1. Model override during session (from /model command) - highest priority
- * 2. Model override at startup (from --model flag)
- * 3. Settings (modelSettings.json defaultModel)
- * 4. Built-in default (first model in registry)
- *
- * @returns The resolved model name to use
- */
 // Subagent capability scope: tools whose isEnabled() consults
 // getMainLoopModel() must evaluate against the model that will actually run
 // them, not the session's main loop model. runAgent opens this scope around

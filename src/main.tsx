@@ -782,7 +782,7 @@ async function run(): Promise<CommanderCommand> {
 
     // process.title on Windows sets the console title directly; on POSIX,
     // terminal shell integration may mirror the process name to the tab.
-    // After init() so freecode.json env can also gate this (gh-4765).
+    // After init() so freecode.json env can also gate this.
     if (getInitialSettings().terminalTitleEnabled !== false) {
       process.title = 'claude'
     }
@@ -795,7 +795,7 @@ async function run(): Promise<CommanderCommand> {
     initSinks()
     profileCheckpoint('preAction_after_sinks')
 
-    // gh-33508: --plugin-dir is a top-level program option. The default
+    // --plugin-dir is a top-level program option. The default
     // action reads it from its own options destructure, but subcommands
     // (plugin list, plugin install, mcp *) have their own actions and
     // never see it. Wire it up here so getInlinePlugins() works everywhere.
@@ -862,8 +862,6 @@ async function run(): Promise<CommanderCommand> {
       '-d, --debug [filter]',
       'Enable debug mode with optional category filtering (e.g., "api,hooks" or "!1p,!file")',
       (_value: string | true) => {
-        // If value is provided, it will be the filter string
-        // If not provided but flag is present, value will be true
         // The actual filtering is handled in debug.ts by parsing process.argv
         return true
       },
@@ -1177,7 +1175,7 @@ async function run(): Promise<CommanderCommand> {
       '--setting-sources <sources>',
       'Comma-separated list of setting sources to load (user, project, local).',
     )
-    // gh-33508: <paths...> (variadic) consumed everything until the next
+    // <paths...> (variadic) consumed everything until the next
     // --flag. `claude --plugin-dir /path mcp add --transport http` swallowed
     // `mcp` and `add` as paths, then choked on --transport as an unknown
     // top-level option. Single-value + collect accumulator means each
@@ -1220,7 +1218,7 @@ async function run(): Promise<CommanderCommand> {
       // delivery surface for it, so replies are plain text.
       // assistantEnabled is computed once here and reused by the AppState
       // snapshot further down; the guidance itself rides the
-      // `assistant_mode` attachment.      //
+      // `assistant_mode` attachment.
       // Trust gate: .freecode/freecode.json is attacker-controllable in an
       // untrusted clone. We run ~1000 lines before showSetupScreens() shows
       // the trust dialog, and by then the assistant mode block would
@@ -1278,7 +1276,6 @@ async function run(): Promise<CommanderCommand> {
       const agentsJson = options.agents
       const agentCli = options.agent
 
-      // Extract these separately so they can be modified if needed
       let outputFormat = options.outputFormat
       let inputFormat = options.inputFormat
       let verbose = options.verbose ?? getInitialSettings().verbose ?? false
@@ -1287,10 +1284,8 @@ async function run(): Promise<CommanderCommand> {
       const initOnly = options.initOnly ?? false
       const maintenance = options.maintenance ?? false
 
-      // Extract disable slash commands flag
       const disableSlashCommands = options.disableSlashCommands || false
 
-      // Extract tasks mode options
       const tasksOption = (options as { tasks?: boolean | string }).tasks
       const taskListId = tasksOption
         ? typeof tasksOption === 'string'
@@ -1307,7 +1302,6 @@ async function run(): Promise<CommanderCommand> {
         forceCoordinatorModeFromCli()
       }
 
-      // Extract worktree option
       // worktree can be true (flag without value) or a string (custom name or PR reference)
       const worktreeOption = isWorktreeModeEnabled()
         ? (options as { worktree?: boolean | string }).worktree
@@ -1326,7 +1320,7 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Extract tmux option (requires --worktree)
+      // --tmux requires --worktree
       const tmuxEnabled =
         isWorktreeModeEnabled() && (options as { tmux?: boolean }).tmux === true
 
@@ -1363,7 +1357,6 @@ async function run(): Promise<CommanderCommand> {
       }
 
       if (sessionId) {
-        // Check for conflicting flags
         // --session-id can be used with --continue or --resume when --fork-session is also provided
         // (to specify a custom ID for the forked session)
         if ((options.continue || options.resume) && !options.forkSession) {
@@ -1555,9 +1548,8 @@ async function run(): Promise<CommanderCommand> {
 
           // Add dynamic scope to all configs. type:'sdk' entries pass through
           // unchanged — they're extracted into sdkMcpConfigs downstream and
-          // passed to print.ts. The Python SDK relies on this path (it doesn't
-          // broke Coworker. The policy filter below already exempts
-          // broke Coworker (inc-5122). The policy filter below already exempts
+          // passed to print.ts. The Python SDK relies on this path (it
+          // broke Coworker, inc-5122). The policy filter below already exempts
           // type:'sdk', and the entries are inert without an SDK transport on
           // stdin, so there's no bypass risk from letting them through.
           const scopedConfigs = mapValues(allConfigs, config => ({
@@ -1700,7 +1692,7 @@ async function run(): Promise<CommanderCommand> {
 
       // This await replaces blocking existsSync/statSync calls that were already in
       // the startup path. Wall-clock time is unchanged; we just yield to the event
-      // loop during the fs I/O instead of blocking it. See #19661.
+      // loop during the fs I/O instead of blocking it.
       const initResult = await initializeToolPermissionContext({
         allowedToolsCli: allowedTools,
         disallowedToolsCli: disallowedTools,
@@ -1850,7 +1842,7 @@ async function run(): Promise<CommanderCommand> {
       // Parallelize setup() with commands+agents loading. setup() is mostly
       // filesystem setup and session initialization, so it doesn't contend with
       // getCommands' file reads. Gated on !worktreeEnabled
-      // since --worktree makes setup() process.chdir() (setup.ts:203), and
+      // since --worktree makes setup() process.chdir() (setup.ts), and
       // commands/agents need the post-chdir cwd.
       const preSetupCwd = getCwd()
       // Register bundled skills/plugins before kicking getCommands() — they're
@@ -1891,20 +1883,20 @@ async function run(): Promise<CommanderCommand> {
         // Apply full merged settings env now (including project-scoped
         // .freecode/freecode.json PATH/GIT_DIR/GIT_WORK_TREE) so gitExe() and
         // the git spawn below see it. Trust is implicit in -p mode; the
-        // docstring at managedEnv.ts:96-97 says this applies "potentially
+        // docstring at managedEnv.ts says this applies "potentially
         // dangerous environment variables such as LD_PRELOAD, PATH" from all
         // sources. The later call in the isNonInteractiveSession block below
         // is idempotent (Object.assign, configureGlobalAgents ejects prior
         // interceptor) and picks up any plugin-contributed env after plugin
         // init. Project settings are already loaded here:
         // applySafeConfigEnvironmentVariables in init() called
-        // getSettings_DEPRECATED at managedEnv.ts:86 which merges all enabled
+        // getSettings_DEPRECATED in managedEnv.ts which merges all enabled
         // sources including projectSettings/localSettings.
         applyConfigEnvironmentVariables()
 
         // Spawn git status/log/branch now so the subprocess execution overlaps
         // with the getCommands await below and startDeferredPrefetches. After
-        // setup() so cwd is final (setup.ts:254 may process.chdir(worktreePath)
+        // setup() so cwd is final (setup.ts may process.chdir(worktreePath)
         // for --worktree) and after the applyConfigEnvironmentVariables above
         // so PATH/GIT_DIR/GIT_WORK_TREE from all sources (trusted + project)
         // are applied. getSystemContext is memoized; the
@@ -2472,11 +2464,11 @@ async function run(): Promise<CommanderCommand> {
 
         // Kick SessionStart hooks now so the subprocess spawn overlaps with
         // MCP connect + plugin init + print.ts import below. loadInitialMessages
-        // joins this at print.ts:4397. Guarded same as loadInitialMessages —
+        // joins this in print.ts. Guarded same as loadInitialMessages —
         // continue/resume paths don't fire startup hooks (or fire them
         // conditionally inside the resume branch, where this promise is
         // undefined and the ?? fallback runs). Also skip when setupTrigger is
-        // set — those paths run setup hooks first (print.ts:544), and session
+        // set — those paths run setup hooks first in print.ts, and session
         // start hooks must wait until setup completes.
         const sessionStartHooksPromise =
           options.continue || options.resume || setupTrigger
@@ -2510,12 +2502,12 @@ async function run(): Promise<CommanderCommand> {
             fastMode: getInitialFastModeSetting(effectiveModel ?? null),
           }),
           // assistantEnabled gates the async fire-and-forget path in
-          // executeForkedSlashCommand (processSlashCommand.tsx:132) and
-          // AgentTool's shouldRunAsync. The REPL initialState sets this at
-          // ~3459; headless was defaulting to false, so the daemon child's
+          // executeForkedSlashCommand (processSlashCommand.tsx) and
+          // AgentTool's shouldRunAsync. REPL initialState sets this;
+          // headless was defaulting to false, so the daemon child's
           // scheduled tasks and Agent-tool calls ran synchronously — N
           // overdue cron tasks on spawn = N serial subagent turns blocking
-          // user input. Computed at :1620, well before this branch.
+          // user input. Computed earlier in this action, well before this branch.
           assistantEnabled,
         }
 
@@ -2598,7 +2590,7 @@ async function run(): Promise<CommanderCommand> {
         // Zero-server case is free via the early return in connectMcpBatch.
         // Connectors parallelize inside getMcpToolsCommandsAndResources
         // (processBatched with Promise.all). claude.ai is awaited too — its
-        // fetch was kicked off early (line ~2558) so only residual time blocks
+        // fetch was kicked off early above so only residual time blocks
         // here. --bare skips claude.ai entirely for perf-sensitive scripts.
         profileCheckpoint('before_connectMcp')
         await connectMcpBatch(regularMcpConfigs, 'regular')
@@ -2631,7 +2623,7 @@ async function run(): Promise<CommanderCommand> {
               // Disconnect before filtering from state. Only connected
               // servers need cleanup — clearServerCache on a never-connected
               // server triggers a real connect just to kill it (memoize
-              // cache-miss path, see useManageMCPConnections.ts:870).
+              // cache-miss path, see useManageMCPConnections.ts).
               for (const c of headlessStore.getState().mcp.clients) {
                 if (!suppressed.has(c.name) || c.type !== 'connected') continue
                 c.client.onclose = undefined
@@ -3410,8 +3402,6 @@ async function run(): Promise<CommanderCommand> {
   /**
    * Helper function to handle marketplace command errors consistently.
    * Logs the error and exits the process with status 1.
-   * @param error The error that occurred
-   * @param action Description of the action that failed
    */
   // Hidden flag on all plugin/marketplace subcommands to target cowork_plugins.
   const coworkOption = () =>

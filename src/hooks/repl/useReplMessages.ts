@@ -83,7 +83,6 @@ export function useReplMessages({
     setConversationId(randomUUID())
   }, [])
 
-  // Lazy init for content replacement state
   const [contentReplacementStateRef] = useState(() => ({
     current: provisionContentReplacementState(
       initialMessages,
@@ -91,7 +90,6 @@ export function useReplMessages({
     ),
   }))
 
-  // Deferred SessionStart hook messages
   const awaitPendingHooks = useDeferredHookMessages(
     pendingHookMessages,
     setMessages,

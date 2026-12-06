@@ -1,6 +1,5 @@
 /**
- * E2E: subagent background-task ownership (Phase 1) + strict end_turn
- * lifecycle (Phase 2).
+ * E2E: subagent background-task ownership + strict end_turn lifecycle.
  *
  *  1. Subagent tool pools include BackgroundTaskStop/BackgroundTaskList;
  *     a subagent's list is ownership-scoped (own tasks in full, others as

@@ -291,11 +291,8 @@ function detectTurnInterruption(
   }
 
   if (lastMessage.type === 'assistant') {
-    // In the streaming path, stop_reason is always null on persisted messages
-    // because messages are recorded at content_block_stop time, before
-    // message_delta delivers the stop_reason. After filterUnresolvedToolUses
-    // has removed assistant messages with unmatched tool_uses, an assistant as
-    // the last message means the turn most likely completed normally.
+    // stop_reason is always null on persisted messages (recorded at
+    // content_block_stop, before message_delta delivers it).
     return { kind: 'none' }
   }
 
@@ -331,7 +328,6 @@ function detectTurnInterruption(
  * Is this tool_result the output of a tool that legitimately terminates a
  * turn? SendUserMessage is the canonical case: in brief mode, calling it is
  * the turn's final act — brief mode removed the follow-up text.
- * it was killed mid-tool.
  *
  * Walks back to find the assistant tool_use that this result belongs to and
  * checks its name. The matching tool_use is typically the immediately
@@ -435,7 +431,6 @@ export async function loadMessagesFromJsonlPath(path: string): Promise<{
 
 /**
  * Loads a conversation for resume from various sources.
- * This is the centralized function for loading and deserializing conversations.
  *
  * @param source - The source to load from:
  *   - undefined: load most recent conversation
@@ -492,8 +487,6 @@ export async function loadConversationForResume(
       log = logs[0] ?? null
     } else if (sourceJsonlFile) {
       // --resume with a .jsonl path (cli/print.ts routes on suffix).
-      // Same chain walk as the sid branch below — only the starting
-      // path differs.
       const loaded = await loadMessagesFromJsonlPath(sourceJsonlFile)
       messages = loaded.messages
       sessionId = loaded.sessionId

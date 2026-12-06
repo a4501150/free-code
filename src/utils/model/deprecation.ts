@@ -1,9 +1,3 @@
-/**
- * Model deprecation utilities
- *
- * Contains information about deprecated models and their retirement dates.
- */
-
 import type { ProviderType } from '../settings/types.js'
 import { getProviderRegistry } from './providerRegistry.js'
 
@@ -29,11 +23,7 @@ type DeprecationEntry = {
   }
 }
 
-/**
- * Deprecated models and their retirement dates by provider type.
- * Keys are substrings to match in model IDs (case-insensitive).
- * To add a new deprecated model, add an entry to this object.
- */
+/** Keys are substrings to match in model IDs (case-insensitive). */
 const DEPRECATED_MODELS: Record<string, DeprecationEntry> = {
   'claude-3-opus': {
     modelName: 'Claude 3 Opus',
@@ -59,9 +49,6 @@ const DEPRECATED_MODELS: Record<string, DeprecationEntry> = {
   },
 }
 
-/**
- * Check if a model is deprecated and get its deprecation info
- */
 function getDeprecatedModelInfo(modelId: string): DeprecationInfo {
   const lowercaseModelId = modelId.toLowerCase()
   const providerType = getProviderRegistry().getProviderType(modelId)
@@ -70,7 +57,6 @@ function getDeprecatedModelInfo(modelId: string): DeprecationInfo {
     if (!lowercaseModelId.includes(key)) {
       continue
     }
-    // Look up retirement date: check specific provider type first, then default
     const retirementDate =
       (providerType ? value.retirementDates[providerType] : undefined) ??
       value.retirementDates.default ??
@@ -88,9 +74,6 @@ function getDeprecatedModelInfo(modelId: string): DeprecationInfo {
   return { isDeprecated: false }
 }
 
-/**
- * Get a deprecation warning message for a model, or null if not deprecated
- */
 export function getModelDeprecationWarning(
   modelId: string | null,
 ): string | null {

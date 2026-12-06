@@ -23,7 +23,6 @@ export type Progress = {
  * Note: Windows Terminal interprets OSC 9;4 as notifications, not progress.
  */
 export function isProgressReportingAvailable(): boolean {
-  // Only available if we have a TTY (not piped)
   if (!process.stdout.isTTY) {
     return false
   }
@@ -34,7 +33,6 @@ export function isProgressReportingAvailable(): boolean {
     return false
   }
 
-  // ConEmu supports OSC 9;4 for progress (all versions)
   if (
     process.env.ConEmuANSI ||
     process.env.ConEmuPID ||
@@ -76,7 +74,6 @@ export function isSynchronizedOutputSupported(): boolean {
   const termProgram = process.env.TERM_PROGRAM
   const term = process.env.TERM
 
-  // Modern terminals with known DEC 2026 support
   if (
     termProgram === 'iTerm.app' ||
     termProgram === 'WezTerm' ||
@@ -201,7 +198,6 @@ export function writeDiffToTerminal(
   // DEC 2026 (e.g. tmux) AND the cost matters (high-frequency alt-screen).
   const useSync = !skipSyncMarkers
 
-  // Buffer all writes into a single string to avoid multiple write calls
   let buffer = useSync ? BSU : ''
 
   // Writer-side clamp for relative cursor moves. Terminals cap CUF/CUB/

@@ -36,7 +36,6 @@ export function SkillPermissionRequest(
 
   const skill = parseInput(toolUseConfirm.input)
 
-  // Check if this is a command using metadata from checkPermissions
   const commandObj =
     toolUseConfirm.permissionResult.behavior === 'ask' &&
     toolUseConfirm.permissionResult.metadata &&
@@ -76,7 +75,6 @@ export function SkillPermissionRequest(
       },
     ]
 
-    // Add prefix option if the skill has arguments
     const spaceIndex = skill.indexOf(' ')
     if (spaceIndex > 0) {
       const commandPrefix = skill.substring(0, spaceIndex)
@@ -134,7 +132,6 @@ export function SkillPermissionRequest(
           break
         }
         case 'yes-prefix': {
-          // Extract the skill prefix (everything before the first space)
           const spaceIndex = skill.indexOf(' ')
           const commandPrefix =
             spaceIndex > 0 ? skill.substring(0, spaceIndex) : skill

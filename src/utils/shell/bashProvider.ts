@@ -38,11 +38,7 @@ import type { ShellProvider } from './shellProvider.js'
  * When no shell prefix is set, we use the appropriate command for the detected shell.
  */
 function getDisableExtglobCommand(shellPath: string): string | null {
-  // When the shellPrefix setting is set, the wrapper may use a different shell
-  // than shellPath, so we include both bash and zsh commands
   if (getInitialSettings().shellPrefix) {
-    // Redirect both stdout and stderr because zsh's command_not_found_handler
-    // writes to stdout instead of stderr
     return '{ shopt -u extglob || setopt NO_EXTENDED_GLOB; } >/dev/null 2>&1 || true'
   }
 

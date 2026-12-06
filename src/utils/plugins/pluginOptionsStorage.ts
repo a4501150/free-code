@@ -8,8 +8,7 @@
  *   - everything else    → freecode.json `pluginConfigs[pluginId].options`
  *
  * `loadPluginOptions` reads and merges both. The substitution helpers are also
- * here (moved from mcpPluginIntegration.ts) so hooks/skills don't all
- * import from MCP-specific code.
+ * here so hooks/skills don't all import from MCP-specific code.
  */
 
 import memoize from 'lodash-es/memoize.js'
@@ -32,16 +31,12 @@ import { getPluginDataDir } from './pluginDirectories.js'
 export type PluginOptionValues = UserConfigValues
 export type PluginOptionSchema = UserConfigSchema
 
-/**
- * Canonical storage key for a plugin's options in both `settings.pluginConfigs`
- * and `secureStorage.pluginSecrets`. Today this is `plugin.source` — always
- * `"${name}@${marketplace}"` (pluginLoader.ts:1400). `plugin.repository` is
- * a backward-compat alias that's set to the same string (1401); don't use it
- * for storage. UI code that manually constructs `` `${name}@${marketplace}` ``
- * produces the same key by convention — see PluginOptionsFlow, ManagePlugins.
- *
- * Exists so there's exactly one place to change if the key format ever drifts.
- */
+// Canonical storage key in both `settings.pluginConfigs` and
+// `secureStorage.pluginSecrets`. Today this is `plugin.source` — always "${name}@${marketplace}"
+// (pluginLoader.ts). `plugin.repository` is a backward-compat alias set to
+// the same string; don't use it for storage. UI code constructing
+// `${name}@${marketplace}` by hand produces the same key by convention.
+// Exists so there's one place to change if the key format drifts.
 export function getPluginStorageId(plugin: LoadedPlugin): string {
   return plugin.source
 }
@@ -211,8 +206,8 @@ export function deletePluginOptions(pluginId: string): void {
   // on uninstall if left behind by an older version).
   // Use `undefined` (not `delete`) because `updateSettingsForSource` merges
   // via `mergeWith` — absent keys are ignored, only `undefined` triggers
-  // removal. Cast is deliberate (CLAUDE.md's 10% case): adding z.undefined()
-  // to the schema instead (like enabledPlugins:466 does) leaks
+  // removal. Cast is deliberate: adding z.undefined() to the schema instead
+  // (like the enabledPlugins field does) leaks
   // `| {[k: string]: unknown}` into the public SDK type, which subsumes the
   // real object arm and kills excess-property checks for structured consumers. The
   // mergeWith-deletion contract is internal plumbing — it shouldn't shape
@@ -223,7 +218,7 @@ export function deletePluginOptions(pluginId: string): void {
   if (settings.pluginConfigs?.[pluginId]) {
     // Partial<Record<K,V>> = Record<K, V | undefined> — gives us the widening
     // for the undefined value, and Partial-of-X overlaps with X so the cast
-    // is a narrowing TS accepts (same approach as marketplaceManager.ts:1795).
+    // is a narrowing TS accepts (same approach as marketplaceManager.ts).
     const pluginConfigs: Partial<PluginConfigs> = { [pluginId]: undefined }
     const { error } = updateSettingsForSource('userSettings', {
       pluginConfigs: pluginConfigs as PluginConfigs,

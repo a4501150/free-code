@@ -34,16 +34,13 @@ import {
 import { getCompactUserSummaryMessage } from './prompt.js'
 
 /**
- * Rough message token estimate with a 33% safety pad. Moved here from the
- * removed microcompact module; only session-memory thresholds consume it.
+ * Rough message token estimate with a 33% safety pad; only session-memory
+ * thresholds consume it.
  */
 export function estimateMessageTokens(messages: Message[]): number {
   return Math.ceil(roughTokenCountEstimationForMessages(messages) * (4 / 3))
 }
 
-/**
- * Configuration for session memory compaction thresholds
- */
 export type SessionMemoryCompactConfig = {
   /** Minimum tokens to preserve after compaction */
   minTokens: number
@@ -60,17 +57,12 @@ export const DEFAULT_SM_COMPACT_CONFIG: SessionMemoryCompactConfig = {
   maxTokens: 40_000,
 }
 
-// Current configuration (starts with defaults)
 let smCompactConfig: SessionMemoryCompactConfig = {
   ...DEFAULT_SM_COMPACT_CONFIG,
 }
 
-// Track whether config has been initialized from remote
 let configInitialized = false
 
-/**
- * Set the session memory compact configuration
- */
 export function setSessionMemoryCompactConfig(
   config: Partial<SessionMemoryCompactConfig>,
 ): void {
@@ -80,9 +72,6 @@ export function setSessionMemoryCompactConfig(
   }
 }
 
-/**
- * Get the current session memory compact configuration
- */
 export function getSessionMemoryCompactConfig(): SessionMemoryCompactConfig {
   return { ...smCompactConfig }
 }
@@ -149,9 +138,6 @@ function getToolResultIds(message: Message): string[] {
   return ids
 }
 
-/**
- * Check if a message contains tool_use blocks with any of the given ids
- */
 function hasToolUseWithIds(message: Message, toolUseIds: Set<string>): boolean {
   if (message.type !== 'assistant') {
     return false
@@ -227,7 +213,6 @@ export function adjustIndexToPreserveAPIInvariants(
   }
 
   if (allToolResultIds.length > 0) {
-    // Collect tool_use IDs already in the kept range
     const toolUseIdsInKeptRange = new Set<string>()
     for (let i = adjustedIndex; i < messages.length; i++) {
       const msg = messages[i]!
@@ -245,12 +230,10 @@ export function adjustIndexToPreserveAPIInvariants(
       allToolResultIds.filter(id => !toolUseIdsInKeptRange.has(id)),
     )
 
-    // Find the assistant message(s) with matching tool_use blocks
     for (let i = adjustedIndex - 1; i >= 0 && neededToolUseIds.size > 0; i--) {
       const message = messages[i]!
       if (hasToolUseWithIds(message, neededToolUseIds)) {
         adjustedIndex = i
-        // Remove found tool_use_ids from the set
         if (
           message.type === 'assistant' &&
           Array.isArray(message.message.content)
@@ -317,7 +300,6 @@ export function calculateMessagesToKeepIndex(
   let startIndex =
     lastSummarizedIndex >= 0 ? lastSummarizedIndex + 1 : messages.length
 
-  // Calculate current tokens and text-block message count from startIndex to end
   let totalTokens = 0
   let textBlockMessageCount = 0
   for (let i = startIndex; i < messages.length; i++) {
@@ -328,12 +310,10 @@ export function calculateMessagesToKeepIndex(
     }
   }
 
-  // Check if we already hit the max cap
   if (totalTokens >= config.maxTokens) {
     return adjustIndexToPreserveAPIInvariants(messages, startIndex)
   }
 
-  // Check if we already meet both minimums
   if (
     totalTokens >= config.minTokens &&
     textBlockMessageCount >= config.minTextBlockMessages
@@ -358,12 +338,10 @@ export function calculateMessagesToKeepIndex(
     }
     startIndex = i
 
-    // Stop if we hit the max cap
     if (totalTokens >= config.maxTokens) {
       break
     }
 
-    // Stop if we meet both minimums
     if (
       totalTokens >= config.minTokens &&
       textBlockMessageCount >= config.minTextBlockMessages
@@ -372,7 +350,6 @@ export function calculateMessagesToKeepIndex(
     }
   }
 
-  // Adjust for tool pairs
   return adjustIndexToPreserveAPIInvariants(messages, startIndex)
 }
 
@@ -388,9 +365,6 @@ export function shouldUseSessionMemoryCompaction(): boolean {
   )
 }
 
-/**
- * Create a CompactionResult from session memory
- */
 function createCompactionResultFromSessionMemory(
   messages: Message[],
   sessionMemory: string,
@@ -470,16 +444,13 @@ export async function trySessionMemoryCompaction(
     return null
   }
 
-  // Initialize config from settings (only runs once)
   initSessionMemoryCompactConfig()
 
-  // Wait for any in-progress session memory extraction to complete (with timeout)
   await waitForSessionMemoryExtraction()
 
   const lastSummarizedMessageId = getLastSummarizedMessageId()
   const sessionMemory = await getSessionMemoryContent()
 
-  // No session memory file exists at all
   if (!sessionMemory) {
     return null
   }
@@ -511,9 +482,6 @@ export async function trySessionMemoryCompaction(
       lastSummarizedIndex = messages.length - 1
     }
 
-    // Calculate the starting index for messages to keep
-    // This starts from lastSummarizedIndex, expands to meet minimums,
-    // and adjusts to not split tool_use/tool_result pairs
     const startIndex = calculateMessagesToKeepIndex(
       messages,
       lastSummarizedIndex,
@@ -531,7 +499,6 @@ export async function trySessionMemoryCompaction(
       model: getMainLoopModel(),
     })
 
-    // Get transcript path for the summary message
     const transcriptPath = getTranscriptPath()
 
     const compactionResult = createCompactionResultFromSessionMemory(

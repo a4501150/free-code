@@ -65,23 +65,18 @@ export function createApiQueryHook<TResult>(
 
       const uuid = randomUUID()
 
-      // Build messages using the config's buildMessages function
       const messages = config.buildMessages(context)
       context.queryMessageCount = messages.length
 
-      // Use config's system prompt if provided, otherwise use context's
       const systemPrompt = config.systemPrompt
         ? asSystemPrompt([config.systemPrompt])
         : context.systemPrompt
 
-      // Use config's tools preference (defaults to true = use context tools)
       const useTools = config.useTools ?? true
       const tools = useTools ? context.toolUseContext.options.tools : []
 
-      // Get model (lazy loaded)
       const model = config.getModel(context)
 
-      // Make API call
       const response = await queryModelWithoutStreaming({
         messages,
         systemPrompt,
@@ -106,7 +101,6 @@ export function createApiQueryHook<TResult>(
         },
       })
 
-      // Parse response
       const content = extractTextContent(response.message.content).trim()
 
       try {

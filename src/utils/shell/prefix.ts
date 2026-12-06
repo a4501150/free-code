@@ -50,7 +50,6 @@ export type PrefixExtractorConfig = {
   policySpec: string
   eventName: string
 
-  /** Query source identifier for the API call */
   querySource: QuerySource
 
   /** Optional pre-check function that can short-circuit the Haiku call */
@@ -95,7 +94,7 @@ export function createCommandPrefixExtractor(config: PrefixExtractorConfig) {
       })
       return promise
     },
-    command => command, // memoize by command only
+    command => command,
     200,
   )
 
@@ -135,7 +134,7 @@ export function createSubcommandPrefixExtractor(
       })
       return promise
     },
-    command => command, // memoize by command only
+    command => command,
     200,
   )
 
@@ -229,8 +228,6 @@ async function getCommandPrefixImpl(
         commandPrefix: null,
       }
     } else {
-      // Validate that the prefix is actually a prefix of the command
-
       if (!command.startsWith(prefix)) {
         result = {
           commandPrefix: null,

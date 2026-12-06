@@ -9,7 +9,6 @@ export function useDeprecationWarningNotification(model: string): void {
   useEffect(() => {
     const deprecationWarning = getModelDeprecationWarning(model)
 
-    // Show warning if model is deprecated and we haven't shown this exact warning yet
     if (deprecationWarning && deprecationWarning !== lastWarningRef.current) {
       lastWarningRef.current = deprecationWarning
       addNotification({
@@ -20,7 +19,6 @@ export function useDeprecationWarningNotification(model: string): void {
       })
     }
 
-    // Reset tracking if model changes to non-deprecated
     if (!deprecationWarning) {
       lastWarningRef.current = null
     }

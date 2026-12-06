@@ -170,8 +170,7 @@ export const getExternalEditor = memoize((): string | undefined => {
     return process.env.EDITOR.trim()
   }
 
-  // `isCommandAvailable` breaks the claude process' stdin on Windows
-  // as a bandaid, we skip it
+  // `isCommandAvailable` breaks the claude process' stdin on Windows.
   if (process.platform === 'win32') {
     return 'start /wait notepad'
   }

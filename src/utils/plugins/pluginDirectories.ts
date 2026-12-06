@@ -23,15 +23,8 @@ import { expandTilde } from '../permissions/pathValidation.js'
 const PLUGINS_DIR = 'plugins'
 const COWORK_PLUGINS_DIR = 'cowork_plugins'
 
-/**
- * Get the plugins directory name based on current mode.
- * Uses session state (from --cowork flag) or env var.
- *
- * Priority:
- * 1. Session state (set by CLI flag --cowork)
- * 2. Environment variable CLAUDE_CODE_USE_COWORK_PLUGINS
- * 3. Default: 'plugins'
- */
+// Priority: session state (--cowork flag) > CLAUDE_CODE_USE_COWORK_PLUGINS
+// env var > 'plugins'.
 function getPluginsDirectoryName(): string {
   if (getUseCoworkPlugins()) {
     return COWORK_PLUGINS_DIR
@@ -42,13 +35,7 @@ function getPluginsDirectoryName(): string {
   return PLUGINS_DIR
 }
 
-/**
- * Get the full path to the plugins directory.
- *
- * Priority:
- * 1. pluginCacheDir setting env var (explicit override)
- * 2. Default: ~/.freecode/plugins or ~/.freecode/cowork_plugins
- */
+// pluginCacheDir setting overrides the default plugins/cowork_plugins path.
 export function getPluginsDirectory(): string {
   // expandTilde: settings values are not shell-expanded, so a value like
   // "~/.freecode/plugins" would otherwise become a literal `~` directory
@@ -60,26 +47,12 @@ export function getPluginsDirectory(): string {
   return join(getClaudeConfigHomeDir(), getPluginsDirectoryName())
 }
 
-/**
- * Get the read-only plugin seed directories, if configured.
- *
- * Customers can pre-bake a populated plugins directory into their container
- * image and point CLAUDE_CODE_PLUGIN_SEED_DIR at it. CC will use it as a
- * read-only fallback layer under the primary plugins directory — marketplaces
- * and plugin caches found in the seed are used in place without re-cloning.
- *
- * Multiple seed directories can be layered using the platform path delimiter
- * (':' on Unix, ';' on Windows), in PATH-like precedence order — the first
- * seed that contains a given marketplace or plugin cache wins.
- *
- * Seed structure mirrors the primary plugins directory:
- *   $CLAUDE_CODE_PLUGIN_SEED_DIR/
- *     known_marketplaces.json
- *     marketplaces/<name>/...
- *     cache/<marketplace>/<plugin>/<version>/...
- *
- * @returns Absolute paths to seed dirs in precedence order (empty if unset)
- */
+// CLAUDE_CODE_PLUGIN_SEED_DIR points at a read-only plugins dir pre-baked into
+// a container image; caches found there are used in place without re-cloning.
+// Multiple seed dirs layer via the platform path delimiter (':' Unix, ';'
+// Windows), first match wins. Seed structure mirrors the primary plugins dir
+// (known_marketplaces.json, marketplaces/<name>/, cache/<mkt>/<plugin>/<ver>/).
+// Returns absolute paths in precedence order (empty if unset).
 export function getPluginSeedDirs(): string[] {
   const raw = process.env.CLAUDE_CODE_PLUGIN_SEED_DIR
   if (!raw) return []

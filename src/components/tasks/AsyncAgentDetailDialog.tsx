@@ -142,7 +142,6 @@ export function AsyncAgentDetailDialog({
         }
       >
         <Box flexDirection="column">
-          {/* Recent activities for running agents */}
           {agent.status === 'running' &&
             agent.progress?.recentActivities &&
             agent.progress.recentActivities.length > 0 && (
@@ -165,13 +164,11 @@ export function AsyncAgentDetailDialog({
               </Box>
             )}
 
-          {/* Plan section (if present) - shown instead of prompt */}
           {planContent ? (
             <Box marginTop={1}>
               <UserPlanMessage addMargin={false} planContent={planContent} />
             </Box>
           ) : (
-            /* Prompt section - only shown when no plan */
             <Box flexDirection="column" marginTop={1}>
               <Text bold dimColor>
                 Prompt
@@ -180,7 +177,6 @@ export function AsyncAgentDetailDialog({
             </Box>
           )}
 
-          {/* Error details if failed */}
           {agent.status === 'failed' && agent.error && (
             <Box flexDirection="column" marginTop={1}>
               <Text bold color="error">

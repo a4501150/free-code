@@ -1,13 +1,5 @@
-/**
- * Plugin installation for headless/CCR mode.
- *
- * This module provides plugin installation without AppState updates,
- * suitable for non-interactive environments like CCR.
- *
- * When pluginZipCacheEnabled is enabled, plugins are stored as
- * ZIPs on a mounted volume. The storage layer (pluginLoader.ts) handles
- * ZIP creation on install and extraction on load transparently.
- */
+// Headless/CCR install: no AppState updates (no UI). ZIP-cache storage layout
+// is handled by pluginLoader.ts.
 
 import { registerCleanup } from '../cleanupRegistry.js'
 import { logForDebugging } from '../debug.js'
@@ -31,29 +23,19 @@ import {
 } from './zipCache.js'
 import { syncMarketplacesToZipCache } from './zipCacheAdapters.js'
 
-/**
- * Install plugins for headless/CCR mode.
- *
- * This is the headless equivalent of performBackgroundPluginInstallations(),
- * but without AppState updates (no UI to update in headless mode).
- *
- * @returns true if any plugins were installed (caller should refresh MCP)
- */
+// Headless equivalent of performBackgroundPluginInstallations(). Returns true
+// if anything installed (caller should refresh MCP).
 export async function installPluginsForHeadless(): Promise<boolean> {
   const zipCacheMode = isPluginZipCacheEnabled()
   logForDebugging(
     `installPluginsForHeadless: starting${zipCacheMode ? ' (zip cache mode)' : ''}`,
   )
 
-  // Register seed marketplaces (CLAUDE_CODE_PLUGIN_SEED_DIR) before diffing.
-  // Idempotent; no-op if seed not configured. Without this, findMissingMarketplaces
-  // would see seed entries as missing → clone → defeats seed's purpose.
-  //
-  // If registration changed state, clear caches so the early plugin-load pass
-  // (which runs during CLI startup before this function) doesn't keep stale
-  // "marketplace not found" results. Without this clear, a first-boot headless
-  // run with a seed-cached plugin would show 0 plugin commands/agents/skills
-  // in the init message even though the seed has everything.
+  // Register seed marketplaces (CLAUDE_CODE_PLUGIN_SEED_DIR) before diffing:
+  // otherwise findMissingMarketplaces clones them, defeating the seed.
+  // If registration changed state, clear caches — the early plugin-load pass
+  // would keep stale "marketplace not found" results and a first-boot
+  // seed-cached run would show 0 commands/agents/skills.
   const seedChanged = await registerSeedMarketplaces()
   if (seedChanged) {
     clearMarketplacesCache()
@@ -65,11 +47,9 @@ export async function installPluginsForHeadless(): Promise<boolean> {
     await getFsImplementation().mkdir(getZipCachePluginsDir())
   }
 
-  // Declared now includes an implicit claude-plugins-official entry when any
-  // enabled plugin references it (see getDeclaredMarketplaces). This routes
-  // the official marketplace through the same reconciler path as any other —
-  // which composes correctly with CLAUDE_CODE_PLUGIN_SEED_DIR: seed registers
-  // it in known_marketplaces.json, reconciler diff sees it as upToDate, no clone.
+  // Declared includes an implicit claude-plugins-official entry when referenced
+  // (see getDeclaredMarketplaces); with a seed it is already in
+  // known_marketplaces.json, so the reconciler diff sees it as upToDate.
   const declaredCount = Object.keys(getDeclaredMarketplaces()).length
 
   const metrics = {
@@ -77,10 +57,7 @@ export async function installPluginsForHeadless(): Promise<boolean> {
     delisted_count: 0,
   }
 
-  // Initialize from seedChanged so the caller (print.ts) calls
-  // refreshPluginState() → clearCommandsCache/clearAgentDefinitionsCache
-  // when seed registration added marketplaces. Without this, the caller
-  // only refreshes when an actual plugin install happened.
+  // Seed in seedChanged so the caller refreshes caches even with no install.
   let pluginsChanged = seedChanged
 
   try {
@@ -126,10 +103,8 @@ export async function installPluginsForHeadless(): Promise<boolean> {
       const marketplacesChanged =
         reconcileResult.installed.length + reconcileResult.updated.length
 
-      // Clear caches so newly-installed marketplace plugins are discoverable.
-      // Plugin caching is the loader's job — after caches clear, the caller's
-      // refreshPluginState() → loadAllPlugins() will cache any missing plugins
-      // from the newly-materialized marketplaces.
+      // Caching is the loader's job — the caller's refreshPluginState()
+      // repopulates from the newly-materialized marketplaces.
       if (marketplacesChanged > 0) {
         clearMarketplacesCache()
         clearPluginCache('headlessPluginInstall: marketplaces reconciled')
@@ -139,9 +114,8 @@ export async function installPluginsForHeadless(): Promise<boolean> {
       metrics.marketplaces_installed = marketplacesChanged
     }
 
-    // Zip cache: save marketplace JSONs for offline access on ephemeral containers.
-    // Runs unconditionally so that steady-state containers (all plugins installed)
-    // still sync marketplace data that may have been cloned in a previous run.
+    // Save marketplace JSONs for offline access on ephemeral containers.
+    // Unconditional: steady-state runs must still sync data cloned previously.
     if (zipCacheMode) {
       await syncMarketplacesToZipCache()
     }

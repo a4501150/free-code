@@ -271,7 +271,6 @@ async function installBindingsForVSCodeTerminal(
       when: 'terminalFocus',
     }
 
-    // Modify the content by adding the new keybinding while preserving comments and formatting
     const updatedContent = addItemToJSONCArray(content, newKeybinding)
 
     await writeFile(keybindingsPath, updatedContent, { encoding: 'utf-8' })
@@ -350,7 +349,6 @@ async function disableAudioBellForProfile(
   return true
 }
 
-// Enable Option as Meta key for Terminal.app
 async function enableOptionAsMetaForTerminal(
   theme: ThemeName,
 ): Promise<string> {
@@ -526,7 +524,6 @@ chars = "\\u001B\\r"`
 }
 
 async function installBindingsForZed(theme: ThemeName): Promise<string> {
-  // Zed uses JSON keybindings similar to VSCode
   const zedDir = join(homedir(), '.config', 'zed')
   const keymapPath = join(zedDir, 'keymap.json')
 

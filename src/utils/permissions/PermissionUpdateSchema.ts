@@ -18,9 +18,6 @@ import {
 
 export type { PermissionUpdate, PermissionUpdateDestination }
 
-/**
- * PermissionUpdateDestination is where a new permission rule should be saved to.
- */
 export const permissionUpdateDestinationSchema = z.enum([
   'userSettings',
   'projectSettings',

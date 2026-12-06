@@ -76,8 +76,6 @@ export function validateImagesForAPI(messages: unknown[]): void {
     for (const block of content) {
       if (isBase64ImageBlock(block)) {
         imageIndex++
-        // Check the base64-encoded string length directly (not decoded bytes)
-        // The API limit applies to the base64 payload size
         const base64Size = block.source.data.length
         if (base64Size > API_IMAGE_MAX_BASE64_SIZE) {
           oversizedImages.push({ index: imageIndex, size: base64Size })

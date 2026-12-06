@@ -66,7 +66,6 @@ export async function resolveGitDir(
         return resolved
       }
     }
-    // Regular repo: .git is a directory
     resolveGitDirCache.set(cwd, gitPath)
     return gitPath
   } catch {
@@ -456,9 +455,6 @@ class GitFileWatcher {
     if (existing && !existing.dirty) {
       return existing.value as T
     }
-    // Clear dirty before compute — if the file changes again during the
-    // async read, invalidate() will re-set dirty and we'll re-read on
-    // the next get() call.
     if (existing) {
       existing.dirty = false
     }

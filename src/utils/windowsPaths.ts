@@ -8,11 +8,7 @@ import { execSync_DEPRECATED } from './execSyncWrapper.js'
 import { memoizeWithLRU } from './memoize.js'
 import { getPlatform } from './platform.js'
 
-/**
- * Check if a file or directory exists on Windows using the dir command
- * @param path - The path to check
- * @returns true if the path exists, false otherwise
- */
+/** Check if a file or directory exists on Windows using the dir command */
 function checkPathExists(path: string): boolean {
   try {
     execSync_DEPRECATED(`dir "${path}"`, { stdio: 'pipe' })
@@ -22,11 +18,7 @@ function checkPathExists(path: string): boolean {
   }
 }
 
-/**
- * Find an executable using where.exe on Windows
- * @param executable - The name of the executable to find
- * @returns The path to the executable or null if not found
- */
+/** Find an executable using where.exe on Windows */
 function findExecutable(executable: string): string | null {
   // For git, check common installation locations first
   if (executable === 'git') {
@@ -58,11 +50,9 @@ function findExecutable(executable: string): string | null {
     const cwd = getCwd().toLowerCase()
 
     for (const candidatePath of paths) {
-      // Normalize and compare paths to ensure we're not in current directory
       const normalizedPath = path.resolve(candidatePath).toLowerCase()
       const pathDir = path.dirname(normalizedPath).toLowerCase()
 
-      // Skip if the executable is in the current working directory
       if (pathDir === cwd || normalizedPath.startsWith(cwd + path.sep)) {
         logForDebugging(
           `Skipping potentially malicious executable in current directory: ${candidatePath}`,
@@ -70,7 +60,6 @@ function findExecutable(executable: string): string | null {
         continue
       }
 
-      // Return the first valid path that's not in the current directory
       return candidatePath
     }
 

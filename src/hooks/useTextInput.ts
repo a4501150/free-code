@@ -246,7 +246,6 @@ export function useTextInput({
     ) {
       return cursor.backspace().insert('\n')
     }
-    // Meta+Enter or Shift+Enter inserts a newline
     if (key.meta || key.shift) {
       return cursor.insert('\n')
     }

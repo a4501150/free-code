@@ -92,13 +92,11 @@ export async function getTerminalWithJetBrainsDetectionAsync(): Promise<
   return env.terminal
 }
 
-// Synchronous version that returns cached result or falls back to env.terminal
-// Used for backward compatibility - callers should migrate to async version
+//TODO: migrate callers to the async variant and delete this sync one.
 export function getTerminalWithJetBrainsDetection(): string | null {
   if (process.env.TERMINAL_EMULATOR === 'JetBrains-JediTerm') {
     // For macOS, bundle ID detection above already handles JetBrains IDEs
     if (env.platform !== 'darwin') {
-      // Return cached value if available, otherwise fall back to generic detection
       // The async version should be called early in app initialization to populate cache
       if (jetBrainsIDECache !== undefined) {
         return jetBrainsIDECache || 'pycharm'

@@ -1,8 +1,4 @@
-/**
- * Thin launchers for one-off dialog JSX sites in main.tsx.
- * Each launcher renders its component and wires the `done` callback
- * identically to the original inline call site.
- */
+// Thin launchers for one-off dialog JSX sites in main.tsx.
 import React from 'react'
 import { App } from './components/App.js'
 import { InvalidSettingsDialog } from './components/InvalidSettingsDialog.js'
@@ -26,9 +22,6 @@ import type { ValidationError } from './utils/settings/validation.js'
 
 type ResumeConversationProps = React.ComponentProps<typeof ResumeConversation>
 
-/**
- * SnapshotUpdateDialog (agent memory snapshot update prompt).
- */
 export async function launchSnapshotUpdateDialog(
   root: Root,
   props: {
@@ -48,9 +41,6 @@ export async function launchSnapshotUpdateDialog(
   ))
 }
 
-/**
- * InvalidSettingsDialog (settings validation errors).
- */
 export async function launchInvalidSettingsDialog(
   root: Root,
   props: {
@@ -90,10 +80,7 @@ export async function launchResumeSessionConflictDialog(
   ))
 }
 
-/**
- * ResumeConversation mount (interactive session picker).
- * Uses renderAndRun, NOT showSetupDialog. Wraps in <App><KeybindingSetup>.
- */
+// ResumeConversation mount (interactive session picker).
 export async function launchResumeChooser(
   root: Root,
   appProps: {

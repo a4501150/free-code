@@ -8,10 +8,7 @@ import type { SettingsJson } from './types.js'
 import { SettingsSchema } from './types.js'
 import { getValidationTip } from './validationTips.js'
 
-/**
- * Helper type guards for specific Zod v4 issue types
- * In v4, issue types have different structures than v3
- */
+// Zod v4 issue types have different structures than v3
 function isInvalidTypeIssue(issue: ZodIssue): issue is ZodIssue & {
   code: 'invalid_type'
   expected: string

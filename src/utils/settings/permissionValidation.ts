@@ -167,21 +167,20 @@ export function validatePermissionRule(rule: string): {
     // Users who create patterns with unintended quote mismatches will discover
     // the issue when matching doesn't work as expected.
 
-    // Wildcards are now allowed at any position for flexible pattern matching
+    // Wildcards are allowed at any position for flexible pattern matching
     // Examples of valid wildcard patterns:
     // - "npm *" matches "npm install", "npm run test", etc.
     // - "* install" matches "npm install", "yarn install", etc.
     // - "git * main" matches "git checkout main", "git push main", etc.
     // - "npm * --save" matches "npm install foo --save", etc.
     //
-    // Legacy :* syntax continues to work for backwards compatibility:
-    // - "npm:*" matches "npm" or "npm <anything>" (prefix matching with word boundary)
+    // ":*" is prefix matching with word boundary: "npm:*" matches "npm" or
+    // "npm <anything>".
   }
 
   if (isFilePatternTool(parsed.toolName) && parsed.ruleContent !== undefined) {
     const content = parsed.ruleContent
 
-    // Check for :* in file patterns (common mistake from Bash patterns)
     if (content.includes(':*')) {
       return {
         valid: false,

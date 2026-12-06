@@ -71,10 +71,7 @@ function expandField(field: string, range: FieldRange): number[] | null {
   return Array.from(out).sort((a, b) => a - b)
 }
 
-/**
- * Parse a 5-field cron expression into expanded number arrays.
- * Returns null if invalid or unsupported syntax.
- */
+/** Returns null if invalid or unsupported syntax. */
 export function parseCronExpression(expr: string): CronFields | null {
   const parts = expr.trim().split(/\s+/)
   if (parts.length !== 5) return null
@@ -139,7 +136,6 @@ export function computeNextCronRun(
 
     const dom = t.getDate()
     const dow = t.getDay()
-    // When both dom/dow are constrained, either match is sufficient (OR semantics)
     const dayMatches =
       domWild && dowWild
         ? true

@@ -80,16 +80,8 @@ export function logPluginFetch(
   // no raw error messages. Same privacy envelope as tengu_web_fetch_host.
 }
 
-/**
- * Classify an error into a stable bucket for the error_kind field. Keeps
- * cardinality bounded — raw error messages would explode dashboard grouping.
- *
- * Handles both axios Error objects (Node.js error codes like ENOTFOUND) and
- * git stderr strings (human phrases like "Could not resolve host"). DNS
- * checked BEFORE timeout because gitClone's error enhancement at
- * marketplaceManager.ts:~950 rewrites DNS failures to include the word
- * "timeout" — ordering the other way would misclassify git DNS as timeout.
- */
+// DNS must be checked BEFORE timeout: gitClone's error enhancement in
+// marketplaceManager.ts rewrites DNS failures to include "timeout".
 export function classifyFetchError(error: unknown): string {
   const msg = String((error as { message?: unknown })?.message ?? error)
   if (

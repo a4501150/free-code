@@ -18,15 +18,12 @@ const TOKEN_WITHOUT_AT_RE = /[\p{L}\p{N}\p{M}_\-./\\()[\]~:]+$/u
 
 /**
  * Extract search token from a completion token by removing @ prefix and quotes
- * @param completionToken The completion token
- * @returns The search token with @ and quotes removed
  */
 export function extractSearchToken(completionToken: {
   token: string
   isQuoted?: boolean
 }): string {
   if (completionToken.isQuoted) {
-    // Remove @" prefix and optional closing "
     return completionToken.token.slice(2).replace(/"$/, '')
   } else if (completionToken.token.startsWith('@')) {
     return completionToken.token.substring(1)
@@ -37,14 +34,9 @@ export function extractSearchToken(completionToken: {
 
 /**
  * Format a replacement value with proper @ prefix and quotes based on context
- * @param options Configuration for formatting
- * @param options.displayText The text to display
- * @param options.mode The current mode (bash or prompt)
- * @param options.hasAtPrefix Whether the original token has @ prefix
  * @param options.needsQuotes Whether the text needs quotes (contains spaces)
  * @param options.isQuoted Whether the original token was already quoted (user typed @"...)
  * @param options.isComplete Whether this is a complete suggestion (adds trailing space)
- * @returns The formatted replacement value
  */
 export function formatReplacementValue(options: {
   displayText: string
@@ -59,7 +51,6 @@ export function formatReplacementValue(options: {
   const space = isComplete ? ' ' : ''
 
   if (isQuoted || needsQuotes) {
-    // Use quoted format
     return mode === 'bash'
       ? `"${displayText}"${space}`
       : `@"${displayText}"${space}`
@@ -87,7 +78,6 @@ export function applyShellSuggestion(
   const lastSpaceIndex = beforeCursor.lastIndexOf(' ')
   const wordStart = lastSpaceIndex + 1
 
-  // Prepare the replacement text based on completion type
   let replacementText: string
   if (completionType === 'variable') {
     replacementText = '$' + suggestion.displayText + ' '
@@ -108,12 +98,7 @@ export function applyShellSuggestion(
  * Apply a directory/path completion suggestion to the input
  * Always adds @ prefix since we're replacing the entire token (including any existing @)
  *
- * @param input The current input text
- * @param suggestionId The ID of the suggestion to apply
- * @param tokenStartPos The start position of the token being replaced
- * @param tokenLength The length of the token being replaced
  * @param isDirectory Whether the suggestion is a directory (adds / suffix) or file (adds space)
- * @returns Object with the new input text and cursor position
  */
 export function applyDirectorySuggestion(
   input: string,
@@ -138,20 +123,14 @@ export function applyDirectorySuggestion(
 
 /**
  * Extract a completable token at the cursor position
- * @param text The input text
- * @param cursorPos The cursor position
- * @param includeAtSymbol Whether to consider @ symbol as part of the token
- * @returns The completable token and its start position, or null if not found
  */
 export function extractCompletionToken(
   text: string,
   cursorPos: number,
   includeAtSymbol = false,
 ): { token: string; startPos: number; isQuoted?: boolean } | null {
-  // Empty input check
   if (!text) return null
 
-  // Get text up to cursor
   const textBeforeCursor = text.substring(0, cursorPos)
 
   // Check for quoted @ mention first (e.g., @"my file with spaces")

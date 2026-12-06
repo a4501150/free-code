@@ -196,7 +196,6 @@ export function validateGlobPattern(
   operationType: FileOperationType,
 ): ResolvedPathCheckResult {
   if (containsPathTraversal(cleanPath)) {
-    // For patterns with path traversal, resolve the full path
     const absolutePath = isAbsolute(cleanPath)
       ? cleanPath
       : resolve(cwd, cleanPath)
@@ -276,7 +275,6 @@ export function isDangerousRemovalPath(resolvedPath: string): boolean {
     return true
   }
 
-  // Direct children of root: /usr, /tmp, /etc (but not /usr/local)
   const parentDir = dirname(normalizedPath)
   if (parentDir === '/') {
     return true
@@ -289,10 +287,6 @@ export function isDangerousRemovalPath(resolvedPath: string): boolean {
   return false
 }
 
-/**
- * Validates a file system path, handling tilde expansion and glob patterns.
- * Returns whether the path is allowed and the resolved path for error messages.
- */
 export function validatePath(
   path: string,
   cwd: string,

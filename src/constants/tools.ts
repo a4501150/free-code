@@ -35,8 +35,6 @@ export const CUSTOM_AGENT_DISALLOWED_TOOLS = new Set([
 ])
 
 /*
- * Async Agent Tool Availability Status (Source of Truth)
- *
  * MCP tools need no entry here: the mcp__ prefix pass in filterToolsForAgent
  * admits them for every agent. But cataloged MCP tools are stripped from the
  * request's tools[] by the exposure filter, so the RunCode gateway must be
@@ -77,13 +75,4 @@ export const ASYNC_AGENT_ALLOWED_TOOLS = new Set([
   FINISH_RUN_TOOL_NAME,
 ])
 
-/*
- * BLOCKED FOR ASYNC AGENTS:
- * - AgentTool: Blocked to prevent recursion
- * - ExitPlanModeTool: Plan mode is a main thread abstraction.
- *
- * ENABLE LATER (NEED WORK):
- * - MCPTool: TBD
- * - ListMcpResourcesTool: TBD
- * - ReadMcpResourceTool: TBD
- */
+// ExitPlanModeTool is disallowed because plan mode is a main thread abstraction.

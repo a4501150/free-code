@@ -34,7 +34,6 @@ export type SedEditInfo = {
 }
 
 /**
- * Parse a sed edit command and extract the edit information
  * Returns null if the command is not a valid sed in-place edit
  */
 export function parseSedEditCommand(command: string): SedEditInfo | null {

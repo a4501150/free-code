@@ -105,11 +105,8 @@ ${question}`
  *   messages[0] = assistant { content: [thinking_block] }
  *   messages[1] = assistant { content: [text_block] }
  *
- * The old code used `.find(m => m.type === 'assistant')` which grabbed the
- * first (thinking-only) message, found no text block, and returned null →
- * "No response received". Repos with large context (many skills, big CLAUDE.md)
- * trigger thinking more often, which is why this reproduced in the monorepo
- * but not here.
+ * Text must be gathered across ALL assistant messages — grabbing only the
+ * first one misses the text block whenever thinking came first.
  *
  * Secondary failure modes also surfaced as "No response received":
  *   - Model attempts tool_use → content = [thinking, tool_use], no text.

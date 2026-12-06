@@ -71,7 +71,6 @@ function stringWidthJavaScript(str: string): number {
       continue
     }
 
-    // Calculate width for non-emoji graphemes
     // For grapheme clusters (like Devanagari conjuncts with virama+ZWJ), only count
     // the first non-zero-width character's width since the cluster renders as one glyph
     for (const char of grapheme) {

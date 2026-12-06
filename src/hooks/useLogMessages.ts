@@ -7,13 +7,6 @@ import {
   recordTranscript,
 } from '../utils/sessionStorage.js'
 
-/**
- * Hook that logs messages to the transcript
- * conversation ID that only changes when a new conversation is started.
- *
- * @param messages The current conversation messages
- * @param ignore When true, messages will not be recorded to the transcript
- */
 export function useLogMessages(messages: Message[], ignore: boolean = false) {
   // messages is append-only between compactions, so track where we left off
   // and only pass the new tail to recordTranscript. Avoids O(n) filter+scan

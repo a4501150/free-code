@@ -11,7 +11,6 @@ const subscribers: Set<() => void> = new Set()
 
 export function setTerminalFocused(v: boolean): void {
   focusState = v ? 'focused' : 'blurred'
-  // Notify useSyncExternalStore subscribers
   for (const cb of subscribers) {
     cb()
   }

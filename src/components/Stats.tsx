@@ -78,7 +78,6 @@ function createAllTimeStatsPromise(): Promise<StatsResult> {
 }
 
 export function Stats(): React.ReactNode {
-  // Always load all-time stats first (for heatmap)
   const allTimePromise = useMemo(() => createAllTimeStatsPromise(), [])
 
   return (
@@ -113,13 +112,11 @@ function StatsContent({ allTimePromise }: StatsContentProps): React.ReactNode {
   const [activeTab, setActiveTab] = useState<SubTab>('Overview')
   const [copyStatus, setCopyStatus] = useState<string | null>(null)
 
-  // Load filtered stats when date range changes (with caching)
   useEffect(() => {
     if (dateRange === 'all') {
       return
     }
 
-    // Already cached
     if (statsCache[dateRange]) {
       return
     }
@@ -145,7 +142,6 @@ function StatsContent({ allTimePromise }: StatsContentProps): React.ReactNode {
     }
   }, [dateRange, statsCache])
 
-  // Use cached stats for current range
   const displayStats =
     dateRange === 'all'
       ? allTimeResult.type === 'success'
@@ -170,11 +166,9 @@ function StatsContent({ allTimePromise }: StatsContentProps): React.ReactNode {
         focusHeader()
       }
     }
-    // r to cycle date range
     if (input === 'r' && !key.ctrl && !key.meta) {
       setDateRange(getNextDateRange(dateRange))
     }
-    // Ctrl+S to copy screenshot to clipboard
     if (key.ctrl && input === 's' && displayStats) {
       void handleScreenshot(displayStats, activeTab, setCopyStatus)
     }
@@ -306,7 +300,6 @@ function OverviewTab({
 }): React.ReactNode {
   const { columns: terminalWidth } = useTerminalSize()
 
-  // Calculate favorite model and total tokens
   const modelEntries = Object.entries(stats.modelUsage).sort(
     ([, a], [, b]) =>
       b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens),
@@ -335,7 +328,6 @@ function OverviewTab({
     [stats, totalTokens],
   )
 
-  // Calculate range days based on selected date range
   const rangeDays =
     dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : stats.totalDays
 
@@ -560,7 +552,6 @@ function ModelsTab({
       b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens),
   )
 
-  // Handle scrolling with arrow keys
   useInput(
     (_input, key) => {
       if (
@@ -595,14 +586,12 @@ function ModelsTab({
     0,
   )
 
-  // Generate token usage chart - use terminal width for responsive sizing
   const chartOutput = generateTokenChart(
     stats.dailyModelTokens,
     modelEntries.map(([model]) => model),
     terminalWidth,
   )
 
-  // Get visible models and split into two columns
   const visibleModels = modelEntries.slice(
     scrollOffset,
     scrollOffset + VISIBLE_MODELS,
@@ -734,7 +723,6 @@ function generateTokenChart(
   const availableWidth = terminalWidth - yAxisWidth
   const chartWidth = Math.min(52, Math.max(20, availableWidth))
 
-  // Distribute data across the available chart width
   let recentData: DailyModelTokens[]
   if (dailyTokens.length >= chartWidth) {
     // More data than space: take most recent N days
@@ -750,7 +738,6 @@ function generateTokenChart(
     }
   }
 
-  // Color palette for different models - use theme colors
   const theme = getTheme(
     resolveThemeSetting(getInitialSettings().theme ?? 'dark'),
   )
@@ -760,7 +747,6 @@ function generateTokenChart(
     themeColorToAnsi(theme.warning),
   ]
 
-  // Prepare series data for each model
   const series: number[][] = []
   const legend: ChartLegend[] = []
 
@@ -771,10 +757,8 @@ function generateTokenChart(
     const model = topModels[i]!
     const data = recentData.map(day => day.tokensByModel[model] || 0)
 
-    // Only include if there's actual data
     if (data.some(v => v > 0)) {
       series.push(data)
-      // Use theme colors that match the chart
       const bulletColors = [theme.suggestion, theme.success, theme.warning]
       legend.push({
         model: renderModelName(model),
@@ -806,7 +790,6 @@ function generateTokenChart(
     },
   })
 
-  // Generate x-axis labels with dates
   const xAxisLabels = generateXAxisLabels(
     recentData,
     recentData.length,
@@ -841,7 +824,6 @@ function generateXAxisLabels(
     labelPositions.push({ pos: idx, label })
   }
 
-  // Build the label string with proper spacing
   let result = ' '.repeat(yAxisOffset)
   let currentPos = 0
 
@@ -854,7 +836,6 @@ function generateXAxisLabels(
   return result
 }
 
-// Screenshot functionality
 async function handleScreenshot(
   stats: ClaudeCodeStats,
   activeTab: 'Overview' | 'Models',
@@ -867,7 +848,6 @@ async function handleScreenshot(
 
   setStatus(result.success ? 'copied!' : 'copy failed')
 
-  // Clear status after 2 seconds
   setTimeout(setStatus, 2000, null)
 }
 
@@ -883,7 +863,6 @@ function renderStatsToAnsi(
     lines.push(...renderModelsToAnsi(stats))
   }
 
-  // Trim trailing empty lines
   while (
     lines.length > 0 &&
     stripAnsi(lines[lines.length - 1]!).trim() === ''
@@ -923,17 +902,13 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
   const COL2_LABEL_WIDTH = 18
 
   const row = (l1: string, v1: string, l2: string, v2: string): string => {
-    // Build column 1: label + value
     const label1 = (l1 + ':').padEnd(COL1_LABEL_WIDTH)
     const col1PlainLen = label1.length + v1.length
 
-    // Calculate spaces needed between col1 value and col2 label
     const spaceBetween = Math.max(2, COL2_START - col1PlainLen)
 
-    // Build column 2: label + value
     const label2 = (l2 + ':').padEnd(COL2_LABEL_WIDTH)
 
-    // Assemble with colors applied to values only
     return label1 + h(v1) + ' '.repeat(spaceBetween) + label2 + h(v2)
   }
 
@@ -943,7 +918,6 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
     lines.push('')
   }
 
-  // Calculate values
   const modelEntries = Object.entries(stats.modelUsage).sort(
     ([, a], [, b]) =>
       b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens),
@@ -966,7 +940,6 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   )
 
-  // Row 1: Favorite model | Total tokens
   if (favoriteModel) {
     lines.push(
       row(
@@ -979,7 +952,6 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
   }
   lines.push('')
 
-  // Row 2: Sessions | Longest session
   lines.push(
     row(
       'Sessions',
@@ -991,14 +963,12 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
     ),
   )
 
-  // Row 3: Current streak | Longest streak
   const currentStreakVal = `${stats.streaks.currentStreak} ${stats.streaks.currentStreak === 1 ? 'day' : 'days'}`
   const longestStreakVal = `${stats.streaks.longestStreak} ${stats.streaks.longestStreak === 1 ? 'day' : 'days'}`
   lines.push(
     row('Current streak', currentStreakVal, 'Longest streak', longestStreakVal),
   )
 
-  // Row 4: Active days | Peak hour
   const activeDaysVal = `${stats.activeDays}/${stats.totalDays}`
   const peakHourVal =
     stats.peakActivityHour !== null
@@ -1012,7 +982,6 @@ function renderOverviewToAnsi(stats: ClaudeCodeStats): string[] {
 
   lines.push('')
 
-  // Fun factoid
   const factoid = generateFunFactoid(stats, totalTokens)
   lines.push(h(factoid))
   lines.push(chalk.gray(`Stats from the last ${stats.totalDays} days`))
@@ -1039,7 +1008,6 @@ function renderModelsToAnsi(stats: ClaudeCodeStats): string[] {
     0,
   )
 
-  // Generate chart if we have data - use fixed width for screenshot
   const chartOutput = generateTokenChart(
     stats.dailyModelTokens,
     modelEntries.map(([model]) => model),
@@ -1050,7 +1018,6 @@ function renderModelsToAnsi(stats: ClaudeCodeStats): string[] {
     lines.push(chalk.bold('Tokens per Day'))
     lines.push(chartOutput.chart)
     lines.push(chalk.gray(chartOutput.xAxisLabels))
-    // Legend - use pre-colored bullets from chart output
     const legendLine = chartOutput.legend
       .map(item => `${item.coloredBullet} ${item.model}`)
       .join(' · ')
@@ -1058,7 +1025,6 @@ function renderModelsToAnsi(stats: ClaudeCodeStats): string[] {
     lines.push('')
   }
 
-  // Summary
   lines.push(
     `${figures.star} Favorite: ${chalk.magenta.bold(renderModelName(favoriteModel?.[0] || ''))} · ${figures.circle} Total: ${chalk.magenta(formatNumber(totalTokens))} tokens`,
   )

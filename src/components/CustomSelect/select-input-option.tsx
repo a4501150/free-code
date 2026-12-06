@@ -117,7 +117,6 @@ export function SelectInputOption<T>({
   // 1. Option becomes focused (user navigates to it)
   // 2. Input value changes externally (e.g., async classifier description updates)
   // Skip reset when the change was from user typing (which sets isUserEditing ref)
-  // Only enabled when resetCursorOnUpdate prop is true
   useEffect(() => {
     if (resetCursorOnUpdate && isFocused) {
       if (isUserEditing.current) {
@@ -128,7 +127,6 @@ export function SelectInputOption<T>({
     }
   }, [resetCursorOnUpdate, isFocused, inputValue])
 
-  // ctrl+g to open external editor (reuses chat:externalEditor keybinding)
   useKeybinding(
     'chat:externalEditor',
     () => {
@@ -175,7 +173,6 @@ export function SelectInputOption<T>({
     },
   )
 
-  // Image selection mode keybindings — reuses existing Attachments actions
   useKeybindings(
     {
       'attachments:next': () => {

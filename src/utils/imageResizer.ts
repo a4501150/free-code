@@ -207,28 +207,23 @@ export async function maybeResizeAndDownsampleImageBuffer(
     // Normalize "jpg" to "jpeg" for media type compatibility
     const normalizedMediaType = mediaType === 'jpg' ? 'jpeg' : mediaType
 
-    // If dimensions aren't available from metadata
     if (!metadata.width || !metadata.height) {
       if (originalSize > IMAGE_TARGET_RAW_SIZE) {
-        // Create fresh sharp instance for compression
         const compressedBuffer = await sharp(imageBuffer)
           .jpeg({ quality: 80 })
           .toBuffer()
         return { buffer: compressedBuffer, mediaType: 'jpeg' }
       }
-      // Return without dimensions if we can't determine them
       return { buffer: imageBuffer, mediaType: normalizedMediaType }
     }
 
-    // Store original dimensions (guaranteed to be defined here)
+    // Guaranteed to be defined here
     const originalWidth = metadata.width
     const originalHeight = metadata.height
 
-    // Calculate dimensions while maintaining aspect ratio
     let width = originalWidth
     let height = originalHeight
 
-    // Check if the original file just works
     if (
       originalSize <= IMAGE_TARGET_RAW_SIZE &&
       width <= IMAGE_MAX_WIDTH &&
@@ -274,7 +269,6 @@ export async function maybeResizeAndDownsampleImageBuffer(
       }
       // Try JPEG compression (lossy but much smaller)
       for (const quality of [80, 60, 40, 20]) {
-        // Create fresh sharp instance for each attempt
         const compressedBuffer = await sharp(imageBuffer)
           .jpeg({ quality })
           .toBuffer()
@@ -294,7 +288,6 @@ export async function maybeResizeAndDownsampleImageBuffer(
       // Quality reduction alone wasn't enough, fall through to resize
     }
 
-    // Constrain dimensions if needed
     if (width > IMAGE_MAX_WIDTH) {
       height = Math.round((height * IMAGE_MAX_WIDTH) / width)
       width = IMAGE_MAX_WIDTH
@@ -313,9 +306,7 @@ export async function maybeResizeAndDownsampleImageBuffer(
       })
       .toBuffer()
 
-    // If still too large after resize, try compression
     if (resizedImageBuffer.length > IMAGE_TARGET_RAW_SIZE) {
-      // For PNGs, try PNG compression first to preserve transparency
       if (isPng) {
         const pngCompressed = await sharp(imageBuffer)
           .resize(width, height, {
@@ -420,27 +411,22 @@ export interface ImageBlockWithDimensions {
 export async function maybeResizeAndDownsampleImageBlock(
   imageBlock: DomainUserImageBlock,
 ): Promise<ImageBlockWithDimensions> {
-  // Only process base64 images
   if (imageBlock.source.type !== 'base64') {
     return { block: imageBlock }
   }
 
-  // Decode base64 to buffer
   const imageBuffer = Buffer.from(imageBlock.source.data, 'base64')
   const originalSize = imageBuffer.length
 
-  // Extract extension from media type
   const mediaType = imageBlock.source.media_type
   const ext = mediaType?.split('/')[1] || 'png'
 
-  // Resize if needed
   const resized = await maybeResizeAndDownsampleImageBuffer(
     imageBuffer,
     originalSize,
     ext,
   )
 
-  // Return resized image block with dimension info
   return {
     block: {
       type: 'image',
@@ -473,7 +459,6 @@ export async function compressImageBuffer(
   maxBytes: number = IMAGE_TARGET_RAW_SIZE,
   originalMediaType?: string,
 ): Promise<CompressedImageResult> {
-  // Extract format from originalMediaType if provided (e.g., "image/png" -> "png")
   const fallbackFormat = originalMediaType?.split('/')[1] || 'jpeg'
   const normalizedFallback = fallbackFormat === 'jpg' ? 'jpeg' : fallbackFormat
 
@@ -491,18 +476,15 @@ export async function compressImageBuffer(
       originalSize,
     }
 
-    // If image is already within size limit, return as-is without processing
     if (originalSize <= maxBytes) {
       return createCompressedImageResult(imageBuffer, format, originalSize)
     }
 
-    // Try progressive resizing with format preservation
     const resizedResult = await tryProgressiveResizing(context, sharp)
     if (resizedResult) {
       return resizedResult
     }
 
-    // For PNG, try palette optimization
     if (format === 'png') {
       const palettizedResult = await tryPalettePNG(context, sharp)
       if (palettizedResult) {
@@ -510,13 +492,11 @@ export async function compressImageBuffer(
       }
     }
 
-    // Try JPEG conversion with moderate compression
     const jpegResult = await tryJPEGConversion(context, 50, sharp)
     if (jpegResult) {
       return jpegResult
     }
 
-    // Last resort: ultra-compressed JPEG
     return await createUltraCompressedJPEG(context, sharp)
   } catch (error) {
     logError(error as Error)
@@ -536,7 +516,6 @@ export async function compressImageBufferWithTokenLimit(
   maxTokens: number,
   originalMediaType?: string,
 ): Promise<CompressedImageResult> {
-  // Convert token limit to byte limit
   // base64 uses about 4/3 the original size, so we reverse this
   const maxBase64Chars = Math.floor(maxTokens / 0.125)
   const maxBytes = Math.floor(maxBase64Chars * 0.75)
@@ -552,20 +531,16 @@ export async function compressImageBlock(
   imageBlock: DomainUserImageBlock,
   maxBytes: number = IMAGE_TARGET_RAW_SIZE,
 ): Promise<DomainUserImageBlock> {
-  // Only process base64 images
   if (imageBlock.source.type !== 'base64') {
     return imageBlock
   }
 
-  // Decode base64 to buffer
   const imageBuffer = Buffer.from(imageBlock.source.data, 'base64')
 
-  // Check if already within size limit
   if (imageBuffer.length <= maxBytes) {
     return imageBlock
   }
 
-  // Compress the image
   const compressed = await compressImageBuffer(imageBuffer, maxBytes)
 
   return {
@@ -612,7 +587,6 @@ async function tryProgressiveResizing(
       withoutEnlargement: true,
     })
 
-    // Apply format-specific optimizations
     resizedImage = applyFormatOptimizations(resizedImage, context.format)
 
     const resizedBuffer = await resizedImage.toBuffer()
@@ -659,7 +633,7 @@ async function tryPalettePNG(
     .png({
       compressionLevel: 9,
       palette: true,
-      colors: 64, // Reduce colors to 64 for better compression
+      colors: 64,
     })
     .toBuffer()
 
@@ -710,9 +684,8 @@ async function createUltraCompressedJPEG(
 }
 
 /**
- * Detect image format from a buffer using magic bytes
- * @param buffer Buffer containing image data
- * @returns Media type string (e.g., 'image/png', 'image/jpeg') or 'image/png' as default
+ * Detect image format from a buffer using magic bytes.
+ * Returns 'image/png' as default for unknown formats.
  */
 export function detectImageFormatFromBuffer(buffer: Buffer): ImageMediaType {
   if (buffer.length < 4) return 'image/png' // default
@@ -755,14 +728,12 @@ export function detectImageFormatFromBuffer(buffer: Buffer): ImageMediaType {
     }
   }
 
-  // Default to PNG if unknown
   return 'image/png'
 }
 
 /**
- * Detect image format from base64 data using magic bytes
- * @param base64Data Base64 encoded image data
- * @returns Media type string (e.g., 'image/png', 'image/jpeg') or 'image/png' as default
+ * Detect image format from base64 data using magic bytes.
+ * Returns 'image/png' as default on error or unknown format.
  */
 export function detectImageFormatFromBase64(
   base64Data: string,
@@ -785,8 +756,7 @@ export function createImageMetadataText(
   sourcePath?: string,
 ): string | null {
   const { originalWidth, originalHeight, displayWidth, displayHeight } = dims
-  // Skip if dimensions are not available or invalid
-  // Note: checks for undefined/null and zero to prevent division by zero
+  // Checks undefined/null and zero to prevent division by zero
   if (
     !originalWidth ||
     !originalHeight ||
@@ -801,16 +771,13 @@ export function createImageMetadataText(
     }
     return null
   }
-  // Check if image was resized
   const wasResized =
     originalWidth !== displayWidth || originalHeight !== displayHeight
 
-  // Only include metadata if there's useful info (resized or has source path)
   if (!wasResized && !sourcePath) {
     return null
   }
 
-  // Build metadata parts
   const parts: string[] = []
 
   if (sourcePath) {

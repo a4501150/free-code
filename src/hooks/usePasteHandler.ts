@@ -211,15 +211,12 @@ export function usePasteHandler({
     [checkClipboardForImage, isMacOS, onImagePaste, onPaste],
   )
 
-  // Paste detection is now done via the InputEvent's keypress.isPasted flag,
-  // which is set by the keypress parser when it detects bracketed paste mode.
-  // This avoids the race condition caused by having multiple listeners on stdin.
-  // Previously, we had a stdin.on('data') listener here which competed with
-  // the 'readable' listener in App.tsx, causing dropped characters.
+  // Paste detection is via the InputEvent's keypress.isPasted flag, set by
+  // the keypress parser for bracketed paste mode — a stdin.on('data')
+  // listener here would compete with the 'readable' listener in App.tsx and
+  // drop characters.
 
   const wrappedOnInput = (input: string, key: Key, event: InputEvent): void => {
-    // Detect paste from the parsed keypress event.
-    // The keypress parser sets isPasted=true for content within bracketed paste.
     const isFromPaste = event.keypress.isPasted
 
     if (isFromPaste) {

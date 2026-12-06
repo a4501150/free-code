@@ -71,7 +71,6 @@ async function loadKeybindings(): Promise<KeybindingsLoadResult> {
     const content = await readFile(userPath, 'utf-8')
     const parsed: unknown = jsonParse(content)
 
-    // Extract bindings array from object wrapper format: { "bindings": [...] }
     let userBlocks: unknown
     if (typeof parsed === 'object' && parsed !== null && 'bindings' in parsed) {
       userBlocks = (parsed as { bindings: unknown }).bindings

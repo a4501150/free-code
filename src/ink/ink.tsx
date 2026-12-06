@@ -872,11 +872,10 @@ export default class Ink {
     if (
       follow &&
       this.selection.anchor &&
-      // in the footer/prompt/StickyPromptHeader are on static text — the
-      // scroll doesn't move what's under them. Without this guard, a
-      // footer selection would be shifted by -delta then clamped to
-      // viewportBottom, teleporting it into the scrollbox.
-      // bounds check the deleted check() in ScrollKeybindingHandler had.
+      // Selections in the footer/prompt/StickyPromptHeader are on static
+      // text — the scroll doesn't move what's under them. Without this
+      // guard, a footer selection would be shifted by -delta then clamped
+      // to viewportBottom, teleporting it into the scrollbox.
       this.selection.anchor.row >= follow.viewportTop &&
       this.selection.anchor.row <= follow.viewportBottom
     ) {
@@ -1047,7 +1046,7 @@ export default class Ink {
       this.altScreenActive,
       // DECSTBM needs BSU/ESU atomicity — without it the outer terminal
       // renders the scrolled-but-not-yet-repainted intermediate state.
-      // doesn't implement DEC 2026, so SYNC_OUTPUT_SUPPORTED is false).
+      // SYNC_OUTPUT_SUPPORTED is false on terminals without DEC 2026.
       SYNC_OUTPUT_SUPPORTED,
     )
     const diffMs = performance.now() - tDiff
@@ -1990,8 +1989,6 @@ export default class Ink {
       return
     }
 
-    // Store and remove all 'readable' event listeners temporarily
-    // This prevents Ink from consuming stdin while the editor is active
     const readableListeners = stdin.listeners('readable')
     logForDebugging(
       `[stdin] suspendStdin: removing ${readableListeners.length} readable listener(s), wasRawMode=${(stdin as NodeJS.ReadStream & { isRaw?: boolean }).isRaw ?? false}`,
@@ -2004,7 +2001,6 @@ export default class Ink {
       stdin.removeListener('readable', listener as (...args: unknown[]) => void)
     })
 
-    // If raw mode is enabled, disable it temporarily
     const stdinWithRaw = stdin as NodeJS.ReadStream & {
       isRaw?: boolean
       setRawMode?: (mode: boolean) => void
@@ -2021,7 +2017,6 @@ export default class Ink {
       return
     }
 
-    // Re-attach all the stored listeners
     if (this.stdinListeners.length === 0 && !this.wasRawMode) {
       logForDebugging(
         '[stdin] resumeStdin: called with no stored listeners and wasRawMode=false (possible desync)',
@@ -2036,7 +2031,6 @@ export default class Ink {
     })
     this.stdinListeners = []
 
-    // Re-enable raw mode if it was enabled before
     if (this.wasRawMode) {
       const stdinWithRaw = stdin as NodeJS.ReadStream & {
         setRawMode?: (mode: boolean) => void
@@ -2153,16 +2147,13 @@ export default class Ink {
       writeSync(1, DISABLE_MOUSE_TRACKING)
       // Drain stdin so in-flight mouse events don't leak to the shell
       this.drainStdin()
-      // Disable extended key reporting (both kitty and modifyOtherKeys)
       writeSync(1, DISABLE_MODIFY_OTHER_KEYS)
       writeSync(1, DISABLE_KITTY_KEYBOARD)
       // Disable focus events (DECSET 1004)
       writeSync(1, DFE)
       // Disable bracketed paste mode
       writeSync(1, DBP)
-      // Show cursor
       writeSync(1, SHOW_CURSOR)
-      // Clear iTerm2 progress bar
       writeSync(1, CLEAR_ITERM2_PROGRESS)
       // Clear tab status (OSC 21337) so a stale dot doesn't linger
       if (supportsTabStatus())

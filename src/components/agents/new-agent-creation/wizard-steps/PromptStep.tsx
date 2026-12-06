@@ -19,7 +19,7 @@ export function PromptStep(): ReactNode {
   const [cursorOffset, setCursorOffset] = useState(systemPrompt.length)
   const [error, setError] = useState<string | null>(null)
 
-  // Handle escape key - use Settings context so 'n' key doesn't cancel (allows typing 'n' in input)
+  // Settings context so 'n' key doesn't cancel (allows typing 'n' in input)
   useKeybinding('confirm:no', goBack, { context: 'Settings' })
 
   const handleExternalEditor = useCallback(async () => {

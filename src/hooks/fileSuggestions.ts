@@ -393,7 +393,7 @@ function collectDirectoryNames(
     // Early exit if we've already processed this directory and all its parents.
     // Root detection: path.dirname returns its input at the root (fixed point),
     // so we stop when dirname stops changing. Checking this before add() keeps
-    // the root out of the result set (matching the old path.parse().root guard).
+    // the root out of the result set.
     // This avoids path.parse() which allocates a 5-field object per file.
     while (currentDir !== '.' && !out.has(currentDir)) {
       const parent = path.dirname(currentDir)
@@ -633,8 +633,6 @@ async function getTopLevelPaths(): Promise<string[]> {
 }
 
 /**
- * Generate file suggestions for the current input and cursor position
- * @param partialPath The partial file path to match
  * @param showOnEmpty Whether to show suggestions even if partialPath is empty (used for @ symbol)
  */
 export async function generateFileSuggestions(

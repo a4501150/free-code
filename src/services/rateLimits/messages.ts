@@ -32,7 +32,6 @@ export function getRateLimitMessage(
   limits: ClaudeAILimits,
   model: string,
 ): RateLimitMessage | null {
-  // Check overage scenarios first (when subscription is rejected but overage is available)
   // getUsingOverageText is rendered separately from warning.
   if (limits.isUsingOverage) {
     if (limits.overageStatus === 'allowed_warning') {

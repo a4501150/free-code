@@ -39,7 +39,7 @@ export function notifyTasksUpdated(): void {
   try {
     tasksUpdated.emit()
   } catch {
-    // Ignore listener errors — task mutations must not fail due to notification issues
+    // Listener errors must not fail the mutation that already succeeded.
   }
 }
 
@@ -106,10 +106,8 @@ export async function resetTaskList(taskListId: string): Promise<void> {
 
   let release: (() => Promise<void>) | undefined
   try {
-    // Acquire exclusive lock on the task list
     release = await lockfile.lock(lockPath, LOCK_OPTIONS)
 
-    // Find the current highest ID and save it to the high water mark file
     const currentHighest = await findHighestTaskIdFromFiles(taskListId)
     if (currentHighest > 0) {
       const existingMark = await readHighWaterMark(taskListId)
@@ -118,7 +116,6 @@ export async function resetTaskList(taskListId: string): Promise<void> {
       }
     }
 
-    // Delete all task files
     let files: string[]
     try {
       files = await readdir(dir)
@@ -480,7 +477,6 @@ export async function deleteTask(
       }
     }
 
-    // Delete the task file
     try {
       await unlink(path)
     } catch (e) {
@@ -617,16 +613,10 @@ export type ClaimTaskResult = {
   blockedByTasks?: string[] // task IDs blocking this task (when reason is 'blocked')
 }
 
-/**
- * Gets the lock file path for a task list (used for list-level locking)
- */
 function getTaskListLockPath(taskListId: string): string {
   return join(getTasksDir(taskListId), '.lock')
 }
 
-/**
- * Ensures the lock file exists for a task list
- */
 async function ensureTaskListLockFile(taskListId: string): Promise<string> {
   await ensureTasksDir(taskListId)
   const lockPath = getTaskListLockPath(taskListId)
@@ -672,35 +662,29 @@ export async function claimTask(
     return { success: false, reason: 'task_not_found' }
   }
 
-  // If we need to check agent busy status, use task-list-level lock
-  // to prevent TOCTOU race conditions
   if (options.checkAgentBusy) {
     return claimTaskWithBusyCheck(taskListId, taskId, claimantAgentId)
   }
 
-  // Otherwise, use task-level lock (original behavior)
+  // Otherwise, use task-level lock
   let release: (() => Promise<void>) | undefined
   try {
-    // Acquire exclusive lock on the task file
     release = await lockfile.lock(taskPath, LOCK_OPTIONS)
 
-    // Read current task state
     const task = await getTask(taskListId, taskId)
     if (!task) {
       return { success: false, reason: 'task_not_found' }
     }
 
-    // Check if already claimed by another agent
     if (task.owner && task.owner !== claimantAgentId) {
       return { success: false, reason: 'already_claimed', task }
     }
 
-    // Check if already resolved
     if (task.status === 'completed') {
       return { success: false, reason: 'already_resolved', task }
     }
 
-    // Check for unresolved blockers (open or in_progress tasks block)
+    // Unresolved blockers (open or in_progress tasks block)
     const allTasks = await listTasks(taskListId)
     const unresolvedTaskIds = new Set(
       allTasks.filter(t => t.status !== 'completed').map(t => t.id),
@@ -743,29 +727,25 @@ async function claimTaskWithBusyCheck(
 
   let release: (() => Promise<void>) | undefined
   try {
-    // Acquire exclusive lock on the task list
     release = await lockfile.lock(lockPath, LOCK_OPTIONS)
 
     // Read all tasks to check agent status and task state atomically
     const allTasks = await listTasks(taskListId)
 
-    // Find the task we want to claim
     const task = allTasks.find(t => t.id === taskId)
     if (!task) {
       return { success: false, reason: 'task_not_found' }
     }
 
-    // Check if already claimed by another agent
     if (task.owner && task.owner !== claimantAgentId) {
       return { success: false, reason: 'already_claimed', task }
     }
 
-    // Check if already resolved
     if (task.status === 'completed') {
       return { success: false, reason: 'already_resolved', task }
     }
 
-    // Check for unresolved blockers (open or in_progress tasks block)
+    // Unresolved blockers (open or in_progress tasks block)
     const unresolvedTaskIds = new Set(
       allTasks.filter(t => t.status !== 'completed').map(t => t.id),
     )

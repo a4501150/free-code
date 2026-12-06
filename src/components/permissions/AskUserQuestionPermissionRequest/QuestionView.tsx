@@ -206,8 +206,6 @@ export function QuestionView({
 
   const options = [...textOptions, otherOption]
 
-  // Check if any option has a preview and it's not multi-select
-  // Previews only supported for single-select questions
   const hasAnyPreview =
     !question.multiSelect && question.options.some(opt => opt.preview)
 

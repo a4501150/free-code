@@ -906,7 +906,6 @@ export function prefetchGcpCredentialsIfSafe(): void {
   }
 
   if (isGcpAuthRefreshFromProjectSettings()) {
-    // Only prefetch if trust has already been established
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
       return
@@ -935,7 +934,6 @@ export function prefetchAwsCredentialsAndBedRockInfoIfSafe(): void {
     isAwsAuthRefreshFromProjectSettings() ||
     isAwsCredentialExportFromProjectSettings()
   ) {
-    // Only prefetch if trust has already been established
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
       return

@@ -33,7 +33,6 @@ export function CreateAgentWizard({
   onCancel,
   onAgentCreated,
 }: Props): ReactNode {
-  // Create step components with props
   const steps: WizardStepComponent<AgentWizardData>[] = [
     LocationStep, // 0
     MethodStep, // 1
@@ -44,7 +43,6 @@ export function CreateAgentWizard({
     () => <ToolsStep tools={tools} />, // 6
     ModelStep, // 7
     ColorStep, // 8
-    // MemoryStep is conditionally included based on isAutoMemoryEnabled()
     ...(isAutoMemoryEnabled() ? [MemoryStep] : []),
     () => (
       <ConfirmStepWrapper

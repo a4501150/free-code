@@ -46,7 +46,6 @@ export function logForDiagnosticsNoPII(
   try {
     fs.appendFileSync(logFile, line)
   } catch {
-    // If append fails, try creating the directory first
     try {
       fs.mkdirSync(dirname(logFile))
       fs.appendFileSync(logFile, line)
@@ -63,9 +62,7 @@ function getDiagnosticLogFile(): string | undefined {
  * Logs `{event}_started` before execution and `{event}_completed` after with duration_ms.
  *
  * @param event   Event name prefix (e.g., "git_status" -> logs "git_status_started" and "git_status_completed")
- * @param fn      Async function to execute and time
  * @param getData Optional function to extract additional data from the result for the completion log
- * @returns       The result of the wrapped function
  */
 export async function withDiagnosticsTiming<T>(
   event: string,

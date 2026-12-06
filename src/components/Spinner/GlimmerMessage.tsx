@@ -43,7 +43,6 @@ export function GlimmerMessage({
 
   if (!message) return null
 
-  // When stalled, show text that smoothly transitions to red
   if (stalledIntensity > 0) {
     const baseColorStr = theme[messageColor]
     const baseRGB = baseColorStr ? parseRGB(baseColorStr) : null
@@ -114,7 +113,6 @@ export function GlimmerMessage({
     )
   }
 
-  // Split into at most 3 segments by visual column position
   const clampedStart = Math.max(0, shimmerStart)
   let colPos = 0
   let before = ''

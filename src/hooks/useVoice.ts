@@ -955,7 +955,6 @@ export function useVoice({
           onErrorRef.current?.(
             'Voice mode requires a Claude.ai account. Please run /login to sign in.',
           )
-          // Clear the audio buffer on failure
           audioBuffer.length = 0
           cleanup()
           updateState('idle')
@@ -1009,7 +1008,6 @@ export function useVoice({
 
       const currentState = stateRef.current
 
-      // Ignore keypresses while processing
       if (currentState === 'processing') {
         return
       }
@@ -1057,7 +1055,6 @@ export function useVoice({
           finishRecording,
         )
       } else if (currentState === 'recording') {
-        // Second+ keypress while recording — auto-repeat has started.
         seenRepeatRef.current = true
         if (repeatFallbackTimerRef.current) {
           clearTimeout(repeatFallbackTimerRef.current)
@@ -1065,7 +1062,6 @@ export function useVoice({
         }
       }
 
-      // Reset the release timer on every keypress (including auto-repeats)
       if (releaseTimerRef.current) {
         clearTimeout(releaseTimerRef.current)
       }

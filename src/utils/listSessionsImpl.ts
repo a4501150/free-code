@@ -120,7 +120,7 @@ export function parseSessionInfoFromLite(
     extractJsonStringField(head, 'cwd') || projectPath || undefined
   // Type-scope tag extraction to the {"type":"tag"} JSONL line to avoid
   // collision with tool_use inputs containing a `tag` parameter (git tag,
-  // Docker tags, cloud resource tags). Mirrors sessionStorage.ts:608.
+  // Docker tags, cloud resource tags). Mirrors the scoping in sessionStorage.ts.
   const tagLine = tail.split('\n').findLast(l => l.startsWith('{"type":"tag"'))
   const tag = tagLine
     ? extractLastJsonStringField(tagLine, 'tag') || undefined
@@ -255,7 +255,7 @@ async function applySortAndLimit(
 /**
  * Read-all path for when no limit/offset is set. Skips the stat pass
  * entirely — reads every candidate, then sorts/dedups on real mtimes
- * from readSessionLite. Matches pre-refactor I/O cost (no extra stats).
+ * from readSessionLite.
  */
 async function readAllAndSort(candidates: Candidate[]): Promise<SessionInfo[]> {
   const all = await Promise.all(candidates.map(readCandidate))

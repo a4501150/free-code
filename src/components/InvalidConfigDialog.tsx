@@ -33,7 +33,6 @@ function InvalidConfigDialog({
   onExit,
   onReset,
 }: InvalidConfigDialogProps): React.ReactNode {
-  // Handler for Select onChange
   const handleSelect = (value: string) => {
     if (value === 'exit') {
       onExit()

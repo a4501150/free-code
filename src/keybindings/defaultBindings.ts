@@ -257,7 +257,7 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       'meta+down': 'messageActions:bottom',
       'super+up': 'messageActions:top',
       'super+down': 'messageActions:bottom',
-      // Mouse selection extends on shift+arrow (ScrollKeybindingHandler:573) when present —
+      // Mouse selection extends on shift+arrow (ScrollKeybindingHandler) when present —
       // correct layered UX: esc clears selection, then shift+↑ jumps.
       'shift+up': 'messageActions:prevUser',
       'shift+down': 'messageActions:nextUser',

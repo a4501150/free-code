@@ -444,8 +444,7 @@ export function explainCacheBreak(input: {
     }
   }
 
-  // Post PR #19823 BQ analysis (bq-queries/prompt-caching/cache_break_pr19823_analysis.sql):
-  // when all client-side flags are false and the gap is under TTL, ~90% of breaks
+  // When all client-side flags are false and the gap is under TTL, most breaks
   // are server-side routing/eviction or billed/inference disagreement. Label
   // accordingly instead of implying a CC bug hunt.
   if (parts.length > 0) return parts.join(', ')
@@ -498,7 +497,6 @@ export async function checkResponseForCacheBreak(
     const state = previousStateBySource.get(key)
     if (!state) return
 
-    // Skip excluded models (e.g., haiku has different caching behavior)
     if (isExcludedModel(state.model)) return
 
     const prevCacheRead = state.prevCacheReadTokens

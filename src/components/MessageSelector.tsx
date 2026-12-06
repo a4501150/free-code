@@ -186,7 +186,6 @@ export function MessageSelector({
     return baseOptions
   }
 
-  // Log when selector is opened
   useEffect(() => {}, [])
 
   async function restoreConversationDirectly(message: UserMessage) {
@@ -759,7 +758,6 @@ function UserMessageOption({
     const isSkillFormat = extractTag(messageText, 'skill-format') === 'true'
     if (commandMessage) {
       if (isSkillFormat) {
-        // Skills: Display as "Skill(name)"
         return (
           <Box flexDirection="row" width="100%">
             <Text color={color} dimColor={dimColor}>
@@ -768,7 +766,6 @@ function UserMessageOption({
           </Box>
         )
       } else {
-        // Slash commands: Add "/" prefix and include args
         return (
           <Box flexDirection="row" width="100%">
             <Text color={color} dimColor={dimColor}>

@@ -782,7 +782,6 @@ function parseStatements(P: ParseState, terminator: string | null): TsNode[] {
     const stmt = parseAndOr(P)
     if (!stmt) break
     out.push(stmt)
-    // Look for separator
     skipBlanks(P.L)
     const save2 = saveLex(P.L)
     const sep = nextToken(P.L, 'cmd')
@@ -1316,7 +1315,6 @@ function parseSimpleCommand(P: ParseState): TsNode | null {
   const cmd = mk(P, 'command', cmdStart, cmdEnd, cmdChildren)
 
   if (heredocRedirect) {
-    // Scan heredoc body now
     scanHeredocBodies(P)
     const hd = P.L.heredocs.shift()
     if (hd && heredocRedirect.children.length >= 2) {
@@ -1432,7 +1430,6 @@ function tryParseAssignment(P: ParseState): TsNode | null {
   const opNode = mk(P, op, opStart, opEnd, [])
   let val: TsNode | null = null
   if (peek(P.L) === '(') {
-    // Array
     const aoTok = nextToken(P.L, 'cmd')
     const aOpen = leaf(P, '(', aoTok)
     const elems: TsNode[] = [aOpen]
@@ -1856,13 +1853,10 @@ function scanHeredocBodies(P: ParseState): void {
           P.L.src[checkI + delimLen] === '\r')
       ) {
         hd.bodyEnd = lineStartB
-        // Advance past tabs
         while (P.L.i < checkI) advance(P.L)
         hd.endStart = P.L.b
-        // Advance past delimiter
         for (let k = 0; k < delimLen; k++) advance(P.L)
         hd.endEnd = P.L.b
-        // Skip trailing newline
         if (P.L.i < P.L.len && P.L.src[P.L.i] === '\n') advance(P.L)
         return
       }
@@ -1882,7 +1876,6 @@ function parseHeredocBodyContent(
 ): TsNode[] {
   // Parse expansions inside an unquoted heredoc body.
   const saved = saveLex(P.L)
-  // Position lexer at body start
   restoreLexToByte(P, start)
   const out: TsNode[] = []
   let contentStart = P.L.b
@@ -2166,7 +2159,6 @@ function tryParseBraceExpr(P: ParseState): TsNode | null {
   const oStart = P.L.b
   advance(P.L)
   const oEnd = P.L.b
-  // First part
   const p1Start = P.L.b
   while (isDigit(peek(P.L)) || isIdentStart(peek(P.L))) advance(P.L)
   const p1End = P.L.b
@@ -4006,7 +3998,6 @@ function parseTestExtglobRhs(P: ParseState): TsNode[] {
 
 function parseTestPrimary(P: ParseState, closer: string): TsNode | null {
   skipBlanks(P.L)
-  // Stop at closer
   if (closer === ']' && peek(P.L) === ']') return null
   if (closer === ']]' && peek(P.L) === ']' && peek(P.L, 1) === ']') return null
   return parseWord(P, 'arg')

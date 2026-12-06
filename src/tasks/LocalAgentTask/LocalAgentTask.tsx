@@ -717,9 +717,6 @@ export function completeAgentTask(
   void evictTaskOutput(taskId)
 }
 
-/**
- * Fail an agent task with error.
- */
 export function failAgentTask(
   taskId: string,
   error: string,

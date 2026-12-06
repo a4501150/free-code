@@ -26,7 +26,6 @@ export function getLogDisplayTitle(
   log: LogOption,
   defaultTitle?: string,
 ): string {
-  // Skip firstPrompt if it's a tick/goal message (autonomous mode auto-prompt)
   const isAutonomousPrompt = log.firstPrompt?.startsWith(`<${TICK_TAG}>`)
   // Strip display-unfriendly tags (command-name, ide_opened_file, etc.) early
   // so that command-only prompts (e.g. /clear) become empty and fall through
@@ -56,8 +55,6 @@ export function dateToFilename(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-')
 }
 
-// In-memory error log for recent errors
-// Moved from bootstrap/state.ts to break import cycle
 const MAX_IN_MEMORY_ERRORS = 100
 let inMemoryErrorLog: Array<{ error: string; timestamp: string }> = []
 
@@ -66,7 +63,7 @@ function addToInMemoryErrorLog(errorInfo: {
   timestamp: string
 }): void {
   if (inMemoryErrorLog.length >= MAX_IN_MEMORY_ERRORS) {
-    inMemoryErrorLog.shift() // Remove oldest error
+    inMemoryErrorLog.shift()
   }
   inMemoryErrorLog.push(errorInfo)
 }
@@ -128,28 +125,15 @@ export function attachErrorLogSink(newSink: ErrorLogSink): void {
   }
 }
 
-/**
- * Logs an error to multiple destinations for debugging and monitoring.
- *
- * This function logs errors to:
- * - Debug logs (visible via `claude --debug` or `tail -f ~/.freecode/debug/latest`)
- * - In-memory error log (accessible via `getInMemoryErrors()`, useful for including
- *   in bug reports or displaying recent errors to users)
- * - Persistent error log file (only when the `errorLogSink: true` setting is enabled, stored in `~/.freecode/errors/`)
- *
- * Usage:
- * ```ts
- * logError(new Error('Failed to connect'))
- * ```
- *
- * To view errors:
- * - Debug: Run `claude --debug` or `tail -f ~/.freecode/debug/latest`
- * - In-memory: Call `getInMemoryErrors()` to get recent errors for the current session
- */
 const isHardFailMode = memoize((): boolean => {
   return process.argv.includes('--hard-fail')
 })
 
+/**
+ * Logs an error to: debug logs (`--debug`), the in-memory log
+ * (`getInMemoryErrors()`), and the persistent error log file (when the
+ * `errorLogSink` setting is enabled).
+ */
 export function logError(error: unknown): void {
   const err = toError(error)
   if (isHardFailMode()) {
@@ -159,7 +143,6 @@ export function logError(error: unknown): void {
     process.exit(1)
   }
   try {
-    // Check if error reporting should be disabled
     if (
       // Cloud providers (Bedrock/Vertex/Foundry) always disable error reporting
       isUsing3PServices() ||
@@ -175,10 +158,8 @@ export function logError(error: unknown): void {
       timestamp: new Date().toISOString(),
     }
 
-    // Always add to in-memory log (no dependencies needed)
     addToInMemoryErrorLog(errorInfo)
 
-    // If sink not attached, queue the event
     if (errorLogSink === null) {
       errorQueue.push({ type: 'error', error: err })
       return
@@ -194,19 +175,10 @@ export function getInMemoryErrors(): { error: string; timestamp: string }[] {
   return [...inMemoryErrorLog]
 }
 
-/**
- * Loads the list of error logs
- * @returns List of error logs sorted by date
- */
 export function loadErrorLogs(): Promise<LogOption[]> {
   return loadLogList(CACHE_PATHS.errors())
 }
 
-/**
- * Gets an error log by its index
- * @param index Index in the sorted list of logs (0-based)
- * @returns Log data or null if not found
- */
 export async function getErrorLogByIndex(
   index: number,
 ): Promise<LogOption | null> {
@@ -214,12 +186,6 @@ export async function getErrorLogByIndex(
   return logs[index] || null
 }
 
-/**
- * Internal function to load and process logs from a specified path
- * @param path Directory containing logs
- * @returns Array of logs sorted by date
- * @private
- */
 async function loadLogList(path: string): Promise<LogOption[]> {
   let files: { name: string }[]
   try {
@@ -241,13 +207,8 @@ async function loadLogList(path: string): Promise<LogOption[]> {
           ? firstMessage?.message?.content
           : 'No prompt'
 
-      // For new random filenames, we'll get stats from the file itself
       const fileStats = await stat(fullPath)
-
-      // Check if it's a sidechain by looking at filename
       const isSidechain = fullPath.includes('sidechain')
-
-      // For new files, use the file modified time as date
       const date = dateToFilename(fileStats.mtime)
 
       return {
@@ -291,7 +252,6 @@ function parseISOString(s: string): Date {
 
 export function logMCPError(serverName: string, error: unknown): void {
   try {
-    // If sink not attached, queue the event
     if (errorLogSink === null) {
       errorQueue.push({ type: 'mcpError', serverName, error })
       return
@@ -305,7 +265,6 @@ export function logMCPError(serverName: string, error: unknown): void {
 
 export function logMCPDebug(serverName: string, message: string): void {
   try {
-    // If sink not attached, queue the event
     if (errorLogSink === null) {
       errorQueue.push({ type: 'mcpDebug', serverName, message })
       return

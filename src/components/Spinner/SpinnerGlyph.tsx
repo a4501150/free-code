@@ -16,7 +16,7 @@ const SPINNER_FRAMES = [
 ]
 
 const REDUCED_MOTION_DOT = '●'
-const REDUCED_MOTION_CYCLE_MS = 2000 // 2-second cycle: 1s visible, 1s dim
+const REDUCED_MOTION_CYCLE_MS = 2000
 const ERROR_RED = { r: 171, g: 43, b: 63 }
 
 type Props = {
@@ -37,7 +37,6 @@ export function SpinnerGlyph({
   const [themeName] = useTheme()
   const theme = getTheme(themeName)
 
-  // Reduced motion: slowly flashing orange dot
   if (reducedMotion) {
     const isDim = Math.floor(time / (REDUCED_MOTION_CYCLE_MS / 2)) % 2 === 1
     return (
@@ -51,7 +50,6 @@ export function SpinnerGlyph({
 
   const spinnerChar = SPINNER_FRAMES[frame % SPINNER_FRAMES.length]
 
-  // Smoothly interpolate from current color to red when stalled
   if (stalledIntensity > 0) {
     const baseColorStr = theme[messageColor]
     const baseRGB = baseColorStr ? parseRGB(baseColorStr) : null

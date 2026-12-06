@@ -1337,7 +1337,6 @@ export function Config({
     if (showSubmenu !== null) {
       return
     }
-    // Change lines are formatted at the call sites that know the human label.
     const formattedChanges: string[] = Object.values(changes)
     if (themeSetting !== initialThemeSetting.current) {
       formattedChanges.push(`Set theme to ${chalk.bold(themeSetting)}`)
@@ -1603,7 +1602,6 @@ export function Config({
     onRevertAppState,
   ])
 
-  // Escape: revert all changes (if any) and close.
   const handleEscape = useCallback(() => {
     if (showSubmenu !== null) {
       return
@@ -1628,8 +1626,6 @@ export function Config({
     isActive: showSubmenu === null && !isSearchMode && !headerFocused,
   })
 
-  // Settings navigation and toggle actions via configurable keybindings.
-  // Only active when not in search mode and no submenu is open.
   const toggleSetting = useCallback(() => {
     const row = settingsRows[selectedIndex]
     if (!row || row.kind === 'header' || !row.setting.onChange) {
@@ -2117,7 +2113,6 @@ export function Config({
             setTabsHidden(false)
 
             if (choice === 'cancel') {
-              // User cancelled - don't change anything
               return
             }
 

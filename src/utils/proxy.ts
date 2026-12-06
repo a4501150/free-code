@@ -106,10 +106,7 @@ export function shouldBypassProxy(
   }
 }
 
-/**
- * Create an HttpsProxyAgent with optional mTLS configuration
- * Skips local DNS resolution to let the proxy handle it
- */
+// Skips local DNS resolution so the proxy resolves hostnames.
 function createHttpsProxyAgent(
   proxyUrl: string,
   extra: HttpsProxyAgentOptions<string> = {},
@@ -138,10 +135,7 @@ function createHttpsProxyAgent(
   return new HttpsProxyAgent(proxyUrl, { ...agentOptions, ...extra })
 }
 
-/**
- * Get or create a memoized proxy agent for the given URI
- * Now respects NO_PROXY environment variable
- */
+// Memoized per-URI; respects NO_PROXY.
 export const getProxyAgent = memoize((uri: string): undici.Dispatcher => {
   const undiciMod = undici
   const mtlsConfig = getMTLSConfig()
@@ -258,10 +252,6 @@ export function getProxyFetchOptions(opts?: { forAnthropicAPI?: boolean }): {
   return { ...base, ...getTLSFetchOptions() }
 }
 
-/**
- * Configure global HTTP agents for both axios and undici
- * This ensures all HTTP requests use the proxy and/or mTLS if configured
- */
 let proxyInterceptorId: number | undefined
 
 export function configureGlobalAgents(): void {

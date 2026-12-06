@@ -16,9 +16,7 @@ type UsePaginationResult<T> = {
   endIndex: number
   needsPagination: boolean
   pageSize: number
-  // Get visible slice of items
   getVisibleItems: (items: T[]) => T[]
-  // Convert visible index to actual index
   toActualIndex: (visibleIndex: number) => number
   // Check if actual index is visible
   isOnCurrentPage: (actualIndex: number) => boolean
@@ -26,7 +24,7 @@ type UsePaginationResult<T> = {
   goToPage: (page: number) => void
   nextPage: () => void
   prevPage: () => void
-  // Handle selection - just updates the index, scrolling is automatic
+  // Selection updates the index only; scrolling is automatic
   handleSelectionChange: (
     newIndex: number,
     setSelectedIndex: (index: number) => void,
@@ -36,7 +34,6 @@ type UsePaginationResult<T> = {
     direction: 'left' | 'right',
     setSelectedIndex: (index: number) => void,
   ) => boolean
-  // Scroll position info for UI display
   scrollPosition: {
     current: number
     total: number
@@ -52,31 +49,26 @@ export function usePagination<T>({
 }: UsePaginationOptions): UsePaginationResult<T> {
   const needsPagination = totalItems > maxVisible
 
-  // Use a ref to track the previous scroll offset for smooth scrolling
   const scrollOffsetRef = useRef(0)
 
-  // Compute the scroll offset based on selectedIndex
-  // This ensures the selected item is always visible
+  // Keeps the selected item always visible
   const scrollOffset = useMemo(() => {
     if (!needsPagination) return 0
 
     const prevOffset = scrollOffsetRef.current
 
-    // If selected item is above the visible window, scroll up
     if (selectedIndex < prevOffset) {
       scrollOffsetRef.current = selectedIndex
       return selectedIndex
     }
 
-    // If selected item is below the visible window, scroll down
     if (selectedIndex >= prevOffset + maxVisible) {
       const newOffset = selectedIndex - maxVisible + 1
       scrollOffsetRef.current = newOffset
       return newOffset
     }
 
-    // Selected item is within visible window, keep current offset
-    // But ensure offset is still valid
+    // Ensure the kept offset is still valid
     const maxOffset = Math.max(0, totalItems - maxVisible)
     const clampedOffset = Math.min(prevOffset, maxOffset)
     scrollOffsetRef.current = clampedOffset
@@ -109,20 +101,12 @@ export function usePagination<T>({
   )
 
   // These are mostly no-ops for continuous scrolling but kept for API compatibility
-  const goToPage = useCallback((_page: number) => {
-    // No-op - scrolling is controlled by selectedIndex
-  }, [])
+  const goToPage = useCallback((_page: number) => {}, [])
 
-  const nextPage = useCallback(() => {
-    // No-op - scrolling is controlled by selectedIndex
-  }, [])
+  const nextPage = useCallback(() => {}, [])
 
-  const prevPage = useCallback(() => {
-    // No-op - scrolling is controlled by selectedIndex
-  }, [])
+  const prevPage = useCallback(() => {}, [])
 
-  // Simple selection handler - just updates the index
-  // Scrolling happens automatically via the useMemo above
   const handleSelectionChange = useCallback(
     (newIndex: number, setSelectedIndex: (index: number) => void) => {
       const clampedIndex = Math.max(0, Math.min(newIndex, totalItems - 1))
@@ -131,7 +115,6 @@ export function usePagination<T>({
     [totalItems],
   )
 
-  // Page navigation - disabled for continuous scrolling
   const handlePageNavigation = useCallback(
     (
       _direction: 'left' | 'right',

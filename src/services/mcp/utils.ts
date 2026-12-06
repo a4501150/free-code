@@ -297,7 +297,7 @@ export function getProjectMcpServerStatus(
   const normalizedName = normalizeNameForMCP(serverName)
 
   // getSettings_DEPRECATED (getInitialSettings) is typed non-null — it returns
-  // at least an empty object. The old defensive ?. masked nothing.
+  // at least an empty object.
   if (
     settings.disabledMcpjsonServers?.some(
       name => normalizeNameForMCP(name) === normalizedName,

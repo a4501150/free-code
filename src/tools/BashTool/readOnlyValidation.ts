@@ -642,7 +642,7 @@ const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
       '--version': 'none',
     },
   },
-  // tree command - moved from READONLY_COMMAND_REGEXES to allow flags and path arguments
+  // tree command.
   // -o/--output writes to a file, so it's excluded. All other flags are display/filter options.
   tree: {
     safeFlags: {
@@ -723,7 +723,7 @@ const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
       '--version': 'none',
     },
   },
-  // date command - moved from READONLY_COMMANDS because -s/--set can set system time
+  // date command: -s/--set can set system time
   // Also -f/--file can be used to read dates from file and set time
   // We only allow safe display options
   date: {
@@ -792,7 +792,7 @@ const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
       return false // Safe
     },
   },
-  // hostname command - moved from READONLY_COMMANDS because positional args set hostname
+  // hostname command: positional args set hostname
   // Also -F/--file sets hostname from file, -b/--boot sets default hostname
   // We only allow safe display options and BLOCK any positional arguments
   hostname: {
@@ -825,7 +825,7 @@ const COMMAND_ALLOWLIST: Record<string, CommandConfig> = {
     // Use regex to ensure no positional args after flags
     regex: /^hostname(?:\s+(?:-[a-zA-Z]|--[a-zA-Z-]+))*\s*$/,
   },
-  // info command - moved from READONLY_COMMANDS because -o/--output writes to files
+  // info command: -o/--output writes to files
   // Also --dribble writes keystrokes to file, --init-file loads custom config
   // We only allow safe display/navigation options
   info: {
@@ -1190,7 +1190,6 @@ function isCommandSafeViaFlagParsing(
     return false
   }
 
-  // Find matching command configuration
   let commandConfig: CommandConfig | undefined
   let commandTokens: number = 0
 
@@ -1220,7 +1219,6 @@ function isCommandSafeViaFlagParsing(
 
   // Special handling for git ls-remote to reject URLs that could lead to data exfiltration
   if (tokens[0] === 'git' && tokens[1] === 'ls-remote') {
-    // Check if any argument looks like a URL or remote specification
     for (let i = 2; i < tokens.length; i++) {
       const token = tokens[i]
       if (token && !token.startsWith('-')) {
@@ -1241,13 +1239,13 @@ function isCommandSafeViaFlagParsing(
   }
 
   // SECURITY: Reject ANY token containing `$` (variable expansion). The
-  // `env => \`$${env}\`` callback at line 825 preserves `$VAR` as LITERAL TEXT
+  // `env => \`$${env}\`` callback above preserves `$VAR` as LITERAL TEXT
   // in tokens, but bash expands it at runtime (unset vars → empty string).
   // This parser differential defeats BOTH validateFlags and callbacks:
   //
   //   (1) `$VAR`-prefix defeats validateFlags `startsWith('-')` check:
   //       `git diff "$Z--output=/tmp/pwned"` → token `$Z--output=/tmp/pwned`
-  //       (starts with `$`) falls through as positional at ~:1730. Bash runs
+  //       (starts with `$`) falls through as positional in validateFlags. Bash runs
   //       `git diff --output=/tmp/pwned`. ARBITRARY FILE WRITE, zero perms.
   //
   //   (2) `$VAR`-prefix → RCE via `rg --pre`:
@@ -1266,7 +1264,6 @@ function isCommandSafeViaFlagParsing(
   for (let i = commandTokens; i < tokens.length; i++) {
     const token = tokens[i]
     if (!token) continue
-    // Reject any token containing $ (variable expansion)
     if (token.includes('$')) {
       return false
     }
@@ -1434,9 +1431,6 @@ const READONLY_COMMAND_REGEXES = new Set([
   /^claude -h$/,
   /^claude --help$/,
 
-  // Git readonly commands are now handled via COMMAND_ALLOWLIST with explicit flag validation
-  // (git status, git blame, git ls-files, git config --get, git remote, git tag, git branch)
-
   /^uniq(?:\s+(?:-[a-zA-Z]+|--[a-zA-Z-]+(?:=\S+)?|-[fsw]\s+\d+))*(?:\s|$)\s*$/, // Only allow flags, no input/output files
 
   // System info
@@ -1447,15 +1441,13 @@ const READONLY_COMMAND_REGEXES = new Set([
   // Development tools version checking - exact match only, no suffix allowed.
   // SECURITY: `node -v --run <task>` would execute package.json scripts because
   // Node processes --run before -v. Python/python3 --version are also anchored
-  // for defense-in-depth. These were previously in EXTERNAL_READONLY_COMMANDS which
-  // flows through makeRegexForSafeCommand and permits arbitrary suffixes.
+  // for defense-in-depth.
   /^node -v$/,
   /^node --version$/,
   /^python --version$/,
   /^python3 --version$/,
 
   // Misc. safe commands
-  // tree command moved to COMMAND_ALLOWLIST for proper flag validation (blocks -o/--output)
   /^history(?:\s+\d+)?\s*$/, // Only allow bare history or history with numeric argument - prevents file writing
   /^arch(?:\s+(?:--help|-h))?\s*$/, // Only allow arch with help flags or no arguments
 
@@ -1520,7 +1512,6 @@ function containsUnquotedExpansion(command: string): boolean {
   for (let i = 0; i < command.length; i++) {
     const currentChar = command[i]
 
-    // Handle escape sequences
     if (escaped) {
       escaped = false
       continue
@@ -1541,7 +1532,6 @@ function containsUnquotedExpansion(command: string): boolean {
       continue
     }
 
-    // Update quote state
     if (currentChar === "'" && !inDoubleQuote) {
       inSingleQuote = !inSingleQuote
       continue

@@ -615,9 +615,7 @@ async function* parseBedrockEventStream(
                 exceptionType =
                   hash >= 0 ? parsed.__type.slice(hash + 1) : parsed.__type
               }
-            } catch {
-              // ignore
-            }
+            } catch {}
           }
           const normalized = normalizeError(
             { exceptionType, body: errorText, mid_stream: true },

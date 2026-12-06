@@ -21,14 +21,8 @@ import {
 } from '../projectConfigPaths.js'
 import { createSignal } from '../signal.js'
 
-/**
- * Time in milliseconds to wait for file writes to stabilize before processing.
- */
 const FILE_STABILITY_THRESHOLD_MS = 1000
 
-/**
- * Polling interval in milliseconds for checking file stability.
- */
 const FILE_STABILITY_POLL_INTERVAL_MS = 500
 
 /**
@@ -210,14 +204,6 @@ function handleChange(path: string): void {
   scheduleReload(path)
 }
 
-/**
- * Debounce rapid skill changes into a single reload. When many skill files
- * change at once (e.g. auto-update installs a new binary and a new session
- * touches skill directories), each file fires its own chokidar event. Without
- * debouncing, each event triggers clearSkillCaches() + clearCommandsCache() +
- * listener notification — 30 events means 30 full reload cycles, which can
- * deadlock the Bun event loop via rapid FSWatcher watch/unwatch churn.
- */
 function scheduleReload(changedPath: string): void {
   pendingChangedPaths.add(changedPath)
   if (reloadTimer) clearTimeout(reloadTimer)

@@ -11,9 +11,6 @@ export type JsonSchema7Type = Record<string, unknown>
 // reference is stable per session, enabling identity-based caching.
 const cache = new WeakMap<ZodTypeAny, JsonSchema7Type>()
 
-/**
- * Converts a Zod v4 schema to JSON Schema format.
- */
 export function zodToJsonSchema(schema: ZodTypeAny): JsonSchema7Type {
   const hit = cache.get(schema)
   if (hit) return hit

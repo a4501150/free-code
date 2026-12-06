@@ -7,8 +7,8 @@ import { count } from './array.js'
 export const CONTEXT_LINES = 3
 export const DIFF_TIMEOUT_MS = 5_000
 
-// For some reason, & confuses the diff library, so we replace it with a token,
-// then substitute it back in after the diff is computed.
+// The diff library confuses &, so replace it with a token, then substitute
+// it back in after the diff is computed.
 const AMPERSAND_TOKEN = '<<:AMPERSAND_TOKEN:>>'
 
 const DOLLAR_TOKEN = '<<:DOLLAR_TOKEN:>>'
@@ -21,10 +21,7 @@ function unescapeFromDiff(s: string): string {
   return s.replaceAll(AMPERSAND_TOKEN, '&').replaceAll(DOLLAR_TOKEN, '$')
 }
 
-/**
- * Count lines added and removed in a patch and update the total.
- * For new files, pass the content string as the second parameter.
- */
+/** For new files, pass the content string as the second parameter. */
 export function countLinesChanged(
   patch: StructuredPatchHunk[],
   newFileContent?: string,

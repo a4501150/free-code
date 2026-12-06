@@ -21,9 +21,7 @@ export function QuestionNavigationBar({
 }: Props): React.ReactNode {
   const { columns } = useTerminalSize()
 
-  // Calculate the display text for each tab based on available width
   const tabDisplayTexts = useMemo(() => {
-    // Calculate fixed width elements
     const leftArrow = '← '
     const rightArrow = ' →'
     const submitText = hideSubmitTab ? '' : ` ${figures.tick} Submit `
@@ -33,7 +31,6 @@ export function QuestionNavigationBar({
     const fixedWidth =
       stringWidth(leftArrow) + stringWidth(rightArrow) + stringWidth(submitText)
 
-    // Available width for all question tabs
     const availableForTabs = columns - fixedWidth
 
     if (availableForTabs <= 0) {
@@ -44,7 +41,6 @@ export function QuestionNavigationBar({
       })
     }
 
-    // Calculate ideal width for each tab (checkbox + padding + text)
     const tabHeaders = questions.map(
       (q: Question, index: number) => q?.header || `Q${index + 1}`,
     )
@@ -52,10 +48,8 @@ export function QuestionNavigationBar({
       header => checkboxWidth + paddingPerTab + stringWidth(header),
     )
 
-    // Calculate total ideal width
     const totalIdealWidth = idealWidths.reduce((sum, w) => sum + w, 0)
 
-    // If everything fits, use full headers
     if (totalIdealWidth <= availableForTabs) {
       return tabHeaders
     }
@@ -65,14 +59,11 @@ export function QuestionNavigationBar({
     const currentIdealWidth =
       checkboxWidth + paddingPerTab + stringWidth(currentHeader)
 
-    // Minimum width for other tabs (checkbox + padding + 1 char + ellipsis)
     const minWidthPerTab = checkboxWidth + paddingPerTab + 2 // "X…"
 
-    // Calculate space for current tab (try to show full text)
     const currentTabWidth = Math.min(currentIdealWidth, availableForTabs / 2)
     const remainingWidth = availableForTabs - currentTabWidth
 
-    // Calculate space for other tabs
     const otherTabCount = questions.length - 1
     const widthPerOtherTab = Math.max(
       minWidthPerTab,
@@ -81,11 +72,9 @@ export function QuestionNavigationBar({
 
     return tabHeaders.map((header, index) => {
       if (index === currentQuestionIndex) {
-        // Current tab - show as much as possible
         const maxTextWidth = currentTabWidth - checkboxWidth - paddingPerTab
         return truncateToWidth(header, maxTextWidth)
       } else {
-        // Other tabs - truncate to fit
         const maxTextWidth = widthPerOtherTab - checkboxWidth - paddingPerTab
         return truncateToWidth(header, maxTextWidth)
       }

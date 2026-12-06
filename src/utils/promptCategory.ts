@@ -1,13 +1,6 @@
 import type { QuerySource } from 'src/constants/querySource.js'
 
-/**
- * Determines the prompt category for agent usage.
- * Used for analytics to track different agent patterns.
- *
- * @param agentType - The type/name of the agent
- * @param isBuiltInAgent - Whether this is a built-in agent or custom
- * @returns The agent prompt category string
- */
+// Analytics category for the agent run (built-in vs custom pattern).
 export function getQuerySourceForAgent(
   agentType: string | undefined,
   isBuiltInAgent: boolean,

@@ -1487,9 +1487,7 @@ export const codexAdapter: ProviderAdapter = {
     if (!auth.isProxied) {
       try {
         headers['chatgpt-account-id'] = extractAccountId(currentToken)
-      } catch {
-        // non-fatal
-      }
+      } catch {}
     }
 
     let response: Response

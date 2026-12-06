@@ -120,7 +120,6 @@ export async function execHttpHook(
   )
 
   try {
-    // Build headers with env var interpolation in values
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     }
@@ -161,10 +160,7 @@ export async function execHttpHook(
       // by configureGlobalAgents() handles it via httpsAgent instead.
       proxy: false,
       // SSRF guard: validate resolved IPs, block private/link-local ranges
-      // (but allow loopback for local dev). Skipped when any proxy is in
-      // use — the proxy performs DNS for the target, and applying the
-      // guard would instead validate the proxy's own IP, breaking
-      // connections to corporate proxies on private networks.
+      // (but allow loopback for local dev). Proxy skip: see above.
       lookup: envProxyActive ? undefined : ssrfGuardedLookup,
     })
 

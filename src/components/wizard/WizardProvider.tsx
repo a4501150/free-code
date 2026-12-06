@@ -39,14 +39,12 @@ export function WizardProvider<T extends Record<string, unknown>>({
 
   const goNext = useCallback(() => {
     if (currentStepIndex < steps.length - 1) {
-      // If we have history (non-linear flow), add current step to it
       if (navigationHistory.length > 0) {
         setNavigationHistory(prev => [...prev, currentStepIndex])
       }
 
       setCurrentStepIndex(prev => prev + 1)
     } else {
-      // Mark as completed, which will trigger useEffect
       setIsCompleted(true)
     }
   }, [currentStepIndex, steps.length, navigationHistory])
@@ -59,7 +57,6 @@ export function WizardProvider<T extends Record<string, unknown>>({
         setCurrentStepIndex(previousStep)
       }
     } else if (currentStepIndex > 0) {
-      // Fallback to simple decrement if no history
       setCurrentStepIndex(prev => prev - 1)
     } else if (onCancel) {
       onCancel()

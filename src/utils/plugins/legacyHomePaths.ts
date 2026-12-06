@@ -1,20 +1,10 @@
-/**
- * Runtime repair for plugin state whose recorded absolute paths still point
- * into the legacy ~/.claude config home.
- *
- * migrateToFreecodeDir() copies ~/.claude/ to ~/.freecode/ verbatim, so
- * known_marketplaces.json entries (installLocation) and installed_plugins.json
- * entries (installPath) keep their legacy-home prefix after migration.
- * refreshMarketplace() rejects any installLocation outside the current
- * marketplaces cache dir, so every refresh of a migrated marketplace failed
- * with "corrupted installLocation". Fix the prefix at load time instead.
- *
- * Safety: a path is only remapped when the copied target exists under the
- * current plugins dir (the migration carried it over), or the legacy path is
- * gone entirely (a later refresh re-materializes it at the target). A
- * still-resolvable legacy path with no copied target is left alone — that is
- * a partial copy, and the legacy location is the only working one.
- */
+// migrateToFreecodeDir() copies ~/.claude/ verbatim, so recorded install paths
+// keep the legacy prefix and refreshMarketplace() rejects them as "corrupted
+// installLocation" — fix the prefix at load time instead.
+// Safety: remap only when the copied target exists under the current plugins
+// dir, or the legacy path is gone (a refresh re-materializes it). A
+// still-resolvable legacy path with no copied target is a partial copy — leave
+// it, the legacy location is the only working one.
 
 import { existsSync } from 'fs'
 import { join, sep } from 'path'
@@ -28,11 +18,8 @@ export type LegacyHomeRemapDirs = {
   currentPluginsDir: string
 }
 
-/**
- * Remap one recorded path from the legacy plugins dir into the current one.
- * Returns the path unchanged when it is not under the legacy prefix, when the
- * prefix rewrite is a no-op, or when the safety rule above says to leave it.
- */
+// Returns the path unchanged when it is not under the legacy prefix or the
+// safety rule above says to leave it.
 export function remapLegacyHomePluginPath(
   path: string,
   dirs: LegacyHomeRemapDirs,
@@ -90,10 +77,7 @@ export function remapKnownMarketplacesConfig(
   return remapKnownMarketplacesConfigWithDirs(config, runtimeRemapDirs())
 }
 
-/**
- * In-place remap of installPath fields in a V2 installed_plugins structure.
- * Entries whose installPath stays legacy keep working from the legacy dir.
- */
+// Entries whose installPath stays legacy keep working from the legacy dir.
 export function remapInstalledPluginPaths(
   data: { plugins: Record<string, Array<{ installPath?: unknown }>> },
   dirs?: LegacyHomeRemapDirs,

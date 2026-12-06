@@ -6,8 +6,8 @@ import { containsPathTraversal } from '../path.js'
 const LIMITS = {
   MAX_FILE_SIZE: 512 * 1024 * 1024, // 512MB per file
   MAX_TOTAL_SIZE: 1024 * 1024 * 1024, // 1024MB total uncompressed
-  MAX_FILE_COUNT: 100000, // Maximum number of files
-  MAX_COMPRESSION_RATIO: 50, // Anything above 50:1 is suspicious
+  MAX_FILE_COUNT: 100000,
+  MAX_COMPRESSION_RATIO: 50, // Above this is suspicious
   MIN_COMPRESSION_RATIO: 0.5, // Below 0.5:1 might indicate already compressed malicious content
 }
 
@@ -28,9 +28,7 @@ type FileValidationResult = {
   error?: string
 }
 
-/**
- * Validates a file path to prevent path traversal attacks
- */
+/** Prevents path traversal attacks. */
 export function isPathSafe(filePath: string): boolean {
   if (containsPathTraversal(filePath)) {
     return false
@@ -45,9 +43,7 @@ export function isPathSafe(filePath: string): boolean {
   return true
 }
 
-/**
- * Validates a single file during zip extraction
- */
+/** Checks one entry against the extraction LIMITS during zip extraction. */
 export function validateZipFile(
   file: ZipFileMetadata,
   state: ZipValidationState,

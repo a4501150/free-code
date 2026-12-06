@@ -48,10 +48,6 @@ const detectRuntimes = memoize(async (): Promise<string[]> => {
   return runtimes
 })
 
-/**
- * Checks if we're running in a WSL environment
- * @returns true if running in WSL, false otherwise
- */
 const isWslEnvironment = memoize((): boolean => {
   try {
     return getFsImplementation().existsSync(
@@ -62,10 +58,6 @@ const isWslEnvironment = memoize((): boolean => {
   }
 })
 
-/**
- * Checks if the npm executable is located in the Windows filesystem within WSL
- * @returns true if npm is from Windows (starts with /mnt/c/), false otherwise
- */
 const isNpmFromWindowsPath = memoize((): boolean => {
   try {
     if (!isWslEnvironment()) {
@@ -80,10 +72,6 @@ const isNpmFromWindowsPath = memoize((): boolean => {
   }
 })
 
-/**
- * Checks if we're running via Conductor
- * @returns true if running via Conductor, false otherwise
- */
 function isConductor(): boolean {
   return process.env.__CFBundleIdentifier === 'com.conductor.app'
 }
@@ -156,7 +144,6 @@ function detectTerminal(): string | null {
   if (process.env.TMUX) return 'tmux'
   if (process.env.STY) return 'screen'
 
-  // Check for terminal-specific environment variables (common on Linux)
   if (process.env.KONSOLE_VERSION) return 'konsole'
   if (process.env.GNOME_TERMINAL_SERVICE) return 'gnome-terminal'
   if (process.env.XTERM_VERSION) return 'xterm'
@@ -186,7 +173,6 @@ function detectTerminal(): string | null {
   }
 
   // Fall back to TERM which is more universally available
-  // Special case for common terminal identifiers in TERM
   if (process.env.TERM) {
     const term = process.env.TERM
     if (term.includes('alacritty')) return 'alacritty'

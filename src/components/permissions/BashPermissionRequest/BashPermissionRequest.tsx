@@ -68,7 +68,6 @@ export function BashPermissionRequest(
   )
 }
 
-// Inner component that uses hooks - only called for non-MCP CLI commands
 function BashPermissionRequestInner({
   toolUseConfirm,
   toolUseContext,

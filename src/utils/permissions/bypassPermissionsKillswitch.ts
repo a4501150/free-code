@@ -18,8 +18,7 @@ export async function checkAndDisableBypassPermissionsIfNeeded(
   toolPermissionContext: ToolPermissionContext,
   setAppState: (f: (prev: AppState) => AppState) => void,
 ): Promise<void> {
-  // Check if bypassPermissions should be disabled based on Statsig gate
-  // Do this only once, before the first query, to ensure we have the latest gate value
+  // Run once, before the first query, to use the latest Statsig gate value
   if (bypassPermissionsCheckRan) {
     return
   }
@@ -56,7 +55,6 @@ export function useKickOffCheckAndDisableBypassPermissionsIfNeeded(): void {
   const toolPermissionContext = useAppState(s => s.toolPermissionContext)
   const setAppState = useSetAppState()
 
-  // Run once, when the component mounts
   useEffect(() => {
     void checkAndDisableBypassPermissionsIfNeeded(
       toolPermissionContext,

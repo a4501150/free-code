@@ -104,7 +104,6 @@ export function PluginOptionsDialog({
   // isCancelActive={false} on Dialog keeps its own confirm:no out of the way.
   useKeybinding('confirm:no', onCancel, { context: 'Settings' })
 
-  // Tab to next field
   const handleNextField = useCallback(() => {
     if (currentFieldIndex < fields.length - 1 && currentField) {
       setValues(prev => ({ ...prev, [currentField]: currentInput }))
@@ -114,7 +113,6 @@ export function PluginOptionsDialog({
     }
   }, [currentFieldIndex, fields, currentField, currentInput, initialFor])
 
-  // Enter to save current field and move to next, or save all if last
   const handleConfirm = useCallback(() => {
     if (!currentField) return
 
@@ -123,7 +121,6 @@ export function PluginOptionsDialog({
     if (currentFieldIndex === fields.length - 1) {
       onSave(buildFinalValues(fields, newValues, configSchema, initialValues))
     } else {
-      // Move to next field
       setValues(newValues)
       setCurrentFieldIndex(prev => prev + 1)
       const nextKey = fields[currentFieldIndex + 1]
@@ -149,15 +146,12 @@ export function PluginOptionsDialog({
     { context: 'Confirmation' },
   )
 
-  // Character input handling (backspace, typing)
   useInput((char, key) => {
-    // Backspace
     if (key.backspace || key.delete) {
       setCurrentInput(prev => prev.slice(0, -1))
       return
     }
 
-    // Regular character input
     if (char && !key.ctrl && !key.meta && !key.tab && !key.return) {
       setCurrentInput(prev => prev + char)
     }

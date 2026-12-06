@@ -114,12 +114,10 @@ function getSearchOrReadInfo(
   }
   const message = progressMessage.data.message
 
-  // Check tool_use (assistant message)
   if (message.type === 'assistant') {
     return getSearchOrReadFromContent(message.message.content[0], tools)
   }
 
-  // Check tool_result (user message) - find corresponding tool use from the map
   if (message.type === 'user') {
     const content = message.message.content[0]
     if (content?.type === 'tool_result') {
@@ -183,8 +181,7 @@ function stripFinishRunFromDisplay(
 
 /**
  * Filter progress messages down to non-user assistant-side entries in their
- * original form. (Earlier revisions also supported a grouped-summary path
- * for consecutive search/read operations; that path has been removed.)
+ * original form.
  */
 export function processProgressMessages(
   messages: ProgressMessage<Progress>[],
@@ -1685,7 +1682,6 @@ export function userFacingNameBackgroundColor(
     return undefined
   }
 
-  // Get the color for this agent
   return getAgentColor(input.subagent_type) as keyof Theme | undefined
 }
 
@@ -1735,7 +1731,6 @@ export function extractLastToolInfo(
     return getSearchReadSummaryText(searchCount, readCount, true)
   }
 
-  // Find the last tool_result message
   const lastToolResult = progressMessages.findLast(
     (msg): msg is ProgressMessage<AgentToolProgress> => {
       if (!hasProgressMessage(msg.data)) {
@@ -1767,12 +1762,10 @@ export function extractLastToolInfo(
         const input = toolUseBlock.input as Record<string, unknown>
         const parsedInput = tool.inputSchema.safeParse(input)
 
-        // Get user-facing tool name
         const userFacingToolName = tool.userFacingName(
           parsedInput.success ? parsedInput.data : undefined,
         )
 
-        // Try to get summary from the tool itself
         if (tool.getToolUseSummary) {
           const summary = tool.getToolUseSummary(
             parsedInput.success ? parsedInput.data : undefined,
@@ -1782,7 +1775,6 @@ export function extractLastToolInfo(
           }
         }
 
-        // Default: just show user-facing tool name
         return userFacingToolName
       }
     }

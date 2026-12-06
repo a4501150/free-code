@@ -80,13 +80,10 @@ export function getLastCacheSafeParams(): CacheSafeParams | null {
 }
 
 export type ForkedAgentParams = {
-  /** Messages to start the forked query loop with */
   promptMessages: Message[]
   /** Cache-safe parameters that must match the parent query */
   cacheSafeParams: CacheSafeParams
-  /** Permission check function for the forked agent */
   canUseTool: CanUseToolFn
-  /** Source identifier for tracking */
   querySource: QuerySource
   /** Label for analytics (e.g., 'session_memory', 'supervisor') */
   forkLabel: string
@@ -128,8 +125,6 @@ export type ForkedAgentResult = {
  *
  * To override specific fields (e.g., toolUseContext with cloned file state),
  * spread the result and override: `{ ...createCacheSafeParams(context), toolUseContext: clonedContext }`
- *
- * @param context - The REPLHookContext from the post-sampling hook
  */
 export function createCacheSafeParams(
   context: REPLHookContext,
@@ -179,11 +174,9 @@ export function createGetAppStateWithAllowedTools(
 export type PreparedForkedContext = {
   /** Skill content with args replaced */
   skillContent: string
-  /** Modified getAppState with allowed tools */
   modifiedGetAppState: ToolUseContext['getAppState']
   /** The general-purpose agent to use */
   baseAgent: AgentDefinition
-  /** Initial prompt messages */
   promptMessages: Message[]
 }
 
@@ -202,16 +195,13 @@ export async function prepareForkedCommandContext(
     .map(block => (block.type === 'text' ? block.text : ''))
     .join('\n')
 
-  // Parse and prepare allowed tools
   const allowedTools = parseToolListFromCLI(command.allowedTools ?? [])
 
-  // Create modified context with allowed tools
   const modifiedGetAppState = createGetAppStateWithAllowedTools(
     context.getAppState,
     allowedTools,
   )
 
-  // Use command.agent if specified, otherwise 'general-purpose'
   const agentTypeName = command.agent ?? 'general-purpose'
   const agents = context.options.agentDefinitions.activeAgents
   const baseAgent =
@@ -223,7 +213,6 @@ export async function prepareForkedCommandContext(
     throw new Error('No agent available for forked execution')
   }
 
-  // Prepare prompt messages
   const promptMessages = [createUserMessage({ content: skillContent })]
 
   return {
@@ -234,9 +223,6 @@ export async function prepareForkedCommandContext(
   }
 }
 
-/**
- * Extracts result text from agent messages.
- */
 export function extractResultText(
   agentMessages: Message[],
   defaultText = 'Execution completed',
@@ -263,17 +249,12 @@ export function extractResultText(
 export type SubagentContextOverrides = {
   /** Override the options object (e.g., custom tools, model) */
   options?: ToolUseContext['options']
-  /** Override the agentId (for subagents with their own ID) */
   agentId?: AgentId
-  /** Override the agentType (for subagents with a specific type) */
   agentType?: string
-  /** Override the messages array */
   messages?: Message[]
   /** Override the readFileState (e.g., fresh cache instead of clone) */
   readFileState?: ToolUseContext['readFileState']
-  /** Override the abortController */
   abortController?: AbortController
-  /** Override the getAppState function */
   getAppState?: ToolUseContext['getAppState']
 
   /**
@@ -323,9 +304,6 @@ export type SubagentContextOverrides = {
  * Callers can:
  * - Override specific fields via the overrides parameter
  * - Explicitly opt-in to sharing specific callbacks (shareSetAppState, etc.)
- *
- * @param parentContext - The parent's ToolUseContext to create subagent context from
- * @param overrides - Optional overrides and sharing options
  *
  * @example
  * // Full isolation (for background agents like session memory)
@@ -407,10 +385,7 @@ export function createSubagentContext(
         ? cloneContentReplacementState(parentContext.contentReplacementState)
         : undefined),
 
-    // AbortController
     abortController,
-
-    // AppState access
     getAppState,
     setAppState: overrides?.shareSetAppState
       ? parentContext.setAppState
@@ -450,7 +425,6 @@ export function createSubagentContext(
     agentId: overrides?.agentId ?? createAgentId(),
     agentType: overrides?.agentType,
 
-    // Create new query tracking chain for subagent with incremented depth
     queryTracking: {
       chainId: randomUUID(),
       depth: (parentContext.queryTracking?.depth ?? -1) + 1,
@@ -516,7 +490,6 @@ export async function runForkedAgent({
     forkContextMessages,
   } = cacheSafeParams
 
-  // Create isolated context to prevent mutation of parent state
   const isolatedToolUseContext = createSubagentContext(
     toolUseContext,
     overrides,
@@ -544,7 +517,6 @@ export async function runForkedAgent({
     lastRecordedUuid = getLastLoggedMessageUuid(initialMessages)
   }
 
-  // Run the query loop with isolated context (cache-safe params preserved)
   try {
     for await (const message of query({
       messages: initialMessages,
@@ -614,7 +586,6 @@ export async function runForkedAgent({
 
   const durationMs = Date.now() - startTime
 
-  // Log the fork query metrics with full NonNullableUsage
   logForkAgentQueryEvent({
     forkLabel,
     querySource,
@@ -648,7 +619,6 @@ function logForkAgentQueryEvent({
   totalUsage: NonNullableUsage
   queryTracking?: { chainId: string; depth: number }
 }): void {
-  // Calculate cache hit rate
   const totalInputTokens =
     totalUsage.input_tokens +
     totalUsage.cache_creation_input_tokens +

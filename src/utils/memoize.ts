@@ -32,10 +32,6 @@ type LRUMemoizedFunction<Args extends unknown[], Result> = {
  * - If cache is fresh, return immediately
  * - If cache is stale, return the stale value but refresh it in the background
  * - If no cache exists, block and compute the value
- *
- * @param f The function to memoize
- * @param cacheLifetimeMs The lifetime of cached values in milliseconds
- * @returns A memoized version of the function
  */
 export function memoizeWithTTL<Args extends unknown[], Result>(
   f: (...args: Args) => Result,
@@ -112,7 +108,6 @@ export function memoizeWithTTLAsync<Args extends unknown[], Result>(
   // await, so concurrent callers shared one f() invocation. This async
   // variant awaits before cache.set, so concurrent cold-miss callers would
   // each invoke f() independently without this map. For
-  // refreshAndGetAwsCredentials that means N concurrent `aws sso login`
   // refreshAndGetAwsCredentials that means N concurrent `aws sso login` spawns.
   const inFlight = new Map<string, Promise<Result>>()
 

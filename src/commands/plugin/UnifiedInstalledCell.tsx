@@ -19,7 +19,6 @@ export function UnifiedInstalledCell({
     let statusIcon: string
     let statusText: string
 
-    // Show pending toggle status if set, otherwise show current status
     if (item.pendingToggle) {
       statusIcon = color('suggestion', theme)(figures.arrowRight)
       statusText =
@@ -113,7 +112,6 @@ export function UnifiedInstalledCell({
     statusText = 'failed'
   }
 
-  // Indented MCPs (child of a plugin)
   if (item.indented) {
     return (
       <Box>

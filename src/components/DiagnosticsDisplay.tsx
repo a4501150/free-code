@@ -18,10 +18,8 @@ export function DiagnosticsDisplay({
   attachment,
   verbose,
 }: DiagnosticsDisplayProps): React.ReactNode {
-  // Only show if there are diagnostics to report
   if (attachment.files.length === 0) return null
 
-  // Count total issues
   const totalIssues = attachment.files.reduce(
     (sum, file) => sum + file.diagnostics.length,
     0,
@@ -30,7 +28,6 @@ export function DiagnosticsDisplay({
   const fileCount = attachment.files.length
 
   if (verbose) {
-    // Show all diagnostics in verbose mode (ctrl+o)
     return (
       <Box flexDirection="column">
         {attachment.files.map((file, fileIndex) => (
@@ -77,7 +74,6 @@ export function DiagnosticsDisplay({
       </Box>
     )
   } else {
-    // Show summary in normal mode
     return (
       <MessageResponse>
         <Text dimColor wrap="wrap">

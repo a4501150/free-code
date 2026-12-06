@@ -100,7 +100,6 @@ function AskUserQuestionPermissionRequestBody({
     // Footer (divider + "Chat about this" + optional plan) + help text ≈ 7 lines
     const FOOTER_HELP_LINES = 7
 
-    // Cap at terminal height minus chrome overhead, but ensure at least MIN_CONTENT_HEIGHT
     const maxAllowedHeight = Math.max(
       MIN_CONTENT_HEIGHT,
       terminalRows - CONTENT_CHROME_OVERHEAD,
@@ -318,13 +317,11 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
 
   const submitAnswers = useCallback(
     async (answersToSubmit: Record<string, string>) => {
-      // Build annotations from questionStates (e.g., selected preview, user notes)
       const annotations: Record<string, { preview?: string; notes?: string }> =
         {}
       for (const q of questions) {
         const answer = answersToSubmit[q.question]
         const notes = questionStates[q.question]?.textInputValue
-        // Find the selected option's preview content
         const selectedOption = answer
           ? q.options.find(opt => opt.label === answer)
           : undefined
@@ -430,7 +427,6 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
     ? (questions?.length || 1) - 1
     : questions?.length || 0
 
-  // Bounded navigation callbacks for question tabs
   const handleTabPrev = useCallback(() => {
     if (currentQuestionIndex > 0) {
       prevQuestion()

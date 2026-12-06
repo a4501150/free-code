@@ -138,7 +138,7 @@ export function useNotifications(): {
             ),
           },
         }))
-        return // IMPORTANT: Exit addNotification for immediate notifications
+        return
       }
 
       setAppState(prev => {

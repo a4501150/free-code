@@ -105,7 +105,6 @@ function StatusLineInner({
     mainLoopModel,
   })
 
-  // Debounce timer ref
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   )
@@ -115,7 +114,6 @@ function StatusLineInner({
 
   // Stable update function — reads latest values from refs
   const doUpdate = useCallback(async () => {
-    // Cancel any in-flight requests
     abortControllerRef.current?.abort()
 
     const controller = new AbortController()
@@ -132,7 +130,6 @@ function StatusLineInner({
     try {
       let exceeds200kTokens = previousStateRef.current.exceeds200kTokens
 
-      // Only recalculate 200k check if messages changed
       const currentMessageId = getLastAssistantMessageId(msgs)
       if (currentMessageId !== previousStateRef.current.messageId) {
         exceeds200kTokens = doesMostRecentAssistantMessageExceed200k(msgs)
@@ -239,7 +236,6 @@ function StatusLineInner({
   useEffect(() => {
     const statusLine = settings?.statusLine
     if (statusLine?.type === 'command') {
-      // Log if status line is configured but disabled by disableAllHooks
       if (settings.disableAllHooks === true) {
         logForDebugging(
           'Status line is configured but disableAllHooks is true',
@@ -266,7 +262,6 @@ function StatusLineInner({
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
   }, []) // Only run once on mount - settings stable for initial logging
 
-  // Initial update on mount + cleanup on unmount
   useEffect(() => {
     void doUpdate()
 
@@ -280,7 +275,6 @@ function StatusLineInner({
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
   }, []) // Only run once on mount, not when doUpdate changes
 
-  // Get padding from settings or default to 0
   const paddingX =
     settings?.statusLine?.type === 'command'
       ? (settings.statusLine.padding ?? 0)

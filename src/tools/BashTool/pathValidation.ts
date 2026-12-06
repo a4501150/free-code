@@ -67,12 +67,10 @@ function checkDangerousRemovalPaths(
   args: string[],
   cwd: string,
 ): PermissionResult {
-  // Extract paths using the existing path extractor
   const extractor = PATH_EXTRACTORS[command]
   const paths = extractor(args)
 
   for (const path of paths) {
-    // Expand tilde and resolve to absolute path
     // NOTE: We check the path WITHOUT resolving symlinks, because dangerous paths
     // like /tmp should be caught even though /tmp is a symlink to /private/tmp on macOS
     const cleanPath = expandTilde(path.replace(/^['"]|['"]$/g, ''))
@@ -95,7 +93,6 @@ function checkDangerousRemovalPaths(
     }
   }
 
-  // No dangerous paths found
   return {
     behavior: 'passthrough',
     message: `No dangerous removals detected for ${command} command`,
@@ -232,7 +229,6 @@ export const PATH_EXTRACTORS: Record<
         continue
       }
 
-      // Handle flags
       if (arg.startsWith('-')) {
         // Global options don't stop collection
         if (['-H', '-L', '-P'].includes(arg)) continue
@@ -615,17 +611,10 @@ function validateCommandPaths(
   // Example attack: cd .claude/ (or .freecode/) && mv test.txt freecode.json
   // This would bypass the check for the config-dir freecode.json because paths are resolved
   // relative to the original CWD, not accounting for the cd's effect.
-  //
-  // ALTERNATIVE APPROACH: Instead of blocking all writes with cd, we could track the
-  // effective CWD through the command chain (e.g., after "cd .claude/" or
-  // "cd .freecode/", subsequent commands would be validated with that CWD).
-  // This would be more permissive
-  // but requires careful handling of:
-  // - Relative paths (cd ../foo)
-  // - Special cd targets (cd ~, cd -, cd with no args)
-  // - Multiple cd commands in sequence
-  // - Error cases where cd target cannot be determined
-  // For now, we take the conservative approach of requiring manual approval.
+  // Tracking effective CWD through the chain would be more permissive but must
+  // handle relative paths, special targets (cd ~, cd -), multiple cds, and
+  // undeterminable targets — for now, we take the conservative approach of
+  // requiring manual approval.
   if (compoundCommandHasCd && operationType !== 'read') {
     return {
       behavior: 'ask',

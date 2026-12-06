@@ -1,6 +1,3 @@
-/**
- * Unit test: codex adapter normalizeError.
- */
 import { describe, test, expect } from 'bun:test'
 import { codexAdapter } from '../../src/services/api/adapters/codex-adapter-impl.js'
 

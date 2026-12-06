@@ -1,38 +1,13 @@
-/**
- * Plugin Version Calculation Module
- *
- * Handles version calculation for plugins from various sources.
- * Versions are used for versioned cache paths and update detection.
- *
- * Version sources (in order of preference):
- * 1. Explicit version from plugin.json
- * 2. Git commit SHA (for git/github sources)
- * 3. Fallback timestamp for local sources
- */
-
+// Versions drive versioned cache paths and update detection.
 import { createHash } from 'crypto'
 import { logForDebugging } from '../debug.js'
 import { getHeadForDir } from '../git/gitFilesystem.js'
 import type { PluginManifest, PluginSource } from './schemas.js'
 
-/**
- * Calculate the version for a plugin based on its source.
- *
- * Version sources (in order of priority):
- * 1. plugin.json version field (highest priority)
- * 2. Provided version (typically from marketplace entry)
- * 3. Git commit SHA from install path
- * 4. 'unknown' as last resort
- *
- * @param pluginId - Plugin identifier (e.g., "plugin@marketplace")
- * @param source - Plugin source configuration (used for git-subdir path hashing)
- * @param manifest - Optional plugin manifest with version field
- * @param installPath - Optional path to installed plugin (for git SHA extraction)
- * @param providedVersion - Optional version from marketplace entry or caller
- * @param gitCommitSha - Optional pre-resolved git SHA (for sources like
- *   git-subdir where the clone is discarded and the install path has no .git)
- * @returns Version string (semver, short SHA, or 'unknown')
- */
+// Priority: plugin.json version > provided version (marketplace entry) >
+// git SHA from install path > 'unknown'. gitCommitSha is a pre-resolved SHA
+// for sources like git-subdir where the clone is discarded and the install
+// path has no .git.
 export async function calculatePluginVersion(
   pluginId: string,
   source: PluginSource,

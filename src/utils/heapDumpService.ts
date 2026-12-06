@@ -180,7 +180,7 @@ export async function captureMemoryDiagnostics(
       available: space.space_available_size,
     })),
     resourceUsage: {
-      maxRSS: resourceUsage.maxRSS * 1024, // Convert KB to bytes
+      maxRSS: resourceUsage.maxRSS * 1024,
       userCPUTime: resourceUsage.userCPUTime,
       systemCPUTime: resourceUsage.systemCPUTime,
     },
@@ -241,7 +241,6 @@ export async function performHeapDump(
     })
     logForDebugging(`[HeapDump] Diagnostics written to ${diagPath}`)
 
-    // Write heap snapshot (this can crash for very large heaps)
     await writeHeapSnapshot(heapPath)
     logForDebugging(`[HeapDump] Heap dump written to ${heapPath}`)
 

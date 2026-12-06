@@ -2162,7 +2162,7 @@ function layoutNode(
     // Re-stretch children whose cross is auto and align is stretch, now that
     // the line cross size is known. Needed for multi-line wrap (line cross
     // wasn't known during initial measure) AND single-line when the container
-    // cross was not Exactly (initial stretch at ~line 1250 was skipped because
+    // cross was not Exactly (the initial stretch pass was skipped because
     // innerCrossSize wasn't defined — the container sized to max child cross).
     if (isWrap || crossMode !== MeasureMode.Exactly) {
       for (const c of line) {

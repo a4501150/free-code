@@ -60,7 +60,6 @@ export default function TextInput(props: Props): React.ReactNode {
   const needsAnimation = isVoiceRecording && !reducedMotion
   const [animRef, animTime] = useAnimationFrame(needsAnimation ? 50 : null)
 
-  // Show hint when terminal regains focus and clipboard has an image
   useClipboardImageHint(isTerminalFocused, !!props.onImagePaste)
 
   // Cursor invert function: mini waveform during voice recording,

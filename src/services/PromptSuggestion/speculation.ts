@@ -371,7 +371,6 @@ export async function startSpeculation(
 ): Promise<void> {
   if (!isSpeculationEnabled()) return
 
-  // Abort any existing speculation before starting a new one
   abortSpeculation(setAppState)
 
   const id = randomUUID().slice(0, 8)
@@ -865,7 +864,6 @@ export async function handleSpeculationAccept(
       newSessionTotal,
     )
 
-    // Inject speculated messages
     setMessages(prev => [...prev, ...cleanMessages])
 
     const extracted = extractReadFilesFromMessages(

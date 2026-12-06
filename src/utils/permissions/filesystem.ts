@@ -82,13 +82,9 @@ export const DANGEROUS_DIRECTORIES = [
 ] as const
 
 /**
- * Normalizes a path for case-insensitive comparison.
- * This prevents bypassing security checks using mixed-case paths on case-insensitive
+ * Prevents bypassing security checks using mixed-case paths on case-insensitive
  * filesystems (macOS/Windows) like `.cLauDe/Settings.locaL.json`.
- *
- * We always normalize to lowercase regardless of platform for consistent security.
- * @param path The path to normalize
- * @returns The lowercase path for safe comparison
+ * Always normalizes to lowercase regardless of platform for consistent security.
  */
 export function normalizeCaseForComparison(path: string): string {
   return path.toLowerCase()
@@ -164,30 +160,17 @@ export function getClaudeSkillScope(
 // https://git-scm.com/docs/gitignore
 const DIR_SEP = posix.sep
 
-/**
- * Cross-platform relative path calculation that returns POSIX-style paths.
- * Handles Windows path conversion internally.
- * @param from The base path
- * @param to The target path
- * @returns A POSIX-style relative path
- */
+/** Cross-platform relative path returning a POSIX-style path (converts Windows paths internally). */
 export function relativePath(from: string, to: string): string {
   if (getPlatform() === 'windows') {
-    // Convert Windows paths to POSIX for consistent comparison
     const posixFrom = windowsPathToPosixPath(from)
     const posixTo = windowsPathToPosixPath(to)
     return posix.relative(posixFrom, posixTo)
   }
-  // Use POSIX paths directly
   return posix.relative(from, to)
 }
 
-/**
- * Converts a path to POSIX format for pattern matching.
- * Handles Windows path conversion internally.
- * @param path The path to convert
- * @returns A POSIX-style path
- */
+/** Converts a path to POSIX format for pattern matching. */
 export function toPosixPath(path: string): string {
   if (getPlatform() === 'windows') {
     return windowsPathToPosixPath(path)
@@ -218,8 +201,6 @@ export function isClaudeSettingsPath(filePath: string): boolean {
   // sequences like `./.claude/./freecode.json` which would evade the endsWith() check
   const expandedPath = expandPath(filePath)
 
-  // Normalize for case-insensitive comparison to prevent bypassing security
-  // with paths like .cLauDe/Settings.locaL.json
   const normalizedPath = normalizeCaseForComparison(expandedPath)
 
   // Use platform separator so endsWith checks work on both Unix (/) and Windows (\)
@@ -233,8 +214,6 @@ export function isClaudeSettingsPath(filePath: string): boolean {
     // Include project settings/freecode files even for other projects
     return true
   }
-  // Check for current project's settings files (including CLI args)
-  // Both paths are now absolute and normalized for consistent comparison
   return getSettingsPaths().some(
     settingsPath => normalizeCaseForComparison(settingsPath) === normalizedPath,
   )
@@ -259,7 +238,6 @@ function isClaudeConfigFilePath(filePath: string): boolean {
 
 // Check if file is the plan file for the current session
 function isSessionPlanFile(absolutePath: string): boolean {
-  // Check if path is a plan file for this session (main or agent-specific)
   // Main plan file: {plansDir}/{planSlug}.md
   // Agent plan file: {plansDir}/{planSlug}-agent-{agentId}.md
   const expectedPrefix = join(getPlansDirectory(), getPlanSlug())
@@ -286,7 +264,6 @@ export function getSessionMemoryPath(): string {
   return join(getSessionMemoryDir(), 'summary.md')
 }
 
-// Check if file is within the session memory directory
 function isSessionMemoryPath(absolutePath: string): boolean {
   // SECURITY: Normalize to prevent path traversal bypasses via .. segments
   const normalizedPath = normalize(absolutePath)
@@ -306,10 +283,7 @@ function isProjectDirPath(absolutePath: string): boolean {
   )
 }
 
-/**
- * Checks if the scratchpad directory feature is enabled.
- * The scratchpad is a per-session directory for Claude to write temporary files.
- */
+/** The scratchpad is a per-session directory for Claude to write temporary files. */
 export function isScratchpadEnabled(): boolean {
   return true
 }
@@ -323,8 +297,6 @@ export function getClaudeTempDirName(): string {
   if (getPlatform() === 'windows') {
     return 'claude'
   }
-  // Use UID to create per-user directories, preventing permission conflicts
-  // when multiple users share the same /tmp directory
   const uid = process.getuid?.() ?? 0
   return `claude-${uid}`
 }
@@ -348,8 +320,6 @@ export const getClaudeTempDir = memoize(function getClaudeTempDir(): string {
     process.env.CLAUDE_CODE_TMPDIR ||
     (getPlatform() === 'windows' ? tmpdir() : '/tmp')
 
-  // Resolve symlinks in the base temp directory (e.g., /tmp -> /private/tmp on macOS)
-  // This ensures the path matches resolved paths in permission checks
   const fs = getFsImplementation()
   let resolvedBaseTmpDir = baseTmpDir
   try {
@@ -400,12 +370,6 @@ export function getScratchpadDir(): string {
   return join(getProjectTempDir(), getSessionId(), 'scratchpad')
 }
 
-/**
- * Ensures the scratchpad directory exists for the current session.
- * Creates the directory with secure permissions (0o700) if it doesn't exist.
- * Returns the path to the scratchpad directory.
- * @throws If scratchpad feature is not enabled
- */
 export async function ensureScratchpadDir(): Promise<string> {
   if (!isScratchpadEnabled()) {
     throw new Error('Scratchpad directory feature is not enabled')
@@ -414,7 +378,6 @@ export async function ensureScratchpadDir(): Promise<string> {
   const fs = getFsImplementation()
   const scratchpadDir = getScratchpadDir()
 
-  // Create directory recursively with secure permissions (owner-only access)
   // FsOperations.mkdir handles recursive: true internally and is a no-op if dir exists
   await fs.mkdir(scratchpadDir, { mode: 0o700 })
 
@@ -453,15 +416,7 @@ export function isScratchpadPath(absolutePath: string): boolean {
   )
 }
 
-/**
- * Check if a file path is dangerous to auto-edit without explicit permission.
- * This includes:
- * - Files in .git directories or .gitconfig files (to prevent git-based data exfiltration and code execution)
- * - Files in .vscode directories (to prevent VS Code settings manipulation and potential code execution)
- * - Files in .idea directories (to prevent JetBrains IDE settings manipulation)
- * - Shell configuration files (to prevent shell startup script manipulation)
- * - UNC paths (to prevent network file access and WebDAV attacks)
- */
+/** Files usable for code execution or data exfiltration (see DANGEROUS_FILES / DANGEROUS_DIRECTORIES). */
 function isDangerousFilePathToAutoEdit(path: string): boolean {
   const absolutePath = expandPath(path)
   const pathSegments = absolutePath.split(sep)
@@ -473,7 +428,6 @@ function isDangerousFilePathToAutoEdit(path: string): boolean {
     return true
   }
 
-  // Check if path is within dangerous directories (case-insensitive to prevent bypasses)
   for (let i = 0; i < pathSegments.length; i++) {
     const segment = pathSegments[i]!
     const normalizedSegment = normalizeCaseForComparison(segment)
@@ -501,7 +455,6 @@ function isDangerousFilePathToAutoEdit(path: string): boolean {
     }
   }
 
-  // Check for dangerous configuration files (case-insensitive)
   if (fileName) {
     const normalizedFileName = normalizeCaseForComparison(fileName)
     if (
@@ -518,51 +471,16 @@ function isDangerousFilePathToAutoEdit(path: string): boolean {
 }
 
 /**
- * Detects suspicious Windows path patterns that could bypass security checks.
- * These patterns include:
- * - NTFS Alternate Data Streams (e.g., file.txt::$DATA or file.txt:stream)
- * - 8.3 short names (e.g., GIT~1, CLAUDE~1, SETTIN~1.JSON)
- * - Long path prefixes (e.g., \\?\C:\..., \\.\C:\..., //?/C:/..., //./C:/...)
- * - Trailing dots and spaces (e.g., .git., .claude , .bashrc...)
- * - DOS device names (e.g., .git.CON, freecode.json.PRN, .bashrc.AUX)
- * - Three or more consecutive dots (e.g., .../file.txt, path/.../file, file...txt)
+ * Detects path-canonicalization bypass patterns (NTFS alternate data streams,
+ * 8.3 short names, long path prefixes, trailing dots/spaces, DOS device names,
+ * `...` components, UNC paths); any hit requires manual approval.
  *
- * When detected, these paths should always require manual approval to prevent
- * bypassing security checks through path canonicalization vulnerabilities.
- *
- * ## Why Check on All Platforms?
- *
- * While these patterns are primarily Windows-specific, NTFS filesystems can be
- * mounted on Linux and macOS (e.g., using ntfs-3g). On these systems, the same
- * bypass techniques would work - an attacker could use short names or long path
- * prefixes to bypass security checks. Therefore, we check for these patterns on
- * all platforms to ensure comprehensive protection. (Note: the ADS colon check
- * is Windows/WSL-only, since colon syntax is only interpreted by the Windows
- * kernel; on Linux/macOS, NTFS ADS is accessed via xattrs, not colon syntax.)
- *
- * ## Why Detection Instead of Normalization?
- *
- * An alternative approach would be to normalize these paths using Windows APIs
- * (e.g., GetLongPathNameW). However, this approach has significant challenges:
- *
- * 1. **Filesystem dependency**: Short path normalization is relative to files that
- *    currently exist on the filesystem. This creates issues when writing to new
- *    files since they don't exist yet and cannot be normalized.
- *
- * 2. **Race conditions**: The filesystem state can change between normalization
- *    and actual file access, creating TOCTOU (Time-Of-Check-Time-Of-Use) vulnerabilities.
- *
- * 3. **Complexity**: Proper normalization requires Windows-specific APIs, handling
- *    multiple edge cases, and dealing with various path formats (UNC, device paths, etc.).
- *
- * 4. **Reliability**: Pattern detection is more predictable and doesn't depend on
- *    external system state.
- *
- * If you are considering adding normalization for these paths, please reach out to
- * AppSec first to discuss the security implications and implementation approach.
- *
- * @param path The path to check for suspicious patterns
- * @returns true if suspicious Windows path patterns are detected
+ * Checked on all platforms: NTFS mounts via ntfs-3g enable the same bypasses on
+ * Linux/macOS (the ADS colon syntax itself is only interpreted by the
+ * Windows/WSL kernel; elsewhere ADS uses xattrs and colons are valid filename
+ * characters). Detected rather than normalized: normalization depends on
+ * filesystem state (TOCTOU, not possible for not-yet-existing files).
+ * Consult AppSec before adding normalization.
  */
 function hasSuspiciousWindowsPathPattern(path: string): boolean {
   // Check for NTFS Alternate Data Streams
@@ -632,20 +550,10 @@ function hasSuspiciousWindowsPathPattern(path: string): boolean {
 }
 
 /**
- * Checks if a path is safe for auto-editing (acceptEdits mode).
- * Returns information about why the path is unsafe, or null if all checks pass.
+ * Safety gate for auto-editing (acceptEdits mode).
  *
- * This function performs comprehensive safety checks including:
- * - Suspicious Windows path patterns (NTFS streams, 8.3 names, long path prefixes, etc.)
- * - Claude config files (.claude/.freecode settings and freecode files, commands/, agents/, skills/)
- * - MCP CLI state files (managed internally by Claude Code)
- * - Dangerous files (.bashrc, .gitconfig, .git/, .vscode/, .idea/, etc.)
- *
- * IMPORTANT: This function checks BOTH the original path AND resolved symlink paths
+ * IMPORTANT: checks BOTH the original path AND resolved symlink paths
  * to prevent bypasses via symlinks pointing to protected files.
- *
- * @param path The path to check for safety
- * @returns Object with safe=false and message if unsafe, or { safe: true } if all checks pass
  */
 export function checkPathSafetyForAutoEdit(
   path: string,
@@ -721,8 +629,6 @@ export function pathInAllowedWorkingPath(
     allWorkingDirectories(toolPermissionContext),
   ).flatMap(wp => getResolvedWorkingDirPaths(wp))
 
-  // All paths must be within allowed working paths
-  // If any resolved path is outside, deny access
   return pathsToCheck.every(pathToCheck =>
     workingPaths.some(workingPath =>
       pathInWorkingPath(pathToCheck, workingPath),
@@ -794,14 +700,11 @@ function normalizePatternToPath({
   // If the pattern root + pattern combination starts with our reference root
   const fullPattern = posix.join(patternRoot, pattern)
   if (patternRoot === rootPath) {
-    // If the pattern root exactly matches our reference root no need to change
     return prependDirSep(pattern)
   } else if (fullPattern.startsWith(`${rootPath}${DIR_SEP}`)) {
-    // Extract the relative part
     const relativePart = fullPattern.slice(rootPath.length)
     return prependDirSep(relativePart)
   } else {
-    // Handle patterns that are inside the reference root but not starting with it
     const relativePath = posix.relative(rootPath, patternRoot)
     if (
       !relativePath ||
@@ -835,13 +738,11 @@ function patternWithRoot(
       getPlatform() === 'windows' &&
       patternWithoutDoubleSlash.match(/^\/[a-z]\//i)
     ) {
-      // Convert POSIX path to Windows format
       // The pattern is like /c/Users/... so we convert it to C:\Users\...
       const driveLetter = patternWithoutDoubleSlash[1]?.toUpperCase() ?? 'C'
       // Keep the pattern in POSIX format since relativePath returns POSIX paths
       const pathAfterDrive = patternWithoutDoubleSlash.slice(2)
 
-      // Extract the drive root (C:\) and the rest of the pattern
       const driveRoot = `${driveLetter}:\\`
       const relativeFromDrive = pathAfterDrive.startsWith('/')
         ? pathAfterDrive.slice(1)
@@ -949,7 +850,6 @@ export function matchingRuleForInput(
 
     const ig = ignore().add(patterns)
 
-    // Use cross-platform relative path helper for POSIX-style patterns
     const relativePathStr = relativePath(
       root ?? getCwd(),
       fileAbsolutePath ?? getCwd(),

@@ -96,7 +96,6 @@ function processCell(
       cell.cell_type === 'code' ? cell.execution_count || undefined : undefined,
     cell_id: cellId,
   }
-  // Avoid giving text cells the code language.
   if (cell.cell_type === 'code') {
     cellData.language = codeLanguage
   }
@@ -162,9 +161,6 @@ function getToolResultFromCell(cell: NotebookCellSource) {
   return [contentResult, ...(outputResults ?? [])]
 }
 
-/**
- * Reads and parses a Jupyter notebook file into processed cell data
- */
 export async function readNotebook(
   notebookPath: string,
   cellId?: string,

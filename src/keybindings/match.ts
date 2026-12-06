@@ -8,10 +8,6 @@ import type { ParsedKeystroke } from './types.js'
  */
 type InkModifiers = Pick<Key, 'ctrl' | 'shift' | 'meta' | 'super'>
 
-/**
- * Extract modifiers from an Ink Key object.
- * This function ensures we're explicitly extracting the modifiers we care about.
- */
 function getInkModifiers(key: Key): InkModifiers {
   return {
     ctrl: key.ctrl,

@@ -214,7 +214,6 @@ const jetbrainsPluginNotice: StatusNoticeDefinition = {
   id: 'jetbrains-plugin-install',
   type: 'info',
   isActive: () => {
-    // Only show if running in JetBrains built-in terminal
     if (!isSupportedJetBrainsTerminal()) {
       return false
     }
@@ -223,7 +222,7 @@ const jetbrainsPluginNotice: StatusNoticeDefinition = {
     if (!shouldAutoInstall) {
       return false
     }
-    // Check if plugin is already installed (cached to avoid repeated filesystem checks)
+    // Cached to avoid repeated filesystem checks
     const ideType = getTerminalIdeType()
     return ideType !== null && !isJetBrainsPluginInstalledCachedSync(ideType)
   },

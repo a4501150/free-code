@@ -10,7 +10,7 @@ interface DiffLine {
   type: 'add' | 'remove' | 'nochange'
   i: number
   originalCode: string
-  wordDiff?: boolean // Flag for word-level diffing
+  wordDiff?: boolean
   matchedLine?: DiffLine
 }
 
@@ -346,7 +346,6 @@ function formatDiff(
       }
     }
 
-    // Standard rendering for lines without word diffing or as fallback
     // Calculate available width accounting for line number + space + diff prefix
     const diffPrefixWidth = 2 // "  " for unchanged, "+ " or "- " for changes
     const availableContentWidth = Math.max(

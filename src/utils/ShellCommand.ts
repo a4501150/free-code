@@ -410,9 +410,6 @@ class ShellCommandImpl implements ShellCommand {
   }
 }
 
-/**
- * Wraps a child process to enable flexible handling of shell command execution.
- */
 export function wrapSpawn(
   childProcess: ChildProcess,
   abortSignal: AbortSignal,

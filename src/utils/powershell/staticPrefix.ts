@@ -32,7 +32,7 @@ async function extractPrefixFromElement(
 ): Promise<string | null> {
   // nameType === 'application' means the raw name had path chars (./x, x\y,
   // x.exe) — PowerShell will run a file, not a named cmdlet. Don't suggest.
-  // Same reasoning as the permission engine's nameType gate (PR #20096).
+  // Same reasoning as the permission engine's nameType gate.
   if (cmd.nameType === 'application') {
     return null
   }
@@ -78,31 +78,23 @@ async function extractPrefixFromElement(
   // sensitive on Linux. PowerShell is case-insensitive (Git === git) so `Git`
   // must resolve to the git spec. macOS hides this bug (case-insensitive fs).
   // Call buildPrefix unconditionally — calculateDepth consults DEPTH_RULES
-  // before its own `if (!spec) return 2` fallback, so gcloud/aws/kubectl/az
-  // get depth-aware prefixes even without a loaded spec. The old
-  // `if (!spec) return name` short-circuit produced bare `gcloud:*` which
-  // auto-allows every gcloud subcommand.
+  // before its spec-missing fallback, so gcloud/aws/kubectl/az get
+  // depth-aware prefixes even without a loaded spec (a bare `gcloud:*`
+  // auto-allows every subcommand).
   const nameLower = name.toLowerCase()
   const spec = await getCommandSpec(nameLower)
   const prefix = await buildPrefix(name, cmd.args, spec)
 
-  // Post-buildPrefix word integrity: buildPrefix space-joins consumed args
-  // into the prefix string. parser.ts:685 stores .value (quote-stripped) for
-  // single-quoted literals: git 'push origin' → args=['push origin']. If
-  // that arg is consumed, buildPrefix emits 'git push origin' — silently
-  // promoting 1 argv element to 3 prefix words. Rule PowerShell(git push
-  // origin:*) then matches `git push origin --force` (3-element argv) — not
-  // what the user approved.
-  //
-  // The old set-membership check (`!cmd.args.includes(word)`) was defeated
-  // by decoy args: `git 'push origin' push origin` → args=['push origin',
-  // 'push', 'origin'], prefix='git push origin'. Each word ∈ args (decoys at
-  // indices 1,2 satisfy .includes()) → passed. Now POSITIONAL: walk args in
-  // order; each prefix word must exactly match the next non-flag arg. A
-  // positional that doesn't match means buildPrefix split it. Flags and
-  // their values are skipped (buildPrefix skips them too) so
-  // `git -C '/my repo' status` and `git commit -m 'fix typo'` still pass.
-  // Backslash (C:\repo) rejected: dead over-specific rule.
+  // Post-buildPrefix word integrity: buildPrefix space-joins consumed args,
+  // and parser.ts stores quote-stripped .value, so git 'push origin' →
+  // args=['push origin'] becomes prefix 'git push origin' — 1 argv element
+  // promoted to 3 prefix words, and PowerShell(git push origin:*) would then
+  // match `git push origin --force`.
+  // Check is POSITIONAL (set-membership was defeated by decoy args like
+  // `git 'push origin' push origin`): walk args in order, each prefix word
+  // must exactly match the next non-flag arg. Flags and their values are
+  // skipped (buildPrefix skips them too), so `git -C '/my repo' status`
+  // passes. Backslash (C:\repo) rejected: dead over-specific rule.
   let argIdx = 0
   for (const word of prefix.split(' ').slice(1)) {
     if (word.includes('\\')) return null
@@ -113,7 +105,7 @@ async function extractPrefixFromElement(
         argIdx++
         // Only skip the flag's value if the spec says this flag takes a
         // value argument. Without spec info, treat as a switch (no value)
-        // — fail-safe avoids over-skipping positional args. (bug #16)
+        // — fail-safe avoids over-skipping positional args.
         if (
           spec?.options &&
           argIdx < cmd.args.length &&
@@ -141,11 +133,10 @@ async function extractPrefixFromElement(
 
   // Bare-root guard: buildPrefix returns 'git' for `git` with no subcommand
   // found (empty args, or only global flags). That's too broad — would
-  // auto-allow `git push --force` forever. Bash's extractor doesn't gate this
-  // (bash/prefix.ts:363, separate fix). Reject single-word results for
-  // commands whose spec declares subcommands OR that have DEPTH_RULES entries
-  // (gcloud, aws, kubectl, etc.) which implies subcommand structure even
-  // without a loaded spec. (bug #17)
+  // auto-allow `git push --force` forever. Bash's extractor doesn't gate
+  // this yet (bash/prefix.ts, separate fix). Reject single-word results for
+  // commands whose spec declares subcommands OR that have DEPTH_RULES
+  // entries (gcloud, aws, kubectl, …) — implied subcommand structure.
   if (
     !prefix.includes(' ') &&
     (spec?.subcommands?.length || DEPTH_RULES[nameLower])
@@ -241,13 +232,13 @@ export async function getCompoundCommandPrefixesStatic(
   // word-aligned longest common prefix. `npm run test` + `npm run lint`
   // → `npm run`. But NEVER collapse down to a bare subcommand-aware root:
   // `git add` + `git commit` would LCP to `git`, which extractPrefixFromElement
-  // explicitly refuses as too broad (line ~119). Collapsing through that gate
+  // explicitly refuses as too broad. Collapsing through that gate
   // would suggest PowerShell(git:*) → auto-allows git push --force forever.
   // When LCP yields a bare subcommand-aware root, drop the group entirely
   // rather than suggest either the too-broad root or N un-collapsed rules.
   //
   // Bash's getCompoundCommandPrefixesStatic has this same collapse without
-  // the guard (src/utils/bash/prefix.ts:360-365) — that's a separate fix.
+  // the guard (src/utils/bash/prefix.ts) — that's a separate fix.
   //
   // Grouping and word-comparison are case-insensitive (PowerShell is
   // case-insensitive: Git === git, Get-Process === get-process). The Map key

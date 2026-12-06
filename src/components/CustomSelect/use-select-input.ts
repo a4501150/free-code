@@ -28,14 +28,8 @@ export type UseSelectProps<T> = {
    */
   readonly disableSelection?: boolean | 'numeric'
 
-  /**
-   * Select state.
-   */
   state: SelectState<T>
 
-  /**
-   * Options.
-   */
   options: OptionWithDescription<T>[]
 
   /**
@@ -100,13 +94,11 @@ export const useSelectInput = <T>({
   // This ensures CancelRequestHandler won't intercept Escape when the select is active.
   useRegisterOverlay('select', !!state.onCancel)
 
-  // Determine if the focused option is an input type
   const isInInput = useMemo(() => {
     const focusedOption = options.find(opt => opt.value === state.focusedValue)
     return focusedOption?.type === 'input'
   }, [options, state.focusedValue])
 
-  // Core navigation via keybindings (up/down/enter/escape)
   // When in input mode, exclude navigation/accept keybindings so that
   // j/k/enter pass through to the TextInput instead of being intercepted.
   const keybindingHandlers = useMemo(() => {
@@ -178,7 +170,6 @@ export const useSelectInput = <T>({
       )
       const currentIsInInput = focusedOption?.type === 'input'
 
-      // Handle Tab key for input mode toggling
       if (key.tab && onInputModeToggle && state.focusedValue !== undefined) {
         onInputModeToggle(state.focusedValue)
         return
@@ -239,7 +230,6 @@ export const useSelectInput = <T>({
       }
 
       if (disableSelection !== true) {
-        // Space for multi-select toggle
         if (
           isMultiSelect &&
           normalizeFullWidthSpace(input) === ' ' &&

@@ -86,7 +86,6 @@ describe('Coordinator worker transcript view', () => {
       },
     })
 
-    // Kick off the coordinator
     await session.sendLine('spawn a worker')
     // While background agents run, the coordinator footer shows
     // 'ctrl+x ctrl+k to stop agents' instead of the idle '? for shortcuts'
@@ -97,7 +96,6 @@ describe('Coordinator worker transcript view', () => {
       description: 'worker row in coordinator panel',
     })
 
-    // Wait for the worker to start (it uses worker-model)
     await waitForRequest(server, req => req.body.model === 'worker-model', {
       timeoutMs: 15_000,
       description: 'worker first API request',
@@ -108,14 +106,12 @@ describe('Coordinator worker transcript view', () => {
     await session.sendKeyAndAwaitRender('Down')
     await session.sendKeyAndAwaitRender('Enter')
 
-    // Verify we're in the worker view (banner shows worker name)
     const viewScreen = await session.capturePane()
     expect(viewScreen).toContain('sleeper worker')
 
     // Type a message while the worker is running (Bash sleep is blocking)
     await session.sendLine('please also say goodbye')
 
-    // The user message should appear in the transcript
     await session.waitForText('please also say goodbye')
     const afterInput = await session.capturePaneWithHistory()
     expect(afterInput).toContain('please also say goodbye')

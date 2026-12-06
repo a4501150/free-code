@@ -224,7 +224,7 @@ import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 
-const MCP_AUTH_CACHE_TTL_MS = 15 * 60 * 1000 // 15 min
+const MCP_AUTH_CACHE_TTL_MS = 15 * 60 * 1000
 
 type McpAuthCacheData = Record<string, { timestamp: number }>
 
@@ -539,10 +539,7 @@ export function getServerCacheKey(
  * The invalidation choreography is the cost: the onclose wrapper and
  * clearServerCache() must delete in lockstep — connection cache keyed by
  * (name, config), plus the three name-keyed fetch*ForClient caches.
- * Attempts to connect to a single MCP server
- * @param name Server name
- * @param serverRef Scoped server configuration
- * @returns A wrapped client (either connected or failed)
+ * Attempts to connect to a single MCP server.
  */
 export const connectToServer = memoize(
   async (
@@ -1500,10 +1497,6 @@ export async function clearServerCache(
  *
  * SDK MCP servers run in-process and are handled separately via setupSdkMcpClients,
  * so they are returned as-is without going through connectToServer.
- *
- * @param client The connected MCP server client
- * @returns Connected MCP server client (same or reconnected)
- * @throws Error if server cannot be connected
  */
 export async function ensureConnectedClient(
   client: ConnectedMCPServer,
@@ -1987,12 +1980,10 @@ export async function reconnectMcpServerImpl(
   }
 }
 
-// The previous implementation ran fixed-size sequential batches
-// (await batch 1 fully, then start batch 2). That meant one slow server in
-// batch N held up ALL servers in batch N+1, even if the other 19 slots were
-// idle. pMap frees each slot as soon as its server completes, so a single
-// slow server only occupies one slot instead of blocking an entire batch
-// boundary. Same concurrency ceiling, same results, better scheduling.
+// One slow server must not hold up every later server: pMap frees each slot
+// as soon as its server completes, so a single slow server only occupies one
+// slot instead of blocking an entire batch boundary. Same concurrency
+// ceiling, same results, better scheduling.
 async function processBatched<T>(
   items: T[],
   concurrency: number,
@@ -2125,8 +2116,6 @@ export async function getMcpToolsCommandsAndResources(
           : Promise.resolve([]),
       ])
 
-      // If this server resources and we haven't added resource tools yet,
-      // include our resource tools with this client's tools
       const resourceTools: Tool[] = []
       if (supportsResources && !resourceToolsAdded) {
         resourceToolsAdded = true

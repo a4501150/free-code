@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 
-// Hook to handle the transition to red when tokens stop flowing.
 // Driven by the parent's animation clock time instead of independent intervals,
 // so it slows down when the terminal is blurred.
 export function useStalledAnimation(
@@ -18,7 +17,6 @@ export function useStalledAnimation(
   const stalledIntensityRef = useRef(0)
   const lastSmoothTime = useRef(time)
 
-  // Reset timer when new tokens arrive (check actual length change)
   if (currentResponseLength > lastResponseLength.current) {
     lastTokenTime.current = time
     lastResponseLength.current = currentResponseLength
@@ -26,7 +24,6 @@ export function useStalledAnimation(
     lastSmoothTime.current = time
   }
 
-  // Derive time since last token from animation clock
   let timeSinceLastToken: number
   if (hasActiveTools) {
     timeSinceLastToken = 0
@@ -37,11 +34,9 @@ export function useStalledAnimation(
     timeSinceLastToken = time - mountTime.current
   }
 
-  // Calculate stalled intensity based on time since last token
-  // Start showing red after 3 seconds of no new tokens (only when no tools are active)
   const isStalled = timeSinceLastToken > 3000 && !hasActiveTools
   const intensity = isStalled
-    ? Math.min((timeSinceLastToken - 3000) / 2000, 1) // Fade over 2 seconds
+    ? Math.min((timeSinceLastToken - 3000) / 2000, 1)
     : 0
 
   if (!reducedMotion && (intensity > 0 || stalledIntensityRef.current > 0)) {

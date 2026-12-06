@@ -2,14 +2,12 @@
 import { getProviderRegistry } from './model/providerRegistry.js'
 import { getInitialSettings } from './settings/settings.js'
 
-// Model context window size (200k tokens for all models right now)
 export const MODEL_CONTEXT_WINDOW_DEFAULT = 200_000
 
-// Maximum output tokens for compact operations
 export const COMPACT_MAX_OUTPUT_TOKENS = 20_000
 
-// Default max output tokens — used as fallback inside
-// getModelMaxOutputTokens when the provider registry has no per-model info.
+// Fallback inside getModelMaxOutputTokens when the provider registry has no
+// per-model info.
 export const MAX_OUTPUT_TOKENS_DEFAULT = 32_000
 
 /**
@@ -24,7 +22,6 @@ export function modelSupports1M(model: string): boolean {
   if (is1mContextDisabled()) {
     return false
   }
-  // Config-driven: check registry for contextWindow >= 1M
   const resolved = getProviderRegistry().getProviderForModel(model)
   if (resolved?.model.contextWindow !== undefined) {
     return resolved.model.contextWindow >= 1_000_000
@@ -98,9 +95,6 @@ export function getModelMaxOutputTokens(model: string): number {
   return MAX_OUTPUT_TOKENS_DEFAULT
 }
 
-/**
- * Returns the max thinking budget tokens for a given model.
- */
 export function getMaxThinkingTokensForModel(model: string): number {
   return getModelMaxOutputTokens(model) - 1
 }

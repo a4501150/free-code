@@ -212,7 +212,7 @@ function createPluginCommand(
         isSkill ? 'Plugin skill' : 'Plugin command',
       )
 
-    // Substitute ${CLAUDE_PLUGIN_ROOT} in allowed-tools before parsing
+    // ${CLAUDE_PLUGIN_ROOT} must be substituted before parsing
     const rawAllowedTools = frontmatter['allowed-tools']
     const substitutedAllowedTools =
       typeof rawAllowedTools === 'string'
@@ -242,7 +242,7 @@ function createPluginCommand(
     const version = frontmatter.version as string | undefined
     const displayName = frontmatter.name as string | undefined
 
-    // Handle model configuration, qualifying bare model IDs with the default provider
+    // Bare model IDs are qualified with the default provider
     const model =
       frontmatter.model === 'inherit'
         ? undefined
@@ -325,10 +325,8 @@ function createPluginCommand(
           )
         }
 
-        // Replace ${CLAUDE_SKILL_DIR} with this specific skill's directory.
-        // Distinct from ${CLAUDE_PLUGIN_ROOT}: a plugin can contain multiple
-        // skills, so CLAUDE_PLUGIN_ROOT points to the plugin root while
-        // CLAUDE_SKILL_DIR points to the individual skill's subdirectory.
+        // ${CLAUDE_SKILL_DIR} = this skill's subdirectory, distinct from
+        // ${CLAUDE_PLUGIN_ROOT} (plugin root; a plugin can hold many skills).
         if (config.isSkillMode) {
           const rawSkillDir = dirname(file.filePath)
           const skillDir =
@@ -383,10 +381,9 @@ function createPluginCommand(
 }
 
 export const getPluginCommands = memoize(async (): Promise<Command[]> => {
-  // --bare: skip marketplace plugin auto-load. Explicit --plugin-dir still
-  // works — getInlinePlugins() is set by main.tsx from --plugin-dir.
-  // loadAllPluginsCacheOnly already short-circuits to inline-only when
-  // inlinePlugins.length > 0.
+  // --bare: skip marketplace auto-load; explicit --plugin-dir still works
+  // (getInlinePlugins() is set by main.tsx, and loadAllPluginsCacheOnly
+  // short-circuits to inline-only when it's non-empty).
   if (isBareMode() && getInlinePlugins().length === 0) {
     return []
   }
@@ -561,10 +558,7 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
         }
       }
 
-      // Load commands with inline content (no source file)
-      // Note: Commands with source files were already loaded in the previous loop
-      // when iterating through commandsPaths. This loop handles metadata entries
-      // that specify inline content instead of file references.
+      // Metadata entries with inline content (file-based ones loaded above)
       if (plugin.commandsMetadata) {
         for (const [name, metadata] of Object.entries(
           plugin.commandsMetadata,
@@ -638,10 +632,7 @@ export function clearPluginCommandCache(): void {
   getPluginCommands.cache?.clear?.()
 }
 
-/**
- * Loads skills from plugin skills directories
- * Skills are directories containing SKILL.md files
- */
+// Skills are directories containing SKILL.md files.
 async function loadSkillsFromDirectory(
   skillsPath: string,
   pluginName: string,

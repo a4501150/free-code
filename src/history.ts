@@ -182,8 +182,8 @@ export async function* getTimestampedHistory(): AsyncGenerator<TimestampedHistor
  *
  * Entries from the current session are yielded before entries from other sessions,
  * so concurrent sessions don't interleave their up-arrow history. Within each group,
- * order is newest-first. Scans the same MAX_HISTORY_ITEMS window as before —
- * entries are reordered within that window, not beyond it.
+ * order is newest-first. Scans the MAX_HISTORY_ITEMS window — entries are
+ * reordered within that window, not beyond it.
  */
 export async function* getHistory(): AsyncGenerator<HistoryEntry> {
   const currentProject = getProjectRoot()

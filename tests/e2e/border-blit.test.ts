@@ -77,7 +77,6 @@ describe('LogoV2 vertical divider', () => {
         },
       })
 
-      // Verify divider present initially
       let screen = await session.capturePane()
       let logoLines = screen.split('\n').slice(0, 15)
       expect(countDividerLines(logoLines)).toBeGreaterThanOrEqual(3)
@@ -86,9 +85,7 @@ describe('LogoV2 vertical divider', () => {
       await session.sendLine('count')
       await session.waitForPrompt(15_000)
 
-      // Logo should be scrolled out of view now
       screen = await session.capturePane()
-      // First line should NOT be the logo border
       expect(screen.split('\n')[0]).not.toContain('╭')
 
       // Scroll back up until the logo reaches the top of the pane. The
@@ -125,10 +122,8 @@ describe('LogoV2 vertical divider', () => {
         }
       }
 
-      // Verify divider is still present after re-entering viewport
       const dividerCount = countDividerLines(logoLines)
 
-      // The divider should be visible on multiple rows.
       // Before the fix (height="100%"), this was 0 because Yoga
       // resolved the height to 0 after the subtree was culled.
       expect(dividerCount).toBeGreaterThanOrEqual(3)

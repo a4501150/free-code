@@ -4,8 +4,7 @@
  * Asserts the full payload shape delivered to the user-configured
  * `statusLine.command` hook, including the per-turn `last_usage` breakdown
  * and the cumulative `total_cache_creation_input_tokens` /
- * `total_cache_read_input_tokens` counters. These fields were added as
- * part of Step 3 of the provider-agnostic plan.
+ * `total_cache_read_input_tokens` counters.
  */
 
 import {
@@ -111,7 +110,6 @@ describe('Statusline payload', () => {
       },
     )
 
-    // Per-turn breakdown (populated in Step 3).
     expect(payload).toHaveProperty('last_usage')
     const lastUsage = payload.last_usage as Record<string, number>
     expect(lastUsage.input_tokens).toBe(100)
@@ -119,7 +117,6 @@ describe('Statusline payload', () => {
     expect(lastUsage.cache_creation_input_tokens).toBe(30)
     expect(lastUsage.cache_read_input_tokens).toBe(70)
 
-    // Cumulative counters (populated in Step 3).
     const ctxWindow = payload.context_window as Record<string, number>
     expect(ctxWindow.total_cache_creation_input_tokens).toBe(30)
     expect(ctxWindow.total_cache_read_input_tokens).toBe(70)

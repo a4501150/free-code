@@ -28,14 +28,12 @@ export async function performLogout({
 
 // clearing anything memoized that must be invalidated when user/session/auth changes
 export async function clearAuthRelatedCaches(): Promise<void> {
-  // Clear the OAuth token cache
   getClaudeAIOAuthTokens.cache?.clear?.()
   clearBetasCaches()
   clearToolSchemaCache()
 
   resetUserCache()
 
-  // Clear policy limits cache
   await clearPolicyLimitsCache()
 }
 

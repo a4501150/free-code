@@ -1,9 +1,5 @@
-/**
- * The classic REPL's ComposerHost: every action is the same closure
- * PromptInput used to receive directly — the interface is a routing change,
- * not a behavior change. See components/PromptInput/composerHost.ts for the
- * seam and its shared-process store contract.
- */
+// The classic REPL's ComposerHost. See components/PromptInput/composerHost.ts
+// for the seam and its shared-process store contract.
 import { useMemo } from 'react'
 import type { ComposerHost } from '../../components/PromptInput/composerHost.js'
 import { startUserInputAttachmentPrefetch } from '../../utils/attachments.js'
@@ -62,7 +58,7 @@ export function useReplComposerHost({
         onSubmit(
           input,
           helpers,
-          // The old prop payload carried the host's mutator; the host now
+          // The incoming payload carries the sender's mutator; the host
           // supplies its own.
           speculationAccept && {
             ...speculationAccept,

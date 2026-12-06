@@ -68,10 +68,6 @@ export function hasWildcards(pattern: string): boolean {
  * Wildcards (*) match any sequence of characters.
  * Use \* to match a literal asterisk character.
  * Use \\ to match a literal backslash.
- *
- * @param pattern - The permission rule pattern with wildcards
- * @param command - The command to match against
- * @returns true if the command matches the pattern
  */
 export function matchWildcardPattern(
   pattern: string,

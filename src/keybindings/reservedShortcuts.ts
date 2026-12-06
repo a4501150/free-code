@@ -68,7 +68,6 @@ export const MACOS_RESERVED: ReservedShortcut[] = [
 
 export function getReservedShortcuts(): ReservedShortcut[] {
   const platform = getPlatform()
-  // Non-rebindable shortcuts first (highest priority)
   const reserved = [...NON_REBINDABLE, ...TERMINAL_RESERVED]
 
   if (platform === 'macos') {

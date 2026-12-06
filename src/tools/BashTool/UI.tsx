@@ -59,9 +59,7 @@ export function BackgroundHint({
   const setAppState = useSetAppState()
   const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
 
-  // Handler for task:background - background all foreground tasks
   const handleBackground = React.useCallback(() => {
-    // Background ALL foreground bash tasks
     backgroundAll(() => store.getState(), setAppState)
     // Also call the optional callback (used for non-bash tasks like agents)
     onBackground?.()
@@ -71,7 +69,6 @@ export function BackgroundHint({
     context: 'Task',
   })
 
-  // Get the configured shortcut for task:background
   const baseShortcut = useShortcutDisplay('task:background', 'Task')
   // In tmux, ctrl+b is the prefix key, so users need to press it twice to send ctrl+b
   const shortcut =
@@ -85,7 +82,6 @@ export function BackgroundHint({
     return null
   }
 
-  // Don't show background hint if background tasks are disabled
   if (!isBackgroundTasksEnabled()) {
     return null
   }

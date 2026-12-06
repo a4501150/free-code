@@ -68,13 +68,11 @@ export function ShowInIDEPrompt<A>({
             onChange={value => {
               const selected = options.find(opt => opt.value === value)
               if (selected) {
-                // For reject option
                 if (selected.option.type === 'reject') {
                   const trimmedFeedback = rejectFeedback.trim()
                   onChange(selected.option, input, trimmedFeedback || undefined)
                   return
                 }
-                // For accept-once option, pass accept feedback if present
                 if (selected.option.type === 'accept-once') {
                   const trimmedFeedback = acceptFeedback.trim()
                   onChange(selected.option, input, trimmedFeedback || undefined)

@@ -2,10 +2,6 @@
 //
 // Separated from cronScheduler.ts so headless scheduler callers can avoid
 // pulling in settings and its large transitive dependency set.
-//
-// Usage:
-//   REPL (useScheduledTasks.ts): pass `getJitterConfig: getCronJitterConfig`
-//   Headless daemon: omit getJitterConfig → DEFAULT_CRON_JITTER_CONFIG applies.
 
 import {
   type CronJitterConfig,

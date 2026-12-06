@@ -163,8 +163,7 @@ export function getPtyHandle(taskId: string): PtyHandle | undefined {
 /**
  * The foreground interactive shell, if any — the one TUI keystrokes route
  * to. Backgrounded runs stay reachable via getPtyHandle(taskId) for the
- * WebUI, but receive no typed TUI input (identical to today, where stdin
- * is /dev/null).
+ * WebUI, but receive no typed TUI input.
  */
 export function getSinglePtyHandle(): PtyHandle | undefined {
   return foregroundPtyTaskId === undefined

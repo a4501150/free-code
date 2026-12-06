@@ -39,7 +39,7 @@ export function Pane({ children, color }: PaneProps): React.ReactNode {
     // flexShrink=0: the modal slot's absolute Box has no explicit height
     // (grows to fit, maxHeight cap). With flexGrow=1, re-renders cause
     // yoga to resolve this Box's height to 0 against the undetermined
-    // parent — /permissions body blanks on Down arrow. See #23592.
+    // parent — /permissions body blanks on Down arrow.
     return (
       <Box flexDirection="column" paddingX={1} flexShrink={0}>
         {children}

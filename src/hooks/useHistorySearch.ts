@@ -144,7 +144,6 @@ export function useHistorySearch(
     ],
   )
 
-  // Handler: Start history search (when not searching)
   const handleStartSearch = useCallback(() => {
     setIsSearching(true)
     setOriginalInput(currentInput)
@@ -161,12 +160,10 @@ export function useHistorySearch(
     currentPastedContents,
   ])
 
-  // Handler: Find next match (when searching)
   const handleNextMatch = useCallback(() => {
     void searchHistory(true)
   }, [searchHistory])
 
-  // Handler: Accept current match and exit search
   const handleAccept = useCallback(() => {
     if (historyMatch) {
       const mode = getModeFromInput(historyMatch.display)
@@ -175,7 +172,6 @@ export function useHistorySearch(
       onModeChange(mode)
       setPastedContents(historyMatch.pastedContents)
     } else {
-      // No match - restore original pasted contents
       setPastedContents(originalPastedContents)
     }
     reset()
@@ -188,7 +184,6 @@ export function useHistorySearch(
     reset,
   ])
 
-  // Handler: Cancel search and restore original input
   const handleCancel = useCallback(() => {
     onInputChange(originalInput)
     onCursorChange(originalCursorOffset)
@@ -204,7 +199,6 @@ export function useHistorySearch(
     reset,
   ])
 
-  // Handler: Execute (accept and submit)
   const handleExecute = useCallback(() => {
     if (historyQuery.length === 0) {
       onAcceptHistory({
@@ -271,7 +265,6 @@ export function useHistorySearch(
   const searchHistoryRef = useRef(searchHistory)
   searchHistoryRef.current = searchHistory
 
-  // Reset history search when query changes
   useEffect(() => {
     searchAbortController.current?.abort()
     const controller = new AbortController()

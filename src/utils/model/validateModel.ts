@@ -21,7 +21,7 @@ export async function validateModel(
     return { valid: false, error: 'Model name cannot be empty' }
   }
 
-  // Check if the model exists in the provider registry (covers custom providers)
+  // Covers custom providers
   const registry = getProviderRegistry()
   if (registry.getProviderForModel(normalizedModel)) {
     validModelCache.set(normalizedModel, true)
@@ -65,7 +65,6 @@ function handleValidationError(
   error: unknown,
   modelName: string,
 ): { valid: boolean; error: string } {
-  // A 404 means the model doesn't exist
   if (error instanceof DomainTransportError && error.status === 404) {
     return {
       valid: false,
@@ -80,7 +79,6 @@ function handleValidationError(
     }
   }
 
-  // For other API errors, provide context-specific messages
   if (error instanceof DomainTransportError) {
     if (error.normalized.kind === 'auth') {
       return {

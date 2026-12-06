@@ -54,7 +54,6 @@ const SuggestionItemRow = memo(function SuggestionItemRow({
     const isFile = item.id.startsWith('file-')
     const isMcpResource = item.id.startsWith('mcp-resource-')
 
-    // Calculate layout widths
     // Layout: "X " (2) + displayText + " – " (3) + description + padding (4)
     const iconWidth = 2 // icon + space (fixed)
     const paddingWidth = 4
@@ -105,7 +104,6 @@ const SuggestionItemRow = memo(function SuggestionItemRow({
     )
   }
 
-  // For non-unified suggestions (commands, shell, etc.), use improved layout from main
   // Cap the command name column at 40% of terminal width to ensure description has space
   const maxNameWidth = Math.floor(columns * 0.4)
   const displayTextWidth = Math.min(

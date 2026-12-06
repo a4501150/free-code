@@ -279,7 +279,6 @@ function extractToolStats(log: LogOption): {
   usesMcp: boolean
   usesWebSearch: boolean
   usesWebFetch: boolean
-  // Additional stats
   linesAdded: number
   linesRemoved: number
   filesModified: Set<string>

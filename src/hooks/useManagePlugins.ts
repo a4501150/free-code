@@ -28,7 +28,7 @@ import { mergePluginErrors } from '../utils/plugins/refresh.js'
  * On needsRefresh: shows a notification directing the user to /reload-plugins.
  * Does NOT auto-refresh. All Layer-3 swap (commands, agents, hooks, MCP)
  * goes through refreshActivePlugins() via /reload-plugins for one consistent
- * mental model. See Outline: declarative-settings-hXHBMDIf4b PR 5c.
+ * mental model.
  */
 export function useManagePlugins({
   enabled = true,

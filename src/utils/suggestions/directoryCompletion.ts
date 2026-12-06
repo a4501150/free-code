@@ -57,7 +57,6 @@ export function parsePartialPath(
   const resolved = expandPath(partialPath, basePath)
 
   // If path ends with separator, treat as directory with no prefix
-  // Handle both forward slash and platform-specific separator
   if (partialPath.endsWith('/') || partialPath.endsWith(sep)) {
     return { directory: resolved, prefix: '' }
   }
@@ -80,7 +79,6 @@ export async function scanDirectory(
     const fs = getFsImplementation()
     const entries = await fs.readdir(dirPath)
 
-    // Filter for directories only, exclude hidden directories
     const directories = entries
       .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
       .map(entry => ({
@@ -88,7 +86,7 @@ export async function scanDirectory(
         path: join(dirPath, entry.name),
         type: 'directory' as const,
       }))
-      .slice(0, 100) // Limit results
+      .slice(0, 100)
 
     directoryCache.set(dirPath, directories)
 

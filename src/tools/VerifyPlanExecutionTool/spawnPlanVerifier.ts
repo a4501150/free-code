@@ -64,7 +64,7 @@ const TIMEOUT_MS = 5 * 60 * 1000
  *
  * Inlines the primitives used by execAgentHook (structured output tool +
  * enforcement hook + transcript read-rule) without constructing an AgentHook
- * object — the intermediate indirection was removed in a prior refactor.
+ * object.
  */
 export async function spawnPlanVerifier(
   plan: string,

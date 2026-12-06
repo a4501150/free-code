@@ -77,7 +77,6 @@ function ToggleTagAndClose({
     setSessionId(id)
     const currentTag = getCurrentSessionTag(id)
 
-    // If same tag exists, show confirmation dialog
     if (currentTag === normalizedTag) {
       setShowConfirm(true)
     } else {

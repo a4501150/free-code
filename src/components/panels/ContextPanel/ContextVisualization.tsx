@@ -34,14 +34,12 @@ function groupBySource<
     existing.push(item)
     groups.set(key, existing)
   }
-  // Sort each group by tokens descending
   for (const [key, group] of groups.entries()) {
     groups.set(
       key,
       group.sort((a, b) => b.tokens - a.tokens),
     )
   }
-  // Return groups in consistent order
   const orderedGroups = new Map<string, T[]>()
   for (const source of SOURCE_DISPLAY_ORDER) {
     const group = groups.get(source)

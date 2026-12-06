@@ -103,7 +103,6 @@ export function TreeSelect<T>({
   // Track last focused ID to prevent duplicate focus calls
   const lastFocusedIdRef = React.useRef<string | number | null>(null)
 
-  // Determine if a node is expanded (use external function if provided, otherwise use internal state)
   const isExpanded = React.useCallback(
     (nodeId: string | number): boolean => {
       if (isNodeExpanded) {

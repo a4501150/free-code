@@ -943,8 +943,7 @@ function StickyTracker({
   // (force→none). The force step poisons the dedup: after click, idx often
   // recomputes to the SAME prompt (its top is still above target), so
   // without force the last.idx===idx guard would hold 'clicked' until the
-  // user crossed a prompt boundary. Previously encoded in last.idx as
-  // -1/-2/-3 which overlapped with real indices — too clever.
+  // user crossed a prompt boundary.
   type Suppress = 'none' | 'armed' | 'force'
   const suppress = useRef<Suppress>('none')
   // Dedup on idx only — estimate derives from firstVisibleTop which shifts

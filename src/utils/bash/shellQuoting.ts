@@ -5,9 +5,7 @@ import { quote } from './shellQuote.js'
  * Matches patterns like: <<EOF, <<'EOF', <<"EOF", <<-EOF, <<-'EOF', <<\EOF, etc.
  */
 function containsHeredoc(command: string): boolean {
-  // Match heredoc patterns: << followed by optional -, then optional quotes or backslash, then word
-  // Matches: <<EOF, <<'EOF', <<"EOF", <<-EOF, <<-'EOF', <<\EOF
-  // Check for bit-shift operators first and exclude them
+  // Bit-shift operators are not heredocs — exclude them first
   if (
     /\d\s*<<\s*\d/.test(command) ||
     /\[\[\s*\d+\s*<<\s*\d+\s*\]\]/.test(command) ||
@@ -16,7 +14,6 @@ function containsHeredoc(command: string): boolean {
     return false
   }
 
-  // Now check for heredoc patterns
   const heredocRegex = /<<-?\s*(?:(['"]?)(\w+)\1|\\(\w+))/
   return heredocRegex.test(command)
 }
@@ -25,8 +22,6 @@ function containsHeredoc(command: string): boolean {
  * Detects if a command contains multiline strings in quotes
  */
 function containsMultilineString(command: string): boolean {
-  // Check for strings with actual newlines in them
-  // Handle escaped quotes by using a more sophisticated pattern
   // Match single quotes: '...\n...' where content can include escaped quotes \'
   // Match double quotes: "...\n..." where content can include escaped quotes \"
   const singleQuoteMultiline = /'(?:[^'\\]|\\.)*\n(?:[^'\\]|\\.)*'/
@@ -47,7 +42,6 @@ export function quoteShellCommand(
   command: string,
   addStdinRedirect: boolean = true,
 ): string {
-  // If command contains heredoc or multiline strings, handle specially
   // The shell-quote library incorrectly escapes ! to \! in these cases
   if (containsHeredoc(command) || containsMultilineString(command)) {
     // For heredocs and multiline strings, we need to quote for eval
@@ -65,7 +59,6 @@ export function quoteShellCommand(
     return addStdinRedirect ? `${quoted} < /dev/null` : quoted
   }
 
-  // For regular commands, use shell-quote
   if (addStdinRedirect) {
     return quote([command, '<', '/dev/null'])
   }

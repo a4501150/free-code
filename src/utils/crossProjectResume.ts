@@ -62,7 +62,6 @@ export function checkCrossProjectResume(
     }
   }
 
-  // Different repo - generate cd command
   const sessionId = getSessionIdFromLog(log)
   const command = `cd ${quote([log.projectPath])} && claude --resume ${sessionId}`
   return {

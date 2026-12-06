@@ -310,8 +310,6 @@ async function detectConfigurationIssues(
     }
   }
 
-  // Skip these checks if DISABLE_INSTALLATION_CHECKS is set (e.g., in HFI)
-
   if (type === 'npm-global' && (await localInstallationExists())) {
     warnings.push({
       issue: 'Local installation exists but not being used',

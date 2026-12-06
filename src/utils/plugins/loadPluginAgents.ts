@@ -198,7 +198,6 @@ async function loadAgentFromFile(
         ? parseAgentToolsFromFrontmatter(frontmatter.disallowedTools)
         : undefined
 
-    // If memory is enabled, inject Write/Edit/Read tools for memory access
     if (isAutoMemoryEnabled() && memory && tools !== undefined) {
       const toolSet = new Set(tools)
       for (const tool of [
@@ -254,7 +253,7 @@ export const loadPluginAgents = memoize(
       )
     }
 
-    // Process plugins in parallel; each plugin has its own loadedPaths scope
+    // Each plugin has its own loadedPaths scope.
     const perPluginAgents = await Promise.all(
       enabled.map(async (plugin): Promise<AgentDefinition[]> => {
         // Track loaded file paths to prevent duplicates within this plugin

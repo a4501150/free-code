@@ -200,7 +200,6 @@ export function BackgroundTasksDialog({
   // Component-specific shortcuts (x=stop, f=foreground, right=zoom) shown in UI.
   // These are task-type and status dependent, not standard dialog keybindings.
   const handleKeyDown = (e: KeyboardEvent) => {
-    // Only handle input when in list mode
     if (viewState.mode !== 'list') return
 
     if (e.key === 'left') {
@@ -209,7 +208,6 @@ export function BackgroundTasksDialog({
       return
     }
 
-    // Compute current selection at the time of the key press
     const currentSelection = allSelectableItems[selectedIndex]
     if (!currentSelection) return // everything below requires a selection
 
@@ -273,14 +271,12 @@ export function BackgroundTasksDialog({
     }
   }
 
-  // If an item is selected, show the appropriate view
   if (viewState.mode !== 'list' && tasks) {
     const task = tasks[viewState.itemId]
     if (!task) {
       return null
     }
 
-    // Detail mode - show appropriate detail dialog
     switch (task.type) {
       case 'local_bash':
         return (

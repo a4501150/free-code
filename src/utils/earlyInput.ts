@@ -13,19 +13,10 @@
 
 import { lastGrapheme } from './intl.js'
 
-// Buffer for early input characters
 let earlyInputBuffer = ''
-// Flag to track if we're currently capturing
 let isCapturing = false
-// Reference to the readable handler so we can remove it later
 let readableHandler: (() => void) | null = null
 
-/**
- * Start capturing stdin data early, before the REPL is initialized.
- * Should be called as early as possible in the startup sequence.
- *
- * Only captures if stdin is a TTY (interactive terminal).
- */
 export function startCapturingEarlyInput(): void {
   // Only capture in interactive mode: stdin must be a TTY, and we must not
   // be in print mode. Raw mode disables ISIG (terminal Ctrl+C → SIGINT),
@@ -66,9 +57,6 @@ export function startCapturingEarlyInput(): void {
   }
 }
 
-/**
- * Process a chunk of input data
- */
 function processChunk(str: string): void {
   let i = 0
   while (i < str.length) {
@@ -104,7 +92,7 @@ function processChunk(str: string): void {
     // Skip escape sequences (arrow keys, function keys, focus events, etc.)
     // All escape sequences start with ESC (0x1B) and end with a byte in 0x40-0x7E
     if (code === 27) {
-      i++ // Skip the ESC character
+      i++
       // Skip until the terminating byte (@ to ~) or end of string
       while (
         i < str.length &&
@@ -112,24 +100,21 @@ function processChunk(str: string): void {
       ) {
         i++
       }
-      if (i < str.length) i++ // Skip the terminating byte
+      if (i < str.length) i++
       continue
     }
 
-    // Skip other control characters (except tab and newline)
     if (code < 32 && code !== 9 && code !== 10 && code !== 13) {
       i++
       continue
     }
 
-    // Convert carriage return to newline
     if (code === 13) {
       earlyInputBuffer += '\n'
       i++
       continue
     }
 
-    // Add printable characters and allowed control chars to buffer
     earlyInputBuffer += char
     i++
   }

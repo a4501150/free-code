@@ -121,8 +121,5 @@ function looksLikeRealHostname(host: string): boolean {
   if (!host.includes('.')) return false
   const lastSegment = host.split('.').pop()
   if (!lastSegment) return false
-  // Real TLDs are purely alphabetic (e.g., "com", "org", "io").
-  // SSH aliases like "github.com-work" have a last segment "com-work" which
-  // contains a hyphen.
   return /^[a-zA-Z]+$/.test(lastSegment)
 }

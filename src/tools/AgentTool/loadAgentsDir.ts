@@ -49,8 +49,6 @@ import {
 } from './agentMemorySnapshot.js'
 import { getBuiltInAgents } from './builtInAgents.js'
 
-// Type for MCP server specification in agent definitions
-// Can be either a reference to an existing server by name, or an inline definition as { [name]: config }
 export type AgentMcpServerSpec =
   | string // Reference to existing server by name (e.g., "slack")
   | { [name: string]: McpServerConfig } // Inline definition as { name: config }
@@ -60,7 +58,6 @@ const AgentMcpServerSpecSchema = z.union([
   z.record(z.string(), McpServerConfigSchema), // Inline as { name: config }
 ])
 
-// Zod schemas for JSON agent validation
 // Note: HooksSchema is lazy so the circular chain AppState -> loadAgentsDir -> settings/types
 // is broken at module load time
 const AgentJsonSchema = z.object({
@@ -208,8 +205,6 @@ export function getActiveAgentsFromList(
 /**
  * Checks if an agent's required MCP servers are available.
  * Returns true if no requirements or all requirements are met.
- * @param agent The agent to check
- * @param availableServers List of available MCP server names (e.g., from mcp.clients)
  */
 export function hasRequiredMcpServers(
   agent: AgentDefinition,
@@ -229,8 +224,6 @@ export function hasRequiredMcpServers(
 /**
  * Filters agents based on MCP server requirements.
  * Only returns agents whose required MCP servers are available.
- * @param agents List of agents to filter
- * @param availableServers List of available MCP server names
  */
 export function filterAgentsByMcpRequirements(
   agents: AgentDefinition[],

@@ -163,21 +163,16 @@ export const PROJECT_CONFIG_KEYS = [
 
 export type ProjectConfigKey = (typeof PROJECT_CONFIG_KEYS)[number]
 
-/**
- * Check if the user has already accepted the trust dialog for the cwd.
- *
- * This function traverses parent directories to check if a parent directory
- * had approval. Accepting trust for a directory implies trust for child
- * directories.
- *
- * @returns Whether the trust dialog has been accepted (i.e. "should not be shown")
- */
 let _trustAccepted = false
 
 export function resetTrustDialogAcceptedCacheForTesting(): void {
   _trustAccepted = false
 }
 
+/**
+ * Accepting trust for a parent directory implies trust for child
+ * directories, so this traverses parents.
+ */
 export function checkHasTrustDialogAccepted(): boolean {
   // Trust only transitions false→true during a session (never the reverse),
   // so once true we can latch it. false is not cached — it gets re-checked
@@ -240,7 +235,6 @@ export function isPathTrusted(dir: string): boolean {
   }
 }
 
-// We have to put this test code here because Jest doesn't support mocking ES modules :O
 const TEST_GLOBAL_CONFIG_FOR_TESTING: GlobalConfig = {
   ...DEFAULT_GLOBAL_CONFIG,
 }
@@ -407,7 +401,6 @@ function reportConfigCacheStats(): void {
   configCacheMisses = 0
 }
 
-// Register cleanup to report cache stats at session end
 // eslint-disable-next-line custom-rules/no-top-level-side-effects
 registerCleanup(async () => {
   reportConfigCacheStats()
@@ -677,10 +670,7 @@ function getConfig<A>(
         { level: 'error' },
       )
 
-      // Guard: logEvent → shouldSampleEvent → getGlobalConfig → getConfig
-      // causes infinite recursion when the config file is corrupted, because
-      // the sampling check reads a feature from global config.
-      // Only log analytics on the outermost call.
+      // Only log analytics on the outermost call (see insideGetConfig guard).
       if (!insideGetConfig) {
         insideGetConfig = true
         try {
@@ -923,12 +913,7 @@ export function isAutoUpdaterDisabled(): boolean {
   return getAutoUpdaterDisabledReason() !== null
 }
 
-/**
- * Returns true if plugin autoupdate should be skipped.
- * This checks if the auto-updater is disabled AND the FORCE_AUTOUPDATE_PLUGINS
- * env var is not set to 'true'. The env var allows forcing plugin autoupdate
- * even when the auto-updater is otherwise disabled.
- */
+/** FORCE_AUTOUPDATE_PLUGINS forces plugin autoupdate even when the auto-updater is disabled. */
 export function shouldSkipPluginAutoupdate(): boolean {
   return (
     isAutoUpdaterDisabled() &&

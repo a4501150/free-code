@@ -37,17 +37,9 @@ const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   preservesReasoningAcrossTurns: false,
 }
 
-/**
- * Which caching mechanism each wire format actually supports, used when a
- * provider config does not pin `cache.type` explicitly.
- *
- * Anthropic-wire providers take explicit `cache_control` breakpoints — the
- * prompt-caching docs list the Claude API, AWS, Google Cloud and Microsoft
- * Foundry as supporting them. Bedrock Converse takes the same markers,
- * translated to `cachePoint` entries by its adapter. OpenAI and Gemini cache
- * prefixes server-side with no client markers at all, so emitting breakpoints
- * for them is dead weight.
- */
+// Fallback for provider configs that don't pin `cache.type`. Anthropic-wire
+// providers take explicit cache_control breakpoints; OpenAI and Gemini cache
+// prefixes server-side, so emitting breakpoints for them is dead weight.
 const DEFAULT_CACHE_TYPE_BY_PROVIDER: Record<ProviderType, ProviderCacheType> =
   {
     anthropic: 'explicit-breakpoint',
@@ -133,10 +125,8 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     ...ALL_FALSE_CAPABILITIES,
     // Same codex-login refresh path as chat-completions.
     credentialRefresh: 'codex',
-    // The Codex adapter round-trips reasoning across turns by echoing
-    // opaque `{type:"reasoning", id, encrypted_content, summary}` items in
-    // `input[]` on each outbound request. The encrypted_content blob is
-    // carried across turns on the reasoning block's `providerState`.
+    // The Codex adapter echoes opaque reasoning items (encrypted_content
+    // carried on the block's `providerState`) in `input[]` each request.
     preservesReasoningAcrossTurns: true,
   },
   gemini: {
@@ -213,7 +203,6 @@ export class ProviderRegistry {
     string,
     { providerName: string; config: ProviderConfig; model: ProviderModelConfig }
   >
-  /** provider name → resolved capabilities (cached) */
   private readonly capabilitiesCache: Map<
     string,
     Required<ProviderCapabilities>
@@ -440,11 +429,7 @@ export class ProviderRegistry {
     return provider?.model.selectedEffort
   }
 
-  /**
-   * Get the fully-resolved capabilities for a provider, identified by model.
-   * When no model is given, returns capabilities for the default provider.
-   * Capabilities are auto-derived from provider type and cached.
-   */
+  /** When no model is given, falls back to the default provider's capabilities. */
   getCapabilities(model?: string): Required<ProviderCapabilities> {
     const resolved = model
       ? this.getProviderForModel(model)
@@ -472,10 +457,6 @@ export class ProviderRegistry {
     return this.getCapabilities(model)[cap]
   }
 
-  /**
-   * Resolve a boolean first-party capability with firstPartyFeatures as the
-   * fallback for configs that only set the umbrella flag.
-   */
   resolveFirstPartyCapability(
     model: string | undefined,
     cap:
@@ -493,11 +474,7 @@ export class ProviderRegistry {
     return !!caps.firstPartyFeatures
   }
 
-  /**
-   * Get a per-model capability flag from the provider config.
-   * Returns the boolean value if the flag exists on the model config,
-   * or undefined if not set (caller should fall back to hardcoded logic).
-   */
+  /** Undefined when unset — caller falls back to hardcoded logic. */
   getModelFlag(
     model: string,
     flag: keyof ProviderModelConfig,
@@ -508,21 +485,14 @@ export class ProviderRegistry {
     return typeof value === 'boolean' ? value : undefined
   }
 
-  /**
-   * Returns true if the model is served by an Anthropic-type provider
-   * (could be official or a proxy). Use this to check if the provider
-   * speaks the Anthropic Messages API wire format.
-   */
+  /** True if the provider speaks the Anthropic Messages API wire format (official or proxy). */
   isAnthropicType(model: string): boolean {
     const provider = this.getProviderForModel(model)
     if (!provider) return false
     return provider.config.type === 'anthropic'
   }
 
-  /**
-   * Get the first provider's name and config.
-   * Useful for code that just needs "the default provider".
-   */
+  /** The first provider doubles as "the default provider". */
   getDefaultProvider(): { name: string; config: ProviderConfig } | null {
     const first = this.providers.entries().next()
     if (first.done) return null
@@ -541,12 +511,7 @@ export class ProviderRegistry {
     return this._utilityModel
   }
 
-  /**
-   * Propagate a parent model's region prefix to a child model.
-   * For Bedrock cross-region inference, the parent's region prefix
-   * (e.g. "eu.", "us.") is applied to child models that lack one.
-   * For all other providers, returns childModel unchanged.
-   */
+  /** Applies a Bedrock parent's region prefix to child models lacking one; other providers unchanged. */
   propagateModelPrefix(parentModel: string, childModel: string): string {
     if (!this.getCapability(parentModel, 'regionPrefixPropagation')) {
       return childModel
@@ -558,14 +523,8 @@ export class ProviderRegistry {
   }
 }
 
-/**
- * Get or lazily initialize the provider registry.
- *
- * Resolution order (registry is read-only with respect to disk):
- *   1. If `settings.providers` is present (from `freecode.json`), use it.
- *   2. If no providers are configured, the registry is empty. Users must
- *      configure providers in freecode.json (via migration or manually).
- */
+// Built only from `settings.providers` (freecode.json); no providers
+// configured means an empty registry, not a fallback.
 export function getProviderRegistry(): ProviderRegistry {
   if (!_instance) {
     const settings = getInitialSettings()

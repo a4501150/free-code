@@ -22,9 +22,6 @@ function nextToolId(): string {
   return `toolu_test_${String(++toolIdCounter).padStart(4, '0')}`
 }
 
-/**
- * Simple text-only response with stop_reason: "end_turn"
- */
 export function textResponse(
   text: string,
   opts?: Partial<MockSuccessResponse>,
@@ -96,9 +93,6 @@ export function toolUseResponse(
   }
 }
 
-/**
- * Response with a thinking block followed by a text block.
- */
 export function thinkingResponse(
   thinking: string,
   text: string,
@@ -116,9 +110,6 @@ export function thinkingResponse(
   }
 }
 
-/**
- * Response with thinking block followed by tool use.
- */
 export function thinkingToolUseResponse(
   thinking: string,
   tools: Array<{
@@ -150,9 +141,6 @@ export function thinkingToolUseResponse(
   }
 }
 
-/**
- * API error response.
- */
 export function errorResponse(
   status: number,
   errorType: string,
@@ -166,9 +154,6 @@ export function errorResponse(
   }
 }
 
-/**
- * Text response with stop_reason: "max_tokens" (truncated output).
- */
 export function maxTokensResponse(text: string): MockResponse {
   return {
     kind: 'success',

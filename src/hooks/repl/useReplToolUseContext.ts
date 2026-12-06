@@ -7,8 +7,7 @@ import {
 /**
  * The TUI's `getToolUseContext`: a `useCallback` wrapper over the
  * framework-free builder in `sessiond/toolUseContext.ts`, so the TUI and a
- * hosted session assemble the same per-turn context. The prop contract is
- * unchanged from the pre-extraction hook.
+ * hosted session assemble the same per-turn context.
  */
 export function useReplToolUseContext(params: ToolUseContextParams): {
   getToolUseContext: ReturnType<typeof buildToolUseContext>

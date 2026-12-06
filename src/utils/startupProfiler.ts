@@ -3,7 +3,7 @@
  * initialization phases.
  *
  * Two modes:
- * 1. Sampled logging: 100% of ant users, 0.1% of external users - logs phases to Statsig
+ * 1. Sampled logging: 100% of ant users, 0.5% of external users - logs phases to Statsig
  * 2. Detailed profiling: CLAUDE_CODE_PROFILE_STARTUP=1 - full report with memory snapshots
  *
  * Uses Node.js built-in performance hooks API for standard timing measurement.
@@ -27,7 +27,6 @@ const STATSIG_SAMPLE_RATE = 0.005
 // eslint-disable-next-line custom-rules/no-process-env-top-level
 const STATSIG_LOGGING_SAMPLED = Math.random() < STATSIG_SAMPLE_RATE
 
-// Enable profiling if either detailed mode OR sampled for Statsig
 const SHOULD_PROFILE = DETAILED_PROFILING || STATSIG_LOGGING_SAMPLED
 
 // Track memory snapshots separately (perf_hooks doesn't track memory).
@@ -48,31 +47,22 @@ const PHASE_DEFINITIONS = {
   total_time: ['cli_entry', 'main_after_run'],
 } as const
 
-// Record initial checkpoint if profiling is enabled
 if (SHOULD_PROFILE) {
   // eslint-disable-next-line custom-rules/no-top-level-side-effects
   profileCheckpoint('profiler_initialized')
 }
 
-/**
- * Record a checkpoint with the given name
- */
 export function profileCheckpoint(name: string): void {
   if (!SHOULD_PROFILE) return
 
   const perf = getPerformance()
   perf.mark(name)
 
-  // Only capture memory when detailed profiling enabled (env var)
   if (DETAILED_PROFILING) {
     memorySnapshots.push(process.memoryUsage())
   }
 }
 
-/**
- * Get a formatted report of all checkpoints
- * Only available when DETAILED_PROFILING is enabled
- */
 function getReport(): string {
   if (!DETAILED_PROFILING) {
     return 'Startup profiling not enabled'
@@ -119,12 +109,10 @@ export function profileReport(): void {
   if (reported) return
   reported = true
 
-  // Log to Statsig (sampled: 100% ant, 0.1% external)
+  // Log to Statsig (sampled: 100% ant, 0.5% external)
   logStartupPerf()
 
-  // Output detailed report if CLAUDE_CODE_PROFILE_STARTUP=1
   if (DETAILED_PROFILING) {
-    // Write to file
     const path = getStartupPerfLogPath()
     const dir = dirname(path)
     const fs = getFsImplementation()
@@ -148,20 +136,17 @@ export function getStartupPerfLogPath(): string {
  * Only logs if this session was sampled at startup.
  */
 export function logStartupPerf(): void {
-  // Only log if we were sampled (decision made at module load)
   if (!STATSIG_LOGGING_SAMPLED) return
 
   const perf = getPerformance()
   const marks = perf.getEntriesByType('mark')
   if (marks.length === 0) return
 
-  // Build checkpoint lookup
   const checkpointTimes = new Map<string, number>()
   for (const mark of marks) {
     checkpointTimes.set(mark.name, mark.startTime)
   }
 
-  // Compute phase durations
   const metadata: Record<string, number | undefined> = {}
 
   for (const [phaseName, [startCheckpoint, endCheckpoint]] of Object.entries(
@@ -175,6 +160,5 @@ export function logStartupPerf(): void {
     }
   }
 
-  // Add checkpoint count for debugging
   metadata.checkpoint_count = marks.length
 }

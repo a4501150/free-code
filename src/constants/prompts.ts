@@ -42,8 +42,7 @@ export function prependBullets(items: Array<string | string[]>): string[] {
 /**
  * The whole static system prompt as one block. Every part of it is
  * byte-stable for every session, project and machine for a given
- * configuration. The sections are separated by blank lines so the rendered
- * bytes match the former per-section assembly.
+ * configuration.
  */
 function buildStaticSystemPrompt(): string {
   return `
@@ -198,10 +197,6 @@ export async function computeSimpleEnvInfo(
   ].join(`\n`)
 }
 
-/**
- * Returns instructions for using the scratchpad directory if enabled.
- * The scratchpad is a per-session directory where Claude can write temporary files.
- */
 export function getScratchpadInstructions(): string | null {
   if (!isScratchpadEnabled()) {
     return null

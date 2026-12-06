@@ -1057,7 +1057,6 @@ export function REPL({
   // through the unmount grace) so the release is frame-exact.
   const spinnerVisible = spinnerMounted || completedPanelHold
 
-  // Initialize IDE integration
   useIDEIntegration({
     autoConnectIdeFlag,
     ideToInstallExtension,

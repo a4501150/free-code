@@ -5,9 +5,6 @@
 
 import type { AppState } from '../state/AppStateStore.js'
 
-/**
- * Returns the standalone agent name, if one was set.
- */
 export function getStandaloneAgentName(appState: AppState): string | undefined {
   return appState.standaloneAgentContext?.name
 }

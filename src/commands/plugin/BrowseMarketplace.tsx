@@ -86,7 +86,6 @@ export function BrowseMarketplace({
   targetMarketplace,
   targetPlugin,
 }: Props): React.ReactNode {
-  // View state
   const [viewState, setViewState] = useState<ViewState>('marketplace-list')
   const [selectedMarketplace, setSelectedMarketplace] = useState<string | null>(
     null,
@@ -94,7 +93,6 @@ export function BrowseMarketplace({
   const [selectedPlugin, setSelectedPlugin] =
     useState<InstallablePlugin | null>(null)
 
-  // Data state
   const [marketplaces, setMarketplaces] = useState<MarketplaceInfo[]>([])
   const [availablePlugins, setAvailablePlugins] = useState<InstallablePlugin[]>(
     [],
@@ -105,7 +103,6 @@ export function BrowseMarketplace({
     number
   > | null>(null)
 
-  // Selection state
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [selectedForInstall, setSelectedForInstall] = useState<Set<string>>(
     new Set(),
@@ -120,7 +117,6 @@ export function BrowseMarketplace({
     selectedIndex,
   })
 
-  // Details view state
   const [detailsMenuIndex, setDetailsMenuIndex] = useState(0)
   const [isInstalling, setIsInstalling] = useState(false)
   const [installError, setInstallError] = useState<string | null>(null)
@@ -248,7 +244,7 @@ export function BrowseMarketplace({
                   pluginId,
                   // isPluginGloballyInstalled: only block when user scope
                   // exists (nothing to add). Project/local-scope installs don't
-                  // block — user may want to promote to user scope (gh-29997).
+                  // block — user may want to promote to user scope.
                   isInstalled: isPluginGloballyInstalled(pluginId),
                 }
                 foundMarketplace = name
@@ -260,7 +256,7 @@ export function BrowseMarketplace({
           if (foundPlugin && foundMarketplace) {
             // Block only on global (user) install — project/local scope
             // means the user might still want to add a user-scope entry so the
-            // plugin is available in other projects (gh-29997, gh-29240, gh-29392).
+            // plugin is available in other projects.
             // The plugin-details view offers all three scope options; the backend
             // (installPluginOp → addInstalledPlugin) already supports multiple
             // scope entries per plugin.
@@ -328,7 +324,7 @@ export function BrowseMarketplace({
             pluginId,
             // Only mark as "installed" when globally scoped (user).
             // Project/local installs don't block — user can add user scope
-            // via the plugin-details view (gh-29997).
+            // via the plugin-details view.
             isInstalled: isPluginGloballyInstalled(pluginId),
           })
         }
@@ -381,7 +377,6 @@ export function BrowseMarketplace({
     }
   }, [selectedMarketplace, setError])
 
-  // Install selected plugins
   const installSelectedPlugins = async () => {
     if (selectedForInstall.size === 0) return
 
@@ -418,9 +413,7 @@ export function BrowseMarketplace({
     setSelectedForInstall(new Set())
     clearAllCaches()
 
-    // Handle installation results
     if (failureCount === 0) {
-      // All succeeded
       const message =
         `✓ Installed ${successCount} ${plural(successCount, 'plugin')}. ` +
         `Run /reload-plugins to activate.`
@@ -451,7 +444,6 @@ export function BrowseMarketplace({
     setParentViewState({ type: 'menu' })
   }
 
-  // Install single plugin from details view
   const handleSinglePluginInstall = async (
     plugin: InstallablePlugin,
     scope: 'user' | 'project' | 'local' = 'user',
@@ -666,17 +658,14 @@ export function BrowseMarketplace({
     )
   }
 
-  // Loading state
   if (loading) {
     return <Text>Loading…</Text>
   }
 
-  // Error state
   if (error) {
     return <Text color="error">{error}</Text>
   }
 
-  // Marketplace selection view
   if (viewState === 'marketplace-list') {
     if (marketplaces.length === 0) {
       return (
@@ -759,7 +748,6 @@ export function BrowseMarketplace({
     )
   }
 
-  // Plugin details view
   if (viewState === 'plugin-details' && selectedPlugin) {
     const hasHomepage = selectedPlugin.entry.homepage
     const githubRepo = extractGitHubRepo(selectedPlugin)
@@ -894,7 +882,6 @@ export function BrowseMarketplace({
     )
   }
 
-  // Plugin installation view
   if (availablePlugins.length === 0) {
     return (
       <Box flexDirection="column">
@@ -918,7 +905,6 @@ export function BrowseMarketplace({
     )
   }
 
-  // Get visible plugins from pagination
   const visiblePlugins = pagination.getVisibleItems(availablePlugins)
 
   return (

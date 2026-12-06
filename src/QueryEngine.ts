@@ -985,9 +985,8 @@ export class QueryEngine {
       }
     }
 
-    // response (via yield* handleStopHooks in query.ts). Since stop hooks push
-    // response (via yield* handleStopHooks in query.ts). Since #23537 pushes
-    // those to `messages` inline, last(messages) can be a progress/attachment
+    // Stop hooks push their response to `messages` inline (via yield*
+    // handleStopHooks in query.ts), so last(messages) can be a progress/attachment
     // instead of the assistant — which makes textResult extraction below
     // return '' and -p mode emit a blank line. Allowlist to assistant|user:
     // isResultSuccessful handles both (user with all tool_result blocks is a
@@ -1038,7 +1037,6 @@ export class QueryEngine {
         // Diagnostic prefix: these are what isResultSuccessful() checks — if
         // the result type isn't assistant-with-text/thinking or user-with-
         // errors[] is turn-scoped via the watermark; it does not dump the
-        // errors[] is turn-scoped via the watermark; previously it dumped the
         // entire process's logError buffer (ripgrep timeouts, ENOENT, etc).
         errors: (() => {
           const all = getInMemoryErrors()

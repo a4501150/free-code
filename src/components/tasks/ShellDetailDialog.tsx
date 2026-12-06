@@ -85,10 +85,6 @@ type TaskOutputResult = {
   bytesTotal: number
 }
 
-/**
- * Read the tail of the task output file. Only reads the last few KB,
- * not the entire file.
- */
 async function getTaskOutput(
   shell: DeepImmutable<LocalShellTaskState>,
 ): Promise<TaskOutputResult> {

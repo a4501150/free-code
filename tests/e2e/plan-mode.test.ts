@@ -2,8 +2,7 @@
  * Plan Mode E2E Tests
  *
  * Tests plan mode transitions and the scroll re-pinning fix that prevents
- * blank screen after clearing context (similar to the /clear fix in
- * commit 26bc15d but extended to the plan mode clear-context path).
+ * blank screen after clearing context on the plan mode clear-context path.
  */
 
 import { describe, expect, test, setDefaultTimeout } from 'bun:test'
@@ -11,7 +10,6 @@ setDefaultTimeout(120_000)
 import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
 import { setupE2ESuite, type TmuxSession } from './tmux-helpers'
 
-// Generate a long text block to fill the terminal screen
 function longText(label: string, lines = 30): string {
   return Array.from(
     { length: lines },
@@ -47,16 +45,13 @@ describe('Plan Mode E2E', () => {
         additionalEnv: {},
       })
 
-      // Build up conversation history
       await session.submitAndWaitForResponse('First prompt')
       await session.submitAndWaitForResponse('Second prompt')
       await session.submitAndWaitForResponse('Third prompt')
 
-      // /clear resets the conversation
       await session.sendLine('/clear')
       await session.waitForPrompt(10_000)
 
-      // Send a new prompt after clearing
       const screen = await session.submitAndWaitForResponse('Post-clear prompt')
 
       expect(screen).toContain('POST_CLEAR_VISIBLE')
@@ -104,16 +99,13 @@ describe('Plan Mode E2E', () => {
       await session.submitAndWaitForResponse('Second prompt')
       await session.submitAndWaitForResponse('Third prompt')
 
-      // Trigger plan mode
       await session.sendLine('Please plan something')
 
-      // Wait for the ExitPlanMode dialog
       await session.waitForText('Exit plan mode', 30_000)
 
       // Select "Yes" (first option - keep context, approve)
       await session.sendSpecialKey('Enter')
 
-      // Wait for the response after plan approval
       const screen = await session.waitForText('PLAN_APPROVED_VISIBLE', 30_000)
       expect(screen).toContain('PLAN_APPROVED_VISIBLE')
 
@@ -258,7 +250,6 @@ describe('Plan Mode E2E', () => {
       // Select first option — "Yes, clear context and auto-accept edits"
       await session.sendSpecialKey('Enter')
 
-      // Wait for the response after plan approval with cleared context
       const screen = await session.waitForText('CLEAR_CONTEXT_VISIBLE', 30_000)
       expect(screen).toContain('CLEAR_CONTEXT_VISIBLE')
 

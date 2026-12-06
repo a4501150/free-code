@@ -58,14 +58,14 @@ const EXCLUDED_DIRECTORIES = [
 
 // Filename patterns using regex for more complex matching
 const EXCLUDED_FILENAME_PATTERNS = [
-  /^.*\.min\.[a-z]+$/i, // *.min.*
-  /^.*-min\.[a-z]+$/i, // *-min.*
-  /^.*\.bundle\.[a-z]+$/i, // *.bundle.*
-  /^.*\.generated\.[a-z]+$/i, // *.generated.*
-  /^.*\.gen\.[a-z]+$/i, // *.gen.*
-  /^.*\.auto\.[a-z]+$/i, // *.auto.*
-  /^.*_generated\.[a-z]+$/i, // *_generated.*
-  /^.*_gen\.[a-z]+$/i, // *_gen.*
+  /^.*\.min\.[a-z]+$/i,
+  /^.*-min\.[a-z]+$/i,
+  /^.*\.bundle\.[a-z]+$/i,
+  /^.*\.generated\.[a-z]+$/i,
+  /^.*\.gen\.[a-z]+$/i,
+  /^.*\.auto\.[a-z]+$/i,
+  /^.*_generated\.[a-z]+$/i,
+  /^.*_gen\.[a-z]+$/i,
   /^.*\.pb\.(go|js|ts|py|rb)$/i, // Protocol buffer generated files
   /^.*_pb2?\.py$/i, // Python protobuf files
   /^.*\.pb\.h$/i, // C++ protobuf headers

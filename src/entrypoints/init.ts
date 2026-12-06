@@ -20,7 +20,6 @@ import { logForDiagnosticsNoPII } from '../utils/diagLogs.js'
 import { initJetBrainsDetection } from '../utils/envDynamic.js'
 import { ConfigParseError } from '../utils/errors.js'
 import { logError } from '../utils/log.js'
-// showInvalidConfigDialog is dynamically imported in the error path to avoid loading React at init
 import {
   gracefulShutdownSync,
   setupGracefulShutdown,
@@ -41,7 +40,6 @@ export const init = memoize(async (): Promise<void> => {
   logForDiagnosticsNoPII('info', 'init_started')
   profileCheckpoint('init_function_start')
 
-  // Validate configs are valid and enable configuration system
   try {
     const configsStart = Date.now()
     enableConfigs()
@@ -86,10 +84,8 @@ export const init = memoize(async (): Promise<void> => {
     }
     profileCheckpoint('init_after_policy_limits_check')
 
-    // Record the first start time
     recordFirstStartTime()
 
-    // Configure global mTLS settings
     const mtlsStart = Date.now()
     logForDebugging('[init] configureGlobalMTLS starting')
     configureGlobalMTLS()
@@ -127,7 +123,6 @@ export const init = memoize(async (): Promise<void> => {
     })
     void gcStaleTaskLists()
 
-    // Initialize scratchpad directory if enabled
     if (isScratchpadEnabled()) {
       const scratchpadStart = Date.now()
       await ensureScratchpadDir()
@@ -182,7 +177,6 @@ export const init = memoize(async (): Promise<void> => {
       return showInvalidConfigDialog({ error })
       // Dialog itself handles process.exit, so we don't need additional cleanup here
     } else {
-      // For non-config errors, rethrow them
       throw error
     }
   }

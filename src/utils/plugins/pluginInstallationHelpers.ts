@@ -42,9 +42,6 @@ import {
   isPluginZipCacheEnabled,
 } from './zipCache.js'
 
-/**
- * Plugin installation metadata for installed_plugins.json
- */
 export type PluginInstallationInfo = {
   pluginId: string
   installPath: string
@@ -55,16 +52,8 @@ export function getCurrentTimestamp(): string {
   return new Date().toISOString()
 }
 
-/**
- * Validate that a resolved path stays within a base directory.
- * Prevents path traversal attacks where malicious paths like './../../../etc/passwd'
- * could escape the expected directory.
- *
- * @param basePath - The base directory that the resolved path must stay within
- * @param relativePath - The relative path to validate
- * @returns The validated absolute path
- * @throws Error if the path would escape the base directory
- */
+// Throws if the resolved path would escape basePath (path traversal, e.g.
+// './../../../../etc/passwd').
 export function validatePathWithinBase(
   basePath: string,
   relativePath: string,
@@ -87,24 +76,9 @@ export function validatePathWithinBase(
   return resolvedPath
 }
 
-/**
- * Cache a plugin (local or external) and add it to installed_plugins.json
- *
- * This function combines the common pattern of:
- * 1. Caching a plugin to ~/.freecode/plugins/cache/
- * 2. Adding it to the installed plugins registry
- *
- * Both local plugins (with string source like "./path") and external plugins
- * (with object source like {source: "github", ...}) are cached to the same
- * location to ensure consistent behavior.
- *
- * @param pluginId - Plugin ID in "plugin@marketplace" format
- * @param entry - Plugin marketplace entry
- * @param scope - Installation scope (user, project, or local). Defaults to 'user'.
- * @param projectPath - Project path (required for project/local scopes)
- * @param localSourcePath - For local plugins, the resolved absolute path to the source directory
- * @returns The installation path
- */
+// Caches to ~/.freecode/plugins/cache/ and registers in
+// installed_plugins.json. Local ("./path") and external sources cache to the
+// same location for consistent behavior. Returns the installation path.
 export async function cacheAndRegisterPlugin(
   pluginId: string,
   entry: PluginMarketplaceEntry,
@@ -199,16 +173,8 @@ export async function cacheAndRegisterPlugin(
   return finalPath
 }
 
-/**
- * Register a plugin installation without caching
- *
- * Used for local plugins that are already on disk and don't need remote caching.
- * External plugins should use cacheAndRegisterPlugin() instead.
- *
- * @param info - Plugin installation information
- * @param scope - Installation scope (user, project, or local). Defaults to 'user'.
- * @param projectPath - Project path (required for project/local scopes)
- */
+// For local plugins already on disk; external plugins use
+// cacheAndRegisterPlugin() instead.
 export function registerPluginInstallation(
   info: PluginInstallationInfo,
   scope: PluginScope = 'user',

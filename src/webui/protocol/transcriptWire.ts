@@ -155,7 +155,6 @@ function finish(item: Omit<WebTranscriptItem, 'rev'>): WebTranscriptItem {
  * text, so strip or unwrap them at the server boundary.
  */
 function stripSyntheticTags(text: string): string {
-  // Tags whose content should be removed entirely
   const stripTags = [
     'command-name',
     'command-message',
@@ -165,7 +164,6 @@ function stripSyntheticTags(text: string): string {
     'system-reminder',
     'skill-format',
   ]
-  // Tags whose content should be kept (unwrap)
   const unwrapTags = [
     'local-command-stdout',
     'local-command-stderr',

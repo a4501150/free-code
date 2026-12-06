@@ -188,7 +188,6 @@ export async function generateUnifiedSuggestions(
     }
   }
 
-  // Sort all results by score (lower is better) and return top results
   scoredResults.sort((a, b) => a.score - b.score)
 
   return scoredResults

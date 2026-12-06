@@ -25,13 +25,6 @@ export function slowLogging(
 
 // --- Wrapped operations ---
 
-/**
- *
- * @example
- * import { jsonStringify } from './slowOperations.js'
- * const json = jsonStringify(data)
- * const prettyJson = jsonStringify(data, null, 2)
- */
 export function jsonStringify(
   value: unknown,
   replacer?: (this: unknown, key: string, value: unknown) => unknown,
@@ -58,12 +51,6 @@ export function jsonStringify(
   )
 }
 
-/**
- *
- * @example
- * import { jsonParse } from './slowOperations.js'
- * const data = jsonParse(jsonString)
- */
 export const jsonParse: typeof JSON.parse = (text, reviver) => {
   using _ = slowLogging`JSON.parse(${text})`
   // V8 de-opts JSON.parse when a second argument is passed, even if undefined.
@@ -73,34 +60,18 @@ export const jsonParse: typeof JSON.parse = (text, reviver) => {
     : JSON.parse(text, reviver)
 }
 
-/**
- *
- * @example
- * import { clone } from './slowOperations.js'
- * const copy = clone(originalObject)
- */
 export function clone<T>(value: T, options?: StructuredSerializeOptions): T {
   using _ = slowLogging`structuredClone(${value})`
   return structuredClone(value, options)
 }
 
-/**
- *
- * @example
- * import { cloneDeep } from './slowOperations.js'
- * const copy = cloneDeep(originalObject)
- */
 export function cloneDeep<T>(value: T): T {
   using _ = slowLogging`cloneDeep(${value})`
   return lodashCloneDeep(value)
 }
 
 /**
- * Wrapper around fs.writeFileSync with slow operation logging.
  * Supports flush option to ensure data is written to disk before returning.
- * @param filePath The path to the file to write to
- * @param data The data to write (string or Buffer)
- * @param options Optional write options (encoding, mode, flag, flush)
  * @deprecated Use `fs.promises.writeFile` instead for non-blocking writes.
  * Sync file writes block the event loop and cause performance issues.
  */
@@ -111,7 +82,6 @@ export function writeFileSync_DEPRECATED(
 ): void {
   using _ = slowLogging`fs.writeFileSync(${filePath}, ${data})`
 
-  // Check if flush is requested (for object-style options)
   const needsFlush =
     options !== null &&
     typeof options === 'object' &&
@@ -119,7 +89,6 @@ export function writeFileSync_DEPRECATED(
     options.flush === true
 
   if (needsFlush) {
-    // Manual flush: open file, write, fsync, close
     const encoding =
       typeof options === 'object' && 'encoding' in options
         ? options.encoding
@@ -139,7 +108,6 @@ export function writeFileSync_DEPRECATED(
       }
     }
   } else {
-    // No flush needed, use standard writeFileSync
     fsWriteFileSync(filePath, data, options as WriteFileOptions)
   }
 }

@@ -2,8 +2,7 @@
  * Model Settings — ~/.freecode/modelSettings.json
  *
  * Provider and model routing configuration, separated from the general
- * freecode.json settings file. Contains provider definitions (type, auth,
- * models, capabilities), default model selections, and model overrides.
+ * freecode.json settings file.
  *
  * Schema: same SettingsSchema — only the model-related keys are expected
  * here, but .passthrough() allows any key to survive a read/write round-trip.
@@ -71,11 +70,6 @@ export function writeModelSettingsFile(partial: Record<string, unknown>): void {
   }
 }
 
-/**
- * Update a specific model entry within a provider's models array in modelSettings.json.
- *
- * Keys set to undefined in `updates` are deleted from the model entry.
- */
 export function updateProviderModelConfig(
   providerName: string,
   modelId: string,

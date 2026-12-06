@@ -74,10 +74,8 @@ describe('Clear after scroll blank screen', () => {
     await session.sendSpecialKey('PageUp')
     await sleep(500)
 
-    // Type /clear
     await session.sendLine('/clear')
 
-    // After /clear, wait for the visible pane to show the welcome logo (not blank)
     const screen = await session.waitForScreen(
       screen =>
         screen.includes('for shortcuts') && screen.includes('Claude Code'),
@@ -89,10 +87,7 @@ describe('Clear after scroll blank screen', () => {
       },
     )
 
-    // Should show the prompt area
     expect(screen).toContain('for shortcuts')
-
-    // The welcome logo must be visible after /clear
     expect(screen).toContain('Claude Code')
   })
 })

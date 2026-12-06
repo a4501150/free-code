@@ -103,8 +103,6 @@ function shouldLogDebugMessage(message: string): boolean {
     return false
   }
 
-  // Only write debug logs when debug mode is active (via --debug at
-  // startup or /debug mid-session) or alwaysDebugLog is enabled.
   if (!(getInitialSettings()?.alwaysDebugLog ?? false) && !isDebugMode()) {
     return false
   }
@@ -171,8 +169,7 @@ function getDebugWriter(): BufferedWriter {
           return
         }
         // Buffered path (ants without --debug): flushes ~1/sec so chain
-        // depth stays ~1. .bind over a closure so only the bound args are
-        // retained, not this scope.
+        // depth stays ~1.
         pendingWrite = pendingWrite
           .then(appendAsync.bind(null, needMkdir, dir, path, content))
           .catch(noop)

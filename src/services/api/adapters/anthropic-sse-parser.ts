@@ -16,10 +16,8 @@ export async function* parseAnthropicSSEStream(
   const decoder = new TextDecoder()
   const convertStreamEvent = createAnthropicStreamEventConverter()
   let buffer = ''
-  // Whether the stream declared the message finished (message_stop). Reader
-  // EOF without it is a severed stream — a server that closed the
-  // connection mid-generation — not a clean end; treating it as one handed
-  // the caller a normal-looking message whose content stops mid-thought.
+  // Reader EOF without message_stop is a severed stream, not a clean end —
+  // treating it as one hands the caller content that stops mid-thought.
   let sawMessageStop = false
 
   try {

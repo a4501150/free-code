@@ -85,12 +85,7 @@ export type ResolutionResult =
  * applies for the whole walk (no transitive trust: if A allows B, B's
  * plugin depending on C is still blocked unless A also allows C).
  *
- * @param rootId Root plugin to resolve from (format: "name@marketplace")
- * @param lookup Async lookup returning `{dependencies}` or `null` if not found
- * @param alreadyEnabled Plugin IDs to skip (deps only, root is never skipped)
- * @param allowedCrossMarketplaces Marketplace names the root trusts for
- *   auto-install (from the root marketplace's manifest)
- * @returns Closure to install, or a cycle/not-found/cross-marketplace error
+ * Returns a closure to install, or a cycle/not-found/cross-marketplace error.
  */
 export async function resolveDependencyClosure(
   rootId: PluginId,
@@ -169,10 +164,7 @@ export async function resolveDependencyClosure(
  *  - `'not-enabled'` — dep exists in the loaded set but is disabled
  *  - `'not-found'` — dep is entirely absent (not in any marketplace)
  *
- * Does NOT mutate input. Returns the set of plugin IDs (sources) to demote.
- *
- * @param plugins All loaded plugins (enabled + disabled)
- * @returns Set of pluginIds to demote, plus errors for `/doctor`
+ * Does NOT mutate input. Returns pluginIds to demote plus errors for `/doctor`.
  */
 export function verifyAndDemote(plugins: readonly LoadedPlugin[]): {
   demoted: Set<string>
@@ -233,14 +225,8 @@ export function verifyAndDemote(plugins: readonly LoadedPlugin[]): {
   return { demoted, errors }
 }
 
-/**
- * Find all enabled plugins that declare `pluginId` as a dependency.
- * Used to warn on uninstall/disable ("required by: X, Y").
- *
- * @param pluginId The plugin being removed/disabled
- * @param plugins All loaded plugins (only enabled ones are checked)
- * @returns Names of plugins that will break if `pluginId` goes away
- */
+// Enabled plugins declaring `pluginId` as a dependency — used to warn on
+// uninstall/disable ("required by: X, Y").
 export function findReverseDependents(
   pluginId: PluginId,
   plugins: readonly LoadedPlugin[],

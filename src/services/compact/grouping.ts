@@ -16,7 +16,7 @@ import type { Message } from '../../types/message.js'
  * callers) where the entire workload is one human turn.
  *
  * Extracted to its own file to break the compact.ts ↔ compactMessages.ts
- * cycle (CC-1180) — the cycle shifted module-init order enough to surface
+ * cycle — the cycle shifted module-init order enough to surface
  * a latent ws CJS/ESM resolution race in CI shard-2.
  */
 export function groupMessagesByApiRound(messages: Message[]): Message[][] {

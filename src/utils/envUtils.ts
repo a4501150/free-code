@@ -29,9 +29,6 @@ export function globalConfigDir(): string {
   return raw.startsWith(home) ? '~' + raw.slice(home.length) : raw
 }
 
-/**
- * Display path for the global freecode.json config file.
- */
 export function globalConfigFile(): string {
   return `${globalConfigDir()}/freecode.json`
 }
@@ -83,17 +80,12 @@ export function isBareMode(): boolean {
   )
 }
 
-/**
- * Parses an array of environment variable strings into a key-value object
- * @param envVars Array of strings in KEY=VALUE format
- * @returns Object with key-value pairs
- */
+/** Parses strings in KEY=VALUE format into a key-value object. */
 export function parseEnvVars(
   rawEnvArgs: string[] | undefined,
 ): Record<string, string> {
   const parsedEnv: Record<string, string> = {}
 
-  // Parse individual env vars
   if (rawEnvArgs) {
     for (const envStr of rawEnvArgs) {
       const [key, ...valueParts] = envStr.split('=')
@@ -108,10 +100,7 @@ export function parseEnvVars(
   return parsedEnv
 }
 
-/**
- * Get the AWS region with fallback to default
- * Matches the Anthropic Bedrock SDK's region behavior
- */
+/** Matches the Anthropic Bedrock SDK's region behavior. */
 export function getAWSRegion(): string {
   return process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
 }

@@ -45,10 +45,7 @@ function getDefaultOptionForUser(): ModelOption {
   }
 }
 
-/**
- * Format a context window size as a short tag for the model picker label.
- * E.g. 1_000_000 → "(1M)", 200_000 → "(200k)", 0/undefined → "".
- */
+/** Format a context window size as a short tag for the model picker label. */
 function formatContextWindowTag(contextWindow?: number): string {
   if (!contextWindow || contextWindow <= 0) return ''
   if (contextWindow >= 1_000_000) {
@@ -62,11 +59,6 @@ function formatContextWindowTag(contextWindow?: number): string {
   return `(${contextWindow})`
 }
 
-/**
- * Build a pricing suffix string from provider model pricing metadata.
- * Returns empty string when the model has no pricing data, whatever provider
- * it belongs to.
- */
 function buildPricingSuffix(model: ProviderModelConfig): string {
   if (!model.pricing) return ''
   return ` · ${formatModelPricing({
@@ -104,10 +96,6 @@ function buildModelOption(
   }
 }
 
-/**
- * Returns a ModelOption for a known model with a human-readable label.
- * Returns null if the model has no display name.
- */
 function getKnownModelOption(model: string): ModelOption | null {
   const displayName = getPublicModelDisplayName(model)
   if (!displayName) return null
@@ -128,11 +116,8 @@ export type ModelOptionGroup = {
   options: ModelOption[]
 }
 
-/**
- * Return model options grouped by provider. All groups are built purely from
- * the provider registry (freecode.json providers, populated by login or
- * legacy migration).
- */
+// Groups are built purely from the provider registry (freecode.json providers,
+// populated by login or legacy migration).
 export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
   const registry = getProviderRegistry()
   const allProviders = registry.getAllProviders()

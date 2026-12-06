@@ -48,7 +48,7 @@ const STALL_TAIL_BYTES = 1024
 // Last-line patterns that suggest a command is blocked waiting for keyboard
 // input. Used to gate the stall notification — we stay silent on commands that
 // are merely slow (git log -S, long builds) and only notify when the tail
-// looks like an interactive prompt the model can act on. See CC-1175.
+// looks like an interactive prompt the model can act on.
 const PROMPT_PATTERNS = [
   /\(y\/n\)/i, // (Y/n), (y/N)
   /\[y\/n\]/i, // [Y/n], [y/N]
@@ -276,7 +276,6 @@ function backgroundTask(
   getAppState: () => AppState,
   setAppState: SetAppState,
 ): boolean {
-  // Step 1: Get the task and shell command from current state
   const state = getAppState()
   const task = state.tasks[taskId]
   if (!isLocalShellTask(task) || task.isBackgrounded || !task.shellCommand) {
@@ -314,7 +313,6 @@ function backgroundTask(
     agentId,
   )
 
-  // Set up result handler
   void shellCommand.result.then(async result => {
     cancelStallWatchdog()
     await flushAndCleanup(shellCommand)
@@ -405,7 +403,6 @@ export function backgroundAll(
 ): void {
   const state = getAppState()
 
-  // Background all foreground bash tasks
   const foregroundBashTaskIds = Object.keys(state.tasks).filter(id => {
     const task = state.tasks[id]
     return isLocalShellTask(task) && !task.isBackgrounded && task.shellCommand
@@ -414,7 +411,6 @@ export function backgroundAll(
     backgroundTask(taskId, getAppState, setAppState)
   }
 
-  // Background all foreground agent tasks
   const foregroundAgentTaskIds = Object.keys(state.tasks).filter(id => {
     const task = state.tasks[id]
     return isLocalAgentTask(task) && !task.isBackgrounded
@@ -539,7 +535,6 @@ export function unregisterForeground(
 
   setAppState(prev => {
     const task = prev.tasks[taskId]
-    // Only remove if it's a foreground task (not backgrounded)
     if (!isLocalShellTask(task) || task.isBackgrounded) {
       return prev
     }

@@ -24,15 +24,8 @@ type Props = {
 // module level so the only work on remount is a WeakMap lookup plus two
 // <ink-raw-ansi> leaves — not a fresh syntax highlight, nor N sliceAnsi
 // calls + 6N Yoga nodes.
-//
-// PR #21439 (fullscreen default-on) made gutterWidth>0 the default path,
-// reactivating the per-line <DiffLine> branch that PR #20378 had bypassed.
-// Caching the split here restores the O(1)-leaves-per-diff invariant.
 type CachedRender = {
   lines: string[]
-  // Two RawAnsi columns replace what was N DiffLine rows. sliceAnsi work
-  // moves from per-remount to cold-cache-only; parseToSpans is eliminated
-  // entirely (RawAnsi bypasses Ansi parsing).
   gutterWidth: number
   gutters: string[] | null
   contents: string[] | null

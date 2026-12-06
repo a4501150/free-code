@@ -351,9 +351,7 @@ export class Parser {
       }
 
       case 'osc': {
-        // Extract OSC content (between ESC ] and terminator)
         let content = seq.slice(2)
-        // Remove terminator (BEL or ESC \)
         if (content.endsWith('\x07')) {
           content = content.slice(0, -1)
         } else if (content.endsWith('\x1b\\')) {

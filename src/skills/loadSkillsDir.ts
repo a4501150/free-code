@@ -788,7 +788,6 @@ export function onDynamicSkillsLoaded(callback: () => void): () => void {
  * Discovers skill directories by walking up from file paths to cwd.
  * Only discovers directories below cwd (cwd-level skills are loaded at startup).
  *
- * @param filePaths Array of file paths to check
  * @param cwd Current working directory (upper bound for discovery)
  * @returns Array of newly discovered skill directories, sorted deepest first
  */

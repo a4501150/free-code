@@ -57,7 +57,6 @@ export function BaseTextInput({
     onImagePaste: props.onImagePaste,
   })
 
-  // Notify parent when paste state changes
   const { onIsPastingChange } = props
   React.useEffect(() => {
     if (onIsPastingChange) {
@@ -77,12 +76,8 @@ export function BaseTextInput({
 
   useInput(wrappedOnInput, { isActive: props.focus })
 
-  // Show argument hint only when we have a value and the hint is provided
-  // Only show the argument hint when:
-  // 1. We have a hint to show
-  // 2. We have a command typed (value is not empty)
-  // 3. The command doesn't have arguments yet (no text after the space)
-  // 4. We're actually typing a command (the value starts with /)
+  // The hint only shows while the command has no args yet (no text after the
+  // space) and the value is a slash command.
   const commandWithoutArgs =
     (props.value && props.value.trim().indexOf(' ') === -1) ||
     (props.value && props.value.endsWith(' '))
@@ -94,7 +89,6 @@ export function BaseTextInput({
     props.value.startsWith('/'),
   )
 
-  // Filter out highlights that contain the cursor position
   const cursorFiltered =
     props.showCursor && props.highlights
       ? props.highlights.filter(

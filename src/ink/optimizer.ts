@@ -24,7 +24,6 @@ export function optimize(diff: Diff): Diff {
   for (const patch of diff) {
     const type = patch.type
 
-    // Skip no-ops
     if (type === 'stdout') {
       if (patch.content === '') continue
     } else if (type === 'cursorMove') {
@@ -33,13 +32,11 @@ export function optimize(diff: Diff): Diff {
       if (patch.count === 0) continue
     }
 
-    // Try to merge with previous patch
     if (len > 0) {
       const lastIdx = len - 1
       const last = result[lastIdx]!
       const lastType = last.type
 
-      // Merge consecutive cursorMove
       if (type === 'cursorMove' && lastType === 'cursorMove') {
         result[lastIdx] = {
           type: 'cursorMove',
@@ -65,7 +62,6 @@ export function optimize(diff: Diff): Diff {
         continue
       }
 
-      // Dedupe hyperlinks
       if (
         type === 'hyperlink' &&
         lastType === 'hyperlink' &&
@@ -74,7 +70,6 @@ export function optimize(diff: Diff): Diff {
         continue
       }
 
-      // Cancel cursor hide/show pairs
       if (
         (type === 'cursorShow' && lastType === 'cursorHide') ||
         (type === 'cursorHide' && lastType === 'cursorShow')

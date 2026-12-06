@@ -684,7 +684,7 @@ function processHookJSONOutput({
           // JSON-output hooks inject context via additionalContext →
           // hook_additional_context, not this field. Empty content suppresses
           // the trivial "X hook success: Success" system-reminder that
-          // otherwise pollutes every turn (messages.ts:3577 skips on '').
+          // otherwise pollutes every turn (messages.ts skips on '').
           content: '',
           stdout,
           stderr,
@@ -3410,7 +3410,7 @@ export async function executeStopFailureHooks(
   timeoutMs: number = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ): Promise<void> {
   const appState = toolUseContext?.getAppState()
-  // executeHooksOutsideREPL hardcodes main sessionId (:2738). Agent frontmatter
+  // executeHooksOutsideREPL hardcodes the main sessionId. Agent frontmatter
   // hooks (registerFrontmatterHooks) key by agentId; gating with agentId here
   // would pass the gate but fail execution. Align gate with execution.
   const sessionId = getSessionId()
@@ -3420,8 +3420,8 @@ export async function executeStopFailureHooks(
     extractTextContent(lastMessage.message.content, '\n').trim() || undefined
 
   // Some createAssistantAPIErrorMessage call sites omit `error` (e.g.
-  // image-size at errors.ts:431). Default to 'unknown' so matcher filtering
-  // at getMatchingHooks:1525 always applies.
+  // image-size in errors.ts). Default to 'unknown' so matcher filtering
+  // in getMatchingHooks always applies.
   const error = lastMessage.error ?? 'unknown'
   const hookInput: StopFailureHookInput = {
     ...createBaseHookInput(undefined, undefined, toolUseContext),

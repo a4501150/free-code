@@ -136,7 +136,6 @@ export function resolveAgentTools(
         permissionMode,
       })
 
-  // Create a set of disallowed tool names for quick lookup
   const disallowedToolSet = new Set(
     disallowedTools?.map(toolSpec => {
       const { toolName } = permissionRuleValueFromString(toolSpec)
@@ -144,7 +143,6 @@ export function resolveAgentTools(
     }) ?? [],
   )
 
-  // Filter available tools based on disallowed list
   const allowedAvailableTools = filteredAvailableTools.filter(
     tool => !disallowedToolSet.has(tool.name),
   )
@@ -382,7 +380,7 @@ export function finalizeAgentTool(
   // Detect a truthful stop reason from either a synthetic API-error tail
   // OR the real assistant message's `stop_reason`. The harness no longer
   // injects a synthetic error for max_tokens / model_context_window_exceeded
-  // (see Issue 1) — those stop reasons now flow through on the real
+  // — those stop reasons now flow through on the real
   // assistant turn and must be mapped directly. The parent tool_result and
   // UI use this to render "Stopped: ..." instead of "Done". Also walk back
   // past any synthetic tail to pick up the real last turn's usage payload.
@@ -679,7 +677,7 @@ export async function runAsyncAgentLifecycle({
     // Mark task completed FIRST so TaskOutput(block=true) unblocks
     // immediately. classifyHandoffIfNeeded (API call) and getWorktreeResult
     // (git exec) are notification embellishments that can hang — they must
-    // not gate the status transition (gh-20236).
+    // not gate the status transition.
     completeAsyncAgent(agentResult, rootSetAppState)
 
     let finalMessage = extractTextContent(
@@ -721,7 +719,7 @@ export async function runAsyncAgentLifecycle({
       // killAsyncAgent is a no-op if BackgroundTaskStop already set status='killed' —
       // but only this catch handler has agentMessages, so the notification
       // must fire unconditionally. Transition status BEFORE worktree cleanup
-      // so TaskOutput unblocks even if git hangs (gh-20236).
+      // so TaskOutput unblocks even if git hangs.
       killAsyncAgent(taskId, rootSetAppState)
       const worktreeResult = await getWorktreeResult()
       const partialResult = extractPartialResult(agentMessages)

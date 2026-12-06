@@ -64,7 +64,6 @@ function encodeOpenAISSE(
   const chunks: string[] = []
 
   if (response.kind === 'text') {
-    // Stream the text in 50-char chunks
     const text = response.text
     for (let i = 0; i < text.length; i += 50) {
       const chunk = text.slice(i, i + 50)
@@ -84,7 +83,6 @@ function encodeOpenAISSE(
       )
     }
 
-    // Final chunk with finish_reason
     chunks.push(
       `data: ${JSON.stringify({
         id,
@@ -100,7 +98,6 @@ function encodeOpenAISSE(
       })}\n\n`,
     )
   } else if (response.kind === 'tool_call') {
-    // Optional text before tool calls
     if (response.textBefore) {
       chunks.push(
         `data: ${JSON.stringify({
@@ -118,10 +115,10 @@ function encodeOpenAISSE(
       )
     }
 
-    // Tool call chunks
     for (let i = 0; i < response.toolCalls.length; i++) {
       const tc = response.toolCalls[i]!
-      // First chunk: tool call start (with id and name)
+      // The first chunk for a tool call carries its id and name; the
+      // argument deltas below reference it by index only.
       chunks.push(
         `data: ${JSON.stringify({
           id,
@@ -146,7 +143,6 @@ function encodeOpenAISSE(
         })}\n\n`,
       )
 
-      // Stream arguments in chunks
       const args = tc.arguments
       for (let j = 0; j < args.length; j += 40) {
         const argChunk = args.slice(j, j + 40)
@@ -174,7 +170,6 @@ function encodeOpenAISSE(
       }
     }
 
-    // Final chunk with finish_reason
     chunks.push(
       `data: ${JSON.stringify({
         id,

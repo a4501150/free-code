@@ -195,8 +195,6 @@ async function getBaseFileNames(dirPath: string): Promise<string[]> {
 /**
  * Get list of skill directory names from a skills directory
  * Skills are directories containing a SKILL.md file
- * @param dirPath The skills directory path to scan
- * @returns Array of skill directory names that contain SKILL.md
  * @example
  * // Given directory contains: my-skill/SKILL.md, another-skill/SKILL.md, README.txt
  * await getSkillDirNames('/path/to/skills')
@@ -208,7 +206,7 @@ async function getSkillDirNames(dirPath: string): Promise<string[]> {
     const skillNames: string[] = []
 
     for (const entry of entries) {
-      // Check if it's a directory or symlink (symlinks may point to skill directories)
+      // Symlinks may point to skill directories
       if (entry.isDirectory() || entry.isSymbolicLink()) {
         const skillFilePath = path.join(dirPath, entry.name, 'SKILL.md')
         try {
@@ -659,7 +657,6 @@ export function ManagePlugins({
       }
     }
 
-    // Build plugin items (unsorted for now)
     type PluginWithChildren = {
       item: UnifiedInstalledItem & { type: 'plugin' }
       originalScope: 'user' | 'project' | 'local' | 'builtin'
@@ -883,12 +880,10 @@ export function ManagePlugins({
         }
       }
 
-      // Sort plugin groups by the plugin name (first item in each group)
       pluginGroups.sort((a, b) => a[0]!.name.localeCompare(b[0]!.name))
 
       standaloneMcpsInScope.sort((a, b) => a.name.localeCompare(b.name))
 
-      // Build final list: plugins (with their children) first, then standalone MCPs
       for (const group of pluginGroups) {
         unified.push(...group)
       }
@@ -913,7 +908,6 @@ export function ManagePlugins({
     }
   }, [flaggedIds])
 
-  // Filter items based on search query (matches name or description)
   const filteredItems = useMemo(() => {
     if (!searchQuery) return unifiedItems
     const lowerQuery = searchQuery.toLowerCase()
@@ -925,28 +919,23 @@ export function ManagePlugins({
     )
   }, [unifiedItems, searchQuery])
 
-  // Selection state
   const [selectedIndex, setSelectedIndex] = useState(0)
 
-  // Pagination for unified list (continuous scrolling)
   const pagination = usePagination<UnifiedInstalledItem>({
     totalItems: filteredItems.length,
     selectedIndex,
     maxVisible: 8,
   })
 
-  // Details view state
   const [detailsMenuIndex, setDetailsMenuIndex] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
   const [processError, setProcessError] = useState<string | null>(null)
 
-  // Configuration state
   const [configNeeded, setConfigNeeded] =
     useState<McpbNeedsConfigResult | null>(null)
   const [_isLoadingConfig, setIsLoadingConfig] = useState(false)
   const [selectedPluginHasMcpb, setSelectedPluginHasMcpb] = useState(false)
 
-  // Detect if selected plugin has MCPB
   // Reads raw marketplace.json to work with old cached marketplaces
   useEffect(() => {
     if (!selectedPlugin) {
@@ -1075,7 +1064,6 @@ export function ManagePlugins({
     void loadInstalledPlugins()
   }, [])
 
-  // Auto-navigate to target plugin if specified (once only)
   useEffect(() => {
     if (hasAutoNavigated.current) return
     if (targetPlugin && marketplaces.length > 0 && !loading) {
@@ -1085,7 +1073,6 @@ export function ManagePlugins({
         parsePluginIdentifier(targetPlugin)
       const effectiveTargetMarketplace = targetMarketplace ?? targetMktFromId
 
-      // Use targetMarketplace if provided, otherwise search all
       const marketplacesToSearch = effectiveTargetMarketplace
         ? marketplaces.filter(m => m.name === effectiveTargetMarketplace)
         : marketplaces
@@ -1114,7 +1101,6 @@ export function ManagePlugins({
         }
       }
 
-      // Fall back to failed plugins (those with errors but not loaded)
       const failedItem = unifiedItems.find(
         item => item.type === 'failed-plugin' && item.name === targetName,
       )
@@ -1243,7 +1229,6 @@ export function ManagePlugins({
             setParentViewState({ type: 'menu' })
             return
           }
-          // Success - will show standard message below
           break
         }
       }
@@ -1330,7 +1315,6 @@ export function ManagePlugins({
       const newPending = new Map(pendingToggles)
       // Omit scope — see handleSingleOperation's enable/disable comment.
       if (currentPending) {
-        // Cancel: reverse the operation back to the original state
         newPending.delete(pluginId)
         void (async () => {
           try {
@@ -1418,7 +1402,6 @@ export function ManagePlugins({
     }
   }, [selectedIndex, filteredItems, pluginStates])
 
-  // Plugin-list navigation (non-search mode)
   useKeybindings(
     {
       'select:previous': () => {
@@ -1465,7 +1448,6 @@ export function ManagePlugins({
     },
   )
 
-  // Build details menu items (needed for navigation)
   const detailsMenuItems = React.useMemo(() => {
     if (viewState !== 'plugin-details' || !selectedPlugin) return []
 
@@ -1482,7 +1464,6 @@ export function ManagePlugins({
         void handleSingleOperation(isEnabled ? 'disable' : 'enable'),
     })
 
-    // Update/Uninstall options — not available for built-in plugins
     if (!isBuiltin) {
       menuItems.push({
         label: selectedPlugin.pendingUpdate
@@ -1831,7 +1812,6 @@ export function ManagePlugins({
     setSelectedIndex(0)
   }, [searchQuery])
 
-  // Handle input for entering search mode (text input handled by useSearchInput hook)
   // eslint-disable-next-line custom-rules/prefer-use-keybindings -- useInput needed for raw search mode text input
   useInput(
     (input, key) => {

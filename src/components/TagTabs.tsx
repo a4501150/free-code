@@ -13,7 +13,6 @@ const RIGHT_HINT_SUFFIX = ' (tab to cycle)'
 const RIGHT_HINT_NO_COUNT = '(tab to cycle)'
 const MAX_OVERFLOW_DIGITS = 2 // Assume max 99 hidden tabs for width calculation
 
-// Computed widths
 const LEFT_ARROW_WIDTH = LEFT_ARROW_PREFIX.length + MAX_OVERFLOW_DIGITS + 1 // "← NN " with gap
 const RIGHT_HINT_WIDTH_WITH_COUNT =
   RIGHT_HINT_WITH_COUNT_PREFIX.length +
@@ -28,9 +27,6 @@ type Props = {
   showAllProjects?: boolean
 }
 
-/**
- * Calculate the display width of a tab
- */
 function getTabWidth(tab: string, maxWidth?: number): number {
   if (tab === ALL_TAB_LABEL) {
     return ALL_TAB_LABEL.length + TAB_PADDING
@@ -67,20 +63,18 @@ export function TagTabs({
   const resumeLabel = showAllProjects ? 'Resume (All Projects)' : 'Resume'
   const resumeLabelWidth = resumeLabel.length + 1 // +1 for gap
 
-  // Calculate how much space we have for tabs (use worst-case hint width)
+  // Worst-case hint width.
   const rightHintWidth = Math.max(
     RIGHT_HINT_WIDTH_WITH_COUNT,
     RIGHT_HINT_WIDTH_NO_COUNT,
   )
   const maxTabsWidth = availableWidth - resumeLabelWidth - rightHintWidth - 2 // 2 for gaps
 
-  // Clamp selectedIndex to valid range
   const safeSelectedIndex = Math.max(
     0,
     Math.min(selectedIndex, tabs.length - 1),
   )
 
-  // Calculate width of each tab, with truncation for very long tags
   const maxSingleTabWidth = Math.max(20, Math.floor(maxTabsWidth / 2)) // At least show half the space for one tab
   const tabWidths = tabs.map(tab => getTabWidth(tab, maxSingleTabWidth))
 
@@ -88,7 +82,6 @@ export function TagTabs({
   let startIndex = 0
   let endIndex = tabs.length
 
-  // Calculate total width of all tabs
   const totalTabsWidth = tabWidths.reduce(
     (sum, w, i) => sum + w + (i < tabWidths.length - 1 ? 1 : 0),
     0,
@@ -98,12 +91,10 @@ export function TagTabs({
     // Need to show a subset - account for left arrow when not at start
     const effectiveMaxWidth = maxTabsWidth - LEFT_ARROW_WIDTH
 
-    // Start with the selected tab
     let windowWidth = tabWidths[safeSelectedIndex] ?? 0
     startIndex = safeSelectedIndex
     endIndex = safeSelectedIndex + 1
 
-    // Expand window to include more tabs
     while (startIndex > 0 || endIndex < tabs.length) {
       const canExpandLeft = startIndex > 0
       const canExpandRight = endIndex < tabs.length

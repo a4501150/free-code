@@ -27,8 +27,6 @@ describe('Conversation Flow E2E', () => {
   const { server, startSession } = setupE2ESuite()
   let session: TmuxSession
 
-  // ─── Request Shape ─────────────────────────────────────────
-
   describe('Request Shape', () => {
     test('first request contains user message and tool definitions', async () => {
       server.reset([textResponse('Got it')])
@@ -67,8 +65,6 @@ describe('Conversation Flow E2E', () => {
       expect(toolNames).toContain('Edit')
     })
   })
-
-  // ─── Tool Result Round-Trips ───────────────────────────────
 
   describe('Tool Result Round-Trips', () => {
     test('tool_result blocks preserve tool_use_id and request body shape', async () => {
@@ -116,8 +112,6 @@ describe('Conversation Flow E2E', () => {
     })
   })
 
-  // ─── Multi-Turn Tool Use ───────────────────────────────────
-
   describe('Multi-Turn Tool Use', () => {
     test('multi-turn tool chain preserves full history and message ordering', async () => {
       server.reset([
@@ -153,8 +147,6 @@ describe('Conversation Flow E2E', () => {
     })
   })
 
-  // ─── Max Turns ─────────────────────────────────────────────
-
   describe('Max Turns', () => {
     test('max-turns=1 with tool call stops after executing tool', async () => {
       server.reset([
@@ -185,8 +177,6 @@ describe('Conversation Flow E2E', () => {
       expect(server.getRequestCount()).toBeGreaterThanOrEqual(3)
     })
   })
-
-  // ─── Stop Reasons ──────────────────────────────────────────
 
   describe('Stop Reasons', () => {
     test('end_turn and tool_use stop reasons complete normally', async () => {
@@ -219,8 +209,6 @@ describe('Conversation Flow E2E', () => {
       expect(server.getRequestCount()).toBeGreaterThanOrEqual(1)
     })
   })
-
-  // ─── Extended Thinking ─────────────────────────────────────
 
   describe('Extended Thinking', () => {
     test('thinking responses render for text and tool-use turns', async () => {

@@ -14,15 +14,9 @@ export const STATS_CACHE_VERSION = 3
 const MIN_MIGRATABLE_VERSION = 1
 const STATS_CACHE_FILENAME = 'stats-cache.json'
 
-/**
- * Simple in-memory lock to prevent concurrent cache operations.
- */
 let statsCacheLockPromise: Promise<void> | null = null
 
-/**
- * Execute a function while holding the stats cache lock.
- * Only one operation can hold the lock at a time.
- */
+// Execute a function while holding the stats cache lock (one operation at a time)
 export async function withStatsCacheLock<T>(fn: () => Promise<T>): Promise<T> {
   while (statsCacheLockPromise) {
     await statsCacheLockPromise
@@ -56,7 +50,6 @@ export type PersistedStatsCache = {
   dailyModelTokens: DailyModelTokens[]
   // Model usage aggregated (bounded by number of models)
   modelUsage: { [modelName: string]: ModelUsage }
-  // Session aggregates
   totalSessions: number
   totalMessages: number
   longestSession: SessionStats | null

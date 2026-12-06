@@ -93,10 +93,6 @@ async function mkdirRecursive(dirPath: string): Promise<void> {
 /**
  * Symlinks directories from the main repository to avoid duplication.
  * This prevents disk bloat from duplicating node_modules and other large directories.
- *
- * @param repoRootPath - Path to the main repository root
- * @param worktreePath - Path to the worktree directory
- * @param dirsToSymlink - Array of directory names to symlink (e.g., ['node_modules'])
  */
 async function symlinkDirectories(
   repoRootPath: string,

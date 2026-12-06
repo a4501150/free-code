@@ -244,9 +244,8 @@ async function doInitialize(): Promise<void> {
   // On Windows, the tmux server inherits WSL_INTEROP from the short-lived
   // wsl.exe that spawns it; once `new-session -d` detaches and wsl.exe exits,
   // that socket stops servicing requests. Any cli.exe launched inside the pane
-  // then hits `UtilAcceptVsock: accept4 failed 110` (ETIMEDOUT). Observed on
-  // 2026-03-25: server PID 386 (started alongside /init at WSL boot) inherited
-  // /run/WSL/383_interop — init's own socket, which listens but doesn't handle
+  // then hits `UtilAcceptVsock: accept4 failed 110` (ETIMEDOUT) — the server can
+  // inherit init's /run/WSL/<pid>_interop, which listens but doesn't handle
   // interop. /run/WSL/1_interop is a stable symlink WSL maintains to the real
   // handler; pin the server to it so interop survives the spawning wsl.exe.
   const result = await execTmux([

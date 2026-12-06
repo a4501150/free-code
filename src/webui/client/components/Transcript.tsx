@@ -72,9 +72,7 @@ const Row = memo(function Row({
         <div className="row row--assistant">
           <div className="row__body md">
             {/* The gateway is the only writer and renderMarkdown sanitizes, but
-                treat every transcript string as untrusted regardless. Closed
-                mermaid fences are lifted out of the HTML and rendered as
-                diagrams by MarkdownBody. */}
+                treat every transcript string as untrusted regardless. */}
             <MarkdownBody text={item.text ?? ''} />
           </div>
         </div>
@@ -227,7 +225,6 @@ export function Transcript({
       }
     }
 
-    // Build entries, grouping consecutive Agent tool_use items by messageId.
     const entries: RowEntry[] = []
     let i = 0
     while (i < list.length) {

@@ -78,10 +78,8 @@ export function useDiffData(): DiffData {
       const fileHunks = hunks.get(path)
       const isUntracked = fileStats.isUntracked ?? false
 
-      // Detect large file (in perFileStats but not in hunks, and not binary/untracked)
       const isLargeFile = !fileStats.isBinary && !isUntracked && !fileHunks
 
-      // Detect truncated file (total > limit means we truncated)
       const totalLines = fileStats.added + fileStats.removed
       const isTruncated =
         !isLargeFile && !fileStats.isBinary && totalLines > MAX_LINES_PER_FILE

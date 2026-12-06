@@ -82,7 +82,7 @@ function extractConversationContext(
 ): string {
   const assistantMessages = messages
     .filter((m): m is AssistantMessage => m.type === 'assistant')
-    .slice(-3) // Last 3 assistant messages
+    .slice(-3)
 
   const contextParts: string[] = []
   let totalChars = 0
@@ -107,18 +107,10 @@ function extractConversationContext(
   return contextParts.join('\n\n')
 }
 
-/**
- * Check if the permission explainer feature is enabled.
- * Enabled by default; users can opt out via config.
- */
 export function isPermissionExplainerEnabled(): boolean {
   return getInitialSettings().permissionExplainerEnabled !== false
 }
 
-/**
- * Generate a permission explanation using Haiku with structured output.
- * Returns null if the feature is disabled, request is aborted, or an error occurs.
- */
 export async function generatePermissionExplanation({
   toolName,
   toolInput,

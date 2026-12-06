@@ -19,7 +19,6 @@ export function IdeOnboardingDialog({
   onDone,
   installationStatus,
 }: Props): React.ReactNode {
-  // Handle Enter/Escape to dismiss
   useKeybindings(
     {
       'confirm:yes': onDone,

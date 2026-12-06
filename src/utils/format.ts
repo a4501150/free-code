@@ -304,7 +304,7 @@ export function formatResetText(
   return `${formatResetTime(Math.floor(dt.getTime() / 1000), showTimezone, showTime)}`
 }
 
-// Back-compat: truncate helpers moved to ./truncate.ts (needs ink/stringWidth)
+// truncate helpers live in ./truncate.ts (needs ink/stringWidth)
 export {
   truncate,
   truncatePathMiddle,

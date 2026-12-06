@@ -123,7 +123,6 @@ function PreviewBoxBody({
     minWidth,
     ...lines.map(line => stringWidth(line)),
   )
-  // Add 2 for border padding, cap at the container width to prevent line wrapping
   const boxWidth = Math.min(contentWidth + 4, effectiveMaxWidth)
   const innerWidth = boxWidth - 4 // Account for borders and padding
 
@@ -163,7 +162,6 @@ function PreviewBoxBody({
       </Text>
 
       {lines.map((line, index) => {
-        // Pad or truncate line to fit inner width (using visual width for unicode/emoji/CJK).
         // sliceAnsi handles ANSI escape codes correctly; stringWidth strips them before measuring.
         const lineWidth = stringWidth(line)
         const displayLine =

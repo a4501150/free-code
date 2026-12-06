@@ -317,11 +317,9 @@ function PromptInput({
   // external input changes (e.g. speech-to-text injection) and move cursor to end.
   const lastInternalInputRef = React.useRef(input)
   if (input !== lastInternalInputRef.current) {
-    // Input changed externally (not through any internal handler) — move cursor to end
     setCursorOffset(input.length)
     lastInternalInputRef.current = input
   }
-  // Wrap onInputChange to track internal changes before they trigger re-render
   const trackAndSetInput = React.useCallback(
     (value: string) => {
       lastInternalInputRef.current = value
@@ -466,7 +464,6 @@ function PromptInput({
     [tasks, viewingAgentTaskId, isCoordinatorModeActive],
   )
   const minCoordinatorIndex = hasBgTaskPill ? -1 : 0
-  // Clamp index when tasks complete and the list shrinks beneath the cursor
   useEffect(() => {
     if (coordinatorTaskIndex >= coordinatorTaskCount) {
       setCoordinatorTaskIndex(
@@ -970,7 +967,6 @@ function PromptInput({
       return
     }
 
-    // At bottom of history → enter footer at first visible pill
     if (onHistoryDown() && footerItems.length > 0) {
       const first = footerItems[0]!
       selectFooterItem(first)
@@ -1054,7 +1050,6 @@ function PromptInput({
           return // Skip normal query - speculation handled it
         }
 
-        // Regular suggestion acceptance (requires shownAt > 0)
         if (promptSuggestionState.shownAt > 0) {
           markAccepted()
           inputParam = suggestionText
@@ -1225,7 +1220,7 @@ function PromptInput({
       id: pasteId,
       type: 'image',
       content: image,
-      mediaType: mediaType || 'image/png', // default to PNG if not provided
+      mediaType: mediaType || 'image/png',
       filename: filename || 'Pasted image',
       dimensions,
       sourcePath,
@@ -1324,7 +1319,6 @@ function PromptInput({
     () => onShowMessageSelector(),
   )
 
-  // Function to get the queued command for editing. Returns true if commands were popped.
   const popAllCommandsFromQueue = useCallback((): boolean => {
     const result = popAllEditable(input, cursorOffset)
     if (!result) {
@@ -1569,7 +1563,6 @@ function PromptInput({
     isActive: !isModalOverlayActive && !isSearchingHistory,
   })
 
-  // Fast mode keybinding is only active when fast mode is enabled and available
   useKeybinding('chat:fastMode', handleFastModePicker, {
     context: 'Chat',
     isActive:
@@ -2138,7 +2131,6 @@ function PromptInput({
     )
   }
 
-  // Show loop mode menu when requested (ant-only, eliminated from external builds)
   if (modelPickerElement) {
     return modelPickerElement
   }
@@ -2393,13 +2385,10 @@ function PromptInput({
   )
 }
 
-/**
- * Compute the initial paste ID by finding the max ID used in existing messages.
- * This handles --continue/--resume scenarios where we need to avoid ID collisions.
- */
 /** Highest paste id present in the transcript (0 when none). The caller
  *  bumps by one to get the next id — transcriptFacts.maxPasteId reports the
- *  same fact for hosts without the message array. */
+ *  same fact for hosts without the message array. Handles --continue/--resume
+ *  ID collisions. */
 function getMaxPasteId(messages: Message[]): number {
   let maxId = 0
   for (const message of messages) {

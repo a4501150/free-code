@@ -93,7 +93,7 @@ export async function resumeAgentBackground({
       )
     : undefined
   if (resumedWorktreePath) {
-    // Bump mtime so stale-worktree cleanup doesn't delete a just-resumed worktree (#22355)
+    // Bump mtime so stale-worktree cleanup doesn't delete a just-resumed worktree
     const now = new Date()
     await fsp.utimes(resumedWorktreePath, now, now)
   }

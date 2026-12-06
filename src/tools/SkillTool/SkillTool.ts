@@ -97,7 +97,6 @@ async function executeForkedSkill(
       ? { ...baseAgent, effort: command.effort }
       : baseAgent
 
-  // Collect messages from the forked agent
   const agentMessages: Message[] = []
 
   logForDebugging(
@@ -105,7 +104,6 @@ async function executeForkedSkill(
   )
 
   try {
-    // Run the sub-agent
     for await (const message of runAgent({
       agentDefinition,
       promptMessages,
@@ -248,7 +246,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Remove leading slash if present (for compatibility)
     const hasLeadingSlash = trimmed.startsWith('/')
     const normalizedCommandName = hasLeadingSlash
       ? trimmed.substring(1)
@@ -257,7 +254,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     // Get available commands (including MCP skills)
     const commands = await getAllCommands(context)
 
-    // Check if command exists
     const foundCommand = findCommand(normalizedCommandName, commands)
     if (!foundCommand) {
       return {
@@ -267,7 +263,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Check if command has model invocation disabled
     if (foundCommand.disableModelInvocation) {
       return {
         result: false,
@@ -276,7 +271,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Check if command is a prompt-based command
     if (foundCommand.type !== 'prompt') {
       return {
         result: false,
@@ -295,7 +289,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     // Skills are just skill names, no arguments
     const trimmed = skill.trim()
 
-    // Remove leading slash if present (for compatibility)
     const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
 
     const appState = context.getAppState()
@@ -305,27 +298,23 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     const commands = await getAllCommands(context)
     const commandObj = findCommand(commandName, commands)
 
-    // Helper function to check if a rule matches the skill
     // Normalizes both inputs by stripping leading slashes for consistent matching
     const ruleMatches = (ruleContent: string): boolean => {
-      // Normalize rule content by stripping leading slash
       const normalizedRule = ruleContent.startsWith('/')
         ? ruleContent.substring(1)
         : ruleContent
 
-      // Check exact match (using normalized commandName)
       if (normalizedRule === commandName) {
         return true
       }
       // Check prefix match (e.g., "review:*" matches "review-pr 123")
       if (normalizedRule.endsWith(':*')) {
-        const prefix = normalizedRule.slice(0, -2) // Remove ':*'
+        const prefix = normalizedRule.slice(0, -2)
         return commandName.startsWith(prefix)
       }
       return false
     }
 
-    // Check for deny rules
     const denyRules = getRuleByContentsForTool(
       permissionContext,
       SkillTool as Tool,
@@ -344,7 +333,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Check for allow rules
     const allowRules = getRuleByContentsForTool(
       permissionContext,
       SkillTool as Tool,
@@ -378,10 +366,8 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Prepare suggestions for exact skill and prefix
     // Use normalized commandName (without leading slash) for consistent rules
     const suggestions = [
-      // Exact skill suggestion
       {
         type: 'addRules' as const,
         rules: [
@@ -435,13 +421,11 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     // Skills are just names, with optional arguments
     const trimmed = skill.trim()
 
-    // Remove leading slash if present (for compatibility)
     const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
 
     const commands = await getAllCommands(context)
     const command = findCommand(commandName, commands)
 
-    // Check if skill should run as a forked sub-agent
     if (command?.type === 'prompt' && command.context === 'fork') {
       return executeForkedSkill(
         command,
@@ -454,7 +438,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       )
     }
 
-    // Process the skill with optional args
     const processedCommand = await processPromptSlashCommand(
       commandName,
       args || '', // Pass args if provided
@@ -466,7 +449,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       throw new Error('Command processing failed')
     }
 
-    // Extract metadata from the command
     const allowedTools = processedCommand.allowedTools || []
     const model = processedCommand.model
     const effort = command?.type === 'prompt' ? command.effort : undefined
@@ -509,7 +491,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     // calling them again here would double-register hooks and rebuild
     // skillContent redundantly.
 
-    // Return success with newMessages and contextModifier
     return {
       data: {
         success: true,
@@ -521,9 +502,7 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       contextModifier(ctx) {
         let modifiedContext = ctx
 
-        // Update allowed tools if specified
         if (allowedTools.length > 0) {
-          // Capture the current getAppState to chain modifications properly
           const previousGetAppState = modifiedContext.getAppState
           modifiedContext = {
             ...modifiedContext,
@@ -561,7 +540,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
           }
         }
 
-        // Override effort level if skill specifies one
         if (effort !== undefined) {
           modifiedContext = {
             ...modifiedContext,

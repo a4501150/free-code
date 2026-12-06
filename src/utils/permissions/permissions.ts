@@ -116,9 +116,6 @@ export function getAllowRules(
   )
 }
 
-/**
- * Creates a permission request message that explain the permission request
- */
 export function createPermissionRequestMessage(
   toolName: string,
   decisionReason?: PermissionDecisionReason,
@@ -237,10 +234,7 @@ function toolMatchesRule(
   )
 }
 
-/**
- * Check if the entire tool is listed in the always allow rules
- * For example, this finds "Bash" but not "Bash(prefix:*)" for BashTool
- */
+/** e.g. matches "Bash" but not "Bash(prefix:*)" for BashTool */
 export function toolAlwaysAllowedRule(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo' | 'permissionRuleToolName'>,
@@ -250,9 +244,6 @@ export function toolAlwaysAllowedRule(
   )
 }
 
-/**
- * Check if the tool is listed in the always deny rules
- */
 export function getDenyRuleForTool(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo' | 'permissionRuleToolName'>,
@@ -260,9 +251,6 @@ export function getDenyRuleForTool(
   return getDenyRules(context).find(rule => toolMatchesRule(tool, rule)) || null
 }
 
-/**
- * Check if the tool is listed in the always ask rules
- */
 export function getAskRuleForTool(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo' | 'permissionRuleToolName'>,
@@ -288,9 +276,6 @@ export function getDenyRuleForAgent(
   )
 }
 
-/**
- * Filter agents to exclude those that are denied via Agent(agentType) syntax.
- */
 export function filterDeniedAgents<T extends { agentType: string }>(
   agents: T[],
   context: ToolPermissionContext,
@@ -541,11 +526,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         createDenialTrackingState()
 
       // PowerShell flows through to the auto mode classifier like Bash.
-      //
-      // KNOWN GAP: POWERSHELL_DENY_GUIDANCE in yoloClassifier.ts is meant to be
-      // appended to the classifier's deny list so it maps PS idioms
-      // (`iex (iwr ...)`, `Remove-Item -Recurse -Force`) onto the existing block
-      // categories, but nothing appends it — see the comment on that constant.
 
       // Before running the auto mode classifier, check if acceptEdits mode would
       // allow this action. This avoids expensive classifier API calls for safe
@@ -591,7 +571,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       }
 
       // Allowlisted tools are safe and don't need YOLO classification.
-      // This uses the safe-tool allowlist to skip unnecessary classifier API calls.
       if (classifierDecisionNs.isAutoModeAllowlistedTool(tool.name)) {
         const newDenialState = recordSuccess(denialState)
         persistDenialState(context, newDenialState)
@@ -805,10 +784,6 @@ function persistDenialState(
   }
 }
 
-/**
- * Check if a denial limit was exceeded and return an 'ask' result
- * so the user can review. Returns null if no limit was hit.
- */
 function handleDenialLimitExceeded(
   denialState: DenialTrackingState,
   appState: {
@@ -1008,7 +983,6 @@ async function hasPermissionsToUseToolInner(
     const parsedInput = tool.inputSchema.parse(input)
     toolPermissionResult = await tool.checkPermissions(parsedInput, context)
   } catch (e) {
-    // Rethrow abort errors so they propagate properly
     if (isAbortError(e)) {
       throw e
     }
@@ -1116,9 +1090,6 @@ type EditPermissionRuleArgs = {
   setToolPermissionContext: (updatedContext: ToolPermissionContext) => void
 }
 
-/**
- * Delete a permission rule from the appropriate destination
- */
 export async function deletePermissionRule({
   rule,
   initialContext,

@@ -306,8 +306,6 @@ export async function copyPluginToVersionedCache(
 
   await getFsImplementation().mkdir(dirname(cachePath))
 
-  // For local plugins: copy entry.source directory (the single source of truth)
-  // For remote plugins: marketplaceDir is undefined, fall back to copying sourcePath
   if (entry && typeof entry.source === 'string' && marketplaceDir) {
     const sourceDir = validatePathWithinBase(marketplaceDir, entry.source)
 
@@ -1719,7 +1717,6 @@ async function loadPluginsFromMarketplaces({
   const plugins: LoadedPlugin[] = []
   const errors: PluginError[] = []
 
-  // Filter to plugin@marketplace format and validate
   const marketplacePluginEntries = Object.entries(enabledPlugins).filter(
     ([key, value]) => {
       const isValidFormat = PluginIdSchema.safeParse(key).success
@@ -1758,7 +1755,6 @@ async function loadPluginsFromMarketplaces({
   // can hit even when the marketplace entry omits `version`.
   const installedPluginsData = getInMemoryInstalledPlugins()
 
-  // Load all marketplace plugins in parallel for faster startup
   const results = await Promise.allSettled(
     marketplacePluginEntries.map(async ([pluginId, enabledValue]) => {
       const { name: pluginName, marketplace: marketplaceName } =
@@ -2761,10 +2757,10 @@ async function assemblePluginLoadResult(
       ? loadSessionOnlyPlugins(inlinePlugins)
       : Promise.resolve({ plugins: [], errors: [] }),
   ])
-  // 3. Load built-in plugins that ship with the CLI
+  // Load built-in plugins that ship with the CLI
   const builtinResult = getBuiltinPlugins()
 
-  // Session plugins (--plugin-dir) override installed ones by name,
+  // Session plugins (--plugin-dir) override installed ones by name.
   const { plugins: allPlugins, errors: mergeErrors } = mergePluginSources({
     session: sessionResult.plugins,
     marketplace: marketplaceResult.plugins,
@@ -2790,7 +2786,7 @@ async function assemblePluginLoadResult(
     `Found ${allPlugins.length} plugins (${enabledPlugins.length} enabled, ${allPlugins.length - enabledPlugins.length} disabled)`,
   )
 
-  // 3. Cache plugin settings for synchronous access by the settings cascade
+  // Cache plugin settings for synchronous access by the settings cascade
   cachePluginSettings(enabledPlugins)
 
   return {

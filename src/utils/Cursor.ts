@@ -18,7 +18,6 @@ let killRing: string[] = []
 let killRingIndex = 0
 let lastActionWasKill = false
 
-// Track yank state for yank-pop (alt-y)
 let lastYankStart = 0
 let lastYankLength = 0
 let lastActionWasYank = false
@@ -53,7 +52,6 @@ export function resetKillAccumulation(): void {
   lastActionWasKill = false
 }
 
-// Yank tracking for yank-pop
 export function recordYank(start: number, length: number): void {
   lastYankStart = start
   lastYankLength = length
@@ -106,7 +104,6 @@ export function resetYankState(): void {
 export const VIM_WORD_CHAR_REGEX = /^[\p{L}\p{N}\p{M}_]$/u
 export const WHITESPACE_REGEX = /\s/
 
-// Exported helper functions for Vim character classification
 export const isVimWordChar = (ch: string): boolean =>
   VIM_WORD_CHAR_REGEX.test(ch)
 export const isVimWhitespace = (ch: string): boolean =>
@@ -235,7 +232,6 @@ export class Cursor {
           }
         }
 
-        // When ghost text is present and cursor is at end, show first ghost char in cursor
         let renderedCursor: string
         let ghostSuffix = ''
         if (
@@ -244,11 +240,9 @@ export class Cursor {
           this.isAtEnd() &&
           ghostText.text.length > 0
         ) {
-          // First ghost character goes in the inverted cursor (grapheme-safe)
           const firstGhostChar =
             firstGrapheme(ghostText.text) || ghostText.text[0]!
           renderedCursor = cursorChar ? invert(firstGhostChar) : firstGhostChar
-          // Rest of ghost text is dimmed after cursor
           const ghostRest = ghostText.text.slice(firstGhostChar.length)
           if (ghostRest.length > 0) {
             ghostSuffix = ghostText.dim(ghostRest)
@@ -354,8 +348,6 @@ export class Cursor {
       return this
     }
 
-    // If the current column is past the end of the next line,
-    // move to the end of the next line
     const nextLineDisplayWidth = stringWidth(nextLine)
     if (column > nextLineDisplayWidth) {
       const newOffset = this.getOffset({
@@ -365,7 +357,6 @@ export class Cursor {
       return new Cursor(this.measuredText, newOffset, 0)
     }
 
-    // Otherwise, move to the same column on the next line
     const newOffset = this.getOffset({
       line: line + 1,
       column,
@@ -373,10 +364,7 @@ export class Cursor {
     return new Cursor(this.measuredText, newOffset, 0)
   }
 
-  /**
-   * Move to the start of the current line (column 0).
-   * This is the raw version used internally by startOfLine.
-   */
+  /** Raw version used internally by startOfLine. */
   private startOfCurrentLine(): Cursor {
     const { line } = this.getPosition()
     return new Cursor(
@@ -392,7 +380,6 @@ export class Cursor {
   startOfLine(): Cursor {
     const { line, column } = this.getPosition()
 
-    // If already at start of line and not at first line, move to previous line
     if (column === 0 && line > 0) {
       return new Cursor(
         this.measuredText,
@@ -425,7 +412,6 @@ export class Cursor {
     return new Cursor(this.measuredText, offset, 0)
   }
 
-  // Helper methods for finding logical line boundaries
   private findLogicalLineStart(fromOffset: number = this.offset): number {
     const prevNewline = this.text.lastIndexOf('\n', fromOffset - 1)
     return prevNewline === -1 ? 0 : prevNewline + 1
@@ -436,7 +422,6 @@ export class Cursor {
     return nextNewline === -1 ? this.text.length : nextNewline
   }
 
-  // Helper to get logical line bounds for current position
   private getLogicalLineBounds(): { start: number; end: number } {
     return {
       start: this.findLogicalLineStart(),
@@ -444,7 +429,6 @@ export class Cursor {
     }
   }
 
-  // Helper to create cursor with preserved column, clamped to line length
   // Snaps to grapheme boundary to avoid landing mid-grapheme
   private createCursorWithColumn(
     lineStart: number,
@@ -876,7 +860,6 @@ export class Cursor {
       return null
     }
 
-    // Only trigger if cursor is at a word boundary (whitespace or end of string after cursor)
     const charAfter = this.text[this.offset]
     if (charAfter !== undefined && !/\s/.test(charAfter)) {
       return null
@@ -884,7 +867,6 @@ export class Cursor {
 
     const textBefore = this.text.slice(0, this.offset)
 
-    // Check for pasted/truncated text refs: [Pasted text #1] or [...Truncated text #1 +50 lines...]
     const pasteMatch = textBefore.match(
       /(^|\s)\[(Pasted text #\d+(?: \+\d+ lines)?|Image #\d+|\.\.\.Truncated text #\d+ \+\d+ lines\.\.\.)\]$/,
     )
@@ -950,7 +932,7 @@ export class Cursor {
     const targetLine = Math.min(Math.max(0, lineNumber - 1), lines.length - 1)
     let offset = 0
     for (let i = 0; i < targetLine; i++) {
-      offset += (lines[i]?.length ?? 0) + 1 // +1 for newline
+      offset += (lines[i]?.length ?? 0) + 1
     }
     return new Cursor(this.measuredText, offset, 0)
   }
@@ -1108,11 +1090,7 @@ export class MeasuredText {
   }
 
   /**
-   * Binary search for boundaries.
-   * @param boundaries: Sorted array of boundaries
-   * @param target: Target offset
-   * @param findNext: If true, finds first boundary > target. If false, finds last boundary < target.
-   * @returns The found boundary index, or appropriate default
+   * @param findNext If true, find first boundary > target; else last boundary < target.
    */
   private binarySearchBoundary(
     boundaries: number[],
@@ -1369,7 +1347,6 @@ export class MeasuredText {
       }
     }
 
-    // If we're past the last character, return the end of the last line
     const line = lines.length - 1
     const lastLine = this.wrappedLines[line]!
     return {

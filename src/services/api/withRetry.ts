@@ -172,7 +172,6 @@ export async function* withRetry<T>(
 
       return await operation(attempt, retryContext)
     } catch (error) {
-      // Domain abort errors propagate immediately — never retry
       if (error instanceof DomainUserAbortError) throw error
 
       lastError = error

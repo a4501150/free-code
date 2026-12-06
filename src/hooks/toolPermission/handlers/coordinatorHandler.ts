@@ -26,7 +26,6 @@ async function handleCoordinatorPermission(
   const { ctx, updatedInput, suggestions, permissionMode } = params
 
   try {
-    // 1. Try permission hooks first (fast, local)
     const hookResult = await ctx.runHooks(
       permissionMode,
       suggestions,

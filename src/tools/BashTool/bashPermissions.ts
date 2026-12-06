@@ -62,7 +62,7 @@ import { checkSedConstraints } from './sedValidation.js'
 // skip safe env vars before extracting the command name.
 const ENV_VAR_ASSIGN_RE = /^[A-Za-z_]\w*=/
 
-// GH#11380: Cap the number of per-subcommand rules suggested for compound
+// Cap the number of per-subcommand rules suggested for compound
 // commands. Beyond this, the "Yes, and don't ask again for X, Y, Z…" label
 // degrades to "similar commands" anyway, and saving 10+ rules from one prompt
 // is more likely noise than intent. Users chaining this many write commands
@@ -637,7 +637,7 @@ function filterRulesByContentsMatchingInput(
   // SECURITY: For deny/ask rules, also try matching after stripping ALL leading
   // env var prefixes. This prevents bypass via `FOO=bar denied_command` where
   // FOO is not in the safe-list. The safe-list restriction in stripSafeWrappers
-  // is intentional for allow rules (see HackerOne #3543050), but deny rules
+  // is intentional for allow rules, but deny rules
   // must be harder to circumvent — a denied command should stay denied
   // regardless of env var prefixes.
   //
@@ -903,7 +903,7 @@ export const bashToolCheckPermission = (
 
   // 2. Find all matching rules (prefix or exact)
   // SECURITY FIX: Check Bash deny/ask rules BEFORE path constraints to prevent bypass
-  // via absolute paths outside the project directory (HackerOne report)
+  // via absolute paths outside the project directory
   // When AST-parsed, the subcommand is already atomic — skip the legacy
   // splitCommand re-check that misparses mid-word # as compound.
   const { matchingDenyRules, matchingAskRules, matchingAllowRules } =
@@ -1263,7 +1263,7 @@ export async function bashToolHasPermission(
       appState = context.getAppState()
       // SECURITY: Compute compoundCommandHasCd from the full command, NOT
       // hardcode false. The pipe-handling path previously passed `false` here,
-      // disabling the cd+redirect check at pathValidation.ts:821. Appending
+      // disabling the cd+redirect check in pathValidation.ts. Appending
       // `| echo done` to `cd .claude && echo x > freecode.json` (or the
       // .freecode equivalent) routed through this path with
       // compoundCommandHasCd=false, letting the redirect write to a project
@@ -1396,7 +1396,7 @@ export async function bashToolHasPermission(
     _ => _.behavior !== 'allow',
   )
 
-  // SECURITY (GH#28784): Only short-circuit on a path-constraint 'ask' when no
+  // SECURITY: Only short-circuit on a path-constraint 'ask' when no
   // subcommand independently produced an 'ask'. checkPathConstraints re-runs the
   // path-command loop on the full input, so `cd <outside-project> && python3 foo.py`
   // produces an ask with ONLY a Read(<dir>/**) suggestion — the UI renders it as
@@ -1418,7 +1418,7 @@ export async function bashToolHasPermission(
   // Only short-circuit when exactly ONE subcommand needs approval — if multiple
   // do (e.g. cd-outside-project ask + python3 passthrough), fall through to the
   // merge flow so the prompt surfaces Bash rule suggestions for all of them
-  // instead of only the first ask's Read rule (GH#28784).
+  // instead of only the first ask's Read rule.
   if (askSubresult !== undefined && nonAllowCount === 1) {
     return {
       ...askSubresult,
@@ -1449,7 +1449,6 @@ export async function bashToolHasPermission(
     }
   }
 
-  // Query Haiku for command prefixes
   // Skip the Haiku call — the UI computes the prefix locally and
   // lets the user edit it. Still call when a custom fn is injected (tests).
   let commandSubcommandPrefix: Awaited<
@@ -1532,7 +1531,7 @@ export async function bashToolHasPermission(
         collectedRules.set(ruleKey, rule)
       }
 
-      // GH#28784 follow-up: security-check asks (compound-cd+write, process
+      // Security-check asks (compound-cd+write, process
       // substitution, etc.) carry no suggestions. In a compound command like
       // `cd ~/out && rm -rf x`, that means only cd's Read rule gets collected
       // and the UI labels the prompt "Yes, allow reading from <dir>/" — never
@@ -1561,7 +1560,7 @@ export async function bashToolHasPermission(
     reasons: subcommandResults,
   }
 
-  // GH#11380: Cap at MAX_SUGGESTED_RULES_FOR_COMPOUND. Map preserves insertion
+  // Cap at MAX_SUGGESTED_RULES_FOR_COMPOUND. Map preserves insertion
   // order (subcommand order), so slicing keeps the leftmost N.
   const cappedRules = Array.from(collectedRules.values()).slice(
     0,

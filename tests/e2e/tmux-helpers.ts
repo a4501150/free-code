@@ -253,8 +253,6 @@ export class TmuxSession {
       JSON.stringify(state, null, 2),
     )
 
-    // Build environment string.
-    //
     // We launch the child CLI under `env -i ...` (below) so the child process
     // only sees exactly the variables listed here. Without this, host-level
     // `ANTHROPIC_*` / `CLAUDE_CODE_*` env vars leak into the child and

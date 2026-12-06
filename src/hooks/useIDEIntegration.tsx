@@ -35,7 +35,6 @@ export function useIDEIntegration({
         return
       }
 
-      // Check if auto-connect is enabled
       const settings = getInitialSettings()
       const autoConnectEnabled =
         (settings.autoConnectIde ?? false) ||
@@ -52,7 +51,6 @@ export function useIDEIntegration({
       }
 
       setDynamicMcpConfig(prev => {
-        // Only add the IDE if we don't already have one
         if (prev?.ide) {
           return prev
         }
@@ -70,7 +68,6 @@ export function useIDEIntegration({
       })
     }
 
-    // Use the new utility function
     void initializeIdeIntegration(
       addIde,
       ideToInstallExtension,

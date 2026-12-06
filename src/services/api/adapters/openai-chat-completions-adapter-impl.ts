@@ -71,7 +71,6 @@ async function resolveOpenAIChatCompletionsAuthHeaders(
   } else if (auth?.active === 'bearer') {
     token = resolveBearerToken(auth)
   } else if (auth?.active === 'oauth') {
-    // Codex-login token block with request-path refresh.
     token = (await ensureCodexLoginFresh(config))?.accessToken
   }
 
@@ -432,7 +431,6 @@ async function* parseOpenAIStream(
           continue
         }
 
-        // Upstream inline error chunk
         if (chunk.error && typeof chunk.error === 'object') {
           const normalized = normalizeError(
             { body: JSON.stringify({ error: chunk.error }), mid_stream: true },
@@ -444,7 +442,6 @@ async function* parseOpenAIStream(
           })
         }
 
-        // Usage chunk
         if (chunk.usage) {
           const usage = chunk.usage as Record<
             string,
@@ -506,7 +503,6 @@ async function* parseOpenAIStream(
             observedReasoningDetails.push(...delta.reasoning_details)
           }
 
-          // Text content
           if (delta.content) {
             const text = delta.content as string
             if (text.length > 0) {
@@ -527,7 +523,6 @@ async function* parseOpenAIStream(
             }
           }
 
-          // Tool calls
           if (delta.tool_calls) {
             const toolCalls = delta.tool_calls as Array<{
               index: number
@@ -596,7 +591,6 @@ async function* parseOpenAIStream(
       }
     }
   } catch (error) {
-    // Close any remaining open blocks before re-throwing
     if (currentTextBlockStarted) {
       yield { type: 'content_block_stop', index: contentBlockIndex }
     }
@@ -615,7 +609,6 @@ async function* parseOpenAIStream(
     throw new DomainTransportError({ normalized, raw: error })
   }
 
-  // Close any blocks left open at end of stream
   if (currentTextBlockStarted) {
     yield { type: 'content_block_stop', index: contentBlockIndex }
   }

@@ -19,7 +19,7 @@ import { clearPluginOptionsCache } from './pluginOptionsStorage.js'
 import { isPluginZipCacheEnabled } from './zipCache.js'
 
 const ORPHANED_AT_FILENAME = '.orphaned_at'
-const CLEANUP_AGE_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
+const CLEANUP_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 export function clearAllPluginCaches(): void {
   clearPluginCache()
@@ -45,10 +45,7 @@ export function clearAllCaches(): void {
   resetSentSkillNames()
 }
 
-/**
- * Mark a plugin version as orphaned.
- * Called when a plugin is uninstalled or updated to a new version.
- */
+// Called when a plugin is uninstalled or updated to a new version.
 export async function markPluginVersionOrphaned(
   versionPath: string,
 ): Promise<void> {
@@ -82,8 +79,7 @@ export async function cleanupOrphanedPluginVersionsInBackground(): Promise<void>
 
     const now = Date.now()
 
-    // Pass 1: Remove .orphaned_at from installed versions
-    // This handles cases where a plugin was reinstalled after being orphaned
+    // Pass 1: clear markers on reinstalled versions
     await Promise.all(
       [...installedVersions].map(p => removeOrphanedAtMarker(p)),
     )

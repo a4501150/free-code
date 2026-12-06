@@ -9,13 +9,8 @@ import { addSessionHook, removeSessionHook } from './sessionHooks.js'
  *
  * Hooks are registered as session-scoped hooks that persist for the duration
  * of the session. If a hook has `once: true`, it will be automatically removed
- * after its first successful execution.
- *
- * @param setAppState - Function to update the app state
- * @param sessionId - The current session ID
- * @param hooks - The hooks settings from the skill's frontmatter
- * @param skillName - The name of the skill (for logging)
- * @param skillRoot - The base directory of the skill (for CLAUDE_PLUGIN_ROOT env var)
+ * after its first successful execution. `skillRoot` becomes CLAUDE_PLUGIN_ROOT
+ * in the hook environment.
  */
 export function registerSkillHooks(
   setAppState: (updater: (prev: AppState) => AppState) => void,
@@ -32,7 +27,6 @@ export function registerSkillHooks(
 
     for (const matcher of matchers) {
       for (const hook of matcher.hooks) {
-        // For once: true hooks, use onHookSuccess callback to remove after execution
         const onHookSuccess = hook.once
           ? () => {
               logForDebugging(

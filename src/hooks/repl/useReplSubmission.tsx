@@ -1,9 +1,3 @@
-// This hook wraps the submission-related callbacks from REPL.tsx:
-// - processInitialMessage effect
-// - onSubmit callback
-// - onAgentSubmit callback
-// - handleOpenRateLimitOptions callback
-
 import { feature } from 'bun:bundle'
 import * as React from 'react'
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'

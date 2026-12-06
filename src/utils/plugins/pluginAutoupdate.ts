@@ -27,9 +27,6 @@ import {
 import { parsePluginIdentifier } from './pluginIdentifier.js'
 import { isMarketplaceAutoUpdate, type PluginScope } from './schemas.js'
 
-/**
- * Callback type for notifying when plugins have been updated
- */
 export type PluginAutoUpdateCallback = (updatedPlugins: string[]) => void
 
 let pluginUpdateCallback: PluginAutoUpdateCallback | null = null
@@ -38,13 +35,8 @@ let pluginUpdateCallback: PluginAutoUpdateCallback | null = null
 // This handles the race condition where updates complete before REPL mounts
 let pendingNotification: string[] | null = null
 
-/**
- * Register a callback to be notified when plugins are auto-updated.
- * This is used by the REPL to show restart notifications.
- *
- * If plugins were already updated before the callback was registered,
- * the callback will be invoked immediately with the pending updates.
- */
+// If updates completed before registration, the callback fires immediately
+// with the pending list.
 export function onPluginsAutoUpdated(
   callback: PluginAutoUpdateCallback,
 ): () => void {
@@ -60,10 +52,6 @@ export function onPluginsAutoUpdated(
   }
 }
 
-/**
- * Get the set of marketplaces that have autoUpdate enabled.
- * Returns the marketplace names that should be auto-updated.
- */
 async function getAutoUpdateEnabledMarketplaces(): Promise<Set<string>> {
   const config = await loadKnownMarketplacesConfig()
   const declared = getDeclaredMarketplaces()
@@ -120,24 +108,11 @@ async function updatePlugin(
   return wasUpdated ? pluginId : null
 }
 
-/**
- * Update all project-relevant installed plugins from the given marketplaces.
- *
- * Iterates installed_plugins.json, filters to plugins whose marketplace is in
- * the set, further filters each plugin's installations to those relevant to
- * the current project (user scope, or project/local scope matching
- * cwd — see isInstallationRelevantToCurrentProject), then calls updatePluginOp
- * per installation. Already-up-to-date plugins are silently skipped.
- *
- * Called by:
- * - updatePlugins() below — background autoupdate path (autoUpdate-enabled
- *   marketplaces only; third-party marketplaces default autoUpdate: false)
- * - ManageMarketplaces.tsx applyChanges() — user-initiated /plugin marketplace
- *   update.
- *
- * @param marketplaceNames - lowercase marketplace names to update plugins from
- * @returns plugin IDs that were actually updated (not already up-to-date)
- */
+// Filters installed_plugins.json to the given marketplaces and to
+// project-relevant installations (see isInstallationRelevantToCurrentProject),
+// then calls updatePluginOp per installation; up-to-date ones are skipped.
+// Callers: updatePlugins() (background autoupdate) and ManageMarketplaces.tsx
+// applyChanges() (user-initiated). Returns IDs actually updated.
 export async function updatePluginsForMarketplaces(
   marketplaceNames: Set<string>,
 ): Promise<string[]> {
@@ -179,31 +154,14 @@ export async function updatePluginsForMarketplaces(
     .map(r => r.value)
 }
 
-/**
- * Update plugins from marketplaces that have autoUpdate enabled.
- * Returns the list of plugin IDs that were updated.
- */
 async function updatePlugins(
   autoUpdateEnabledMarketplaces: Set<string>,
 ): Promise<string[]> {
   return updatePluginsForMarketplaces(autoUpdateEnabledMarketplaces)
 }
 
-/**
- * Auto-update marketplaces and plugins in the background.
- *
- * This function:
- * 1. Checks which marketplaces have autoUpdate enabled
- * 2. Refreshes only those marketplaces (git pull/re-download)
- * 3. Updates installed plugins from those marketplaces
- * 4. If any plugins were updated, notifies via the registered callback
- *
- * Official Anthropic marketplaces have autoUpdate enabled by default,
- * but users can disable it per-marketplace in the UI.
- *
- * This function runs silently without blocking user interaction.
- * Called from main.tsx during startup as a background job.
- */
+// Background job from main.tsx: refresh autoUpdate-enabled marketplaces,
+// update their installed plugins, notify via callback. Runs silently.
 export function autoUpdateMarketplacesAndPluginsInBackground(): void {
   void (async () => {
     if (shouldSkipPluginAutoupdate()) {

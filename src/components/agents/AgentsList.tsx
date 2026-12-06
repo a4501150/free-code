@@ -37,7 +37,6 @@ export function AgentsList({
     React.useState<ResolvedAgent | null>(null)
   const [isCreateNewSelected, setIsCreateNewSelected] = React.useState(true)
 
-  // Sort agents alphabetically by name within each source group
   const sortedAgents = React.useMemo(
     () => [...agents].sort(compareAgentsByName),
     [agents],
@@ -121,7 +120,6 @@ export function AgentsList({
     return nonBuiltIn
   }, [sortedAgents, source])
 
-  // Set initial selection
   React.useEffect(() => {
     if (
       !selectedAgent &&
@@ -150,7 +148,6 @@ export function AgentsList({
     if (e.key !== 'up' && e.key !== 'down') return
     e.preventDefault()
 
-    // Handle navigation with "Create New Agent" option
     const hasCreateOption = !!onCreateNew
     const totalItems =
       selectableAgentsInOrder.length + (hasCreateOption ? 1 : 0)
@@ -170,7 +167,6 @@ export function AgentsList({
       }
     }
 
-    // Calculate new position with wrap-around
     const newPosition =
       e.key === 'up'
         ? currentPosition === 0
@@ -180,7 +176,6 @@ export function AgentsList({
           ? 0
           : currentPosition + 1
 
-    // Update selection based on new position
     if (hasCreateOption && newPosition === 0) {
       setIsCreateNewSelected(true)
       setSelectedAgent(null)

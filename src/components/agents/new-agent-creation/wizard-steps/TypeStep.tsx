@@ -22,8 +22,7 @@ export function TypeStep(_props: Props): ReactNode {
   const [error, setError] = useState<string | null>(null)
   const [cursorOffset, setCursorOffset] = useState(agentType.length)
 
-  // Handle escape key - Go back to MethodStep
-  // Use Settings context so 'n' key doesn't cancel (allows typing 'n' in input)
+  // Settings context so 'n' key doesn't cancel (allows typing 'n' in input)
   useKeybinding('confirm:no', goBack, { context: 'Settings' })
 
   const handleSubmit = (value: string): void => {

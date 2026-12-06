@@ -39,7 +39,6 @@ export function isHookEqual(
 ): boolean {
   if (a.type !== b.type) return false
 
-  // Note: We only compare command/prompt content, not timeout
   // `if` is part of identity: same command with different `if` conditions
   // are distinct hooks (e.g., setup.sh if=Bash(git *) vs if=Bash(npm *)).
   const sameIf = (x: { if?: string }, y: { if?: string }) =>

@@ -1,12 +1,5 @@
-/**
- * Legacy Provider Migration
- *
- * Pure function that synthesizes provider configs from legacy environment
- * variables for the one-shot runLegacyToFreecodeMigration() at migration time.
- *
- * No side effects: callers pass in the `env` bag to consult. No `process.env`
- * reads, no runtime settings-layer imports.
- */
+// Pure: no `process.env` reads, no runtime settings-layer imports; callers pass
+// in the env bag to consult.
 
 import type { ProviderConfig } from '../settings/types.js'
 import { isEnvTruthy } from '../envUtils.js'
@@ -19,7 +12,6 @@ import {
   DEFAULT_VERTEX_MODELS,
 } from './providerPresets.js'
 
-/** Return type of synthesizeProvidersFromLegacy */
 export interface LegacyMigrationResult {
   providers: Record<string, ProviderConfig>
   defaultModel?: string
@@ -27,19 +19,7 @@ export interface LegacyMigrationResult {
   utilityModel?: string
 }
 
-// ── Migration logic ──────────────────────────────────────────────────
-
-/**
- * Generate provider configs from legacy environment variables.
- *
- * Pure function: the caller controls exactly which env bag is consulted.
- * runLegacyToFreecodeMigration() passes `{ ...process.env, ...settings.env }`.
- *
- * @param opts.env - The environment to consult (required).
- * @param opts.oauthTokens - claude.ai OAuth tokens from secure storage (if available).
- * @param opts.codexTokens - Codex/ChatGPT OAuth tokens imported from an
- *   existing `~/.codex/auth.json` login (if available).
- */
+// runLegacyToFreecodeMigration() passes `{ ...process.env, ...settings.env }`.
 export function synthesizeProvidersFromLegacy(opts: {
   env: Record<string, string | undefined>
   oauthTokens?: { accessToken: string } | null
@@ -126,7 +106,6 @@ export function synthesizeProvidersFromLegacy(opts: {
       models: DEFAULT_CODEX_MODELS,
     }
   } else {
-    // Default: Anthropic direct API
     const baseUrl = getEnv('ANTHROPIC_BASE_URL')
     const hasAuthToken = !!getEnv('ANTHROPIC_AUTH_TOKEN')
     let auth: ProviderConfig['auth']
@@ -159,9 +138,6 @@ export function synthesizeProvidersFromLegacy(opts: {
     }
   }
 
-  // Migrate legacy model selection to defaultModel/defaultSubagentModel.
-  // Sources: whatever env bag the caller supplied. Caller is responsible for
-  // merging process.env / settings.env / settings.model as appropriate.
   // Cannot use parseUserSpecifiedModel() here (registry not yet initialized),
   // so we do simple provider:modelId qualification.
   const defaultProviderName = Object.keys(providers)[0] ?? 'anthropic'

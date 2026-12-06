@@ -75,9 +75,8 @@ export function getErrorGuidance(error: PluginError): string | null {
     case 'mcp-config-invalid':
       return 'Check MCP server configuration in .mcp.json or manifest'
     case 'mcp-server-suppressed-duplicate': {
-      // duplicateOf is "plugin:name:srv" when another plugin won dedup —
-      // users can't remove plugin-provided servers from their MCP config,
-      // so point them at the winning plugin instead.
+      // duplicateOf is "plugin:name:srv" when another plugin won dedup; users
+      // can't remove plugin-provided servers, so point at the winning plugin.
       if (error.duplicateOf.startsWith('plugin:')) {
         const winningPlugin =
           error.duplicateOf.split(':')[1] ?? 'the other plugin'

@@ -43,7 +43,7 @@ const findGitRootImpl = memoizeWithLRU(
           return current.normalize('NFC')
         }
       } catch {
-        // .git doesn't exist at this level, continue up
+        // continue up
       }
       const parent = dirname(current)
       if (parent === current) {
@@ -65,7 +65,7 @@ const findGitRootImpl = memoizeWithLRU(
         return root.normalize('NFC')
       }
     } catch {
-      // .git doesn't exist at root
+      // not at root
     }
 
     logForDiagnosticsNoPII('info', 'find_git_root_completed', {
@@ -253,8 +253,8 @@ export const getChangedFiles = async (): Promise<string[]> => {
   return stdout
     .trim()
     .split('\n')
-    .map(line => line.trim().split(' ', 2)[1]?.trim()) // Remove status prefix (e.g., "M ", "A ", "??")
-    .filter(line => typeof line === 'string') // Remove empty entries
+    .map(line => line.trim().split(' ', 2)[1]?.trim())
+    .filter(line => typeof line === 'string')
 }
 
 export const getWorktreeCount = async (): Promise<number> => {
@@ -343,19 +343,13 @@ export function isCurrentDirectoryBareGitRepo(): boolean {
   // Per-indicator try/catch so an error on one doesn't mask another.
   try {
     if (fs.statSync(join(cwd, 'HEAD')).isFile()) return true
-  } catch {
-    // no HEAD
-  }
+  } catch {}
   try {
     if (fs.statSync(join(cwd, 'objects')).isDirectory()) return true
-  } catch {
-    // no objects/
-  }
+  } catch {}
   try {
     if (fs.statSync(join(cwd, 'refs')).isDirectory()) return true
-  } catch {
-    // no refs/
-  }
+  } catch {}
   return false
 }
 /* eslint-enable custom-rules/no-sync-fs */

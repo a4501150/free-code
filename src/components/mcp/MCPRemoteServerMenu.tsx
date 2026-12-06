@@ -48,7 +48,6 @@ export function MCPRemoteServerMenu({
   const toggleMcpServer = useMcpToggleEnabled()
 
   // A server whose auth was cleared: mark it needs-auth/failed and drop its
-  // A server whose auth was cleared: mark it needs-auth/failed and drop its
   // tools, commands and resources from the store.
   const onServerDisconnected = useCallback(
     (serverName: string, clientType: 'needs-auth' | 'failed'): void => {

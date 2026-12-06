@@ -484,8 +484,6 @@ export type Tool<
   /**
    * Determines if this tool is allowed to run with this input in the current context.
    * It informs the model of why the tool use failed, and does not directly display any UI.
-   * @param input
-   * @param context
    */
   validateInput?(
     input: z.infer<Input>,
@@ -495,8 +493,6 @@ export type Tool<
   /**
    * Determines if the user is asked for permission. Only called after validateInput() passes.
    * General permission logic is in permissions.ts. This method contains tool-specific logic.
-   * @param input
-   * @param context
    */
   checkPermissions(
     input: z.infer<Input>,
@@ -549,15 +545,11 @@ export type Tool<
   compactParamKeys?: readonly string[]
   /**
    * Returns a short string summary of this tool use for display in compact views.
-   * @param input The tool input
-   * @returns A short string summary, or null to not display
    */
   getToolUseSummary?(input: Partial<z.infer<Input>> | undefined): string | null
   /**
    * Returns a human-readable present-tense activity description for spinner display.
    * Example: "Reading src/foo.ts", "Running bun test", "Searching for pattern"
-   * @param input The tool input
-   * @returns Activity description string, or null to fall back to tool name
    */
   getActivityDescription?(
     input: Partial<z.infer<Input>> | undefined,
@@ -711,10 +703,6 @@ export type Tool<
     import('./components/permissions/PermissionRequest.js').PermissionRequestProps
   >
 
-  /**
-   * Renders multiple parallel instances of this tool as a group.
-   * @returns React node to render, or null to fall back to individual rendering
-   */
   /**
    * Renders multiple tool uses as a group (non-verbose mode only).
    * In verbose mode, individual tool uses render at their original positions.

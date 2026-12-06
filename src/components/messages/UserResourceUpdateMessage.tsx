@@ -47,7 +47,6 @@ function parseUpdates(text: string): ParsedUpdate[] {
   return updates
 }
 
-// Format URI for display - show just the meaningful part
 function formatUri(uri: string): string {
   // For file:// URIs, show just the filename
   if (uri.startsWith('file://')) {

@@ -221,10 +221,7 @@ export function createCronScheduler(
     // markCronTasksFired call after the loop so N fires = one write. Session
     // tasks excluded — they die with the process, no point persisting.
     const firedFileRecurring: string[] = []
-    // Read once per tick. REPL callers pass getJitterConfig backed by
-    // config so a settings push takes effect without restart. Daemon and
-    // SDK callers omit it and get DEFAULT_CRON_JITTER_CONFIG (safe — jitter
-    // is an ops lever for REPL fleet load-shedding, not a daemon concern).
+    // Read once per tick so a settings push takes effect without restart.
     const jitterCfg = getJitterConfig?.() ?? DEFAULT_CRON_JITTER_CONFIG
 
     // Shared loop body. `isSession` routes the one-shot cleanup path:
@@ -377,9 +374,8 @@ export function createCronScheduler(
 
     if (stopped) return
 
-    // Acquire the per-project scheduler lock. Only the owning session runs
-    // check(). Other sessions probe periodically to take over if the owner
-    // dies. Prevents double-firing when multiple Claudes share a cwd.
+    // Only the owning session runs check(); other sessions probe
+    // periodically to take over if the owner dies.
     isOwner = await tryAcquireSchedulerLock(lockOpts).catch(() => false)
     if (stopped) {
       if (isOwner) {

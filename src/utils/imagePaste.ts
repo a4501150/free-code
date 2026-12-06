@@ -15,7 +15,6 @@ import { logError } from './log.js'
 
 type SupportedPlatform = 'darwin' | 'linux' | 'win32'
 
-// Threshold in characters for when to consider text a "large paste"
 export const PASTE_THRESHOLD = 800
 function getClipboardCommands() {
   const platform = process.platform as SupportedPlatform
@@ -172,11 +171,6 @@ export async function getImagePathFromClipboard(): Promise<string | null> {
  */
 export const IMAGE_EXTENSION_REGEX = /\.(png|jpe?g|gif|webp)$/i
 
-/**
- * Remove outer single or double quotes from a string
- * @param text Text to clean
- * @returns Text without outer quotes
- */
 function removeOuterQuotes(text: string): string {
   if (
     (text.startsWith('"') && text.endsWith('"')) ||
@@ -188,10 +182,8 @@ function removeOuterQuotes(text: string): string {
 }
 
 /**
- * Remove shell escape backslashes from a path (for macOS/Linux/WSL)
- * On Windows systems, this function returns the path unchanged
- * @param path Path that might contain shell-escaped characters
- * @returns Path with escape backslashes removed (on macOS/Linux/WSL only)
+ * Remove shell escape backslashes from a path (macOS/Linux/WSL).
+ * On Windows the path is returned unchanged.
  */
 function stripBackslashEscapes(path: string): string {
   const platform = process.platform as SupportedPlatform
@@ -201,7 +193,6 @@ function stripBackslashEscapes(path: string): string {
     return path
   }
 
-  // On macOS/Linux/WSL, handle shell-escaped paths
   // Double-backslashes (\\) represent actual backslashes in the filename
   // Single backslashes followed by special chars are shell escapes
 

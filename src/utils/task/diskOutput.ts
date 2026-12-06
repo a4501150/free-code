@@ -56,11 +56,10 @@ export function getTaskOutputPath(taskId: string): string {
 }
 
 // Tracks fire-and-forget promises (initTaskOutput, initTaskOutputAsSymlink,
-// async-ENOENT-after-teardown flake class: a voided async
-// async-ENOENT-after-teardown flake class (#24957, #25065): a voided async
-// resumes after preload's afterEach nuked the temp dir → ENOENT → unhandled
-// rejection → flaky test failure. allSettled so a rejection doesn't short-
-// circuit the drain and leave other ops racing the rmSync.
+// async-ENOENT-after-teardown flake class): a voided async resumes after
+// preload's afterEach nuked the temp dir → ENOENT → unhandled rejection →
+// flaky test failure. allSettled so a rejection doesn't short-circuit the
+// drain and leave other ops racing the rmSync.
 const _pendingOps = new Set<Promise<unknown>>()
 function track<T>(p: Promise<T>): Promise<T> {
   _pendingOps.add(p)

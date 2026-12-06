@@ -23,9 +23,6 @@ export class CircularBuffer<T> {
     }
   }
 
-  /**
-   * Add multiple items to the buffer at once.
-   */
   addAll(items: T[]): void {
     for (const item of items) {
       this.add(item)
@@ -66,18 +63,12 @@ export class CircularBuffer<T> {
     return result
   }
 
-  /**
-   * Clear all items from the buffer.
-   */
   clear(): void {
     this.buffer.length = 0
     this.head = 0
     this.size = 0
   }
 
-  /**
-   * Get the current number of items in the buffer.
-   */
   length(): number {
     return this.size
   }

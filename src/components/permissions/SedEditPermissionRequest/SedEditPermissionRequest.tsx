@@ -28,7 +28,6 @@ export function SedEditPermissionRequest({
 
   // Read file content async so mount doesn't block React commit on disk I/O.
   // Large files would otherwise hang the dialog before it renders.
-  // Memoized on filePath so we don't re-read on every render.
   const contentPromise = useMemo(
     () =>
       (async (): Promise<FileReadResult> => {
@@ -68,14 +67,12 @@ function SedEditPermissionRequestInner({
   const { filePath } = sedInfo
   const { oldContent, fileExists } = use(contentPromise)
 
-  // Compute the new content by applying the sed substitution
   const newContent = useMemo(() => {
     return applySedSubstitution(oldContent, sedInfo)
   }, [oldContent, sedInfo])
 
   const hasChanges = oldContent !== newContent
 
-  // Determine appropriate message when no changes
   const noChangesMessage = useMemo(() => {
     if (!fileExists) {
       return 'File does not exist'

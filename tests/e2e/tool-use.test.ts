@@ -5,9 +5,6 @@
  * Verifies tool results via the mock server's request log and disk side effects.
  * Permission dialogs are approved via submitAndApprove() — testing the real
  * permission pipeline end-to-end.
- *
- * Combines coverage from the old integration tool-use.test.ts and
- * parallel-tools.test.ts into a single e2e suite.
  */
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
@@ -389,11 +386,6 @@ describe('Tool Use E2E', () => {
       )
     })
   })
-
-  // The dedicated Grep/Glob tools were removed entirely: search is a Bash
-  // concern (`find` / `grep` / `rg`), not a tool registration. Config tool
-  // was removed entirely in c07726a. Tests for those registrations were
-  // deleted along with the tools.
 
   describe('Parallel Tool Calls', () => {
     test('parallel Bash and file tools return all tool_results', async () => {

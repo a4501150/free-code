@@ -32,7 +32,6 @@ export function SessionPreview({
   // so we load the full messages on mount and store them here.
   const [fullLog, setFullLog] = React.useState<LogOption | null>(null)
 
-  // Load full messages if this is a lite log
   React.useEffect(() => {
     setFullLog(null)
     if (isLiteLog(log)) {
@@ -44,10 +43,9 @@ export function SessionPreview({
   const displayLog = fullLog ?? log
   const conversationId = getSessionIdFromLog(displayLog) || ('' as UUID)
 
-  // Get all base tools for preview (no permissions needed for read-only view)
+  // No permissions needed for the read-only view.
   const tools = getAllBaseTools()
 
-  // Handle keyboard input via keybindings
   useKeybinding('confirm:no', onExit, { context: 'Confirmation' })
 
   const handleSelect = useCallback(() => {
@@ -56,7 +54,6 @@ export function SessionPreview({
 
   useKeybinding('confirm:yes', handleSelect, { context: 'Confirmation' })
 
-  // Show loading state while fetching full log
   if (isLoading) {
     return (
       <Box flexDirection="column" padding={1}>

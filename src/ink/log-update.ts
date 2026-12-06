@@ -78,7 +78,6 @@ export class LogUpdate {
       for (let x = 0; x < screen.width; x++) {
         const cell = cellAt(screen, x, y)
         if (cell && cell.width !== CellWidth.SpacerTail) {
-          // Handle hyperlink transitions
           if (cell.hyperlink !== currentHyperlink) {
             if (currentHyperlink !== undefined) {
               line += LINK_END
@@ -97,7 +96,6 @@ export class LogUpdate {
           line += cell.char
         }
       }
-      // Close any open hyperlink before resetting styles
       if (currentHyperlink !== undefined) {
         line += LINK_END
         currentHyperlink = undefined
@@ -638,7 +636,6 @@ export class LogUpdate {
     if (altScreen) {
       // no-op; next frame's CSI H anchors cursor
     } else if (next.cursor.y >= next.screen.height) {
-      // Move to column 0 of current line, then emit newlines to reach target row
       screen.txn(prev => {
         const rowsToCreate = next.cursor.y - prev.y
         if (rowsToCreate > 0) {
@@ -884,7 +881,6 @@ function renderFrameSlice(
 
       moveCursorTo(screen, x, y)
 
-      // Handle hyperlink
       const targetHyperlink = cell.hyperlink
       currentHyperlink = transitionHyperlink(
         screen.diff,
@@ -1118,7 +1114,6 @@ function moveCursorTo(screen: VirtualScreen, targetX: number, targetY: number) {
       ]
     }
 
-    // Standard same-line cursor move
     return [[{ type: 'cursorMove', x: dx, y: dy }], { dx, dy }]
   })
 }

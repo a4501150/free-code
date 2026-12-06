@@ -55,9 +55,7 @@ function isYankKey(e: KeyboardEvent): boolean {
 // text-input branch (return/escape/arrows/home/end/tab/backspace/delete
 // all early-return). Reject these so e.g. PageUp doesn't leak 'pageup'
 // as literal text. The length>=1 check below is intentionally loose —
-// batched input like stdin.write('abc') arrives as one multi-char e.key,
-// matching the old useInput(input) behavior where cursor.insert(input)
-// inserted the full chunk.
+// batched input like stdin.write('abc') arrives as one multi-char e.key.
 const UNHANDLED_SPECIAL_KEYS = new Set([
   'pageup',
   'pagedown',
@@ -104,22 +102,18 @@ export function useSearchInput({
 
     const cursor = Cursor.fromText(query, effectiveColumns, cursorOffset)
 
-    // Check passthrough ctrl keys
     if (e.ctrl && passthroughCtrlKeys.includes(e.key.toLowerCase())) {
       return
     }
 
-    // Reset kill accumulation for non-kill keys
     if (!isKillKey(e)) {
       resetKillAccumulation()
     }
 
-    // Reset yank state for non-yank keys
     if (!isYankKey(e)) {
       resetYankState()
     }
 
-    // Exit conditions
     if (e.key === 'return' || e.key === 'down') {
       e.preventDefault()
       onExit()
@@ -145,7 +139,6 @@ export function useSearchInput({
       return
     }
 
-    // Backspace/Delete
     if (e.key === 'backspace') {
       e.preventDefault()
       if (e.meta) {
@@ -190,7 +183,6 @@ export function useSearchInput({
       return
     }
 
-    // Plain arrow keys
     if (e.key === 'left') {
       e.preventDefault()
       const newCursor = cursor.left()
@@ -204,7 +196,6 @@ export function useSearchInput({
       return
     }
 
-    // Home/End
     if (e.key === 'home') {
       e.preventDefault()
       setCursorOffset(0)
@@ -216,7 +207,6 @@ export function useSearchInput({
       return
     }
 
-    // Ctrl key bindings
     if (e.ctrl) {
       e.preventDefault()
       switch (e.key.toLowerCase()) {
@@ -297,7 +287,6 @@ export function useSearchInput({
       return
     }
 
-    // Meta key bindings
     if (e.meta) {
       e.preventDefault()
       switch (e.key.toLowerCase()) {
@@ -331,14 +320,13 @@ export function useSearchInput({
       return
     }
 
-    // Tab: ignore
     if (e.key === 'tab') {
       return
     }
 
     // Regular character input. Accepts multi-char e.key so batched writes
     // (stdin.write('abc') in tests, or paste outside bracketed-paste mode)
-    // insert the full chunk — matching the old useInput behavior.
+    // insert the full chunk.
     if (e.key.length >= 1 && !UNHANDLED_SPECIAL_KEYS.has(e.key)) {
       e.preventDefault()
       const newCursor = cursor.insert(e.key)

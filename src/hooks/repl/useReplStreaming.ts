@@ -119,7 +119,6 @@ export function useReplStreaming({
         typeof next === 'string' &&
         next.startsWith(current)
       ) {
-        // Pure append — queue it and schedule the throttled flush.
         pendingTextRef.current = next
         if (flushTimerRef.current === null) {
           flushTimerRef.current = setTimeout(

@@ -137,10 +137,7 @@ export function buildDefaultExternalSystemPrompt(): string {
   return buildSystemPromptWithRuleSections()
 }
 
-/**
- * Dump the auto mode classifier request and response bodies.
- * No-op in external builds (was ant-only debug feature).
- */
+/** Dump the auto mode classifier request and response bodies. No-op in external builds. */
 async function maybeDumpAutoMode(
   _request: unknown,
   _response: unknown,
@@ -818,9 +815,6 @@ function parseXmlThinking(text: string): string | null {
   return match ? match[1]!.trim() : null
 }
 
-/**
- * Extract usage stats from an API response.
- */
 function extractUsage(result: ClassifierResponse): ClassifierUsage {
   return {
     inputTokens: result.usage.input_tokens,
@@ -838,9 +832,6 @@ function extractRequestId(result: ClassifierResponse): string | undefined {
   return (result as { _request_id?: string | null })._request_id ?? undefined
 }
 
-/**
- * Combine usage from two classifier stages into a single total.
- */
 function combineUsage(a: ClassifierUsage, b: ClassifierUsage): ClassifierUsage {
   return {
     inputTokens: a.inputTokens + b.inputTokens,
@@ -1244,12 +1235,6 @@ async function classifyYoloActionXml(
  * On API errors, returns shouldBlock: true with unavailable: true so callers
  * can distinguish "classifier actively blocked" from "classifier couldn't respond".
  * Transient errors (429, 500) are retried by sideQuery internally (see getDefaultMaxRetries).
- *
- * @param messages - The conversation history
- * @param action - The action being evaluated (tool name + input)
- * @param tools - Tool registry for encoding tool inputs via toAutoClassifierInput
- * @param context - Tool permission context
- * @param signal - Abort signal
  */
 export async function classifyYoloAction(
   messages: Message[],
@@ -1533,10 +1518,6 @@ function getClassifierModel(): string {
   )
 }
 
-/**
- * Resolve the XML classifier setting: ant-only env var takes precedence,
- * then config. Returns undefined when unset (caller decides default).
- */
 function resolveTwoStageClassifier():
   | boolean
   | 'fast'
@@ -1545,9 +1526,6 @@ function resolveTwoStageClassifier():
   return DEFAULT_AUTO_MODE_CONFIG.twoStageClassifier
 }
 
-/**
- * Check if the XML classifier is enabled (any truthy value including 'fast'/'thinking').
- */
 function isTwoStageClassifierEnabled(): boolean {
   const v = resolveTwoStageClassifier()
   return v === true || v === 'fast' || v === 'thinking'
@@ -1641,10 +1619,7 @@ function detectPromptTooLong(
   return undefined
 }
 
-/**
- * Get which stage(s) the XML classifier should run.
- * Only meaningful when isTwoStageClassifierEnabled() is true.
- */
+// Only meaningful when isTwoStageClassifierEnabled() is true.
 function getTwoStageMode(): TwoStageMode {
   const v = resolveTwoStageClassifier()
   return v === 'fast' || v === 'thinking' ? v : 'both'

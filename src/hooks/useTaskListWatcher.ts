@@ -62,7 +62,6 @@ export function useTaskListWatcher({
       return
     }
 
-    // Don't need to submit new tasks if we are already working
     if (isLoadingRef.current) {
       return
     }

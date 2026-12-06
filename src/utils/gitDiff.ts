@@ -42,8 +42,6 @@ export async function fetchGitDiff(): Promise<GitDiffResult | null> {
   const isGit = await getIsGit()
   if (!isGit) return null
 
-  // Skip diff calculation during transient git states since the
-  // working tree contains incoming changes, not user-intentional edits
   if (await isInTransientGitState()) {
     return null
   }
@@ -70,7 +68,6 @@ export async function fetchGitDiff(): Promise<GitDiffResult | null> {
     }
   }
 
-  // Get stats via --numstat (all uncommitted changes vs HEAD)
   const { stdout: numstatOut, code: numstatCode } = await execFileNoThrow(
     gitExe(),
     ['--no-optional-locks', 'diff', 'HEAD', '--numstat'],
@@ -311,8 +308,6 @@ async function isInTransientGitState(): Promise<boolean> {
 /**
  * Fetch untracked file names (no content reading).
  * Returns file paths only - they'll be displayed with a note to stage them.
- *
- * @param maxFiles Maximum number of untracked files to include
  */
 async function fetchUntrackedFiles(
   maxFiles: number,

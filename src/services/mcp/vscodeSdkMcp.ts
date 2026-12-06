@@ -7,7 +7,6 @@ export const LogEventParamsSchema = z.object({
   eventData: z.object({}).passthrough(),
 })
 
-// Store the VSCode MCP client reference for sending notifications
 let vscodeMcpClient: ConnectedMCPServer | null = null
 
 /**

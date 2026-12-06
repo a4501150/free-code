@@ -348,7 +348,6 @@ export function PreviewQuestionView({
 
   const previewContent = focusedOption?.preview || null
 
-  // The right panel's available width is terminal minus the left panel and gap.
   const LEFT_PANEL_WIDTH = 30
   const GAP = 4
   const { columns } = useTerminalSize()

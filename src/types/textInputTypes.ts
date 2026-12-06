@@ -21,9 +21,6 @@ export type InlineGhostText = {
   readonly insertPosition: number
 }
 
-/**
- * Base props for text input components
- */
 export type BaseTextInputProps = {
   /**
    * Optional callback for handling history navigation on up arrow at start of input
@@ -61,24 +58,12 @@ export type BaseTextInputProps = {
    */
   readonly showCursor?: boolean
 
-  /**
-   * Highlight pasted text
-   */
   readonly highlightPastedText?: boolean
 
-  /**
-   * Value to display in a text input.
-   */
   readonly value: string
 
-  /**
-   * Function to call when value updates.
-   */
   readonly onChange: (value: string) => void
 
-  /**
-   * Function to call when `Enter` is pressed, where first argument is a value of the input.
-   */
   readonly onSubmit?: (value: string) => void
 
   /**
@@ -86,15 +71,7 @@ export type BaseTextInputProps = {
    */
   readonly onExit?: () => void
 
-  /**
-   * Optional callback to show exit message
-   */
   readonly onExitMessage?: (show: boolean, key?: string) => void
-
-  /**
-   * Optional callback to show custom message
-   */
-  // readonly onMessage?: (show: boolean, message?: string) => void
 
   /**
    * Optional callback to reset history position
@@ -151,14 +128,8 @@ export type BaseTextInputProps = {
    */
   readonly disableEscapeDoublePress?: boolean
 
-  /**
-   * The offset of the cursor within the text
-   */
   readonly cursorOffset: number
 
-  /**
-   * Callback to set the offset of the cursor
-   */
   onChangeCursorOffset: (offset: number) => void
 
   /**
@@ -167,14 +138,8 @@ export type BaseTextInputProps = {
    */
   readonly argumentHint?: string
 
-  /**
-   * Optional callback for undo functionality
-   */
   readonly onUndo?: () => void
 
-  /**
-   * Whether to render the text with dim color
-   */
   readonly dimColor?: boolean
 
   /**
@@ -188,9 +153,6 @@ export type BaseTextInputProps = {
    */
   readonly placeholderElement?: React.ReactNode
 
-  /**
-   * Optional inline ghost text for mid-input command autocomplete
-   */
   readonly inlineGhostText?: InlineGhostText
 
   /**
@@ -201,24 +163,15 @@ export type BaseTextInputProps = {
   readonly inputFilter?: (input: string, key: Key) => string
 }
 
-/**
- * Extended props for VimTextInput
- */
 export type VimTextInputProps = BaseTextInputProps & {
   /**
    * Initial vim mode to use
    */
   readonly initialMode?: VimMode
 
-  /**
-   * Optional callback for mode changes
-   */
   readonly onModeChange?: (mode: VimMode) => void
 }
 
-/**
- * Vim editor modes
- */
 export type VimMode = 'INSERT' | 'NORMAL'
 
 /**
@@ -238,7 +191,6 @@ export type BaseInputState = {
   /** Character offset in the full text where the viewport ends (text.length when no windowing). */
   viewportCharEnd: number
 
-  // For paste handling
   isPasting?: boolean
   pasteState?: {
     chunks: string[]
@@ -246,22 +198,13 @@ export type BaseInputState = {
   }
 }
 
-/**
- * State for text input
- */
 export type TextInputState = BaseInputState
 
-/**
- * State for vim input with mode
- */
 export type VimInputState = BaseInputState & {
   mode: VimMode
   setMode: (mode: VimMode) => void
 }
 
-/**
- * Input modes for the prompt
- */
 export type PromptInputMode =
   | 'bash'
   | 'prompt'
@@ -288,9 +231,6 @@ export type EditablePromptInputMode = Exclude<
  */
 export type QueuePriority = 'now' | 'next' | 'later'
 
-/**
- * Queued command type
- */
 export type QueuedCommand = {
   value: string | Array<DomainUserContentBlock> | Array<DomainUserContentBlock>
   mode: PromptInputMode

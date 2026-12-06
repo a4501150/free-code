@@ -20,7 +20,6 @@ type Props = {
 export function PromptInputHelpMenu(props: Props): React.ReactNode {
   const { dimColor, fixedWidth, gap, paddingX } = props
 
-  // Get configured shortcuts from keybinding system
   const transcriptShortcut = formatShortcut(
     useShortcutDisplay('app:toggleTranscript', 'Global'),
   )

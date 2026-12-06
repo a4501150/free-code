@@ -289,15 +289,10 @@ export function getTerminalIdeType(): IdeType | null {
   return env.terminal as IdeType
 }
 
-/**
- * Gets sorted IDE lockfiles from ~/.freecode/ide directory
- * @returns Array of full lockfile paths sorted by modification time (newest first)
- */
 export async function getSortedIdeLockfiles(): Promise<string[]> {
   try {
     const ideLockFilePaths = await getIdeLockfilesPaths()
 
-    // Collect all lockfiles from all directories
     const allLockfiles: Array<{ path: string; mtime: Date }>[] =
       await Promise.all(
         ideLockFilePaths.map(async ideLockFilePath => {
@@ -306,7 +301,6 @@ export async function getSortedIdeLockfiles(): Promise<string[]> {
             const lockEntries = entries.filter(file =>
               file.name.endsWith('.lock'),
             )
-            // Stat all lockfiles in parallel; skip ones that fail
             const stats = await Promise.all(
               lockEntries.map(async file => {
                 const fullPath = join(ideLockFilePath, file.name)
@@ -330,7 +324,6 @@ export async function getSortedIdeLockfiles(): Promise<string[]> {
         }),
       )
 
-    // Flatten and sort all lockfiles by last modified date (newest first)
     return allLockfiles
       .flat()
       .sort((a, b) => b.mtime.getTime() - a.mtime.getTime())
@@ -390,13 +383,6 @@ async function readIdeLockfile(path: string): Promise<IdeLockfileInfo | null> {
   }
 }
 
-/**
- * Checks if the IDE connection is responding by testing if the port is open
- * @param host Host to connect to
- * @param port Port to connect to
- * @param timeout Optional timeout in milliseconds (defaults to 500ms)
- * @returns true if the port is open, false otherwise
- */
 async function checkIdeConnection(
   host: string,
   port: number,
@@ -425,7 +411,6 @@ async function checkIdeConnection(
       })
     })
   } catch (_) {
-    // Invalid URL or other errors
     return false
   }
 }
@@ -512,11 +497,6 @@ export async function getIdeLockfilesPaths(): Promise<string[]> {
   return paths
 }
 
-/**
- * Cleans up stale IDE lockfiles
- * - Removes lockfiles for processes that are no longer running
- * - Removes lockfiles for ports that are not responding
- */
 export async function cleanupStaleIdeLockfiles(): Promise<void> {
   try {
     const lockfiles = await getSortedIdeLockfiles()
@@ -525,7 +505,6 @@ export async function cleanupStaleIdeLockfiles(): Promise<void> {
       const lockfileInfo = await readIdeLockfile(lockfilePath)
 
       if (!lockfileInfo) {
-        // If we can't read the lockfile, delete it
         try {
           await getFsImplementation().unlink(lockfilePath)
         } catch (error) {
@@ -542,7 +521,6 @@ export async function cleanupStaleIdeLockfiles(): Promise<void> {
       let shouldDelete = false
 
       if (lockfileInfo.pid) {
-        // Check if the process is still running
         if (!isProcessRunning(lockfileInfo.pid)) {
           if (getPlatform() !== 'wsl') {
             shouldDelete = true
@@ -558,7 +536,6 @@ export async function cleanupStaleIdeLockfiles(): Promise<void> {
           }
         }
       } else {
-        // No PID, check if the URL is responding
         const isResponding = await checkIdeConnection(host, lockfileInfo.port)
         if (!isResponding) {
           shouldDelete = true
@@ -589,11 +566,8 @@ export async function maybeInstallIDEExtension(
   ideType: IdeType,
 ): Promise<IDEExtensionInstallationStatus | null> {
   try {
-    // Install/update the extension
     const installedVersion = await installIDEExtension(ideType)
-    // Only track successful installations
 
-    // Set diff tool config to auto if it has not been set already
     if (!getInitialSettings().diffTool) {
       updateSettingsForSource('userSettings', { diffTool: 'auto' })
     }
@@ -604,7 +578,6 @@ export async function maybeInstallIDEExtension(
       ideType: ideType,
     }
   } catch (error) {
-    // Handle installation errors
     const errorMessage = error instanceof Error ? error.message : String(error)
     logError(error as Error)
     return {
@@ -662,7 +635,6 @@ export async function detectIDEs(
   const detectedIDEs: DetectedIDEInfo[] = []
 
   try {
-    // Get the CLAUDE_CODE_SSE_PORT if set
     const ssePort = process.env.CLAUDE_CODE_SSE_PORT
     const envPort = ssePort ? parseInt(ssePort) : null
 
@@ -684,7 +656,6 @@ export async function detectIDEs(
     const getAncestors = makeAncestorPidLookup()
     const needsAncestryCheck = getPlatform() !== 'wsl' && isSupportedTerminal()
 
-    // Try to find a lockfile that contains our current working directory
     for (const lockfileInfo of lockfileInfos) {
       if (!lockfileInfo) continue
 
@@ -695,19 +666,16 @@ export async function detectIDEs(
         // If the port matches the environment variable, mark as valid regardless of directory
         isValid = true
       } else {
-        // Otherwise, check if the current working directory is within the workspace folders
         isValid = lockfileInfo.workspaceFolders.some(idePath => {
           if (!idePath) return false
 
           let localPath = idePath
 
-          // Handle WSL-specific path conversion and distro matching
           if (
             getPlatform() === 'wsl' &&
             lockfileInfo.runningInWindows &&
             process.env.WSL_DISTRO_NAME
           ) {
-            // Check for WSL distro mismatch
             if (!checkWSLDistroMatch(idePath, process.env.WSL_DISTRO_NAME)) {
               return false
             }
@@ -722,7 +690,6 @@ export async function detectIDEs(
               return true
             }
 
-            // Convert Windows IDE path to WSL local path and check that too
             const converter = new WindowsToWSLConverter(
               process.env.WSL_DISTRO_NAME,
             )
@@ -833,7 +800,6 @@ export async function maybeNotifyIDEConnected(client: Client) {
 export function hasAccessToIDEExtensionDiffFeature(
   mcpClients: MCPServerConnection[],
 ): boolean {
-  // Check if there's a connected IDE client in the provided MCP clients list
   return mcpClients.some(
     client => client.type === 'connected' && client.name === 'ide',
   )
@@ -949,11 +915,9 @@ function getVSCodeIDECommandByParentProcess(): string | null {
 
     let pid = process.ppid
 
-    // Walk up the process tree to find the actual app
     for (let i = 0; i < 10; i++) {
       if (!pid || pid === 0 || pid === 1) break
 
-      // Get the command for this PID
       // this function already returned if not running on macos
       const command = execSyncWithDefaults_DEPRECATED(
         // eslint-disable-next-line custom-rules/no-direct-ps-commands
@@ -961,7 +925,6 @@ function getVSCodeIDECommandByParentProcess(): string | null {
       )?.trim()
 
       if (command) {
-        // Check for known applications and extract the path up to and including .app
         const appNames = {
           'Visual Studio Code.app': 'code',
           'Cursor.app': 'cursor',
@@ -974,7 +937,6 @@ function getVSCodeIDECommandByParentProcess(): string | null {
         for (const [appName, executableName] of Object.entries(appNames)) {
           const appIndex = command.indexOf(appName + pathToExecutable)
           if (appIndex !== -1) {
-            // Extract the path from the beginning to the end of the .app name
             const folderPathEnd = appIndex + appName.length
             // These are all known VSCode variants with the same structure
             return (
@@ -986,7 +948,6 @@ function getVSCodeIDECommandByParentProcess(): string | null {
         }
       }
 
-      // Get parent PID
       // this function already returned if not running on macos
       const ppidStr = execSyncWithDefaults_DEPRECATED(
         // eslint-disable-next-line custom-rules/no-direct-ps-commands
@@ -1006,13 +967,10 @@ function getVSCodeIDECommandByParentProcess(): string | null {
 async function getVSCodeIDECommand(ideType: IdeType): Promise<string | null> {
   const parentExecutable = getVSCodeIDECommandByParentProcess()
   if (parentExecutable) {
-    // Verify the parent executable actually exists
     try {
       await getFsImplementation().stat(parentExecutable)
       return parentExecutable
-    } catch {
-      // Parent executable doesn't exist
-    }
+    } catch {}
   }
 
   // On Windows, explicitly request the .cmd wrapper. VS Code 1.110.0 began
@@ -1049,25 +1007,19 @@ export async function isWindsurfInstalled(): Promise<boolean> {
 
 export async function isVSCodeInstalled(): Promise<boolean> {
   const result = await execFileNoThrow('code', ['--help'])
-  // Check if the output indicates this is actually Visual Studio Code
   return (
     result.code === 0 && Boolean(result.stdout?.includes('Visual Studio Code'))
   )
 }
 
-// Cache for IDE detection results
 let cachedRunningIDEs: IdeType[] | null = null
 
-/**
- * Internal implementation of IDE detection.
- */
 async function detectRunningIDEsImpl(): Promise<IdeType[]> {
   const runningIDEs: IdeType[] = []
 
   try {
     const platform = getPlatform()
     if (platform === 'macos') {
-      // On macOS, use ps with process name matching
       const result = await execa(
         'ps aux | grep -E "Visual Studio Code|Code Helper|Cursor Helper|Windsurf Helper|IntelliJ IDEA|PyCharm|WebStorm|PhpStorm|RubyMine|CLion|GoLand|Rider|DataGrip|AppCode|DataSpell|Aqua|Gateway|Fleet|Android Studio" | grep -v grep',
         { shell: true, reject: false },
@@ -1082,7 +1034,6 @@ async function detectRunningIDEsImpl(): Promise<IdeType[]> {
         }
       }
     } else if (platform === 'windows') {
-      // On Windows, use tasklist with findstr for multiple patterns
       const result = await execa(
         'tasklist | findstr /I "Code.exe Cursor.exe Windsurf.exe idea64.exe pycharm64.exe webstorm64.exe phpstorm64.exe rubymine64.exe clion64.exe goland64.exe rider64.exe datagrip64.exe appcode.exe dataspell64.exe aqua64.exe gateway64.exe fleet.exe studio64.exe"',
         { shell: true, reject: false },
@@ -1100,7 +1051,6 @@ async function detectRunningIDEsImpl(): Promise<IdeType[]> {
         }
       }
     } else if (platform === 'linux') {
-      // On Linux, use ps with process name matching
       const result = await execa(
         'ps aux | grep -E "code|cursor|windsurf|idea|pycharm|webstorm|phpstorm|rubymine|clion|goland|rider|datagrip|dataspell|aqua|gateway|fleet|android-studio" | grep -v grep',
         { shell: true, reject: false },
@@ -1128,7 +1078,6 @@ async function detectRunningIDEsImpl(): Promise<IdeType[]> {
       }
     }
   } catch (error) {
-    // If process detection fails, return empty array
     logError(error as Error)
   }
 
@@ -1200,13 +1149,11 @@ export function toIDEDisplayName(terminal: string | null): string {
     return config.displayName
   }
 
-  // Check editor command names (exact match first)
   const editorName = EDITOR_DISPLAY_NAMES[terminal.toLowerCase().trim()]
   if (editorName) {
     return editorName
   }
 
-  // Extract command name from path/arguments (e.g., "/usr/bin/code --wait" -> "code")
   const command = terminal.split(' ')[0]
   const commandName = command ? basename(command).toLowerCase() : null
   if (commandName) {
@@ -1214,21 +1161,14 @@ export function toIDEDisplayName(terminal: string | null): string {
     if (mappedName) {
       return mappedName
     }
-    // Fallback: capitalize the command basename
     return capitalize(commandName)
   }
 
-  // Fallback: capitalize first letter
   return capitalize(terminal)
 }
 
 export { callIdeRpc }
 
-/**
- * Gets the connected IDE client from a list of MCP clients
- * @param mcpClients - Array of wrapped MCP clients
- * @returns The connected IDE client, or undefined if not found
- */
 export function getConnectedIdeClient(
   mcpClients?: MCPServerConnection[],
 ): ConnectedMCPServer | undefined {
@@ -1240,7 +1180,6 @@ export function getConnectedIdeClient(
     client => client.type === 'connected' && client.name === 'ide',
   )
 
-  // Type guard to ensure we return the correct type
   return ideClient?.type === 'connected' ? ideClient : undefined
 }
 
@@ -1259,13 +1198,6 @@ export async function closeOpenDiffs(
   }
 }
 
-/**
- * Initializes IDE detection and extension installation, then calls the provided callback
- * with the detected IDE information and installation status.
- * @param ideToInstallExtension The ide to install the extension to (if installing from external terminal)
- * @param onIdeDetected Callback to be called when an IDE is detected (including null)
- * @param onInstallationComplete Callback to be called when extension installation is complete
- */
 export async function initializeIdeIntegration(
   onIdeDetected: (ide: DetectedIDEInfo | null) => void,
   ideToInstallExtension: IdeType | null,
@@ -1325,9 +1257,6 @@ export async function initializeIdeIntegration(
   }
 }
 
-/**
- * Detects the host IP to use to connect to the extension.
- */
 const detectHostIP = memoize(
   async (isIdeRunningInWindows: boolean, port: number) => {
     if (process.env.CLAUDE_CODE_IDE_HOST_OVERRIDE) {
@@ -1361,7 +1290,6 @@ const detectHostIP = memoize(
       // Suppress any errors
     }
 
-    // Fallback to the default if we cannot find anything
     return '127.0.0.1'
   },
   (isIdeRunningInWindows, port) => `${isIdeRunningInWindows}:${port}`,

@@ -1,9 +1,6 @@
 /**
  * Direct regression tests for the yoga port's cache stack
- * (src/native-ts/yoga-layout). Until now every cache-performance and
- * cache-CORRECTNESS property was only exercised indirectly through ink
- * (and the port's cited bench script no longer exists), so the three
- * staleness bugs fixed alongside these tests had no direct harness.
+ * (src/native-ts/yoga-layout).
  *
  * Pinned behaviors:
  *   1. A flexGrow child tracks its parent's free space across viewport

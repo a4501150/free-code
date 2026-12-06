@@ -34,7 +34,6 @@ function getMcpOAuthCallbackPort(): number | undefined {
  * Uses random selection for better security
  */
 export async function findAvailablePort(): Promise<number> {
-  // First, try the configured port if specified
   const configuredPort = getMcpOAuthCallbackPort()
   if (configuredPort) {
     return configuredPort
@@ -42,7 +41,7 @@ export async function findAvailablePort(): Promise<number> {
 
   const { min, max } = REDIRECT_PORT_RANGE
   const range = max - min + 1
-  const maxAttempts = Math.min(range, 100) // Don't try forever
+  const maxAttempts = Math.min(range, 100)
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const port = min + Math.floor(Math.random() * range)
@@ -57,12 +56,10 @@ export async function findAvailablePort(): Promise<number> {
       })
       return port
     } catch {
-      // Port in use, try another random port
       continue
     }
   }
 
-  // If random selection failed, try the fallback port
   try {
     await new Promise<void>((resolve, reject) => {
       const testServer = createServer()

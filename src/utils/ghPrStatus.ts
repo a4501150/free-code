@@ -78,8 +78,6 @@ export async function fetchPrStatus(): Promise<PrStatus | null> {
       state: string
     }
 
-    // Don't show PR status for PRs from the default branch (e.g., main, master)
-    // This can happen when someone opens a PR from main to another branch
     if (
       data.headRefName === defaultBranch ||
       data.headRefName === 'main' ||

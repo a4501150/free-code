@@ -777,7 +777,6 @@ export const AgentTool = buildTool({
           // const capture for sound type narrowing inside the callback below
           const summaryTaskId = foregroundTaskId
 
-          // Get async iterator for the agent
           const agentIterator = runAgent({
             ...runAgentParams,
             override: {
@@ -1008,9 +1007,7 @@ export const AgentTool = buildTool({
                       )
 
                       // Mark task completed FIRST so TaskOutput(block=true)
-                      // unblocks immediately. classifyHandoffIfNeeded and
-                      // the status transition.
-                      // the status transition (gh-20236).
+                      // unblocks immediately.
                       completeAsyncAgent(agentResult, rootSetAppState)
 
                       let finalMessage = extractTextContent(
@@ -1092,7 +1089,6 @@ export const AgentTool = buildTool({
                     }
                   })
 
-                  // Return async_launched result immediately
                   return asyncLaunchResult(
                     toolUseContext,
                     backgroundedTaskId,
@@ -1250,7 +1246,7 @@ export const AgentTool = buildTool({
                       data: {
                         message: m,
                         type: 'agent_progress',
-                        // prompt only needed on first progress message (UI.tsx:624
+                        // prompt only needed on first progress message (UI.tsx
                         // reads progressMessages[0]). Omit here to avoid duplication.
                         prompt: '',
                         agentId: syncAgentId,
@@ -1273,7 +1269,7 @@ export const AgentTool = buildTool({
                       data: {
                         message: m,
                         type: 'agent_progress',
-                        // prompt only needed on first progress message (UI.tsx:624
+                        // prompt only needed on first progress message (UI.tsx
                         // reads progressMessages[0]). Omit here to avoid duplication.
                         prompt: '',
                         agentId: syncAgentId,

@@ -57,7 +57,6 @@ function parseKey(keypress: ParsedKey): [Key, string] {
 
   let input = keypress.ctrl ? keypress.name : keypress.sequence
 
-  // Handle undefined input case
   if (input === undefined) {
     input = ''
   }
@@ -186,7 +185,6 @@ function parseKey(keypress: ParsedKey): [Key, string] {
     input = ''
   }
 
-  // Set shift=true for uppercase letters (A-Z)
   // Must check it's actually a letter, not just any char unchanged by toUpperCase
   if (
     input.length === 1 &&

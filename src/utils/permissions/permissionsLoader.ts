@@ -55,8 +55,6 @@ function getSettingsForSourceLenient_FOR_EDITING_ONLY_NOT_FOR_READING(
     }
 
     const data = safeParseJSONC(content, false)
-    // Return raw parsed JSON without validation to preserve all existing settings
-    // This is safe because we're only using this for reading/appending, not for execution
     return data && typeof data === 'object' ? (data as SettingsJson) : null
   } catch {
     return null

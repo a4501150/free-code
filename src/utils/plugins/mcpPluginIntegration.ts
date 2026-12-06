@@ -35,7 +35,7 @@ async function loadMcpServersFromMcpb(
   try {
     logForDebugging(`Loading MCP servers from MCPB: ${mcpbPath}`)
 
-    // Use plugin.repository directly - it's already in "plugin@marketplace" format
+    // Already in "plugin@marketplace" format
     const pluginId = plugin.repository
 
     const result = await loadMcpbFile(
@@ -53,7 +53,6 @@ async function loadMcpServersFromMcpb(
         `MCPB ${mcpbPath} requires user configuration. ` +
           `User can configure via: /plugin → Manage plugins → ${plugin.name} → Configure`,
       )
-      // Return null to skip this server for now (not an error)
       return null
     }
 
@@ -113,11 +112,7 @@ async function loadMcpServersFromMcpb(
   }
 }
 
-/**
- * Load MCP servers from a plugin's manifest
- * This function loads MCP server configurations from various sources within the plugin
- * including manifest entries, .mcp.json files, and .mcpb files
- */
+// Sources: manifest entries, .mcp.json files, and .mcpb files.
 export async function loadPluginMcpServers(
   plugin: LoadedPlugin,
   errors: PluginError[] = [],
@@ -171,7 +166,7 @@ export async function loadPluginMcpServers(
             }
             return spec
           } catch (e) {
-            // Defensive: if one spec throws, don't lose results from the
+            // One throwing spec must not lose the others' results
             logForDebugging(
               `Failed to load MCP servers from spec for plugin ${plugin.name}: ${e}`,
               { level: 'error' },
@@ -193,11 +188,7 @@ export async function loadPluginMcpServers(
   return Object.keys(servers).length > 0 ? servers : undefined
 }
 
-/**
- * Load MCP servers from a JSON file within a plugin
- * This is a simplified version that doesn't expand environment variables
- * and is specifically for plugin MCP configs
- */
+// Unlike the manifest path, does NOT expand environment variables here.
 async function loadMcpServersFromFile(
   pluginPath: string,
   relativePath: string,
@@ -255,18 +246,11 @@ export type UnconfiguredChannel = {
   configSchema: UserConfigSchema
 }
 
-/**
- * Find channel entries in a plugin's manifest whose required userConfig
- * fields are not yet saved. Pure function — no React, no prompting.
- * ManagePlugins.tsx calls this after a plugin is enabled to decide whether
- * to show the config dialog.
- *
- * Entries without a `userConfig` schema are skipped (nothing to prompt for).
- * Entries whose saved config already satisfies `validateUserConfig` are
- * skipped. The `configSchema` in the return value is structurally a
- * `UserConfigSchema` because the Zod schema in schemas.ts matches
- * `McpbUserConfigurationOption` field-for-field.
- */
+// Pure — no React, no prompting; ManagePlugins.tsx calls it post-enable to
+// decide whether to show the config dialog. Skips entries without a
+// `userConfig` schema or whose saved config already validates. The returned
+// `configSchema` is structurally a `UserConfigSchema`: the Zod schema in
+// schemas.ts matches `McpbUserConfigurationOption` field-for-field.
 export function getUnconfiguredChannels(
   plugin: LoadedPlugin,
 ): UnconfiguredChannel[] {
@@ -314,10 +298,7 @@ function loadChannelUserConfig(
   return loadMcpServerUserConfig(plugin.repository, serverName) ?? undefined
 }
 
-/**
- * Add plugin scope to MCP server configs
- * This adds a prefix to server names to avoid conflicts between plugins
- */
+// Prefixes server names to avoid conflicts between plugins.
 export function addPluginScopeToServers(
   servers: Record<string, McpServerConfig>,
   pluginName: string,
@@ -338,10 +319,7 @@ export function addPluginScopeToServers(
   return scopedServers
 }
 
-/**
- * Extract all MCP servers from loaded plugins
- * NOTE: Resolves environment variables for all servers before returning
- */
+// Resolves environment variables for all servers before returning.
 export async function extractMcpServersFromPlugins(
   plugins: LoadedPlugin[],
   errors: PluginError[] = [],
@@ -436,11 +414,8 @@ function buildMcpUserConfig(
   return { ...topLevel, ...channelSpecific }
 }
 
-/**
- * Resolve environment variables for plugin MCP servers
- * Handles ${CLAUDE_PLUGIN_ROOT}, ${user_config.X}, and general ${VAR} substitution
- * Tracks missing environment variables for error reporting
- */
+// Handles ${CLAUDE_PLUGIN_ROOT}, ${user_config.X}, and general ${VAR};
+// tracks missing vars for error reporting.
 export function resolvePluginMcpEnvironment(
   config: McpServerConfig,
   plugin: { path: string; source: string },
@@ -549,11 +524,8 @@ export function resolvePluginMcpEnvironment(
   return resolved
 }
 
-/**
- * Get MCP servers from a specific plugin with environment variable resolution and scoping
- * This function is called when the MCP servers need to be activated and ensures they have
- * the proper environment variables and scope applied
- */
+// Called at activation time; returns servers with env vars resolved and
+// plugin scope applied.
 export async function getPluginMcpServers(
   plugin: LoadedPlugin,
   errors: PluginError[] = [],
@@ -562,7 +534,6 @@ export async function getPluginMcpServers(
     return undefined
   }
 
-  // Use cached servers if available
   const servers =
     plugin.mcpServers || (await loadPluginMcpServers(plugin, errors))
   if (!servers) {
@@ -573,7 +544,7 @@ export async function getPluginMcpServers(
   // extractMcpServersFromPlugins above: a partial saved channel config
   // (plugin update added a required field) would make
   // substituteUserConfigVariables throw inside resolvePluginMcpEnvironment,
-  // and this function runs inside Promise.all at config.ts:911 — one
+  // and this function runs inside a Promise.all in config.ts — one
   // uncaught throw crashes all plugin MCP loading.
   const resolvedServers: Record<string, McpServerConfig> = {}
   for (const [name, config] of Object.entries(servers)) {

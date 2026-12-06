@@ -28,7 +28,6 @@ function commandListDisplay(commands: string[]): ReactNode {
 }
 
 function commandListDisplayTruncated(commands: string[]): ReactNode {
-  // Check if the plain text representation would be too long
   const plainText = commands.join(', ')
   if (plainText.length > 50) {
     return 'similar'
@@ -59,7 +58,6 @@ function formatPathList(paths: string[]): ReactNode {
     )
   }
 
-  // For 3+, show first two with "and N more"
   return (
     <Text>
       <Text bold>{names[0]}</Text>
@@ -111,7 +109,6 @@ export function generateShellSuggestionsLabel(
   const hasCommands = shellCommands.length > 0
 
   if (hasReadPaths && !hasDirectories && !hasCommands) {
-    // Only Read rules - use "reading from" language
     if (readPaths.length === 1) {
       const firstPath = readPaths[0]!
       const dirName = basename(firstPath) || firstPath
@@ -131,7 +128,6 @@ export function generateShellSuggestionsLabel(
   }
 
   if (hasDirectories && !hasReadPaths && !hasCommands) {
-    // Only directory permissions - use "access to" language
     if (directories.length === 1) {
       const firstDir = directories[0]!
       const dirName = basename(firstDir) || firstDir
@@ -165,7 +161,6 @@ export function generateShellSuggestionsLabel(
     // Combine directories and read paths since they're both path access
     const allPaths = [...directories, ...readPaths]
     if (hasDirectories && hasReadPaths) {
-      // Mixed - use generic "access to"
       return (
         <Text>
           Yes, and always allow access to {formatPathList(allPaths)} from this

@@ -16,10 +16,8 @@ const compile = args.includes('--compile')
 const dev = args.includes('--dev')
 const useReactCompiler = args.includes('--react-compiler')
 
-// All formerly feature-gated subsystems are compiled in unconditionally
-// (worktree mode and BUDDY included). The remaining feature flags are opt-in
-// only: VERIFY_PLAN — enable with --feature=NAME.
-// `--feature-set=dev-full` is still accepted but adds nothing.
+// The remaining feature flags are opt-in only: VERIFY_PLAN — enable with
+// --feature=NAME. `--feature-set[=]` is accepted but inert.
 
 function runCommand(cmd: string[]): string | null {
   const proc = Bun.spawnSync({
@@ -165,7 +163,6 @@ const entrypoint = useReactCompiler
 if (useReactCompiler) {
   console.log('Running React Compiler pre-transform...')
 
-  // Clean and recreate staging directory
   const compiledDir = resolve(process.cwd(), '.compiled-src')
   if (existsSync(compiledDir)) {
     rmSync(compiledDir, { recursive: true })
@@ -174,7 +171,6 @@ if (useReactCompiler) {
   // Copy src/ to .compiled-src/ so non-tsx files are preserved
   cpSync(resolve(process.cwd(), 'src'), compiledDir, { recursive: true })
 
-  // Run babel on .tsx files only
   const babelProc = Bun.spawnSync({
     cmd: [
       'npx',
@@ -250,7 +246,6 @@ if (existsSync(outfile)) {
 await ensureCurrentSearchTools()
 await ensureCurrentAgentBrowser()
 
-// Copy vendored native tools next to the compiled binary
 const vendorDirs = ['ripgrep', 'search-tools', 'agent-browser', 'node-pty']
 for (const vendorDir of vendorDirs) {
   const vendorSrc = resolve(process.cwd(), 'vendor', vendorDir)

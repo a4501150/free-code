@@ -126,7 +126,6 @@ export async function* runPostToolUseHooks<Input extends AnyObject, Output>(
           return
         }
 
-        // If hooks provided additional context, add it as a message
         if (result.additionalContexts && result.additionalContexts.length > 0) {
           yield {
             message: createAttachmentMessage({
@@ -193,7 +192,6 @@ export async function* runPostToolUseFailureHooks<Input extends AnyObject>(
       toolUseContext.abortController.signal,
     )) {
       try {
-        // Check if we were aborted during hook execution
         if (
           result.message?.type === 'attachment' &&
           result.message.attachment.type === 'hook_cancelled'
@@ -233,7 +231,6 @@ export async function* runPostToolUseFailureHooks<Input extends AnyObject>(
           }
         }
 
-        // If hooks provided additional context, add it as a message
         if (result.additionalContexts && result.additionalContexts.length > 0) {
           yield {
             message: createAttachmentMessage({
@@ -502,7 +499,6 @@ export async function* runPreToolUseHooks(
           }
         }
 
-        // If hooks provided additional context, add it as a message
         if (result.additionalContexts && result.additionalContexts.length > 0) {
           yield {
             type: 'additionalContext',
@@ -518,7 +514,6 @@ export async function* runPreToolUseHooks(
           }
         }
 
-        // Check if we were aborted during hook execution
         if (toolUseContext.abortController.signal.aborted) {
           yield {
             type: 'message',

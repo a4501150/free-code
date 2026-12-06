@@ -499,17 +499,14 @@ function extractIncludePathsFromTokens(
         continue
       }
 
-      // Process text nodes
       if (element.type === 'text') {
         extractPathsFromText(element.text || '')
       }
 
-      // Recurse into children tokens
       if (element.tokens) {
         processElements(element.tokens)
       }
 
-      // Special handling for list structures
       if (element.items) {
         processElements(element.items)
       }
@@ -639,7 +636,6 @@ export async function processMemoryFile(
     return []
   }
 
-  // Add parent information
   if (parent) {
     memoryFile.parent = parent
   }

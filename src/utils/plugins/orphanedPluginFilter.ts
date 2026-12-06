@@ -1,19 +1,10 @@
-/**
- * Provides ripgrep glob exclusion patterns for orphaned plugin versions.
- *
- * When plugin versions are updated, old versions are marked with a
- * `.orphaned_at` file but kept on disk for 7 days (since concurrent
- * sessions might still reference them). During this window, Grep/Glob
- * could return files from orphaned versions, causing Claude to use
- * outdated plugin code.
- *
- * We find `.orphaned_at` markers via a single ripgrep call and generate
- * `--glob '!<dir>/**'` patterns for their parent directories. The cache
- * is warmed in main.tsx AFTER cleanupOrphanedPluginVersionsInBackground
- * settles disk state. Once populated, the exclusion list is frozen for
- * the session unless /reload-plugins is called; subsequent disk mutations
- * (autoupdate, concurrent sessions) don't affect it.
- */
+// Old plugin versions are marked `.orphaned_at` but kept 7 days (concurrent
+// sessions may reference them); during that window Grep/Glob could serve
+// outdated plugin code. One ripgrep call finds the markers and we emit
+// `--glob '!<dir>/**'` exclusions.
+// Cache is warmed in main.tsx AFTER cleanupOrphanedPluginVersionsInBackground
+// settles disk state, then frozen for the session (cleared only by
+// /reload-plugins) — later disk mutations don't affect it.
 
 import { dirname, isAbsolute, join, normalize, relative, sep } from 'path'
 import { ripGrep } from '../ripgrep.js'
@@ -25,16 +16,10 @@ const ORPHANED_AT_FILENAME = '.orphaned_at'
 /** Session-scoped cache. Frozen once computed — only cleared by explicit /reload-plugins. */
 let cachedExclusions: string[] | null = null
 
-/**
- * Get ripgrep glob exclusion patterns for orphaned plugin versions.
- *
- * @param searchPath - When provided, exclusions are only returned if the
- *   search overlaps the plugin cache directory (avoids unnecessary --glob
- *   args for searches outside the cache).
- *
- * Warmed eagerly in main.tsx after orphan GC; the lazy-compute path here
- * is a fallback. Best-effort: returns empty array if anything goes wrong.
- */
+// @param searchPath restricts exclusions to searches overlapping the plugin
+// cache dir (avoids unnecessary --glob args elsewhere).
+// Warmed eagerly in main.tsx after orphan GC; lazy compute is the fallback.
+// Best-effort: empty array on any failure.
 export async function getGlobExclusionsForPluginCache(
   searchPath?: string,
 ): Promise<string[]> {

@@ -64,7 +64,6 @@ export function useInputBuffer({
         const newBuffer =
           currentIndex >= 0 ? prevBuffer.slice(0, currentIndex + 1) : prevBuffer
 
-        // Don't add if it's the same as the last entry
         const lastEntry = newBuffer[newBuffer.length - 1]
         if (lastEntry && lastEntry.text === text) {
           return newBuffer

@@ -473,7 +473,6 @@ function ElicitationFormDialog({
   ) {
     if (!signal) return
 
-    // Abort any existing resolution for this field
     const existing = resolveAbortRef.current.get(fieldName)
     if (existing) {
       existing.abort()
@@ -501,7 +500,6 @@ function ElicitationFormDialog({
         if (result.isValid) {
           setField(fieldName, result.value)
           updateValidationError(fieldName)
-          // Update the text input if we're still on this field
           const isoText = String(result.value)
           setTextInputValue(prev => {
             // Only replace if the field is still showing the raw input
@@ -512,7 +510,6 @@ function ElicitationFormDialog({
             return prev
           })
         } else {
-          // Keep raw text, show validation error
           updateValidationError(fieldName, result.error)
         }
       },
@@ -617,7 +614,6 @@ function ElicitationFormDialog({
         return
       }
 
-      // Expanded multi-select accordion
       if (
         expandedAccordion &&
         currentField &&
@@ -700,7 +696,6 @@ function ElicitationFormDialog({
         return
       }
 
-      // Expanded single-select enum accordion
       if (
         expandedAccordion &&
         currentField &&
@@ -759,12 +754,10 @@ function ElicitationFormDialog({
         return
       }
 
-      // Accept / Decline buttons
       if (key.return && focusedButton === 'accept') {
         if (validateRequired() && Object.keys(validationErrors).length === 0) {
           onResponse('accept', formValues)
         } else {
-          // Show "required" validation errors on missing fields
           const requiredFields = requestedSchema.required || []
           for (const fieldName of requiredFields) {
             if (formValues[fieldName] === undefined) {
@@ -791,9 +784,7 @@ function ElicitationFormDialog({
         return
       }
 
-      // Up/Down navigation
       if (key.upArrow || key.downArrow) {
-        // Reset enum typeahead when leaving a field
         const ta = enumTypeaheadRef.current
         ta.buffer = ''
         if (ta.timer !== undefined) {
@@ -804,7 +795,6 @@ function ElicitationFormDialog({
         return
       }
 
-      // Left/Right to switch between Accept and Decline buttons
       if (focusedButton && (key.leftArrow || key.rightArrow)) {
         setFocusedButton(focusedButton === 'accept' ? 'decline' : 'accept')
         return
@@ -814,7 +804,6 @@ function ElicitationFormDialog({
       const { schema, name } = currentField
       const value = formValues[name]
 
-      // Boolean: Space to toggle, Enter to move on
       if (schema.type === 'boolean') {
         if (_input === ' ') {
           setField(name, value === undefined ? true : !value)
@@ -828,7 +817,6 @@ function ElicitationFormDialog({
           unsetField(name)
           return
         }
-        // y/n typeahead
         if (_input && !key.return) {
           runTypeahead(_input, ['yes', 'no'], i => setField(name, i === 0))
           return

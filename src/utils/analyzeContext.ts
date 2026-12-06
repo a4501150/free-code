@@ -916,10 +916,8 @@ export async function analyzeContextUsage(
     permissionMode: (await getToolPermissionContext()).mode,
     mainLoopModel: model,
   })
-  // Get context window size
   const contextWindow = getConfiguredContextWindowSize(runtimeModel)
 
-  // Build the effective system prompt using the shared utility
   const defaultSystemPrompt = await getSystemPrompt(tools)
   const effectiveSystemPrompt = buildEffectiveSystemPrompt({
     mainThreadAgentDefinition,
@@ -983,13 +981,11 @@ export async function analyzeContextUsage(
 
   const messageTokens = messageBreakdown.totalTokens
 
-  // Check if autocompact is enabled and calculate threshold
   const isAutoCompact = isAutoCompactEnabled()
   const autoCompactThreshold = isAutoCompact
     ? getAutoCompactThreshold(runtimeModel)
     : undefined
 
-  // Create categories
   const cats: ContextCategory[] = []
 
   // System prompt is always shown first (fixed overhead)
@@ -1012,7 +1008,6 @@ export async function analyzeContextUsage(
     })
   }
 
-  // MCP tools after system tools
   if (mcpToolTokens > 0) {
     cats.push({
       name: 'MCP tools',
@@ -1031,7 +1026,6 @@ export async function analyzeContextUsage(
     })
   }
 
-  // Memory files after custom agents
   if (claudeMdTokens > 0) {
     cats.push({
       name: 'Memory files',
@@ -1040,7 +1034,6 @@ export async function analyzeContextUsage(
     })
   }
 
-  // Skills after memory files
   if (skillFrontmatterTokens > 0) {
     cats.push({
       name: 'Skills',
@@ -1131,7 +1124,6 @@ export async function analyzeContextUsage(
     percentageOfTotal: Math.round((cat.tokens / contextWindow) * 100),
   }))
 
-  // Helper function to create grid squares for a category
   function createCategorySquares(
     category: (typeof categorySquares)[0],
   ): GridSquare[] {
@@ -1144,7 +1136,6 @@ export async function analyzeContextUsage(
       // Determine fullness: full squares get 1.0, partial square gets fractional amount
       let squareFullness = 1.0
       if (i === wholeSquares && fractionalPart > 0) {
-        // This is the partial square
         squareFullness = fractionalPart
       }
 
@@ -1161,7 +1152,6 @@ export async function analyzeContextUsage(
     return squares
   }
 
-  // Build the grid as an array of squares with full metadata
   const gridSquares: GridSquare[] = []
 
   // Separate reserved category for end placement (either autocompact or manual compact buffer)
@@ -1187,7 +1177,6 @@ export async function analyzeContextUsage(
     }
   }
 
-  // Calculate how many squares are needed for reserved
   const reservedSquareCount = reservedCategory ? reservedCategory.squares : 0
 
   // Fill with free space, leaving room for reserved at the end
@@ -1217,7 +1206,6 @@ export async function analyzeContextUsage(
     }
   }
 
-  // Convert to rows for rendering
   const gridRows: GridSquare[][] = []
   for (let i = 0; i < GRID_HEIGHT; i++) {
     gridRows.push(gridSquares.slice(i * GRID_WIDTH, (i + 1) * GRID_WIDTH))
@@ -1230,13 +1218,11 @@ export async function analyzeContextUsage(
     { callTokens: number; resultTokens: number }
   >()
 
-  // Add call tokens
   for (const [name, tokens] of messageBreakdown.toolCallsByType.entries()) {
     const existing = toolsMap.get(name) || { callTokens: 0, resultTokens: 0 }
     toolsMap.set(name, { ...existing, callTokens: tokens })
   }
 
-  // Add result tokens
   for (const [name, tokens] of messageBreakdown.toolResultsByType.entries()) {
     const existing = toolsMap.get(name) || { callTokens: 0, resultTokens: 0 }
     toolsMap.set(name, { ...existing, resultTokens: tokens })

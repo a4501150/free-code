@@ -125,7 +125,6 @@ export function useTurnDiffs(messages: Message[]): TurnDiff[] {
           message.message.content[0]?.type === 'tool_result')
 
       if (!isToolResult && !message.isMeta) {
-        // Start a new turn on user prompt
         if (c.currentTurn && c.currentTurn.files.size > 0) {
           computeTurnStats(c.currentTurn)
           c.completedTurns.push(c.currentTurn)

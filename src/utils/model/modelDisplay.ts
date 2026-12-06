@@ -1,10 +1,3 @@
-/**
- * Model display/presentation utilities.
- *
- * Pure functions that generate human-readable strings from model identifiers.
- * Uses the provider registry for display labels.
- */
-
 import { getProviderRegistry } from './providerRegistry.js'
 import {
   getDefaultMainLoopModel,
@@ -12,10 +5,6 @@ import {
 } from './modelResolution.js'
 import type { ModelName, ModelSetting } from './modelTypes.js'
 
-/**
- * Returns a human-readable display name for a model, or null if no
- * display name is available. Uses the provider registry's `label` field.
- */
 export function getPublicModelDisplayName(model: ModelName): string | null {
   const registry = getProviderRegistry()
   const resolved = registry.getProviderForModel(model)
@@ -31,11 +20,7 @@ export function renderModelName(model: ModelName): string {
   return model
 }
 
-/**
- * Returns a safe author name for public display (e.g., in git commit trailers).
- * Returns the model's registry label verbatim, or "Claude ({model})" for
- * unknown models so the exact model name is preserved.
- */
+/** Safe author name for public display (e.g., in git commit trailers). */
 export function getPublicModelName(model: ModelName): string {
   const publicName = getPublicModelDisplayName(model)
   if (publicName) {

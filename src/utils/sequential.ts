@@ -34,7 +34,6 @@ export function sequential<T extends unknown[], R>(
 
     processing = false
 
-    // Check if new items were added while we were processing
     if (queue.length > 0) {
       void processQueue()
     }

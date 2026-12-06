@@ -329,7 +329,6 @@ export default class App extends PureComponent<Props, State> {
       return
     }
 
-    // Disable raw mode only when no components left that are using it
     if (--this.rawModeEnabledCount === 0) {
       this.props.stdout.write(DISABLE_MODIFY_OTHER_KEYS)
       this.props.stdout.write(DISABLE_KITTY_KEYBOARD)
@@ -494,7 +493,6 @@ export default class App extends PureComponent<Props, State> {
     // Store the exact raw mode count to restore it properly
     const rawModeCountBeforeSuspend = this.rawModeEnabledCount
 
-    // Completely disable raw mode before suspending
     while (this.rawModeEnabledCount > 0) {
       this.handleSetRawMode(false)
     }
@@ -512,19 +510,16 @@ export default class App extends PureComponent<Props, State> {
     this.internal_eventEmitter.emit('suspend')
 
     const resumeHandler = () => {
-      // Restore raw mode to exact previous state
       for (let i = 0; i < rawModeCountBeforeSuspend; i++) {
         if (this.isRawModeSupported()) {
           this.handleSetRawMode(true)
         }
       }
 
-      // Hide cursor (unless in accessibility mode) and re-enable focus reporting after resuming
       if (this.props.stdout.isTTY) {
         if (!getInitialSettings().accessibilityMode) {
           this.props.stdout.write(HIDE_CURSOR)
         }
-        // Re-enable focus reporting to restore terminal state
         this.props.stdout.write(EFE)
       }
 

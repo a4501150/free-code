@@ -6,12 +6,8 @@ import { checkGitAvailable } from './gitAvailability.js'
 import { getMarketplace } from './marketplaceManager.js'
 import type { KnownMarketplace, MarketplaceSource } from './schemas.js'
 
-/**
- * Format plugin failure details for user display
- * @param failures - Array of failures with names and reasons
- * @param includeReasons - Whether to include failure reasons (true for full errors, false for summaries)
- * @returns Formatted string like "plugin-a (reason); plugin-b (reason)" or "plugin-a, plugin-b"
- */
+// e.g. "plugin-a (reason); plugin-b (reason)", or bare names when
+// includeReasons is false (summaries).
 export function formatFailureDetails(
   failures: Array<{ name: string; reason?: string; error?: string }>,
   includeReasons: boolean,
@@ -83,7 +79,6 @@ export async function loadMarketplacesWithGracefulDegradation(
     try {
       data = await getMarketplace(name)
     } catch (err) {
-      // Track individual marketplace failures but continue loading others
       const errorMessage = err instanceof Error ? err.message : String(err)
       failures.push({ name, error: errorMessage })
 
@@ -164,10 +159,7 @@ export type EmptyMarketplaceReason =
   | 'no-marketplaces-configured'
   | 'all-plugins-installed'
 
-/**
- * Detect why no marketplaces are available.
- * Checks in order of priority: git availability → config state → failures
- */
+// Checks in order of priority: git availability → config state → failures.
 export async function detectEmptyMarketplaceReason({
   configuredMarketplaceCount,
   failedMarketplaceCount,
@@ -175,7 +167,7 @@ export async function detectEmptyMarketplaceReason({
   configuredMarketplaceCount: number
   failedMarketplaceCount: number
 }): Promise<EmptyMarketplaceReason> {
-  // Check if git is installed (required for most marketplace sources)
+  // Required for most marketplace sources
   const gitAvailable = await checkGitAvailable()
   if (!gitAvailable) {
     return 'git-not-installed'
@@ -192,7 +184,6 @@ export async function detectEmptyMarketplaceReason({
     return 'all-marketplaces-failed'
   }
 
-  // Marketplaces are configured and loaded, but no plugins available
-  // This typically means all plugins are already installed
+  // Configured and loaded, just nothing left to offer
   return 'all-plugins-installed'
 }

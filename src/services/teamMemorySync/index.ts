@@ -77,7 +77,6 @@ const MAX_FILE_SIZE_BYTES = 250_000
 // Gateway body-size cap.  The API gateway rejects PUT bodies over ~256-512KB
 // with an unstructured (HTML) 413 before the request reaches the app server —
 // (~750ms gateway vs ~2.3s app on comparable payloads).  With no
-// (~750ms gateway vs ~2.3s app on comparable payloads).  With no
 // client entry-count cap, cold pushes from heavy users sent 300KB-1.4MB
 // bodies and hit this.  200KB leaves headroom under the observed threshold
 // and keeps a single-entry-at-MAX_FILE_SIZE_BYTES solo batch (~250KB) just

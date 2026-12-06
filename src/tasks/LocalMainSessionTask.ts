@@ -75,11 +75,7 @@ function generateMainSessionTaskId(): string {
  * Register a backgrounded main session task.
  * Called when the user backgrounds the current session query.
  *
- * @param description - Description of the task
- * @param setAppState - State setter function
  * @param mainThreadAgentDefinition - Optional agent definition if running with --agent
- * @param existingAbortController - Optional abort controller to reuse (for backgrounding an active query)
- * @returns Object with task ID and abort signal for stopping the background query
  */
 export function registerMainSessionTask(
   description: string,
@@ -205,9 +201,6 @@ export function completeMainSessionTask(
   }
 }
 
-/**
- * Enqueue a notification about the backgrounded session completing.
- */
 function enqueueMainSessionNotification(
   taskId: string,
   description: string,

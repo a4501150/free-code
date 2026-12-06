@@ -6,7 +6,6 @@
  * Lazy initialization ensures we only pay the cost when actually needed.
  */
 
-// Segmenters for Unicode text processing (lazily initialized)
 let graphemeSegmenter: Intl.Segmenter | null = null
 let wordSegmenter: Intl.Segmenter | null = null
 

@@ -76,7 +76,7 @@ export function clearAllPlanSlugs(): void {
 // Memoized: called from render bodies (FileReadTool/FileEditTool/FileWriteTool UI.tsx)
 // and permission checks. Inputs (initial settings + cwd) are fixed at startup, so the
 // mkdirSync result is stable for the session. Without memoization, each rendered tool
-// message triggers a mkdirSync syscall (regressed in #20005).
+// message triggers a mkdirSync syscall.
 export const getPlansDirectory = memoize(function getPlansDirectory(): string {
   const settings = getInitialSettings()
   const settingsDir = settings.plansDirectory
@@ -97,7 +97,6 @@ export const getPlansDirectory = memoize(function getPlansDirectory(): string {
       plansPath = resolved
     }
   } else {
-    // Default
     plansPath = join(getClaudeConfigHomeDir(), 'plans')
   }
 
@@ -120,19 +119,13 @@ export const getPlansDirectory = memoize(function getPlansDirectory(): string {
 export function getPlanFilePath(agentId?: AgentId): string {
   const planSlug = getPlanSlug(getSessionId())
 
-  // Main conversation: simple filename with word slug
   if (!agentId) {
     return join(getPlansDirectory(), `${planSlug}.md`)
   }
 
-  // Subagents: include agent ID
   return join(getPlansDirectory(), `${planSlug}-agent-${agentId}.md`)
 }
 
-/**
- * Get the plan content for a session
- * @param agentId Optional agent ID for subagents. If not provided, returns main session plan.
- */
 export function getPlan(agentId?: AgentId): string | null {
   const filePath = getPlanFilePath(agentId)
   try {
@@ -144,9 +137,6 @@ export function getPlan(agentId?: AgentId): string | null {
   }
 }
 
-/**
- * Extract the plan slug from a log's message history.
- */
 function getSlugFromLog(log: LogOption): string | undefined {
   return log.messages.find(m => m.slug)?.slug
 }
@@ -157,10 +147,8 @@ function getSlugFromLog(log: LogOption): string | undefined {
  * If the plan file is missing, attempts to recover it from a file snapshot
  * (written incrementally during the session) or from message history.
  * Returns true if a plan file exists (or was recovered) for the slug.
- * @param log The log to restore from
- * @param targetSessionId The session ID to associate the plan slug with.
- *                        This should be the ORIGINAL session ID being resumed,
- *                        not the temporary session ID from before resume.
+ * `targetSessionId` should be the ORIGINAL session ID being resumed, not the
+ * temporary session ID from before resume.
  */
 export async function copyPlanForResume(
   log: LogOption,
@@ -171,7 +159,6 @@ export async function copyPlanForResume(
     return false
   }
 
-  // Set the slug for the target session ID (or current if not provided)
   const sessionId = targetSessionId ?? getSessionId()
   setPlanSlug(sessionId, slug)
 
@@ -205,7 +192,6 @@ export async function copyPlanForResume(
         { level: 'info' },
       )
     } else {
-      // Fall back to searching message history
       recovered = recoverPlanFromMessages(log)
       if (recovered) {
         logForDebugging(
@@ -249,7 +235,6 @@ export async function copyPlanForFork(
   const plansDir = getPlansDirectory()
   const originalPlanPath = join(plansDir, `${originalSlug}.md`)
 
-  // Generate a new slug for the forked session (do NOT reuse the original)
   const newSlug = getPlanSlug(targetSessionId)
   const newPlanPath = join(plansDir, `${newSlug}.md`)
   try {
@@ -365,7 +350,6 @@ export async function persistFileSnapshotIfRemote(): Promise<void> {
   try {
     const snapshotFiles: SystemFileSnapshotMessage['snapshotFiles'] = []
 
-    // Snapshot plan file
     const plan = getPlan()
     if (plan) {
       snapshotFiles.push({

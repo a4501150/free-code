@@ -158,9 +158,7 @@ export async function isPdftoppmAvailable(): Promise<boolean> {
  * Extract PDF pages as JPEG images using pdftoppm.
  * Produces page-01.jpg, page-02.jpg, etc. in an output directory.
  * This enables reading large PDFs and works with all API providers.
- *
- * @param filePath Path to the PDF file
- * @param options Optional page range (1-indexed, inclusive)
+ * Page range options are 1-indexed, inclusive.
  */
 export async function extractPDFPages(
   filePath: string,

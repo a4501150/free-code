@@ -219,9 +219,6 @@ export function Select<T>({
         const currentValue = inputValues.get(option.value) ?? ''
         const newInitial = option.initialValue
 
-        // Only update if:
-        // 1. The initialValue has changed
-        // 2. The user hasn't edited (current value still matches the last initialValue we set)
         if (newInitial !== lastInitial && currentValue === lastInitial) {
           setInputValues(prev => {
             const next = new Map(prev)
@@ -679,7 +676,6 @@ export function Select<T>({
                 {/* Padding to align descriptions */}
                 {padding > 0 && <Text>{' '.repeat(padding)}</Text>}
               </Box>
-              {/* Description part */}
               <Box flexGrow={1} marginLeft={2}>
                 <Text
                   wrap="wrap"
@@ -710,7 +706,6 @@ export function Select<T>({
   return (
     <Box {...styles.container()}>
       {state.visibleOptions.map((option, index) => {
-        // Handle input type options
         if (option.type === 'input') {
           const inputValue = inputValues.has(option.value)
             ? inputValues.get(option.value)!
@@ -775,10 +770,8 @@ export function Select<T>({
           )
         }
 
-        // Handle text type options
         let label: ReactNode = option.label
 
-        // Only apply highlight when label is a string
         if (
           typeof option.label === 'string' &&
           highlightText &&

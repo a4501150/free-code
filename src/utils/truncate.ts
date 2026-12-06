@@ -115,11 +115,8 @@ export function truncateToWidthNoEllipsis(
 /**
  * Truncates a string to fit within a maximum display width (terminal columns),
  * splitting on grapheme boundaries to avoid breaking emoji, CJK, or surrogate pairs.
- * Appends '…' when truncation occurs.
- * @param str The string to truncate
- * @param maxWidth Maximum display width in terminal columns
- * @param singleLine If true, also truncates at the first newline
- * @returns The truncated string with ellipsis if needed
+ * Appends '…' when truncation occurs. With singleLine, also truncates at the
+ * first newline.
  */
 export function truncate(
   str: string,

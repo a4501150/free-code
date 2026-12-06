@@ -105,10 +105,6 @@ export type MidInputSlashCommand = {
  * Finds a slash command token that appears mid-input (not at position 0).
  * A mid-input slash command is a "/" preceded by whitespace, where the cursor
  * is at or after the "/".
- *
- * @param input The full input string
- * @param cursorOffset The current cursor position
- * @returns The mid-input slash command info, or null if not found
  */
 export function findMidInputSlashCommand(
   input: string,
@@ -119,10 +115,8 @@ export function findMidInputSlashCommand(
     return null
   }
 
-  // Look backwards from cursor to find a "/" preceded by whitespace
   const beforeCursor = input.slice(0, cursorOffset)
 
-  // Find the last "/" in the text before cursor
   // Pattern: whitespace followed by "/" then optional alphanumeric/dash characters.
   // Lookbehind (?<=\s) is avoided — it defeats YARR JIT in JSC, and the
   // interpreter scans O(n) even with the $ anchor. Capture the whitespace
@@ -132,11 +126,9 @@ export function findMidInputSlashCommand(
     return null
   }
 
-  // Get the full token (may extend past cursor)
   const slashPos = match.index + 1
   const textAfterSlash = input.slice(slashPos + 1)
 
-  // Extract the command portion (until whitespace or end)
   const commandMatch = textAfterSlash.match(/^[a-zA-Z0-9_:-]*/)
   const fullCommand = commandMatch ? commandMatch[0] : ''
 
@@ -155,10 +147,7 @@ export function findMidInputSlashCommand(
 /**
  * Finds the best matching command for a partial command string.
  * Delegates to generateCommandSuggestions and filters to prefix matches.
- *
- * @param partialCommand The partial command typed by the user (without "/")
- * @param commands Available commands
- * @returns The completion suffix (e.g., "mit" for partial "com" matching "commit"), or null
+ * The completion suffix is e.g. "mit" for partial "com" matching "commit".
  */
 export function getBestCommandMatch(
   partialCommand: string,
@@ -168,7 +157,6 @@ export function getBestCommandMatch(
     return null
   }
 
-  // Use existing suggestion logic
   const suggestions = generateCommandSuggestions('/' + partialCommand, commands)
   if (suggestions.length === 0) {
     return null
@@ -183,7 +171,6 @@ export function getBestCommandMatch(
     const name = getCommandName(suggestion.metadata)
     if (name.toLowerCase().startsWith(query)) {
       const suffix = name.slice(partialCommand.length)
-      // Only return if there's something to complete
       if (suffix) {
         return { suffix, fullCommand: name }
       }
@@ -193,9 +180,6 @@ export function getBestCommandMatch(
   return null
 }
 
-/**
- * Checks if input is a command (starts with slash)
- */
 export function isCommandInput(input: string): boolean {
   return input.startsWith('/')
 }
@@ -214,9 +198,6 @@ export function hasCommandArgs(input: string): boolean {
   return true
 }
 
-/**
- * Formats a command with proper notation
- */
 export function formatCommand(command: string): string {
   return `/${command} `
 }
@@ -253,7 +234,6 @@ function findMatchedAlias(
   if (!aliases || aliases.length === 0 || query === '') {
     return undefined
   }
-  // Check if query is a prefix of any alias (case-insensitive)
   return aliases.find(alias => alias.toLowerCase().startsWith(query))
 }
 
@@ -266,7 +246,6 @@ function createCommandSuggestionItem(
   matchedAlias?: string,
 ): SuggestionItem {
   const commandName = getCommandName(cmd)
-  // Only show the alias if the user typed it
   const aliasText = matchedAlias ? ` (${matchedAlias})` : ''
 
   const isWorkflow = cmd.type === 'prompt' && cmd.kind === 'workflow'
@@ -292,12 +271,10 @@ export function generateCommandSuggestions(
   input: string,
   commands: Command[],
 ): SuggestionItem[] {
-  // Only process command input
   if (!isCommandInput(input)) {
     return []
   }
 
-  // If there are arguments, don't show suggestions
   if (hasCommandArgs(input)) {
     return []
   }
@@ -308,7 +285,6 @@ export function generateCommandSuggestions(
   if (query === '') {
     const visibleCommands = commands.filter(cmd => !cmd.isHidden)
 
-    // Categorize commands
     const builtinCommands: Command[] = []
     const userCommands: Command[] = []
     const projectCommands: Command[] = []
@@ -329,7 +305,6 @@ export function generateCommandSuggestions(
       }
     })
 
-    // Sort each category alphabetically
     const sortAlphabetically = (a: Command, b: Command) =>
       getCommandName(a).localeCompare(getCommandName(b))
 
@@ -392,19 +367,16 @@ export function generateCommandSuggestions(
     const aAliases = a.aliases
     const bAliases = b.aliases
 
-    // Check for exact name match (highest priority)
     const aExactName = aName === query
     const bExactName = bName === query
     if (aExactName && !bExactName) return -1
     if (bExactName && !aExactName) return 1
 
-    // Check for exact alias match
     const aExactAlias = aAliases.some(alias => alias === query)
     const bExactAlias = bAliases.some(alias => alias === query)
     if (aExactAlias && !bExactAlias) return -1
     if (bExactAlias && !aExactAlias) return 1
 
-    // Check for prefix name match
     const aPrefixName = aName.startsWith(query)
     const bPrefixName = bName.startsWith(query)
     if (aPrefixName && !bPrefixName) return -1
@@ -414,7 +386,6 @@ export function generateCommandSuggestions(
       return aName.length - bName.length
     }
 
-    // Check for prefix alias match
     const aPrefixAlias = aAliases.find(alias => alias.startsWith(query))
     const bPrefixAlias = bAliases.find(alias => alias.startsWith(query))
     if (aPrefixAlias && !bPrefixAlias) return -1
@@ -432,13 +403,11 @@ export function generateCommandSuggestions(
     return (a.r.score ?? 0) - (b.r.score ?? 0)
   })
 
-  // Map search results to suggestion items
   // Note: We intentionally don't deduplicate here because commands with the same name
   // from different sources (e.g., projectSettings vs userSettings) may have different
   // implementations and should both be available to the user
   const fuseSuggestions = sortedResults.map(result => {
     const cmd = result.r.item.command
-    // Only show alias in parentheses if the user typed an alias
     const matchedAlias = findMatchedAlias(query, cmd.aliases)
     return createCommandSuggestionItem(cmd, matchedAlias)
   })
@@ -468,7 +437,6 @@ export function applyCommandSuggestion(
   setCursorOffset: (offset: number) => void,
   onSubmit: (value: string, isSubmittingSlashCommand?: boolean) => void,
 ): void {
-  // Extract command name and object from string or SuggestionItem metadata
   let commandName: string
   let commandObj: Command | undefined
   if (typeof suggestion === 'string') {
@@ -482,7 +450,6 @@ export function applyCommandSuggestion(
     commandObj = suggestion.metadata
   }
 
-  // Format the command input with trailing space
   const newInput = formatCommand(commandName)
   onInputChange(newInput)
   setCursorOffset(newInput.length)
@@ -498,7 +465,6 @@ export function applyCommandSuggestion(
   }
 }
 
-// Helper function at bottom of file per CLAUDE.md
 function cleanWord(word: string) {
   return word.toLowerCase().replace(/[^a-z0-9]/g, '')
 }
@@ -513,13 +479,11 @@ export function findSlashCommandPositions(
   text: string,
 ): Array<{ start: number; end: number }> {
   const positions: Array<{ start: number; end: number }> = []
-  // Match /command patterns preceded by whitespace or start-of-string
   const regex = /(^|[\s])(\/[a-zA-Z][a-zA-Z0-9:\-_]*)/g
   let match: RegExpExecArray | null = null
   while ((match = regex.exec(text)) !== null) {
     const precedingChar = match[1] ?? ''
     const commandName = match[2] ?? ''
-    // Start position is after the whitespace (if any)
     const start = match.index + precedingChar.length
     positions.push({ start, end: start + commandName.length })
   }

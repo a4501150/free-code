@@ -94,7 +94,6 @@ function isMemorySearch(toolInput: unknown): boolean {
   if (input.glob && isAutoManagedMemoryPattern(input.glob)) {
     return true
   }
-  // check if the command targets memory paths
   if (input.command && isShellCommandTargetingMemory(input.command)) {
     return true
   }
@@ -306,7 +305,6 @@ function getCollapsibleToolInfo(
     }
   }
   if (msg.type === 'grouped_tool_use') {
-    // For grouped tool uses, check the first message's input
     const firstContent = msg.messages[0]?.message.content[0]
     const info = getSearchOrReadFromContent(
       firstContent

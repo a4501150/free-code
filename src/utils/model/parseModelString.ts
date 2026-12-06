@@ -1,33 +1,14 @@
-/**
- * Model string parser.
- *
- * All model strings in the system are provider-qualified: `provider:modelId`.
- * This module provides the single parsing/reassembly point for that format.
- *
- * Examples:
- *   "anthropic:claude-opus-4-6"        → { provider: "anthropic", modelId: "claude-opus-4-6" }
- *   "bedrock:us.anthropic.claude-opus-4-6-v1:0" → { provider: "bedrock", modelId: "us.anthropic.claude-opus-4-6-v1:0" }
- *
- * Bedrock ARNs contain colons (e.g. "v1:0"). The parser only splits on the first
- * colon when the prefix matches a known registered provider name.
- */
+// Model strings are provider-qualified `provider:modelId`. Bedrock model IDs
+// contain colons (e.g. "v1:0"), so the parser only splits on the first colon
+// when the prefix matches a registered provider name.
 
 export interface ParsedModelString {
-  /** Provider name — always present. */
   provider: string
-  /** Bare model ID. */
   modelId: string
-  /** The original untouched input. */
+  /** The original untouched (untrimmed) input. */
   raw: string
 }
 
-/**
- * Parse a model string into its components.
- *
- * @param input           Raw model string (e.g. "anthropic:claude-opus-4-6")
- * @param knownProviders  Set of registered provider names (used to disambiguate colons)
- * @param defaultProvider Fallback provider name when input has no provider prefix
- */
 export function parseModelString(
   input: string,
   knownProviders: ReadonlySet<string>,
@@ -48,7 +29,6 @@ export function parseModelString(
     }
   }
 
-  // No provider prefix found — use default provider
   return {
     provider: defaultProvider,
     modelId: working,
@@ -56,9 +36,6 @@ export function parseModelString(
   }
 }
 
-/**
- * Build a qualified model string from parts.
- */
 export function qualifyModel(provider: string, modelId: string): string {
   return `${provider}:${modelId}`
 }

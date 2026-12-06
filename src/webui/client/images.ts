@@ -9,5 +9,4 @@ export function sizeLabel(bytes: number): string {
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`
 }
 
-/** One openable image: the id to fetch by and the text to label it with. */
 export type WebImageRef = { id: string; label: string }

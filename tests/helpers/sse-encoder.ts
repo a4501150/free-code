@@ -118,8 +118,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
   const cacheReadInputTokens = response.usage?.cache_read_input_tokens ?? 0
 
   let sse = ''
-
-  // 1. message_start
   sse += sseEvent('message_start', {
     type: 'message_start',
     message: {
@@ -138,21 +136,16 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
       },
     },
   })
-
-  // 2. For each content block
   for (let i = 0; i < response.content.length; i++) {
     const block = response.content[i]
 
     switch (block.type) {
       case 'text': {
-        // content_block_start
         sse += sseEvent('content_block_start', {
           type: 'content_block_start',
           index: i,
           content_block: { type: 'text', text: '' },
         })
-
-        // content_block_delta(s) - split text into chunks
         const textChunks = chunkString(block.text, 50)
         for (const chunk of textChunks) {
           sse += sseEvent('content_block_delta', {
@@ -161,8 +154,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
             delta: { type: 'text_delta', text: chunk },
           })
         }
-
-        // content_block_stop
         sse += sseEvent('content_block_stop', {
           type: 'content_block_stop',
           index: i,
@@ -171,7 +162,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
       }
 
       case 'tool_use': {
-        // content_block_start
         sse += sseEvent('content_block_start', {
           type: 'content_block_start',
           index: i,
@@ -182,8 +172,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
             input: {},
           },
         })
-
-        // content_block_delta(s) - split JSON input into chunks
         const jsonStr = JSON.stringify(block.input)
         const jsonChunks = chunkString(jsonStr, 40)
         for (const chunk of jsonChunks) {
@@ -193,8 +181,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
             delta: { type: 'input_json_delta', partial_json: chunk },
           })
         }
-
-        // content_block_stop
         sse += sseEvent('content_block_stop', {
           type: 'content_block_stop',
           index: i,
@@ -203,14 +189,11 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
       }
 
       case 'thinking': {
-        // content_block_start
         sse += sseEvent('content_block_start', {
           type: 'content_block_start',
           index: i,
           content_block: { type: 'thinking', thinking: '' },
         })
-
-        // thinking_delta(s)
         const thinkingChunks = chunkString(block.thinking, 50)
         for (const chunk of thinkingChunks) {
           sse += sseEvent('content_block_delta', {
@@ -219,8 +202,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
             delta: { type: 'thinking_delta', thinking: chunk },
           })
         }
-
-        // signature_delta
         if (block.signature) {
           sse += sseEvent('content_block_delta', {
             type: 'content_block_delta',
@@ -228,8 +209,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
             delta: { type: 'signature_delta', signature: block.signature },
           })
         }
-
-        // content_block_stop
         sse += sseEvent('content_block_stop', {
           type: 'content_block_stop',
           index: i,
@@ -238,8 +217,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
       }
     }
   }
-
-  // 3. message_delta
   sse += sseEvent('message_delta', {
     type: 'message_delta',
     delta: {
@@ -252,8 +229,6 @@ export function encodeSuccessSSE(response: MockSuccessResponse): string {
       cache_read_input_tokens: cacheReadInputTokens,
     },
   })
-
-  // 4. message_stop
   sse += sseEvent('message_stop', {
     type: 'message_stop',
   })

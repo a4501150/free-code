@@ -48,20 +48,15 @@ export type ValidationWarning = {
   message: string
 }
 
-/**
- * Detect whether a file is a plugin manifest or marketplace manifest
- */
 function detectManifestType(
   filePath: string,
 ): 'plugin' | 'marketplace' | 'unknown' {
   const fileName = path.basename(filePath)
   const dirName = path.basename(path.dirname(filePath))
 
-  // Check filename patterns
   if (fileName === 'plugin.json') return 'plugin'
   if (fileName === 'marketplace.json') return 'marketplace'
 
-  // Check if it's in .claude-plugin directory
   if (dirName === '.claude-plugin') {
     return 'plugin' // Most likely plugin.json
   }
@@ -69,9 +64,6 @@ function detectManifestType(
   return 'unknown'
 }
 
-/**
- * Format Zod validation errors into a readable format
- */
 function formatZodErrors(zodError: z.ZodError): ValidationError[] {
   return zodError.issues.map(error => ({
     path: error.path.join('.') || 'root',
@@ -105,11 +97,10 @@ function checkPathTraversal(
   }
 }
 
-// Shown when a marketplace plugin source contains '..'. Most users hit this because
-// they expect paths to resolve relative to marketplace.json (inside .claude-plugin/),
-// but resolution actually starts at the marketplace repo root — see gh-29485.
-// Computes a tailored "use X instead of Y" suggestion from the user's actual path
-// rather than a hardcoded example (review feedback on #20895).
+// Shown when a marketplace plugin source contains '..'. Most users hit this
+// because they expect paths to resolve relative to marketplace.json (inside
+// .claude-plugin/), but resolution starts at the marketplace repo root.
+// Computes a tailored "use X instead of Y" suggestion from the actual path.
 function marketplaceSourceHint(p: string): string {
   // Strip leading ../ segments: the '..' a user added to "climb out of
   // .claude-plugin/" is unnecessary since paths already start at the repo root.
@@ -123,9 +114,6 @@ function marketplaceSourceHint(p: string): string {
   )
 }
 
-/**
- * Validate a plugin manifest file (plugin.json)
- */
 export async function validatePluginManifest(
   filePath: string,
 ): Promise<ValidationResult> {
@@ -179,7 +167,6 @@ export async function validatePluginManifest(
   if (parsed && typeof parsed === 'object') {
     const obj = parsed as Record<string, unknown>
 
-    // Check commands
     if (obj.commands) {
       const commands = Array.isArray(obj.commands)
         ? obj.commands
@@ -191,7 +178,6 @@ export async function validatePluginManifest(
       })
     }
 
-    // Check agents
     if (obj.agents) {
       const agents = Array.isArray(obj.agents) ? obj.agents : [obj.agents]
       agents.forEach((agent, i) => {
@@ -201,7 +187,6 @@ export async function validatePluginManifest(
       })
     }
 
-    // Check skills
     if (obj.skills) {
       const skills = Array.isArray(obj.skills) ? obj.skills : [obj.skills]
       skills.forEach((skill, i) => {
@@ -250,7 +235,6 @@ export async function validatePluginManifest(
     errors.push(...formatZodErrors(result.error))
   }
 
-  // Check for common issues and add warnings
   if (result.success) {
     const manifest = result.data
 
@@ -267,7 +251,6 @@ export async function validatePluginManifest(
       })
     }
 
-    // Warn if no version specified
     if (!manifest.version) {
       warnings.push({
         path: 'version',
@@ -276,7 +259,6 @@ export async function validatePluginManifest(
       })
     }
 
-    // Warn if no description
     if (!manifest.description) {
       warnings.push({
         path: 'description',
@@ -285,7 +267,6 @@ export async function validatePluginManifest(
       })
     }
 
-    // Warn if no author
     if (!manifest.author) {
       warnings.push({
         path: 'author',
@@ -304,9 +285,6 @@ export async function validatePluginManifest(
   }
 }
 
-/**
- * Validate a marketplace manifest file (marketplace.json)
- */
 export async function validateMarketplaceManifest(
   filePath: string,
 ): Promise<ValidationResult> {
@@ -364,7 +342,6 @@ export async function validateMarketplaceManifest(
       obj.plugins.forEach((plugin: unknown, i: number) => {
         if (plugin && typeof plugin === 'object' && 'source' in plugin) {
           const source = (plugin as { source: unknown }).source
-          // Check string sources (relative paths)
           if (typeof source === 'string') {
             checkPathTraversal(
               source,
@@ -375,8 +352,8 @@ export async function validateMarketplaceManifest(
           }
           // Check object-source .path (git-subdir: subdirectory within the
           // remote repo, sparse-cloned). '..' here is a genuine traversal attempt
-          // within the remote repo tree, not a marketplace-root misunderstanding —
-          // keep the security framing (no marketplaceSourceHint). See #20895 review.
+          // within the remote repo tree, not a marketplace-root misunderstanding
+          // — keep the security framing (no marketplaceSourceHint).
           if (
             source &&
             typeof source === 'object' &&
@@ -409,11 +386,9 @@ export async function validateMarketplaceManifest(
     errors.push(...formatZodErrors(result.error))
   }
 
-  // Check for common issues and add warnings
   if (result.success) {
     const marketplace = result.data
 
-    // Warn if no plugins
     if (!marketplace.plugins || marketplace.plugins.length === 0) {
       warnings.push({
         path: 'plugins',
@@ -421,10 +396,8 @@ export async function validateMarketplaceManifest(
       })
     }
 
-    // Check each plugin entry
     if (marketplace.plugins) {
       marketplace.plugins.forEach((plugin, i) => {
-        // Check for duplicate plugin names
         const duplicates = marketplace.plugins.filter(
           p => p.name === plugin.name,
         )
@@ -485,7 +458,6 @@ export async function validateMarketplaceManifest(
       }
     }
 
-    // Warn if no description in metadata
     if (!marketplace.metadata?.description) {
       warnings.push({
         path: 'metadata.description',
@@ -806,9 +778,6 @@ export async function validatePluginContents(
   return results
 }
 
-/**
- * Validate a manifest file or directory (auto-detects type)
- */
 export async function validateManifest(
   filePath: string,
 ): Promise<ValidationResult> {
@@ -866,7 +835,6 @@ export async function validateManifest(
     case 'marketplace':
       return validateMarketplaceManifest(filePath)
     case 'unknown': {
-      // Try to parse and guess based on content
       try {
         const content = await readFile(absolutePath, { encoding: 'utf-8' })
         const parsed = jsonParse(content) as Record<string, unknown>

@@ -12,7 +12,6 @@ type TruncatedMessage = {
 /**
  * Truncates overly long input text to a start/end preview plus a placeholder
  * reference for the elided middle.
- * Returns the new text to display and the placeholder content.
  */
 export function maybeTruncateMessageForInput(
   text: string,

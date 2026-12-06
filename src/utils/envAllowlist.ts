@@ -18,10 +18,6 @@
  *   DEBUG_OPS         — launch-time operator and diagnostics switches that must
  *                       work before settings load (or with settings broken).
  *
- * TRANSITIONAL holds vars being migrated to settings keys (config-file-first
- * cleanup). Each category commit deletes its names from this group; when the
- * group is empty the whole block goes away.
- *
  * NOTE: `settings.env` (managedEnv.ts) can inject any name into process.env
  * for child processes; that is a passthrough and does not need an entry here.
  * Only *read sites in our own code* are governed by this list.

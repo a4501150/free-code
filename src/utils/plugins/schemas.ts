@@ -32,13 +32,8 @@ export const ALLOWED_OFFICIAL_MARKETPLACE_NAMES = new Set([
  */
 const NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES = new Set(['knowledge-work-plugins'])
 
-/**
- * Check if auto-update is enabled for a marketplace.
- * Uses the stored value if set, otherwise defaults based on whether
- * it's an official Anthropic marketplace (true) or not (false).
- * Official marketplaces in NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES are excluded
- * from the auto-update default.
- */
+// Stored value wins; default true only for official Anthropic marketplaces,
+// except those in NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES.
 export function isMarketplaceAutoUpdate(
   marketplaceName: string,
   entry: { autoUpdate?: boolean },
@@ -51,17 +46,9 @@ export function isMarketplaceAutoUpdate(
   )
 }
 
-/**
- * Pattern to detect names that impersonate official Anthropic/Claude marketplaces.
- *
- * Matches names containing variations like:
- * - "official" combined with "anthropic" or "claude" (e.g., "official-claude-plugins")
- * - "anthropic" or "claude" combined with "official" (e.g., "claude-official")
- * - Names starting with "anthropic" or "claude" followed by official-sounding terms
- *   like "marketplace", "plugins" (e.g., "anthropic-marketplace-new", "claude-plugins-v2")
- *
- * The pattern is case-insensitive.
- */
+// Case-insensitive. Matches "official" combined with "anthropic"/"claude"
+// (either order, e.g. "claude-official"), or "anthropic"/"claude" followed by
+// official-sounding terms like "marketplace"/"plugins" ("claude-plugins-v2").
 export const BLOCKED_OFFICIAL_NAME_PATTERN =
   /(?:official[^a-z0-9]*(anthropic|claude)|(?:anthropic|claude)[^a-z0-9]*official|^(?:anthropic|claude)[^a-z0-9]*(marketplace|plugins|official))/i
 
@@ -132,9 +119,6 @@ export function validateOfficialNameSource(
   return `The name '${name}' is reserved for official Anthropic marketplaces and can only be used with GitHub sources from the '${OFFICIAL_GITHUB_ORG}' organization.`
 }
 
-/**
- * Schema for relative file paths that must start with './'
- */
 const RelativePath = z.string().startsWith('./')
 
 const RelativeJSONPath = RelativePath.endsWith('.json')
@@ -204,9 +188,6 @@ const MarketplaceNameSchema = z
     message: 'Marketplace name "builtin" is reserved for built-in plugins',
   })
 
-/**
- * Schema for plugin author information
- */
 export const PluginAuthorSchema = z.object({
   name: z
     .string()
@@ -265,12 +246,6 @@ export const DependencyRefSchema = z.union([
     .transform(o => (o.marketplace ? `${o.name}@${o.marketplace}` : o.name)),
 ])
 
-/**
- * Metadata part of the plugin manifest file (plugin.json)
- *
- * This schema validates the structure of plugin manifests and provides
- * runtime type checking when loading plugins from disk.
- */
 const PluginManifestMetadataSchema = z.object({
   name: z
     .string()
@@ -317,12 +292,7 @@ const PluginManifestMetadataSchema = z.object({
     ),
 })
 
-/**
- * Schema for plugin hooks configuration (hooks.json)
- *
- * Defines the hooks that a plugin can provide to intercept and modify
- * Claude Code behavior at various lifecycle events.
- */
+// hooks.json shape.
 export const PluginHooksSchema = z.object({
   description: z
     .string()
@@ -335,12 +305,7 @@ export const PluginHooksSchema = z.object({
     ),
 })
 
-/**
- * Schema for additional hooks configuration in plugin manifest
- *
- * Allows plugins to specify hooks either inline or via external files,
- * supplementing any hooks defined in the standard hooks/hooks.json location.
- */
+// Inline or file-based hooks, supplementing the standard hooks/hooks.json.
 const PluginManifestHooksSchema = z.object({
   hooks: z.union([
     RelativeJSONPath.describe(
@@ -366,16 +331,8 @@ const PluginManifestHooksSchema = z.object({
   ]),
 })
 
-/**
- * Schema for command metadata when using object-mapping format
- *
- * Allows marketplace entries to provide rich metadata for commands including
- * custom descriptions and frontmatter overrides.
- *
- * Commands can be defined with either:
- * - source: Path to a markdown file
- * - content: Inline markdown content
- */
+// Object-mapping command metadata (descriptions, frontmatter overrides).
+// Either source (markdown path) or content (inline markdown).
 export const CommandMetadataSchema = z
   .object({
     source: RelativeCommandPath.optional().describe(
@@ -404,17 +361,8 @@ export const CommandMetadataSchema = z
     },
   )
 
-/**
- * Schema for additional command definitions in plugin manifest
- *
- * Allows plugins to specify extra command files or skill directories beyond those
- * in the standard commands/ directory.
- *
- * Supports three formats:
- * 1. Single path: "./README.md"
- * 2. Array of paths: ["./README.md", "./docs/guide.md"]
- * 3. Object mapping: { "about": { "source": "./README.md", "description": "..." } }
- */
+// Extra commands beyond the standard commands/ dir. Formats:
+// single path | array of paths | { name: { source, description } } map.
 const PluginManifestCommandsSchema = z.object({
   commands: z.union([
     // Entries containing glob syntax (*, ?, [], {}) are expanded against the
@@ -441,12 +389,7 @@ const PluginManifestCommandsSchema = z.object({
   ]),
 })
 
-/**
- * Schema for additional agent definitions in plugin manifest
- *
- * Allows plugins to specify extra agent files beyond those in the
- * standard agents/ directory.
- */
+// Extra agent files beyond the standard agents/ directory.
 const PluginManifestAgentsSchema = z.object({
   agents: z.union([
     // Entries containing glob syntax (*, ?, [], {}) are expanded against the
@@ -464,12 +407,7 @@ const PluginManifestAgentsSchema = z.object({
   ]),
 })
 
-/**
- * Schema for additional skill definitions in plugin manifest
- *
- * Allows plugins to specify extra skill directories beyond those in the
- * standard skills/ directory.
- */
+// Extra skill directories beyond the standard skills/ directory.
 const PluginManifestSkillsSchema = z.object({
   skills: z.union([
     RelativePath.describe(
@@ -485,12 +423,7 @@ const PluginManifestSkillsSchema = z.object({
   ]),
 })
 
-/**
- * Schema for MCP server configurations in plugin manifest
- *
- * Allows plugins to provide MCP servers either inline or via external
- * configuration files, supplementing any servers in .mcp.json.
- */
+// Inline or file-based MCP servers, supplementing .mcp.json.
 const PluginManifestMcpServerSchema = z.object({
   mcpServers: z.union([
     RelativeJSONPath.describe(
@@ -643,21 +576,7 @@ const PluginManifestChannelsSchema = z.object({
     ),
 })
 
-/**
- * Schema for npm package names
- *
- * Validates npm package names including scoped packages.
- * Prevents path traversal attacks by disallowing '..' and '//'.
- *
- * Valid examples:
- * - "express"
- * - "@babel/core"
- * - "lodash.debounce"
- *
- * Invalid examples:
- * - "../../../etc/passwd"
- * - "package//name"
- */
+// Includes scoped packages; rejects '..' and '//' (path traversal).
 const NpmPackageNameSchema = z
   .string()
   .refine(
@@ -685,21 +604,12 @@ const PluginManifestSettingsSchema = z.object({
     ),
 })
 
-/**
- * Plugin manifest file (plugin.json)
- *
- * This schema validates the structure of plugin manifests and provides
- * runtime type checking when loading plugins from disk.
- *
- * Unknown top-level fields are silently stripped (zod default) rather than
- * rejected. This keeps plugin loading resilient to custom/future top-level
- * fields that plugin authors may add. Nested config objects (userConfig
- * options, channels) remain strict — unknown keys inside those
- * still fail, since a typo there is more likely to be an author mistake
- * than a vendor extension. Type mismatches and other validation errors
- * still fail at all levels. For developer feedback on unknown top-level
- * fields, use `claude plugin validate`.
- */
+// Unknown top-level fields are silently stripped (zod default) rather than
+// rejected — resilient to custom/future top-level fields. Nested config
+// objects (userConfig options, channels) remain strict: a typo there is more
+// likely an author mistake than a vendor extension. Type mismatches still
+// fail at all levels. For feedback on unknown top-level fields, use
+// `claude plugin validate`.
 export const PluginManifestSchema = z.object({
   ...PluginManifestMetadataSchema.shape,
   ...PluginManifestHooksSchema.partial().shape,
@@ -720,12 +630,6 @@ export const gitSha = z
     'Must be a full 40-character lowercase git commit SHA',
   )
 
-/**
- * Schema for plugin source locations
- *
- * Defines various ways to reference and install plugins including
- * local paths, npm packages, Python packages, git URLs, and GitHub repos.
- */
 export const PluginSourceSchema = z.union([
   RelativePath.describe(
     'Path to the plugin root, relative to the marketplace root (the directory containing .claude-plugin/, not .claude-plugin/ itself)',
@@ -884,12 +788,6 @@ const SettingsMarketplacePluginSchema = z
       'have no marketplace repository to resolve against.',
   })
 
-/**
- * Schema for marketplace source locations
- *
- * Defines various ways to reference marketplace manifests including
- * direct URLs, GitHub repos, git URLs, npm packages, and local paths.
- */
 export const MarketplaceSourceSchema = z.discriminatedUnion('source', [
   z.object({
     source: z.literal('url'),
@@ -1003,18 +901,8 @@ export const MarketplaceSourceSchema = z.discriminatedUnion('source', [
     ),
 ])
 
-/**
- * Check if a plugin source is a local path (stored in marketplace directory).
- *
- * Local plugins have their source as a string starting with './' (relative to marketplace).
- * External plugins have their source as an object (npm, pip, git, github, etc.).
- *
- * This function provides a semantic wrapper around the './' prefix check, making
- * the intent clear and centralizing the logic for determining plugin source type.
- *
- * @param source The plugin source from PluginMarketplaceEntry
- * @returns true if the source is a local path, false if it's an external source
- */
+// Local plugin sources are './'-prefixed strings (relative to the marketplace
+// dir); external sources are objects (npm, pip, git, github, ...).
 export function isLocalPluginSource(source: PluginSource): source is string {
   return typeof source === 'string' && source.startsWith('./')
 }
@@ -1036,18 +924,11 @@ export function isLocalMarketplaceSource(
   return source.source === 'file' || source.source === 'directory'
 }
 
-/**
- * Schema for individual plugin entries in a marketplace
- *
- * When strict=true (default): Plugin.json is required, marketplace fields supplement it
- * When strict=false: Plugin.json is optional, marketplace provides full manifest
- *
- * Unknown fields are silently stripped (zod default) rather than rejected.
- * Marketplace entries are validated as an array — if one entry rejected
- * unknown keys, the whole marketplace.json would fail to parse and ALL
- * plugins from that marketplace would become unavailable. Stripping keeps
- * the blast radius to zero for custom/future fields.
- */
+// strict=true (default): Plugin.json is required, marketplace fields supplement it.
+// strict=false: Plugin.json is optional, marketplace provides full manifest.
+// Unknown fields are silently stripped rather than rejected: entries validate
+// as an array, and one rejecting entry would make the whole marketplace
+// unavailable. Stripping keeps the blast radius zero for custom/future fields.
 export const PluginMarketplaceEntrySchema =
   PluginManifestSchema.partial().extend({
     name: z
@@ -1078,12 +959,6 @@ export const PluginMarketplaceEntrySchema =
       ),
   })
 
-/**
- * Schema for plugin marketplace configuration
- *
- * Defines the structure for curated collections of plugins that can
- * be discovered and installed from a central repository.
- */
 export const PluginMarketplaceSchema = z.object({
   name: MarketplaceNameSchema,
   owner: PluginAuthorSchema.describe(
@@ -1117,17 +992,8 @@ export const PluginMarketplaceSchema = z.object({
     ),
 })
 
-/**
- * Schema for plugin ID format
- *
- * Plugin IDs follow the format: "plugin-name@marketplace-name"
- * Both parts allow alphanumeric characters, hyphens, dots, and underscores.
- *
- * Examples:
- * - "code-formatter@anthropic-tools"
- * - "db_assistant@company-internal"
- * - "my.plugin@personal-marketplace"
- */
+// "plugin-name@marketplace-name"; both parts: alphanumerics, hyphens,
+// dots, underscores.
 export const PluginIdSchema = z
   .string()
   .regex(
@@ -1135,22 +1001,7 @@ export const PluginIdSchema = z
     'Plugin ID must be in format: plugin@marketplace',
   )
 
-/**
- * Schema for installed plugin metadata (V1 format)
- *
- * Tracks the actual installation state of a plugin. All plugins are
- * installed from marketplaces, which contain the actual source details
- * (npm, git, local, etc.). The plugin ID is the key in the plugins record,
- * so it's not duplicated here.
- *
- * Example entry for key "code-formatter@anthropic-tools":
- * {
- *   "version": "1.2.0",
- *   "installedAt": "2024-01-15T10:30:00Z",
- *   "marketplace": "anthropic-tools",
- *   "installPath": "/home/user/.claude/plugins/installed/anthropic-tools/code-formatter"
- * }
- */
+// V1 install metadata. The plugin ID is the record key, so it's not stored here.
 export const InstalledPluginSchema = z.object({
   version: z.string().describe('Currently installed version'),
   installedAt: z.string().describe('ISO 8601 timestamp of installation'),
@@ -1167,24 +1018,8 @@ export const InstalledPluginSchema = z.object({
     .describe('Git commit SHA for git-based plugins (for version tracking)'),
 })
 
-/**
- * Schema for the installed_plugins.json file (V1 format)
- *
- * Contains a version number and maps plugin IDs to their installation metadata.
- * Maintained automatically by Claude Code, not edited by users.
- *
- * The version field tracks schema changes. When the version doesn't match
- * the current schema version, Claude Code will update the file on next startup.
- *
- * Example file:
- * {
- *   "version": 1,
- *   "plugins": {
- *     "code-formatter@anthropic-tools": { ... },
- *     "db-assistant@company-internal": { ... }
- *   }
- * }
- */
+// V1 installed_plugins.json: machine-maintained, not user-edited. A version
+// mismatch triggers a file upgrade on next startup.
 export const InstalledPluginsFileSchemaV1 = z.object({
   version: z.literal(1).describe('Schema version 1'),
   plugins: z
@@ -1208,13 +1043,7 @@ export const InstalledPluginsFileSchemaV1 = z.object({
  */
 export const PluginScopeSchema = z.enum(['user', 'project', 'local'])
 
-/**
- * Schema for a single plugin installation entry (V2)
- *
- * Each plugin can have multiple installations at different scopes.
- * For example, the same plugin could be installed at user scope with v1.0
- * and at project scope with v1.1.
- */
+// One installation; a plugin may have several at different scopes/versions.
 export const PluginInstallationEntrySchema = z.object({
   scope: PluginScopeSchema.describe('Installation scope'),
   projectPath: z
@@ -1239,24 +1068,8 @@ export const PluginInstallationEntrySchema = z.object({
     .describe('Git commit SHA for git-based plugins'),
 })
 
-/**
- * Schema for the installed_plugins.json file (V2 format)
- *
- * V2 changes from V1:
- * - Each plugin ID maps to an ARRAY of installations (one per scope)
- * - Supports multi-scope installation (same plugin at different scopes/versions)
- *
- * Example file:
- * {
- *   "version": 2,
- *   "plugins": {
- *     "code-formatter@anthropic-tools": [
- *       { "scope": "user", "installPath": "...", "version": "1.0.0" },
- *       { "scope": "project", "projectPath": "/path/to/project", "installPath": "...", "version": "1.1.0" }
- *     ]
- *   }
- * }
- */
+// V2: each plugin ID maps to an ARRAY of installations (one per scope),
+// so the same plugin can live at different scopes/versions.
 export const InstalledPluginsFileSchemaV2 = z.object({
   version: z.literal(2).describe('Schema version 2'),
   plugins: z
@@ -1264,19 +1077,7 @@ export const InstalledPluginsFileSchemaV2 = z.object({
     .describe('Map of plugin IDs to arrays of installation entries'),
 })
 
-/**
- * Schema for a known marketplace entry
- *
- * Tracks metadata about a registered marketplace in the user's configuration.
- * Each entry contains the source location, cache path, and last update time.
- *
- * Example entry:
- * {
- *   "source": { "source": "github", "repo": "anthropic/claude-plugins" },
- *   "installLocation": "/home/user/.claude/plugins/cached/marketplaces/anthropic-tools",
- *   "lastUpdated": "2024-01-15T10:30:00Z"
- * }
- */
+// A registered marketplace: source, cache path, last update time.
 export const KnownMarketplaceSchema = z.object({
   source: MarketplaceSourceSchema.describe(
     'Where to fetch the marketplace from',
@@ -1295,18 +1096,7 @@ export const KnownMarketplaceSchema = z.object({
     ),
 })
 
-/**
- * Schema for the known_marketplaces.json file
- *
- * Maps marketplace names to their source and cache metadata.
- * Used to track which marketplaces are registered and where to find them.
- *
- * Example file:
- * {
- *   "anthropic-tools": { "source": { ... }, "installLocation": "...", "lastUpdated": "..." },
- *   "company-internal": { "source": { ... }, "installLocation": "...", "lastUpdated": "..." }
- * }
- */
+// Maps marketplace name → source + cache metadata.
 export const KnownMarketplacesFileSchema = z.record(
   z.string(), // Marketplace name as key
   KnownMarketplaceSchema,

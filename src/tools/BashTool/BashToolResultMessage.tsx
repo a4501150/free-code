@@ -13,7 +13,6 @@ type Props = {
   timeoutMs?: number
 }
 
-// Pattern to match "Shell cwd was reset to <path>" message
 // Use (?:^|\n) to match either start of string or after a newline
 const SHELL_CWD_RESET_PATTERN = /(?:^|\n)(Shell cwd was reset to .+)$/
 
@@ -30,9 +29,7 @@ function extractCwdResetWarning(stderr: string): {
     return { cleanedStderr: stderr, cwdResetWarning: null }
   }
 
-  // Extract the warning message from capture group 1
   const cwdResetWarning = match[1] ?? null
-  // Remove the warning from stderr (replace the full match)
   const cleanedStderr = stderr.replace(SHELL_CWD_RESET_PATTERN, '').trim()
 
   return { cleanedStderr, cwdResetWarning }

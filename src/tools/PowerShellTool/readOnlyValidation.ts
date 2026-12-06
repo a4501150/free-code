@@ -504,10 +504,9 @@ export const CMDLET_ALLOWLIST: Record<string, CommandConfig> = Object.assign(
       safeFlags: ['-Seconds', '-Milliseconds', '-Duration'],
       additionalCommandIsDangerousCallback: argLeaksValue,
     },
-    // Format-* and Measure-Object moved here from SAFE_OUTPUT_CMDLETS after
-    // security review found all accept calculated-property hashtables (same
-    // exploit as Where-Object — I4 regression). isSafeOutputCommand is a
-    // NAME-ONLY check that filtered them out of the approval loop BEFORE arg
+    // Format-* and Measure-Object all accept calculated-property hashtables
+    // (same exploit as Where-Object). isSafeOutputCommand is a NAME-ONLY
+    // check that filters them out of the approval loop BEFORE arg
     // validation. Here, argLeaksValue validates args:
     //   | Format-Table               → no args → safe → allow
     //   | Format-Table Name, CPU     → StringConstant positionals → safe → allow
@@ -609,7 +608,7 @@ export const CMDLET_ALLOWLIST: Record<string, CommandConfig> = Object.assign(
     },
     'get-dnsclientcache': {
       // SECURITY: -CimSession/-ThrottleLimit excluded. -CimSession connects to
-      // a remote host (network request). Previously empty config = all flags OK.
+      // a remote host (network request).
       safeFlags: ['-Entry', '-Name', '-Type', '-Status', '-Section', '-Data'],
     },
     'get-dnsclient': {
@@ -781,8 +780,7 @@ export const CMDLET_ALLOWLIST: Record<string, CommandConfig> = Object.assign(
         // SECURITY: route.exe syntax is `route [-f] [-p] [-4|-6] VERB [args...]`.
         // The first non-flag positional is the verb. `route add 10.0.0.0 mask
         // 255.0.0.0 192.168.1.1 print` adds a route (print is a trailing display
-        // modifier). The old check used args.some('print') which matched 'print'
-        // anywhere — position-insensitive.
+        // modifier).
         if (!element) {
           return true
         }
@@ -790,8 +788,8 @@ export const CMDLET_ALLOWLIST: Record<string, CommandConfig> = Object.assign(
         return verb?.toLowerCase() !== 'print'
       },
     },
-    // netsh: intentionally NOT allowlisted. Three rounds of denylist gaps in PR
-    // #22060 (verb position → dash flags → slash flags → more verbs) proved
+    // netsh: intentionally NOT allowlisted. Repeated denylist gaps
+    // (verb position → dash flags → slash flags → more verbs) proved
     // the grammar is too complex to allowlist safely: 3-deep context nesting
     // (`netsh interface ipv4 show addresses`), dual-prefix flags (-f / /f),
     // script execution via -f and `exec`, remote RPC via -r, offline-mode
@@ -888,9 +886,9 @@ export const CMDLET_ALLOWLIST: Record<string, CommandConfig> = Object.assign(
 const SAFE_OUTPUT_CMDLETS = new Set([
   'out-null',
   // NOT out-string/out-host — both accept -InputObject which leaks args the
-  // same way Write-Output does. Moved to CMDLET_ALLOWLIST with argLeaksValue.
-  // `Get-Process | Out-String -InputObject $env:SECRET` — Out-String was
-  // filtered name-only, the $env arg was never validated.
+  // same way Write-Output does.
+  // `Get-Process | Out-String -InputObject $env:SECRET` — a name-only filter
+  // never validates the $env arg.
   // out-null stays: it discards everything, no -InputObject leak.
   // NOT foreach-object / where-object / select-object / sort-object /
   // group-object / format-table / format-list / format-wide / format-custom /
@@ -917,11 +915,9 @@ const SAFE_OUTPUT_CMDLETS = new Set([
 ])
 
 /**
- * Cmdlets moved from SAFE_OUTPUT_CMDLETS to CMDLET_ALLOWLIST with
- * argLeaksValue. These are pipeline-tail transformers (Format-*,
- * Measure-Object, Select-Object, etc.) that were previously name-only
- * filtered as safe-output. They now require arg validation (argLeaksValue
- * blocks calculated-property hashtables / scriptblocks / variable args).
+ * Pipeline-tail transformers (Format-*, Measure-Object, Select-Object,
+ * etc.) in CMDLET_ALLOWLIST, arg-validated by argLeaksValue (blocks
+ * calculated-property hashtables / scriptblocks / variable args).
  *
  * Used by isAllowlistedPipelineTail for the narrow fallback in
  * checkPermissionMode and isReadOnlyCommand — these callers need the same
@@ -1005,7 +1001,7 @@ export function resolveToCanonical(name: string): string {
  *    from the new cwd.
  * 2. PSDrive-creating cmdlets: New-PSDrive (and aliases ndr, mount on Windows).
  *    Subsequent drive-prefixed paths (p:/foo) resolve via the new drive root,
- *    not via the filesystem. Finding #21: `New-PSDrive -Name p -Root /etc;
+ *    not via the filesystem. `New-PSDrive -Name p -Root /etc;
  *    Remove-Item p:/passwd` — the validator cannot know p: maps to /etc.
  *
  * Any compound containing one of these cannot have its later statements'
@@ -1022,11 +1018,11 @@ export function isCwdChangingCmdlet(name: string): boolean {
     canonical === 'pop-location' ||
     // New-PSDrive creates a drive mapping that redirects <name>:/... paths
     // to an arbitrary filesystem root. Aliases ndr/mount are not in
-    // COMMON_ALIASES — check them explicitly (finding #21).
+    // COMMON_ALIASES — check them explicitly.
     canonical === 'new-psdrive' ||
     // ndr/mount are PS aliases for New-PSDrive on Windows only. On POSIX,
     // 'mount' is the native mount(8) command; treating it as PSDrive-creating
-    // would false-positive. (bug #15 / review nit)
+    // would false-positive.
     (getPlatform() === 'windows' &&
       (canonical === 'ndr' || canonical === 'mount'))
   )
@@ -1087,12 +1083,10 @@ export function isProvablySafeStatement(stmt: ParsedStatement): boolean {
  */
 function lookupAllowlist(name: string): CommandConfig | undefined {
   const lower = name.toLowerCase()
-  // Direct lookup first
   const direct = CMDLET_ALLOWLIST[lower]
   if (direct) {
     return direct
   }
-  // Resolve alias to canonical and look up
   const canonical = resolveToCanonical(lower)
   if (canonical !== lower) {
     return CMDLET_ALLOWLIST[canonical]
@@ -1208,8 +1202,7 @@ export function isReadOnlyCommand(
 
   // SECURITY: Block compound commands that contain a cwd-changing cmdlet
   // (Set-Location/Push-Location/Pop-Location/New-PSDrive) alongside any other
-  // statement. This was previously scoped to cd+git only, but that overlooked
-  // the isReadOnlyCommand auto-allow path for cd+read compounds (finding #27):
+  // statement. The isReadOnlyCommand auto-allow path for cd+read compounds:
   //   Set-Location ~; Get-Content ./.ssh/id_rsa
   // Both cmdlets are in CMDLET_ALLOWLIST, so without this guard the compound
   // auto-allows. Path validation resolved ./.ssh/id_rsa against the STALE
@@ -1342,7 +1335,6 @@ export function isAllowlistedCommand(
     return false
   }
 
-  // If there's an additional callback, check it
   if (config.additionalCommandIsDangerousCallback?.(originalCommand, cmd)) {
     return false
   }
@@ -1373,9 +1365,7 @@ export function isAllowlistedCommand(
   // so `git log -n 5` passes.
   //
   // SECURITY: elementTypes undefined → fail-closed. The real parser always
-  // sets it (parser.ts:769/781/812), so undefined means an untrusted or
-  // malformed element. Previously skipped (fail-open) for test-helper
-  // convenience; test helpers now set elementTypes explicitly.
+  // sets it, so undefined means an untrusted or malformed element.
   // elementTypes[0] is the command name; args start at elementTypes[1].
   if (!cmd.elementTypes) {
     return false
@@ -1633,7 +1623,6 @@ function isGitSafe(args: string[]): boolean {
     if (DANGEROUS_GIT_GLOBAL_FLAGS.has(flagName)) {
       return false
     }
-    // Consume the next token if the flag takes a separate value
     if (!hasInlineValue && GIT_GLOBAL_FLAGS_WITH_VALUES.has(flagName)) {
       idx += 2
     } else {
@@ -1759,11 +1748,9 @@ function isDockerSafe(args: string[]): boolean {
   // SECURITY: blanket PowerShell `$` variable rejection. Same guard as
   // isGitSafe and isGhSafe. Parser differential: validator sees literal
   // '$env:X'; PowerShell expands at runtime. Runs BEFORE the fast-path
-  // return — the previous location (after fast-path) never fired for
-  // `docker ps`/`docker images`. The earlier comment claiming those take no
-  // --format was wrong: `docker ps --format $env:AWS_SECRET_ACCESS_KEY`
-  // auto-allowed, PowerShell expanded, docker errored with the secret in
-  // its output, model read it. Check ALL args, not flagArgs — args[0]
+  // return: `docker ps --format $env:AWS_SECRET_ACCESS_KEY` auto-allows
+  // there, PowerShell expands, docker errors with the secret in its output.
+  // Check ALL args, not flagArgs — args[0]
   // (subcommand slot) could also be `$env:X`. elementTypes whitelist isn't
   // applicable here: this function receives string[] (post-stringify), not
   // ParsedCommandElement; the isAllowlistedCommand caller applies the

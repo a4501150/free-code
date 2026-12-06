@@ -61,9 +61,6 @@ export function isMultiSelectEnumSchema(
   )
 }
 
-/**
- * Get values from a multi-select enum schema
- */
 export function getMultiSelectValues(schema: MultiSelectEnumSchema): string[] {
   if ('anyOf' in schema.items) {
     return schema.items.anyOf.map(item => item.const)
@@ -74,9 +71,6 @@ export function getMultiSelectValues(schema: MultiSelectEnumSchema): string[] {
   return []
 }
 
-/**
- * Get display labels from a multi-select enum schema
- */
 export function getMultiSelectLabels(schema: MultiSelectEnumSchema): string[] {
   if ('anyOf' in schema.items) {
     return schema.items.anyOf.map(item => item.title)
@@ -87,9 +81,6 @@ export function getMultiSelectLabels(schema: MultiSelectEnumSchema): string[] {
   return []
 }
 
-/**
- * Get label for a specific value in a multi-select enum
- */
 export function getMultiSelectLabel(
   schema: MultiSelectEnumSchema,
   value: string,
@@ -111,9 +102,6 @@ export function getEnumValues(schema: EnumSchema): string[] {
   return []
 }
 
-/**
- * Get enum display labels from EnumSchema
- */
 export function getEnumLabels(schema: EnumSchema): string[] {
   if ('oneOf' in schema) {
     return schema.oneOf.map(item => item.title)
@@ -124,9 +112,6 @@ export function getEnumLabels(schema: EnumSchema): string[] {
   return []
 }
 
-/**
- * Get label for a specific enum value
- */
 export function getEnumLabel(schema: EnumSchema, value: string): string {
   const index = getEnumValues(schema).indexOf(value)
   return index >= 0 ? (getEnumLabels(schema)[index] ?? value) : value
@@ -176,7 +161,6 @@ function getZodSchema(schema: PrimitiveSchemaDefinition): z.ZodTypeAny {
         })
         break
       default:
-        // No specific format validation
         break
     }
     return stringSchema

@@ -26,7 +26,6 @@ export const POLL_INTERVAL_MS = 1000
 // Grace period for terminal local_agent tasks in the coordinator panel
 export const PANEL_GRACE_MS = 30_000
 
-// Attachment type for task status updates
 export type TaskAttachment = {
   type: 'task_status'
   taskId: string
@@ -39,11 +38,6 @@ export type TaskAttachment = {
 
 type SetAppState = (updater: (prev: AppState) => AppState) => void
 
-/**
- * Update a task's state in AppState.
- * Helper function for task implementations.
- * Generic to allow type-safe updates for specific task types.
- */
 export function updateTaskState<T extends TaskState>(
   taskId: string,
   setAppState: SetAppState,
@@ -70,9 +64,6 @@ export function updateTaskState<T extends TaskState>(
   })
 }
 
-/**
- * Register a new task in AppState.
- */
 export function registerTask(task: TaskState, setAppState: SetAppState): void {
   let isReplacement = false
   setAppState(prev => {
@@ -138,9 +129,6 @@ export function evictTerminalTask(
   })
 }
 
-/**
- * Get all running tasks.
- */
 export function getRunningTasks(state: AppState): TaskState[] {
   const tasks = state.tasks ?? {}
   return Object.values(tasks).filter(task => task.status === 'running')
@@ -148,7 +136,6 @@ export function getRunningTasks(state: AppState): TaskState[] {
 
 /**
  * Generate attachments for tasks with new output or status changes.
- * Called by the framework to create push notifications.
  */
 export async function generateTaskAttachments(state: AppState): Promise<{
   attachments: TaskAttachment[]
@@ -243,9 +230,6 @@ export function applyTaskOffsetsAndEvictions(
   })
 }
 
-/**
- * Enqueue a task notification to the message queue.
- */
 function enqueueTaskNotification(attachment: TaskAttachment): void {
   const statusText = getStatusText(attachment.status)
 
@@ -265,9 +249,6 @@ function enqueueTaskNotification(attachment: TaskAttachment): void {
   enqueuePendingNotification({ value: message, mode: 'task-notification' })
 }
 
-/**
- * Get human-readable status text.
- */
 function getStatusText(status: TaskStatus): string {
   switch (status) {
     case 'completed':

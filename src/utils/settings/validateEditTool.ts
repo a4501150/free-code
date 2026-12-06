@@ -17,11 +17,9 @@ export function validateInputForSettingsFileEdit(
   const beforeValidation = validateSettingsFileContent(originalContent)
 
   if (!beforeValidation.isValid) {
-    // If the before version is invalid, allow the edit (don't block it)
     return null
   }
 
-  // If the before version is valid, ensure the after version is also valid
   const updatedContent = getUpdatedContent()
   const afterValidation = validateSettingsFileContent(updatedContent)
 

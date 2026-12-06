@@ -156,9 +156,6 @@ function ExplanationResult({
   )
 }
 
-/**
- * Content component - shows loading (via Suspense) or explanation when visible
- */
 export function PermissionExplainerContent({
   visible,
   promise,

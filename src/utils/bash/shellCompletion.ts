@@ -86,10 +86,8 @@ function parseInputContext(input: string, cursorOffset: number): InputContext {
     return { prefix: varMatch[0], completionType: 'variable' }
   }
 
-  // Parse with shell-quote
   const parseResult = tryParseShellCommand(beforeCursor)
   if (!parseResult.success) {
-    // Fallback to simple parsing
     const tokens = beforeCursor.split(/\s+/)
     const prefix = tokens[tokens.length - 1] || ''
     const isFirstToken = tokens.length === 1 && !beforeCursor.includes(' ')
@@ -99,7 +97,6 @@ function parseInputContext(input: string, cursorOffset: number): InputContext {
     return { prefix, completionType }
   }
 
-  // Extract current token
   const lastToken = findLastStringToken(parseResult.tokens)
   if (!lastToken) {
     // No string token found - check if after operator
@@ -117,7 +114,6 @@ function parseInputContext(input: string, cursorOffset: number): InputContext {
     return { prefix: '', completionType: 'file' }
   }
 
-  // Determine completion type from context
   const baseType = getCompletionTypeFromPrefix(lastToken.token)
 
   // If it's clearly a file or variable based on prefix, use that type
@@ -152,7 +148,6 @@ function getBashCompletionCommand(
     // Use 'while read' to prevent command injection from filenames containing newlines
     return `compgen -f ${quote([prefix])} 2>/dev/null | head -${MAX_SHELL_COMPLETIONS} | while IFS= read -r f; do [ -d "$f" ] && echo "$f/" || echo "$f "; done`
   } else {
-    // Command completion
     return `compgen -c ${quote([prefix])} 2>/dev/null`
   }
 }

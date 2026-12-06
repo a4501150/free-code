@@ -35,15 +35,8 @@ export type ParsedPluginIdentifier = {
   marketplace?: string
 }
 
-/**
- * Parse a plugin identifier string into name and marketplace components
- * @param plugin The plugin identifier (name or name@marketplace)
- * @returns Parsed plugin name and optional marketplace
- *
- * Note: Only the first '@' is used as separator. If the input contains multiple '@' symbols
- * (e.g., "plugin@market@place"), everything after the second '@' is ignored.
- * This is intentional as marketplace names should not contain '@'.
- */
+// Only the first '@' separates: for "plugin@market@place" everything after the
+// second '@' is ignored — intentional, marketplace names must not contain '@'.
 export function parsePluginIdentifier(plugin: string): ParsedPluginIdentifier {
   if (plugin.includes('@')) {
     const parts = plugin.split('@')
@@ -67,10 +60,7 @@ export function isOfficialMarketplaceName(
   )
 }
 
-/**
- * Map from plugin scope to editable setting source.
- * This is the inverse of SETTING_SOURCE_TO_SCOPE for editable scopes only.
- */
+// Inverse of SETTING_SOURCE_TO_SCOPE for editable scopes only.
 const SCOPE_TO_EDITABLE_SOURCE: Record<PluginScope, EditableSettingSource> = {
   user: 'userSettings',
   project: 'projectSettings',

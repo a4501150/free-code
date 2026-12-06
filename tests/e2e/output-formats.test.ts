@@ -218,7 +218,6 @@ describe('Output Formats', () => {
 
     expect(result.exitCode).toBe(0)
     expect(result.stdout).toContain('Plain text output here')
-    // Should NOT be JSON
     expect(result.stdout.trimStart().startsWith('{')).toBe(false)
     expect(result.stdout.trimStart().startsWith('[')).toBe(false)
   })

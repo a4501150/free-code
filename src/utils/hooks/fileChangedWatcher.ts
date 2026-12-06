@@ -60,7 +60,6 @@ function resolveWatchPaths(
     }
   }
 
-  // Combine static matcher paths with dynamic paths from hook output
   return [...new Set([...staticPaths, ...dynamicWatchPaths])]
 }
 

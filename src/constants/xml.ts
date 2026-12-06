@@ -17,8 +17,7 @@ export const TICK_TAG = 'tick'
 export const SYSTEM_REMINDER_TAG = 'system-reminder'
 
 // The single attachment envelope: every model-facing attachment row rides
-// <system-reminder>, with the attachment kind as the type attribute. This is
-// the type for rows that used to self-wrap in <task-notification>.
+// <system-reminder>, with the attachment kind as the type attribute.
 export const TASK_NOTIFICATION_REMINDER_TYPE = 'task_notification'
 
 export const TASK_NOTIFICATION_TAG = 'task-notification'

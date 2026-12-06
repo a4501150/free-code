@@ -87,10 +87,7 @@ function extractSnippet(
   query: string,
   contextChars: number,
 ): Snippet | null {
-  // Find exact query occurrence (case-insensitive).
-  // Note: Fuse does fuzzy matching, so this may miss some fuzzy matches.
-  // This is acceptable for now - in the future we could use Fuse's includeMatches
-  // option and work with the match indices directly.
+  // Exact lookup: Fuse does fuzzy matching, so this may miss fuzzy matches.
   const matchIndex = text.toLowerCase().indexOf(query.toLowerCase())
   if (matchIndex === -1) return null
 
@@ -667,7 +664,6 @@ export function LogSelector({
     },
   )
 
-  // Escape when agentic search option focused - clear and cancel
   useKeybinding(
     'confirm:no',
     () => {
@@ -717,8 +713,7 @@ export function LogSelector({
       }
 
       if (viewMode === 'rename') {
-        // Rename mode escape is now handled via keybinding
-        // This branch only handles non-escape input in rename mode (via TextInput)
+        // Rename escape goes through the keybinding above; TextInput owns other input
       } else if (viewMode === 'search') {
         if (input.toLowerCase() === 'n' && key.ctrl) {
           exitSearchMode()
@@ -952,7 +947,6 @@ export function LogSelector({
         <Text> </Text>
       </Box>
 
-      {/* Agentic search loading state */}
       {agenticSearchState.status === 'searching' && (
         <Box paddingLeft={1} flexShrink={0}>
           <Spinner />
@@ -960,7 +954,6 @@ export function LogSelector({
         </Box>
       )}
 
-      {/* Results header when agentic search completed with results */}
       {agenticSearchState.status === 'results' &&
         agenticSearchState.results.length > 0 && (
           <Box paddingLeft={1} marginBottom={1} flexShrink={0}>
@@ -970,7 +963,6 @@ export function LogSelector({
           </Box>
         )}
 
-      {/* Fallback message when agentic search found no results and deep search also has nothing */}
       {agenticSearchState.status === 'results' &&
         agenticSearchState.results.length === 0 &&
         filteredLogs.length === 0 && (
@@ -981,7 +973,6 @@ export function LogSelector({
           </Box>
         )}
 
-      {/* Error message when agentic search failed and deep search also has nothing */}
       {agenticSearchState.status === 'error' && filteredLogs.length === 0 && (
         <Box paddingLeft={1} marginBottom={1} flexShrink={0}>
           <Text dimColor italic>
@@ -990,7 +981,6 @@ export function LogSelector({
         </Box>
       )}
 
-      {/* Agentic search option - first item in list when searching */}
       {Boolean(searchQuery.trim()) &&
         onAgenticSearch &&
         agenticSearchState.status !== 'searching' &&

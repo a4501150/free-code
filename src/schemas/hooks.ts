@@ -127,8 +127,8 @@ function buildHookSchemas() {
     // DO NOT add .transform() here. This schema is used by parseSettingsFile,
     // and updateSettingsForSource round-trips the parsed result through
     // JSON.stringify — a transformed function value is silently dropped,
-    // deleting the user's prompt from freecode.json (gh-24920, CC-79). The
-    // transform (from #10594) wrapped the string in `(_msgs) => prompt`
+    // deleting the user's prompt from freecode.json. The transform wrapped
+    // the string in `(_msgs) => prompt`
     // for a programmatic-construction use case in ExitPlanModeTool that
     // has since been refactored into VerifyPlanExecutionTool, which no
     // longer constructs AgentHook objects at all.

@@ -44,11 +44,6 @@ export function getPlanModeExploreAgentCount(): number {
   return 3
 }
 
-/**
- * Check if plan mode interview phase is enabled.
- *
- * Config: planModeInterviewPhase in settings, default off.
- */
 export function isPlanModeInterviewPhaseEnabled(): boolean {
   return getInitialSettings()?.planModeInterviewPhase ?? false
 }

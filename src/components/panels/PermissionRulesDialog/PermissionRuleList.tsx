@@ -73,7 +73,6 @@ function RuleSourceText({ rule }: RuleSourceTextProps): React.ReactNode {
   )
 }
 
-// Helper function to get the appropriate label for rule behavior
 function getRuleBehaviorLabel(ruleBehavior: PermissionBehavior): string {
   switch (ruleBehavior) {
     case 'allow':
@@ -85,7 +84,6 @@ function getRuleBehaviorLabel(ruleBehavior: PermissionBehavior): string {
   }
 }
 
-// Component for showing tool details and managing the interactive deletion workflow
 function RuleDetails({
   rule,
   onDelete,
@@ -96,7 +94,6 @@ function RuleDetails({
   onCancel: () => void
 }): React.ReactNode {
   const exitState = useExitOnCtrlCDWithKeybindings()
-  // Use configurable keybinding for ESC to cancel
   useKeybinding('confirm:no', onCancel, { context: 'Confirmation' })
 
   const ruleDescription = (
@@ -158,7 +155,6 @@ type RulesTabContentProps = {
   onHeaderFocusChange?: (focused: boolean) => void
 }
 
-// Component for rendering rules tab content with full width support
 function RulesTabContent(props: RulesTabContentProps): React.ReactNode {
   const {
     options,
@@ -353,7 +349,6 @@ export function PermissionRuleList({
         })
       }
 
-      // Get all rule keys and sort them alphabetically based on rule's formatted value
       const sortedRuleKeys = Array.from(rulesByKey.keys()).sort((a, b) => {
         const ruleA = rulesByKey.get(a)
         const ruleB = rulesByKey.get(b)
@@ -369,13 +364,11 @@ export function PermissionRuleList({
         return 0
       })
 
-      // Build options from sorted keys, filtering by search query
       const lowerQuery = query.toLowerCase()
       for (const ruleKey of sortedRuleKeys) {
         const rule = rulesByKey.get(ruleKey)
         if (rule) {
           const ruleString = permissionRuleValueToString(rule.ruleValue)
-          // Filter by search query if provided
           if (query && !ruleString.toLowerCase().includes(lowerQuery)) {
             continue
           }
@@ -412,12 +405,11 @@ export function PermissionRuleList({
     },
   })
 
-  // Handle entering search mode
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (!isSearchModeActive) return
       if (isSearchMode) {
-        // Search editing + exit keys (was the hook's useInput shim).
+        // Search editing + exit keys.
         // Receives keydowns bubbling from the focused Tabs child.
         searchInputKeyDown(e)
         return
@@ -575,7 +567,6 @@ export function PermissionRuleList({
     let nextFocusKey: string | undefined
     if (currentIndex !== -1) {
       if (currentIndex < ruleKeys.length - 1) {
-        // Focus on the next rule
         nextFocusKey = ruleKeys[currentIndex + 1]
       } else if (currentIndex > 0) {
         // Focus on the previous rule (we're deleting the last one)

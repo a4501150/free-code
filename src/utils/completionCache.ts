@@ -85,9 +85,8 @@ export async function setupShellCompletion(theme: ThemeName): Promise<string> {
     return `${EOL}${color('warning', theme)(`Could not write ${shell.name} completion cache`)}${EOL}${chalk.dim(`Run manually: claude completion ${shell.shellFlag} > ${shell.cacheFile}`)}${EOL}`
   }
 
-  // Generate the completion script by writing directly to the cache file.
-  // Using --output avoids piping through stdout where process.exit() can
-  // truncate output before the pipe buffer drains.
+  // --output avoids piping through stdout where process.exit() can truncate
+  // output before the pipe buffer drains.
   const claudeBin = process.argv[1] || 'claude'
   const result = await execFileNoThrow(claudeBin, [
     'completion',

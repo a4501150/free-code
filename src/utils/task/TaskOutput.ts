@@ -343,8 +343,7 @@ export class TaskOutput {
       return content
     } catch (err) {
       // Surface the error instead of silently returning empty. An ENOENT here
-      // means the output file was deleted while the command was running
-      // (historically: cross-session startup cleanup in the same project dir).
+      // means the output file was deleted while the command was running.
       // Returning a diagnostic string keeps the tool_result non-empty, which
       // avoids reminder-only-at-tail confusion downstream and tells the model
       // (and us, via the transcript) what actually happened.
@@ -377,7 +376,6 @@ export class TaskOutput {
     return this.#totalBytes
   }
 
-  /** Total file size in bytes, set after getStdout() reads the file. */
   get outputFileSize(): number {
     return this.#outputFileSize
   }

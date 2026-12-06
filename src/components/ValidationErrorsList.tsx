@@ -61,9 +61,6 @@ function buildNestedTree(errors: ValidationError[]): TreeNode {
   return tree
 }
 
-/**
- * Groups and displays validation errors using treeify with deduplication
- */
 export function ValidationErrorsList({
   errors,
 }: {
@@ -135,7 +132,6 @@ export function ValidationErrorsList({
             <Box marginLeft={1}>
               <Text dimColor>{treeOutput}</Text>
             </Box>
-            {/* Display unique suggestion+docLink pairs */}
             {suggestionPairs.size > 0 && (
               <Box flexDirection="column" marginTop={1}>
                 {Array.from(suggestionPairs.values()).map((pair, index) => (

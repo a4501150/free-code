@@ -24,10 +24,7 @@ function isMcpServerFromProjectOrLocalSettings(
 }
 
 /**
- * Get dynamic headers for an MCP server using the headersHelper script
- * @param serverName The name of the MCP server
- * @param config The MCP server configuration
- * @returns Headers object or null if not configured or failed
+ * Get dynamic headers for an MCP server using the headersHelper script.
  */
 export async function getMcpHeadersFromHelper(
   serverName: string,
@@ -112,10 +109,7 @@ export async function getMcpHeadersFromHelper(
 }
 
 /**
- * Get combined headers for an MCP server (static + dynamic)
- * @param serverName The name of the MCP server
- * @param config The MCP server configuration
- * @returns Combined headers object
+ * Get combined headers for an MCP server (static + dynamic).
  */
 export async function getMcpServerHeaders(
   serverName: string,

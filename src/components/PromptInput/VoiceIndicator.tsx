@@ -7,11 +7,11 @@ type Props = {
   voiceState: 'idle' | 'recording' | 'processing'
 }
 
-// Processing shimmer colors: dim gray to lighter gray (matches ThinkingShimmerText)
+// Colors match ThinkingShimmerText.
 const PROCESSING_DIM = { r: 153, g: 153, b: 153 }
 const PROCESSING_BRIGHT = { r: 185, g: 185, b: 185 }
 
-const PULSE_PERIOD_S = 2 // 2 second period for all pulsing animations
+const PULSE_PERIOD_S = 2
 
 export function VoiceIndicator(props: Props): React.ReactNode {
   return <VoiceIndicatorImpl {...props} />

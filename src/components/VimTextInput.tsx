@@ -15,7 +15,6 @@ export default function VimTextInput(props: Props): React.ReactNode {
   const [theme] = useTheme()
   const isTerminalFocused = useTerminalFocus()
 
-  // Show hint when terminal regains focus and clipboard has an image
   useClipboardImageHint(isTerminalFocused, !!props.onImagePaste)
 
   const vimInputState = useVimInput({

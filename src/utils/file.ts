@@ -40,7 +40,7 @@ export async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-export const MAX_OUTPUT_SIZE = 0.25 * 1024 * 1024 // 0.25MB in bytes
+export const MAX_OUTPUT_SIZE = 0.25 * 1024 * 1024
 
 export function readFileSafe(filepath: string): string | null {
   try {
@@ -338,7 +338,7 @@ export function writeFileSyncAndFlush_DEPRECATED(
 
   const tempPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`
 
-  // Check if target file exists and get its permissions (single stat, reused in both atomic and fallback paths)
+  // Single stat, reused in both atomic and fallback paths
   let targetMode: number | undefined
   let targetExists = false
   try {

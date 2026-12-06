@@ -17,8 +17,6 @@ import {
 } from 'bun:test'
 setDefaultTimeout(120_000)
 
-// e2e tests launch the compiled CLI in tmux and drive it end-to-end —
-// they need far more than bun's 5s default. Matches plan-mode.test.ts.
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,8 +40,6 @@ describe('Provider Config E2E', () => {
   afterAll(() => {
     openaiServer.stop()
   })
-
-  // ─── OpenAI Chat Completions Provider ─────────────────────
 
   describe('OpenAI Chat Completions Provider', () => {
     let session: TmuxSession
@@ -134,8 +130,6 @@ describe('Provider Config E2E', () => {
     })
   })
 
-  // ─── Provider-Qualified Model Syntax ────────────────────────
-
   describe('Provider-Qualified Model Syntax', () => {
     let session: TmuxSession
 
@@ -169,7 +163,6 @@ describe('Provider Config E2E', () => {
       const screen = await session.waitForText('From OpenAI provider', 15_000)
       expect(screen).toContain('From OpenAI provider')
 
-      // Verify request went to OpenAI server
       const openaiRequests = openaiServer.getRequestLog()
       expect(openaiRequests.length).toBeGreaterThanOrEqual(1)
       expect(openaiRequests[0]!.body.model).toBe('shared-model')
@@ -207,14 +200,11 @@ describe('Provider Config E2E', () => {
       )
       expect(screen).toContain('From Anthropic provider')
 
-      // Verify request went to Anthropic server, not OpenAI
       const anthropicRequests = anthropicServer.getRequestLog()
       expect(anthropicRequests.length).toBeGreaterThanOrEqual(1)
       expect(openaiServer.getRequestLog().length).toBe(0)
     })
   })
-
-  // ─── Per-Provider Caching ──────────────────────────────────
 
   describe('Per-Provider Caching', () => {
     let session: TmuxSession
@@ -370,8 +360,6 @@ describe('Provider Config E2E', () => {
     })
   })
 
-  // ─── Default Model Config ────────────────────────────────────
-
   describe('Default Model Config', () => {
     let session: TmuxSession
 
@@ -408,7 +396,6 @@ describe('Provider Config E2E', () => {
       )
       expect(screen).toContain('From default model config')
 
-      // Verify the request went to the OpenAI server
       const openaiRequests = openaiServer.getRequestLog()
       expect(openaiRequests.length).toBeGreaterThanOrEqual(1)
       expect(openaiRequests[0]!.body.model).toBe('test-model')
@@ -440,13 +427,12 @@ describe('Provider Config E2E', () => {
     })
 
     test('--model flag overrides defaultModel', async () => {
-      // --model flag should override defaultModel from settings
       anthropicServer.reset([textResponse('From --model flag')])
       openaiServer.reset([{ kind: 'text', text: 'From defaultModel' }])
 
       session = await startSession({
         settings: {
-          defaultModel: 'test-openai:test-model', // should be overridden
+          defaultModel: 'test-openai:test-model',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -469,7 +455,6 @@ describe('Provider Config E2E', () => {
       const screen = await session.waitForText('From --model flag', 15_000)
       expect(screen).toContain('From --model flag')
 
-      // Verify request went to Anthropic (--model flag), not OpenAI (defaultModel)
       const anthropicRequests = anthropicServer.getRequestLog()
       expect(anthropicRequests.length).toBeGreaterThanOrEqual(1)
       expect(openaiServer.getRequestLog().length).toBe(0)

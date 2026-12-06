@@ -30,13 +30,11 @@ export async function getWorktreePaths(cwd: string): Promise<string[]> {
     return []
   }
 
-  // Parse porcelain output - lines starting with "worktree " contain paths
   const worktreePaths = stdout
     .split('\n')
     .filter(line => line.startsWith('worktree '))
     .map(line => line.slice('worktree '.length).normalize('NFC'))
 
-  // Sort worktrees: current worktree first, then alphabetically
   const currentWorktree = worktreePaths.find(
     path => cwd === path || cwd.startsWith(path + sep),
   )

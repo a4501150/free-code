@@ -1,17 +1,7 @@
-/**
- * Pure utilities for Bedrock cross-region inference profiles and foundation-
- * model ARNs. Extracted from `bedrock.ts` so `providerRegistry.ts` can import
- * them without pulling in the heavier AWS SDK client-creation and auth paths
- * (which form a runtime cycle with providerRegistry → auth).
- *
- * Nothing in here imports auth.ts or the AWS SDK; the functions are string
- * manipulation only.
- */
+// Kept free of auth.ts / AWS SDK imports so providerRegistry.ts can use these
+// without a providerRegistry → auth → providerRegistry runtime cycle.
 
-/**
- * Cross-region inference profile prefixes for Bedrock.
- * These prefixes allow routing requests to models in specific regions.
- */
+/** Cross-region inference profile prefixes for Bedrock. */
 export const BEDROCK_REGION_PREFIXES = ['us', 'eu', 'apac', 'global'] as const
 
 export type BedrockRegionPrefix = (typeof BEDROCK_REGION_PREFIXES)[number]
@@ -42,21 +32,10 @@ export function extractModelIdFromArn(modelId: string): string {
   return modelId.substring(lastSlashIndex + 1)
 }
 
-/**
- * Extract the region prefix from a Bedrock cross-region inference model ID.
- * Handles both plain model IDs and full ARN format.
- * For example:
- * - "eu.anthropic.claude-sonnet-4-5-20250929-v1:0" → "eu"
- * - "us.anthropic.claude-3-7-sonnet-20250219-v1:0" → "us"
- * - "arn:aws:bedrock:ap-northeast-2:123:inference-profile/global.anthropic.claude-opus-4-6-v1" → "global"
- * - "anthropic.claude-3-5-sonnet-20241022-v2:0" → undefined (foundation model)
- * - "claude-sonnet-4-5-20250929" → undefined (first-party format)
- */
+/** Extract the region prefix from a Bedrock cross-region inference model ID (plain ID or ARN). */
 export function getBedrockRegionPrefix(
   modelId: string,
 ): BedrockRegionPrefix | undefined {
-  // Extract the inference profile ID from ARN format if present
-  // ARN format: arn:aws:bedrock:<region>:<account>:inference-profile/<profile-id>
   const effectiveModelId = extractModelIdFromArn(modelId)
 
   for (const prefix of BEDROCK_REGION_PREFIXES) {
@@ -68,31 +47,21 @@ export function getBedrockRegionPrefix(
 }
 
 /**
- * Apply a region prefix to a Bedrock model ID.
- * If the model already has a different region prefix, it will be replaced.
- * If the model is a foundation model (anthropic.*), the prefix will be added.
- * If the model is not a Bedrock model, it will be returned as-is.
- *
- * For example:
- * - applyBedrockRegionPrefix("us.anthropic.claude-sonnet-4-5-v1:0", "eu") → "eu.anthropic.claude-sonnet-4-5-v1:0"
- * - applyBedrockRegionPrefix("anthropic.claude-sonnet-4-5-v1:0", "eu") → "eu.anthropic.claude-sonnet-4-5-v1:0"
- * - applyBedrockRegionPrefix("claude-sonnet-4-5-20250929", "eu") → "claude-sonnet-4-5-20250929" (not a Bedrock model)
+ * Apply a region prefix to a Bedrock model ID, replacing any existing prefix.
+ * Non-Bedrock-format model IDs are returned unchanged.
  */
 export function applyBedrockRegionPrefix(
   modelId: string,
   prefix: BedrockRegionPrefix,
 ): string {
-  // Check if it already has a region prefix and replace it
   const existingPrefix = getBedrockRegionPrefix(modelId)
   if (existingPrefix) {
     return modelId.replace(`${existingPrefix}.`, `${prefix}.`)
   }
 
-  // Check if it's a foundation model (anthropic.*) and add the prefix
   if (isFoundationModel(modelId)) {
     return `${prefix}.${modelId}`
   }
 
-  // Not a Bedrock model format, return as-is
   return modelId
 }

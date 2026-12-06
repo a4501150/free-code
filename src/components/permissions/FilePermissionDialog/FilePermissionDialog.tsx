@@ -107,7 +107,6 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
     operationType,
   })
 
-  // Use file dialog results for options
   const {
     options,
     acceptFeedback,
@@ -119,7 +118,6 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
     noInputMode,
   } = fileDialogResult
 
-  // Parse input using the provided parser
   const parsedInput = parseInput(toolUseConfirm.input)
 
   // Set up IDE diff support if enabled. Memoized: getConfig may do disk I/O
@@ -134,7 +132,6 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
     [ideDiffSupport, toolUseConfirm.input],
   )
 
-  // Create diff params based on whether IDE diff is available
   const diffParams = ideDiffConfig
     ? {
         onChange: (
@@ -217,13 +214,11 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
             onChange={value => {
               const selected = options.find(opt => opt.value === value)
               if (selected) {
-                // For reject option
                 if (selected.option.type === 'reject') {
                   const trimmedFeedback = rejectFeedback.trim()
                   onChange(selected.option, trimmedFeedback || undefined)
                   return
                 }
-                // For accept-once option, pass accept feedback if present
                 if (selected.option.type === 'accept-once') {
                   const trimmedFeedback = acceptFeedback.trim()
                   onChange(selected.option, trimmedFeedback || undefined)
