@@ -891,34 +891,49 @@ function ElicitationFormDialog({
     return true
   }
 
-  // Scroll windowing: compute visible field range
-  // Overhead: ~9 lines (dialog chrome, buttons, footer).
-  // Each field: ~3 lines (label + description + validation spacer).
-  // NOTE(v2): Multi-select accordion expands to N+3 lines when open.
-  // For now we assume 3 lines per field; an expanded accordion may
-  // temporarily push content off-screen (terminal scrollback handles it).
-  // To generalize: track per-field height (3 for collapsed, N+3 for
-  // expanded multi-select) and compute a pixel-budget window instead
-  // of a simple item-count window.
-  const LINES_PER_FIELD = 3
+  // Scroll windowing: pixel-budget the visible field range. A field costs
+  // label + error-spacer lines, +1 when it has a description, +1 per option
+  // row while its enum accordion is expanded. DIALOG_OVERHEAD covers dialog
+  // chrome, buttons and footer.
   const DIALOG_OVERHEAD = 14
-  const maxVisibleFields = Math.max(
-    2,
-    Math.floor((rows - DIALOG_OVERHEAD) / LINES_PER_FIELD),
+  const fieldBudget = Math.max(1, rows - DIALOG_OVERHEAD)
+
+  const fieldHeights = useMemo(
+    () =>
+      schemaFields.map(field => {
+        let h = field.schema.description ? 3 : 2
+        if (expandedAccordion === field.name) {
+          h += isMultiSelectEnumSchema(field.schema)
+            ? getMultiSelectValues(field.schema).length
+            : isEnumSchema(field.schema)
+              ? getEnumValues(field.schema).length
+              : 0
+        }
+        return h
+      }),
+    [schemaFields, expandedAccordion],
   )
 
   const scrollWindow = useMemo(() => {
     const total = schemaFields.length
-    if (total <= maxVisibleFields) {
-      return { start: 0, end: total }
-    }
+    if (total === 0) return { start: 0, end: 0 }
     // When buttons are focused (currentFieldIndex undefined), pin to end
     const focusIdx = currentFieldIndex ?? total - 1
-    let start = Math.max(0, focusIdx - Math.floor(maxVisibleFields / 2))
-    const end = Math.min(start + maxVisibleFields, total)
-    start = Math.max(0, end - maxVisibleFields)
+    let start = focusIdx
+    let end = focusIdx + 1
+    let used = fieldHeights[focusIdx]!
+    // Grow around the focused field, above first, while the budget allows;
+    // a field taller than the whole budget still renders alone.
+    while (start > 0 && used + fieldHeights[start - 1]! <= fieldBudget) {
+      start--
+      used += fieldHeights[start]!
+    }
+    while (end < total && used + fieldHeights[end]! <= fieldBudget) {
+      used += fieldHeights[end]!
+      end++
+    }
     return { start, end }
-  }, [schemaFields.length, maxVisibleFields, currentFieldIndex])
+  }, [schemaFields, fieldHeights, currentFieldIndex, fieldBudget])
 
   const hasFieldsAbove = scrollWindow.start > 0
   const hasFieldsBelow = scrollWindow.end < schemaFields.length

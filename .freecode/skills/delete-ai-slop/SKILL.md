@@ -29,7 +29,7 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
 ## Procedure
 
 1. Inventory scope. Comments: tracked comment-bearing source files in the
-repo's own source dirs (plus the scope the user passes) — derive the file
+   repo's own source dirs (plus the scope the user passes) — derive the file
    types and dirs from the repo layout rather than hardcoding extensions.
    Exclude generated files: headers matching `DO NOT EDIT` or `@generated`,
    and git-ignored bundles.
