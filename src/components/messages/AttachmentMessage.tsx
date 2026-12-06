@@ -262,11 +262,9 @@ function AttachmentMessageContent({
       // so we don't render anything here to avoid duplicate messages.
       return null
     case 'async_hook_response': {
-      // SessionStart hook completions are only shown in verbose mode
       if (attachment.hookEvent === 'SessionStart' && !verbose) {
         return null
       }
-      // Generally hide async hook completion messages unless in verbose mode
       if (!verbose && !isTranscriptMode) {
         return null
       }
@@ -284,7 +282,6 @@ function AttachmentMessageContent({
       ) {
         return null
       }
-      // Show stderr to the user so they can understand why the hook blocked
       const stderr = attachment.blockingError.blockingError.trim()
       return (
         <>

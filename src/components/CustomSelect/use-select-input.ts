@@ -32,11 +32,6 @@ export type UseSelectProps<T> = {
 
   options: OptionWithDescription<T>[]
 
-  /**
-   * Whether this is a multi-select component.
-   *
-   * @default false
-   */
   isMultiSelect?: boolean
 
   /**

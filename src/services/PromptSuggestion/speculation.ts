@@ -424,7 +424,6 @@ export async function startSpeculation(
         const isWriteTool = WRITE_TOOLS.has(tool.name)
         const isSafeReadOnlyTool = SAFE_READ_ONLY_TOOLS.has(tool.name)
 
-        // Check permission mode BEFORE allowing file edits
         if (isWriteTool) {
           const appState = context.toolUseContext.getAppState()
           const { mode, isBypassPermissionsModeAvailable } =
@@ -456,7 +455,6 @@ export async function startSpeculation(
           }
         }
 
-        // Handle file path rewriting for overlay isolation
         if (isWriteTool || isSafeReadOnlyTool) {
           const pathKey =
             'notebook_path' in input
@@ -501,11 +499,9 @@ export async function startSpeculation(
               }
               input = { ...input, [pathKey]: join(overlayPath, rel) }
             } else {
-              // Read: redirect to overlay if file was previously written
               if (writtenPathsRef.current.has(rel)) {
                 input = { ...input, [pathKey]: join(overlayPath, rel) }
               }
-              // Otherwise read from main (no rewrite)
             }
 
             logForDebugging(
@@ -535,7 +531,6 @@ export async function startSpeculation(
           // Write tools with undefined path → fall through to default deny
         }
 
-        // Stop at non-read-only bash commands
         if (tool.name === 'Bash') {
           const command =
             'command' in input && typeof input.command === 'string'
@@ -560,7 +555,6 @@ export async function startSpeculation(
               'speculation_bash_boundary',
             )
           }
-          // Read-only bash command — allow during speculation
           return {
             behavior: 'allow' as const,
             updatedInput: input,
@@ -571,7 +565,6 @@ export async function startSpeculation(
           }
         }
 
-        // Deny all other tools by default
         logForDebugging(`[Speculation] Stopping at denied tool: ${tool.name}`)
         const detail = String(
           ('url' in input && input.url) ||
@@ -884,7 +877,6 @@ export async function handleSpeculationAccept(
       `[Speculation] ${result?.boundary?.type ?? 'incomplete'}, injected ${cleanMessages.length} messages`,
     )
 
-    // Promote pipelined suggestion if speculation completed fully
     if (isComplete && speculationState.pipelinedSuggestion) {
       const { text, promptId, generationRequestId } =
         speculationState.pipelinedSuggestion

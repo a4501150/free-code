@@ -36,7 +36,6 @@ export function WorkspaceTab({
   useEffect(() => {
     onHeaderFocusChange?.(headerFocused)
   }, [headerFocused, onHeaderFocusChange])
-  // Get only additional workspace directories (not the current working directory)
   const additionalDirectories = React.useMemo((): DirectoryItem[] => {
     return Array.from(
       toolPermissionContext.additionalWorkingDirectories.keys(),
@@ -85,7 +84,6 @@ export function WorkspaceTab({
 
   return (
     <Box flexDirection="column" marginBottom={1}>
-      {/* Current working directory section */}
       <Box flexDirection="row" marginTop={1} marginLeft={2} gap={1}>
         <Text>{`-  ${getOriginalCwd()}`}</Text>
         <Text dimColor>(Original working directory)</Text>

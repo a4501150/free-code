@@ -260,7 +260,6 @@ function pathInOriginalCwd(path: string): boolean {
 
 /**
  * Parses raw content to extract both content and glob patterns from frontmatter
- * @param rawContent Raw file content with frontmatter
  * @returns Object with content and globs (undefined if no paths or match-all pattern)
  */
 function parseFrontmatterPaths(rawContent: string): {
@@ -668,13 +667,7 @@ export async function processMemoryFile(
 
 /**
  * Processes all .md files in the .freecode/rules/ directory and its subdirectories
- * @param rulesDir The path to the rules directory
- * @param type Type of memory file (User, Project, Local)
- * @param processedPaths Set of already processed file paths
- * @param includeExternal Whether to include external files
  * @param conditionalRule If true, only include files with frontmatter paths; if false, only include files without frontmatter paths
- * @param visitedDirs Set of already visited directory real paths (for cycle detection)
- * @returns Array of MemoryFileInfo objects
  */
 export async function processMdRules({
   rulesDir,
@@ -1142,10 +1135,6 @@ export const getClaudeMdEntries = (
 /**
  * Gets user conditional rules that match the target path.
  * This is the first phase of nested memory loading.
- *
- * @param targetPath The target file path to match against glob patterns
- * @param processedPaths Set of already processed file paths (will be mutated)
- * @returns Array of MemoryFileInfo objects for matching conditional rules
  */
 export async function getUserConditionalRules(
   targetPath: string,
@@ -1173,11 +1162,6 @@ export async function getUserConditionalRules(
 /**
  * Gets memory files for a single nested directory (between CWD and target).
  * Loads CLAUDE.md, unconditional rules, and conditional rules for that directory.
- *
- * @param dir The directory to process
- * @param targetPath The target file path (for conditional rule matching)
- * @param processedPaths Set of already processed file paths (will be mutated)
- * @returns Array of MemoryFileInfo objects
  */
 export async function getMemoryFilesForNestedDirectory(
   dir: string,
@@ -1256,11 +1240,6 @@ export async function getMemoryFilesForNestedDirectory(
 /**
  * Gets conditional rules for a CWD-level directory (from root up to CWD).
  * Only processes conditional rules since unconditional rules are already loaded eagerly.
- *
- * @param dir The directory to process
- * @param targetPath The target file path (for conditional rule matching)
- * @param processedPaths Set of already processed file paths (will be mutated)
- * @returns Array of MemoryFileInfo objects
  */
 export async function getConditionalRulesForCwdLevelDirectory(
   dir: string,
@@ -1285,12 +1264,6 @@ export async function getConditionalRulesForCwdLevelDirectory(
 /**
  * Processes all .md files in the .freecode/rules/ directory and its subdirectories,
  * filtering to only include files with frontmatter paths that match the target path
- * @param targetPath The file path to match against frontmatter glob patterns
- * @param rulesDir The path to the rules directory
- * @param type Type of memory file (User, Project, Local)
- * @param processedPaths Set of already processed file paths
- * @param includeExternal Whether to include external files
- * @returns Array of MemoryFileInfo objects that match the target path
  */
 export async function processConditionedMdRules(
   targetPath: string,

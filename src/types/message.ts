@@ -365,9 +365,6 @@ export type RequestStartEvent = {
   type: 'stream_request_start'
 }
 
-//
-// This is the REPL's canonical in-memory message representation — everything
-
 export type Message =
   | UserMessage
   | AssistantMessage

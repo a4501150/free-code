@@ -7,8 +7,6 @@ const DEFAULT_MAX_LISTENERS = 50
  * This prevents MaxListenersExceededWarning when multiple listeners
  * are attached to the abort signal.
  *
- * @param maxListeners - Maximum number of listeners (default: 50)
- * @returns AbortController with configured listener limit
  */
 export function createAbortController(
   maxListeners: number = DEFAULT_MAX_LISTENERS,
@@ -57,10 +55,6 @@ function removeAbortHandler(
  * If the child is dropped without being aborted, it can still be GC'd.
  * When the child IS aborted, the parent listener is removed to prevent
  * accumulation of dead handlers.
- *
- * @param parent - The parent AbortController
- * @param maxListeners - Maximum number of listeners (default: 50)
- * @returns Child AbortController
  */
 export function createChildAbortController(
   parent: AbortController,

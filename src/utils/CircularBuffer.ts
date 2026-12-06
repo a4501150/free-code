@@ -11,10 +11,6 @@ export class CircularBuffer<T> {
     this.buffer = new Array(capacity)
   }
 
-  /**
-   * Add an item to the buffer. If the buffer is full,
-   * the oldest item will be evicted.
-   */
   add(item: T): void {
     this.buffer[this.head] = item
     this.head = (this.head + 1) % this.capacity

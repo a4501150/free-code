@@ -98,9 +98,6 @@ export type HeredocExtractionResult = {
  * This allows shell-quote to parse the command without mangling heredoc syntax.
  * After parsing, use `restoreHeredocs` to replace placeholders with original content.
  *
- * @param command - The shell command string potentially containing heredocs
- * @returns Object containing the processed command and a map of placeholders to heredoc info
- *
  * @example
  * ```ts
  * const result = extractHeredocs(`cat <<EOF
@@ -701,13 +698,6 @@ function restoreHeredocsInString(
   return result
 }
 
-/**
- * Restores heredoc placeholders in an array of strings.
- *
- * @param parts - Array of strings that may contain heredoc placeholders
- * @param heredocs - The map of placeholders from `extractHeredocs`
- * @returns New array with placeholders replaced by original heredoc content
- */
 export function restoreHeredocs(
   parts: string[],
   heredocs: Map<string, HeredocInfo>,
@@ -720,11 +710,6 @@ export function restoreHeredocs(
 }
 
 /**
- * Checks if a command contains heredoc syntax.
- *
  * This is a quick check that doesn't validate the heredoc is well-formed,
  * just that the pattern exists.
- *
- * @param command - The shell command string
- * @returns true if the command appears to contain heredoc syntax
  */

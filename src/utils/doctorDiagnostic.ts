@@ -201,7 +201,6 @@ async function detectMultipleInstallations(): Promise<
         const realPath = await realpath(globalBinPath)
 
         // If the symlink points to a Caskroom directory, it's a Homebrew cask
-        // Only skip it if it's the same Homebrew installation we're currently running from
         if (realPath.includes('/Caskroom/')) {
           isCurrentHomebrewInstallation = false
         }

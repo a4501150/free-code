@@ -477,9 +477,6 @@ export const FileReadTool = buildTool({
       fileReadingLimits?.maxSizeBytes ?? defaults.maxSizeBytes
     const maxTokens = fileReadingLimits?.maxTokens ?? defaults.maxTokens
 
-    // Telemetry: track when callers override default read limits.
-    // Only fires on override (low volume) — event count = override frequency.
-
     const ext = path.extname(file_path).toLowerCase().slice(1)
     // Use expandPath for consistent path normalization with FileEditTool/FileWriteTool
     // (especially handles whitespace trimming and Windows path separators)

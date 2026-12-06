@@ -160,8 +160,6 @@ export function* normalizeMessage(message: Message): Generator<SDKMessage> {
         message.data.type === 'bash_progress' ||
         message.data.type === 'powershell_progress'
       ) {
-        // Filter bash progress to send only one per minute
-        // Only emit for container mode for now
         if (!process.env.CLAUDE_CODE_CONTAINER_ID) {
           break
         }
@@ -172,9 +170,7 @@ export function* normalizeMessage(message: Message): Generator<SDKMessage> {
         const lastSent = toolProgressLastSentTime.get(trackingKey) || 0
         const timeSinceLastSent = now - lastSent
 
-        // Send if at least 30 seconds have passed since last update
         if (timeSinceLastSent >= TOOL_PROGRESS_THROTTLE_MS) {
-          // Remove oldest entry if we're at capacity (LRU eviction)
           if (
             toolProgressLastSentTime.size >= MAX_TOOL_PROGRESS_TRACKING_ENTRIES
           ) {
@@ -415,7 +411,6 @@ export function extractReadFilesFromMessages(
     if (message.type === 'user' && Array.isArray(message.message.content)) {
       for (const content of message.message.content) {
         if (content.type === 'tool_result' && content.tool_use_id) {
-          // Handle Read tool results
           const readToolData = fileReadToolUseIds.get(content.tool_use_id)
           const readFilePath = readToolData?.filePath
           if (
@@ -426,7 +421,6 @@ export function extractReadFilesFromMessages(
             // overwrite the real entry with stub text.
             !content.content.startsWith(FILE_UNCHANGED_STUB)
           ) {
-            // Remove system-reminder blocks from the content
             const processedContent = content.content.replace(
               /<system-reminder>[\s\S]*?<\/system-reminder>/g,
               '',
@@ -479,7 +473,6 @@ export function extractReadFilesFromMessages(
             }
           }
 
-          // Handle Write tool results - use content from the tool input
           const writeToolData = fileWriteToolUseIds.get(content.tool_use_id)
           if (writeToolData && message.timestamp) {
             const timestamp = new Date(message.timestamp).getTime()

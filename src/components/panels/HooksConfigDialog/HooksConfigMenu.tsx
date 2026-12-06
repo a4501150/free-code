@@ -93,13 +93,11 @@ export function HooksConfigMenu({
     onExit('Hooks dialog dismissed', { display: 'system' })
   }, [onExit])
 
-  // Escape handling for select-event mode - exit the menu
   useKeybinding('confirm:no', handleExit, {
     context: 'Confirmation',
     isActive: mode === 'select-event',
   })
 
-  // Escape handling for select-matcher mode - go to select-event
   useKeybinding(
     'confirm:no',
     () => {
@@ -111,7 +109,6 @@ export function HooksConfigMenu({
     },
   )
 
-  // Escape handling for select-hook mode - go to select-matcher or select-event
   useKeybinding(
     'confirm:no',
     () => {
@@ -131,7 +128,6 @@ export function HooksConfigMenu({
     },
   )
 
-  // Escape handling for view-hook mode - go to select-hook
   useKeybinding(
     'confirm:no',
     () => {
@@ -169,7 +165,6 @@ export function HooksConfigMenu({
     return { hooksByEvent: byEvent, totalHooksCount: total }
   }, [hooksByEventAndMatcher])
 
-  // If hooks are disabled, show an informational screen.
   // The menu is read-only, so we don't offer a re-enable button —
   // users can edit freecode.json or ask Claude instead.
   if (hooksDisabled) {
@@ -256,7 +251,6 @@ export function HooksConfigMenu({
             })
           }}
           onCancel={() => {
-            // Go back to matcher selection or event selection
             if (
               getMatcherMetadata(modeState.event, combinedToolNames) !==
               undefined

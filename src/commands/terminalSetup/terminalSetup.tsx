@@ -28,7 +28,6 @@ import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 
 const EOL = '\n'
 
-// Terminals that natively support CSI u / Kitty keyboard protocol
 const NATIVE_CSIU_TERMINALS: Record<string, string> = {
   ghostty: 'Ghostty',
   kitty: 'Kitty',

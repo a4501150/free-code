@@ -95,7 +95,6 @@ export function UserToolSuccessMessage({
       },
     ) ?? null
 
-  // Don't render anything if the tool result message is null
   if (renderedMessage === null) {
     return null
   }

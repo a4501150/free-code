@@ -23,9 +23,6 @@ export type SelectMultiProps<T> = {
    * When omitted, Enter submits directly and Space toggles selection.
    */
   readonly submitButtonText?: string
-  /**
-   * Callback when user submits. Receives the currently selected values.
-   */
   readonly onSubmit?: (values: T[]) => void
   /**
    * When true, hides the numeric indexes next to each option.
@@ -41,9 +38,6 @@ export type SelectMultiProps<T> = {
    * If provided, navigation will not wrap to the last item.
    */
   readonly onUpFromFirstItem?: () => void
-  /**
-   * Focus the last option initially instead of the first.
-   */
   readonly initialFocusLast?: boolean
   /**
    * Callback to open external editor for editing input option values.

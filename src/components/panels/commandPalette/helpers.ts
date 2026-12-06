@@ -110,8 +110,6 @@ export function applyDirectorySuggestion(
   const suffix = isDirectory ? '/' : ' '
   const before = input.slice(0, tokenStartPos)
   const after = input.slice(tokenStartPos + tokenLength)
-  // Always add @ prefix - if token already has it, we're replacing
-  // the whole token (including @) with @suggestion.id
   const replacement = '@' + suggestionId + suffix
   const newInput = before + replacement + after
 

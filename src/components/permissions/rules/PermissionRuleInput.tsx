@@ -34,7 +34,6 @@ export function PermissionRuleInput({
   const [cursorOffset, setCursorOffset] = useState(0)
   const exitState = useExitOnCtrlCDWithKeybindings()
 
-  // Use configurable keybinding for ESC to cancel
   // Use Settings context so 'n' key doesn't cancel (allows typing 'n' in input)
   useKeybinding('confirm:no', onCancel, { context: 'Settings' })
 

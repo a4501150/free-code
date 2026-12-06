@@ -1154,10 +1154,6 @@ export function hasSyncSecurityConcerns(command: string): boolean {
 
 /**
  * Checks if a PowerShell command is read-only based on the cmdlet allowlist.
- *
- * @param command - The original PowerShell command string
- * @param parsed - The AST-parsed representation of the command
- * @returns true if the command is read-only, false otherwise
  */
 export function isReadOnlyCommand(
   command: string,
@@ -1168,12 +1164,10 @@ export function isReadOnlyCommand(
     return false
   }
 
-  // If no parsed AST available, conservatively return false
   if (!parsed) {
     return false
   }
 
-  // If parsing failed, reject
   if (!parsed.valid) {
     return false
   }
@@ -1694,7 +1688,6 @@ function isGhSafe(args: string[]): boolean {
     return true
   }
 
-  // Try two-word subcommand first (e.g. 'pr view')
   let config: ExternalCommandConfig | undefined
   let subcommandTokens = 0
 
@@ -1704,7 +1697,6 @@ function isGhSafe(args: string[]): boolean {
     subcommandTokens = 2
   }
 
-  // Try single-word subcommand (e.g. 'gh version')
   if (!config && args.length >= 1) {
     const oneWordKey = `gh ${args[0]?.toLowerCase()}`
     config = GH_READ_ONLY_COMMANDS[oneWordKey]

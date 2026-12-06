@@ -71,7 +71,7 @@ function normalizeAndTruncateToWidth(text: string, maxWidth: number): string {
 const PARENT_PREFIX_WIDTH = 2 // '▼ ' or '▶ '
 const CHILD_PREFIX_WIDTH = 4 // '  ▸ '
 
-const SNIPPET_CONTEXT_CHARS = 50 // Characters to show before/after match
+const SNIPPET_CONTEXT_CHARS = 50
 
 type Snippet = { before: string; match: string; after: string }
 
@@ -1004,7 +1004,6 @@ export function LogSelector({
           </Box>
         )}
 
-      {/* Hide session list when agentic search is in progress */}
       {agenticSearchState.status === 'searching' ? null : isEmpty ? (
         <Box paddingLeft={2} flexDirection="column" flexShrink={0}>
           <Text>

@@ -19,7 +19,6 @@ type ParsedUpdate = {
 function parseUpdates(text: string): ParsedUpdate[] {
   const updates: ParsedUpdate[] = []
 
-  // Match <mcp-resource-update server="..." uri="...">
   const resourceRegex =
     /<mcp-resource-update\s+server="([^"]+)"\s+uri="([^"]+)"[^>]*>(?:[\s\S]*?<reason>([^<]+)<\/reason>)?/g
   let match
@@ -32,7 +31,6 @@ function parseUpdates(text: string): ParsedUpdate[] {
     })
   }
 
-  // Match <mcp-polling-update type="tool" server="..." tool="...">
   const pollingRegex =
     /<mcp-polling-update\s+type="([^"]+)"\s+server="([^"]+)"\s+tool="([^"]+)"[^>]*>(?:[\s\S]*?<reason>([^<]+)<\/reason>)?/g
   while ((match = pollingRegex.exec(text)) !== null) {
@@ -48,13 +46,11 @@ function parseUpdates(text: string): ParsedUpdate[] {
 }
 
 function formatUri(uri: string): string {
-  // For file:// URIs, show just the filename
   if (uri.startsWith('file://')) {
     const path = uri.slice(7)
     const parts = path.split('/')
     return parts[parts.length - 1] || path
   }
-  // For other URIs, show the whole thing but truncated
   if (uri.length > 40) {
     return uri.slice(0, 39) + '\u2026'
   }

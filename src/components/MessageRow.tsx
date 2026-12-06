@@ -198,10 +198,7 @@ function MessageRowImpl({
   )
 }
 
-/**
- * Checks if a message is "streaming" - i.e., its content may still be changing.
- * Exported for testing.
- */
+/** A message is "streaming" if its content may still be changing. */
 export function isMessageStreaming(
   msg: RenderableMessage,
   streamingToolUseIDs: Set<string>,
@@ -247,8 +244,6 @@ export function allToolsResolved(
 /**
  * Conservative memo comparator that only bails out when we're CERTAIN
  * the message won't change. Fails safe by re-rendering when uncertain.
- *
- * Exported for testing.
  */
 export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
   if (prev.message !== next.message) return false

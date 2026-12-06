@@ -66,8 +66,6 @@ export function getNoProxy(env: EnvLike = process.env): string | undefined {
  * - Wildcard "*" to bypass all
  * - Port-specific matches (e.g., "example.com:8080")
  * - IP addresses (e.g., "127.0.0.1")
- * @param urlString URL to check
- * @param noProxy NO_PROXY value (defaults to getNoProxy() for production use)
  */
 export function shouldBypassProxy(
   urlString: string,

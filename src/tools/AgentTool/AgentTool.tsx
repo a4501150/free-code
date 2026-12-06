@@ -839,8 +839,6 @@ export const AgentTool = buildTool({
                 toolUseContext.setToolJSX(backgroundHintToolJSX())
               }
 
-              // Race between next message and background signal
-              // If background tasks are disabled, just await the next message directly
               const nextMessagePromise = agentIterator.next()
               const raceResult = backgroundPromise
                 ? await Promise.race([

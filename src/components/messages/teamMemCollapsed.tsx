@@ -14,9 +14,6 @@ export function checkHasTeamMemOps(message: CollapsedReadSearchGroup): boolean {
   )
 }
 
-/**
- * Renders team memory count parts for the collapsed read/search UI.
- */
 export function TeamMemCountParts({
   message,
   isActiveGroup,

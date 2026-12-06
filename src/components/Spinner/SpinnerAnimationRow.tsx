@@ -308,9 +308,6 @@ export function SpinnerAnimationRow({
     !showTokens &&
     true
 
-  // === Thinking shimmer color (formerly ThinkingShimmerText's own timer) ===
-  // Same sine-wave opacity, but derived from our shared `time` instead of a
-  // second useAnimationFrame(50) subscription.
   const thinkingElapsedSec = (time - THINKING_DELAY_MS) / 1000
   const thinkingOpacity =
     time < THINKING_DELAY_MS

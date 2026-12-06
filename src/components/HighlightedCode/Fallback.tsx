@@ -15,7 +15,7 @@ type Props = {
 
 // Module-level highlight cache — hl.highlight() is the hot cost on virtual-
 // scroll remounts. useMemo doesn't survive unmount→remount. Keyed by hash
-// of code+language to avoid retaining full source strings (#24180 RSS fix).
+// of code+language to avoid retaining full source strings.
 const HL_CACHE_MAX = 500
 const hlCache = new Map<string, string>()
 function cachedHighlight(

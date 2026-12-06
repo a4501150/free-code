@@ -88,10 +88,6 @@ export function assertInstallableScope(
   }
 }
 
-/**
- * Type guard to check if a scope is an installable scope.
- * Use this for type narrowing in conditional blocks.
- */
 export function isInstallableScope(
   scope: PluginScope,
 ): scope is InstallableScope {
@@ -126,9 +122,6 @@ export function isPluginEnabledAtProjectScope(pluginId: string): boolean {
 // Result Types
 // ============================================================================
 
-/**
- * Result of a plugin operation
- */
 export type PluginOperationResult = {
   success: boolean
   message: string
@@ -139,9 +132,6 @@ export type PluginOperationResult = {
   reverseDependents?: string[]
 }
 
-/**
- * Result of a plugin update operation
- */
 export type PluginUpdateResult = {
   success: boolean
   message: string
@@ -298,10 +288,6 @@ export function getPluginInstallationFromV2(pluginId: string): {
  * Marketplace reconciliation is NOT this function's responsibility — startup
  * reconcile handles declared-but-not-materialized marketplaces. If the
  * marketplace isn't found, "not found" is the correct error.
- *
- * @param plugin Plugin identifier (name or plugin@marketplace)
- * @param scope Installation scope: user, project, or local (defaults to 'user')
- * @returns Result indicating success/failure
  */
 export async function installPluginOp(
   plugin: string,
@@ -392,13 +378,6 @@ export async function installPluginOp(
   }
 }
 
-/**
- * Uninstall a plugin
- *
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Uninstall from scope: user, project, or local (defaults to 'user')
- * @returns Result indicating success/failure
- */
 export async function uninstallPluginOp(
   plugin: string,
   scope: InstallableScope = 'user',
@@ -531,12 +510,6 @@ export async function uninstallPluginOp(
  * Resolves the plugin ID and scope from settings — does NOT pre-gate on
  * installed_plugins.json. Settings declares intent; if the plugin isn't
  * cached yet, the next load will cache it.
- *
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param enabled true to enable, false to disable
- * @param scope Optional scope. If not provided, auto-detects the most specific
- *   scope where the plugin is mentioned in settings.
- * @returns Result indicating success/failure
  */
 export async function setPluginEnabledOp(
   plugin: string,

@@ -240,7 +240,6 @@ export class StructuredIO {
     }
     this.inputClosed = true
     for (const request of this.pendingRequests.values()) {
-      // Reject all pending requests if the input stream
       request.reject(
         new Error('Tool permission stream closed before response received'),
       )
@@ -329,7 +328,6 @@ export class StructuredIO {
         | StdinMessage
         | SDKMessage
       if (message.type === 'keep_alive') {
-        // Silently ignore keep-alive messages
         return undefined
       }
       if (message.type === 'update_environment_variables') {

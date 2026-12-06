@@ -443,9 +443,7 @@ function makeStreamingResponse(
     release() {
       try {
         sdkStream.controller.abort()
-      } catch {
-        // ignore
-      }
+      } catch {}
       if (sdkResponse?.body) {
         sdkResponse.body.cancel().catch(() => {})
       }

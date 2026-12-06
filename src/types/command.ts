@@ -103,7 +103,6 @@ export type CommandResultDisplay = 'skip' | 'system' | 'user'
 /**
  * Callback when a command completes.
  * @param result - Optional user-visible message to display
- * @param options - Optional configuration for command completion
  * @param options.display - How to display the result: 'skip' | 'system' | 'user' (default)
  * @param options.shouldQuery - If true, send messages to the model after command completes
  * @param options.metaMessages - Additional messages to insert as isMeta (model-visible but hidden)

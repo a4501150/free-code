@@ -299,11 +299,6 @@ const reducer = <T>(state: State<T>, action: Action<T>): State<T> => {
 }
 
 export type UseSelectNavigationProps<T> = {
-  /**
-   * Number of items to display.
-   *
-   * @default 5
-   */
   visibleOptionCount?: number
 
   options: OptionWithDescription<T>[]

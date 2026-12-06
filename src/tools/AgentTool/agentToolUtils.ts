@@ -80,12 +80,10 @@ export function filterToolsForAgent({
   permissionMode?: PermissionMode
 }): Tools {
   return tools.filter(tool => {
-    // Allow MCP tools for all agents
     if (tool.name.startsWith('mcp__')) {
       return true
     }
-    // Allow ExitPlanMode for agents in plan mode
-    // This bypasses both the ALL_AGENT_DISALLOWED_TOOLS and async tool filters
+    // Bypasses both the ALL_AGENT_DISALLOWED_TOOLS and async tool filters
     if (
       toolMatchesName(tool, EXIT_PLAN_MODE_TOOL_NAME) &&
       permissionMode === 'plan'
@@ -172,7 +170,6 @@ export function resolveAgentTools(
   let allowedAgentTypes: string[] | undefined
 
   for (const toolSpec of agentTools) {
-    // Parse the tool spec to extract the base tool name and any permission pattern
     const { toolName, ruleContent } = permissionRuleValueFromString(toolSpec)
 
     // Special case: Agent tool carries allowedAgentTypes metadata in its spec

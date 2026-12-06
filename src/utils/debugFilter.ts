@@ -65,14 +65,12 @@ export function extractDebugCategories(message: string): string[] {
     categories.push('mcp')
     categories.push(mcpMatch[1].toLowerCase())
   } else {
-    // Pattern 1: "category: message" (simple prefix) - only if not MCP pattern
     const prefixMatch = message.match(/^([^:[]+):/)
     if (prefixMatch && prefixMatch[1]) {
       categories.push(prefixMatch[1].trim().toLowerCase())
     }
   }
 
-  // Pattern 2: [CATEGORY] at the start
   const bracketMatch = message.match(/^\[([^\]]+)]/)
   if (bracketMatch && bracketMatch[1]) {
     categories.push(bracketMatch[1].trim().toLowerCase())

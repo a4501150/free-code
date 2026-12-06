@@ -217,7 +217,6 @@ export function ansiToSvg(
   const width = Math.ceil(maxLineLength * charWidthEstimate + paddingX * 2)
   const height = lines.length * lineHeight + paddingY * 2
 
-  // Build SVG - use tspan elements so renderer handles character positioning
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n`
   svg += `  <rect width="100%" height="100%" fill="${backgroundColor}" rx="${borderRadius}" ry="${borderRadius}"/>\n`
   svg += `  <style>\n`
@@ -230,7 +229,6 @@ export function ansiToSvg(
     const y =
       paddingY + (lineIndex + 1) * lineHeight - (lineHeight - fontSize) / 2
 
-    // Build a single <text> element with <tspan> children for each colored segment
     // xml:space="preserve" prevents SVG from collapsing whitespace
     svg += `  <text x="${paddingX}" y="${y}" xml:space="preserve">`
 

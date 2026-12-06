@@ -171,7 +171,6 @@ function StopHookSummaryMessage({
   } = message
   const { columns } = useTerminalSize()
 
-  // Only show summary if there are errors or continuation was prevented
   // Non-stop hooks (e.g. PreToolUse) are pre-filtered by the caller
   if (hookErrors.length === 0 && !preventedContinuation && !message.hookLabel) {
     return null

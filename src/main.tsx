@@ -3399,10 +3399,6 @@ async function run(): Promise<CommanderCommand> {
       await authMigrateCredentials()
     })
 
-  /**
-   * Helper function to handle marketplace command errors consistently.
-   * Logs the error and exits the process with status 1.
-   */
   // Hidden flag on all plugin/marketplace subcommands to target cowork_plugins.
   const coworkOption = () =>
     new Option('--cowork', 'Use cowork_plugins directory').hideHelp()

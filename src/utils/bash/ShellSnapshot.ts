@@ -376,7 +376,6 @@ async function getSnapshotScript(
  * subsequent commands — avoids a login shell per command. If creation fails
  * the CLI runs without the user environment.
  *
- * @returns Promise that resolves to the snapshot file path or undefined if creation failed
  */
 export const createAndSaveSnapshot = async (
   binShell: string,

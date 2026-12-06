@@ -73,10 +73,6 @@ function isSessionMemoryGateEnabled(): boolean {
   return getInitialSettings()?.sessionMemory ?? false
 }
 
-/**
- * Get session memory config from cache.
- * Returns immediately without blocking - value may be stale.
- */
 function getSessionMemoryRemoteConfig(): Partial<SessionMemoryConfig> {
   return {
     minimumMessageTokensToInit: 150000,
@@ -297,8 +293,6 @@ const extractSessionMemory = sequential(async function (
 export function initSessionMemory(): void {
   // Session memory is used for compaction, so respect auto-compact settings
   const autoCompactEnabled = isAutoCompactEnabled()
-
-  // Log initialization state (ant-only to avoid noise in external logs)
 
   if (!autoCompactEnabled) {
     return

@@ -102,7 +102,6 @@ type State = {
   allowedSettingSources: SettingSource[]
   oauthTokenFromFd: string | null | undefined
   apiKeyFromFd: string | null | undefined
-  // Telemetry state
   meter: Meter | null
   sessionCounter: AttributedCounter | null
   locCounter: AttributedCounter | null
@@ -116,14 +115,10 @@ type State = {
   sessionId: SessionId
   // Parent session ID for tracking session lineage (e.g., plan mode -> implementation)
   parentSessionId: SessionId | undefined
-  // Logger state
   loggerProvider: LoggerProvider | null
   eventLogger: ReturnType<typeof logs.getLogger> | null
-  // Meter provider state
   meterProvider: MeterProvider | null
-  // Tracer provider state
   tracerProvider: BasicTracerProvider | null
-  // Agent color state
   agentColorMap: Map<string, AgentColorName>
   agentColorIndex: number
   // Last API request for bug reports
@@ -183,7 +178,6 @@ type State = {
   sdkBetas: string[] | undefined
   // Main thread agent type (from --agent flag or settings)
   mainThreadAgentType: string | undefined
-  // System prompt section cache state
   systemPromptSectionCache: Map<string, string | null>
   // Last date emitted to the model (for detecting midnight date changes)
   lastEmittedDate: string | null
@@ -1390,7 +1384,6 @@ export function handleAutoModeTransition(
   }
 }
 
-// SDK init event state
 export function setInitJsonSchema(schema: Record<string, unknown>): void {
   S().initJsonSchema = schema
 }
@@ -1526,8 +1519,6 @@ export function getMainThreadAgentType(): string | undefined {
 export function setMainThreadAgentType(agentType: string | undefined): void {
   S().mainThreadAgentType = agentType
 }
-
-// System prompt section accessors
 
 export function getSystemPromptSectionCache(): Map<string, string | null> {
   return S().systemPromptSectionCache

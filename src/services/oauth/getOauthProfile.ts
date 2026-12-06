@@ -3,11 +3,7 @@ import { getOauthConfig } from 'src/constants/oauth.js'
 import type { OAuthProfileResponse } from 'src/services/oauth/types.js'
 import { logError } from 'src/utils/log.js'
 
-/**
- * Gets OAuth profile information using an OAuth access token.
- * @param accessToken - The OAuth access token for authentication
- * @returns OAuth profile response or undefined if request fails
- */
+/** Returns undefined (after logging) when the request fails. */
 export async function getOauthProfileFromOauthToken(
   accessToken: string,
 ): Promise<OAuthProfileResponse | undefined> {

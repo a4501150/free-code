@@ -44,8 +44,6 @@ async function handleCoordinatorPermission(
     }
   }
 
-  // Neither resolved (or checks failed) -- fall through to dialog below.
-  // Hooks already ran.
   return null
 }
 

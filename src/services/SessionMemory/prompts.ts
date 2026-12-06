@@ -102,7 +102,7 @@ export async function loadSessionMemoryTemplate(): Promise<string> {
 
 /**
  * Load custom session memory prompt from file if it exists
- * Custom prompts can be placed at ~/.freecode/session-memory/prompt.md
+ * Custom prompts can be placed at ~/.freecode/session-memory/config/prompt.md
  * Use {{variableName}} syntax for variable substitution (e.g., {{currentNotes}}, {{notesPath}})
  */
 export async function loadSessionMemoryPrompt(): Promise<string> {
@@ -234,8 +234,6 @@ export async function buildSessionMemoryUpdatePrompt(
  * Truncate session memory sections that exceed the per-section token limit.
  * Used when inserting session memory into compact messages to prevent
  * oversized session memory from consuming the entire post-compact token budget.
- *
- * Returns the truncated content and whether any truncation occurred.
  */
 export function truncateSessionMemoryForCompact(content: string): {
   truncatedContent: string

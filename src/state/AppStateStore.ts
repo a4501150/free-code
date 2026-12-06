@@ -253,7 +253,6 @@ export type AppState = DeepImmutable<{
   remoteSessionUrl?: string
   remoteConnectionStatus?: string
   remoteBackgroundTaskCount?: number
-  // Task suggestions from remote agent.
   remoteAgentTaskSuggestions?: unknown[]
 }
 

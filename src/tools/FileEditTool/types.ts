@@ -58,7 +58,6 @@ export const approvalNoteSchema = z.enum([
   'blind',
 ])
 
-// Output schema for FileEditTool
 const outputSchema = z.object({
   filePath: z.string().describe('The file path that was edited'),
   originalFile: z

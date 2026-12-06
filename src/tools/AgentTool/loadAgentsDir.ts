@@ -221,10 +221,6 @@ export function hasRequiredMcpServers(
   )
 }
 
-/**
- * Filters agents based on MCP server requirements.
- * Only returns agents whose required MCP servers are available.
- */
 export function filterAgentsByMcpRequirements(
   agents: AgentDefinition[],
   availableServers: string[],
@@ -352,7 +348,6 @@ export const getAgentDefinitionsWithOverrides = memoize(
         error instanceof Error ? error.message : String(error)
       logForDebugging(`Error loading agent definitions: ${errorMessage}`)
       logError(error)
-      // Even on error, return the built-in agents
       const builtInAgents = getBuiltInAgents()
       return {
         activeAgents: builtInAgents,

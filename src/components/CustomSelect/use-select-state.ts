@@ -3,11 +3,6 @@ import type { OptionWithDescription } from './select.js'
 import { useSelectNavigation } from './use-select-navigation.js'
 
 export type UseSelectStateProps<T> = {
-  /**
-   * Number of items to display.
-   *
-   * @default 5
-   */
   visibleOptionCount?: number
 
   options: OptionWithDescription<T>[]

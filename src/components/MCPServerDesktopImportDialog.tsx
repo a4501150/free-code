@@ -81,7 +81,6 @@ export function MCPServerDesktopImportDialog({
     [theme, scope, onDone],
   )
 
-  // Handle ESC to cancel (import 0 servers)
   const handleEscCancel = useCallback(() => {
     done(0)
   }, [done])
@@ -108,7 +107,7 @@ export function MCPServerDesktopImportDialog({
             label: `${server}${collisions.includes(server) ? ' (already exists)' : ''}`,
             value: server,
           }))}
-          defaultValue={serverNames.filter(name => !collisions.includes(name))} // Only preselect non-colliding servers
+          defaultValue={serverNames.filter(name => !collisions.includes(name))}
           onSubmit={onSubmit}
           onCancel={handleEscCancel}
           hideIndexes

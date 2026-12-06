@@ -80,11 +80,6 @@ export type SelectProps<T> = {
 
   readonly hideIndexes?: boolean
 
-  /**
-   * Number of visible options.
-   *
-   * @default 5
-   */
   readonly visibleOptionCount?: number
 
   readonly highlightText?: string
@@ -247,7 +242,7 @@ export function Select<T>({
     disableSelection: disableSelection || (hideIndexes ? 'numeric' : false),
     state,
     options,
-    isMultiSelect: false, // Select is always single-choice
+    isMultiSelect: false,
     onUpFromFirstItem,
     onDownFromLastItem,
     onInputModeToggle,

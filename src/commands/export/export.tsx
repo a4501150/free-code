@@ -68,7 +68,6 @@ export async function call(
 ): Promise<React.ReactNode> {
   const content = await exportWithReactRenderer(context)
 
-  // If args are provided, write directly to file and skip dialog
   const filename = args.trim()
   if (filename) {
     const finalFilename = filename.endsWith('.txt')

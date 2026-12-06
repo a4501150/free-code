@@ -9,9 +9,7 @@ import { getGraphemeSegmenter } from './intl.js'
  * For example: "src/components/deeply/nested/folder/MyComponent.tsx" becomes
  * "src/components/…/MyComponent.tsx" when maxLength is 30.
  *
- * @param path The file path to truncate
  * @param maxLength Maximum display width of the result in terminal columns (must be > 0)
- * @returns The truncated path, or original if it fits within maxLength
  */
 export function truncatePathMiddle(path: string, maxLength: number): string {
   if (stringWidth(path) <= maxLength) {

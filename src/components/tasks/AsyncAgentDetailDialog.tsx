@@ -49,11 +49,8 @@ export function AsyncAgentDetailDialog({
     { context: 'Confirmation' },
   )
 
-  // Component-specific shortcuts shown in UI hints (x=stop) and
-  // navigation keys (space=dismiss, left=back). These are context-dependent
-  // actions tied to agent state, not standard dialog keybindings.
-  // Note: Dialog component already handles ESC via confirm:no keybinding;
-  // confirm:yes (Enter/y) is handled by useKeybindings above.
+  // Context-dependent actions tied to agent state, not standard dialog
+  // keybindings.
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === ' ') {
       e.preventDefault()
@@ -67,7 +64,6 @@ export function AsyncAgentDetailDialog({
     }
   }
 
-  // Extract plan from prompt - if present, we show the plan instead of the prompt
   const planContent = extractTag(agent.prompt, 'plan')
 
   const displayPrompt =
@@ -75,7 +71,6 @@ export function AsyncAgentDetailDialog({
       ? agent.prompt.substring(0, 297) + '…'
       : agent.prompt
 
-  // Get tokens and tool uses (from result if completed, otherwise from progress)
   const tokenCount = agent.result?.totalTokens ?? agent.progress?.tokenCount
   const toolUseCount =
     agent.result?.totalToolUseCount ?? agent.progress?.toolUseCount

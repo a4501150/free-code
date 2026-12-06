@@ -5,8 +5,7 @@ import { gitExe } from './git.js'
 
 /**
  * Returns the paths of all worktrees for the current git repository.
- * If git is not available, not in a git repo, or only has one worktree,
- * returns an empty array.
+ * If git is not available or not in a git repo, returns an empty array.
  *
  * This version includes analytics tracking and uses the CLI's gitExe()
  * resolver. For a portable version without CLI deps, use

@@ -131,7 +131,6 @@ function SetModelAndClose({
         return
       }
 
-      // Validate and set custom model
       try {
         // Validate the raw user input directly so custom model names keep their
         // original casing during validation.

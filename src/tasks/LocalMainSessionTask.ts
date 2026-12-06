@@ -44,7 +44,6 @@ import { registerTask, updateTaskState } from '../utils/task/framework.js'
 import { renderTaskNotificationBlock } from '../utils/task/notification.js'
 import type { LocalAgentTaskState } from './LocalAgentTask/LocalAgentTask.js'
 
-// Main session tasks use LocalAgentTaskState with agentType='main-session'
 export type LocalMainSessionTaskState = LocalAgentTaskState & {
   agentType: 'main-session'
 }
@@ -100,7 +99,6 @@ export function registerMainSessionTask(
   const abortController = existingAbortController ?? createAbortController()
 
   const unregisterCleanup = registerCleanup(async () => {
-    // Clean up on process exit
     setAppState(prev => {
       const { [taskId]: removed, ...rest } = prev.tasks
       return { ...prev, tasks: rest }
@@ -123,7 +121,7 @@ export function registerMainSessionTask(
     retrieved: false,
     lastReportedToolCount: 0,
     lastReportedTokenCount: 0,
-    isBackgrounded: true, // Already backgrounded
+    isBackgrounded: true,
     pendingMessages: [],
     retain: false,
     diskLoaded: false,

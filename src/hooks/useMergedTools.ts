@@ -22,8 +22,6 @@ export function useMergedTools(
   toolPermissionContext: ToolPermissionContext,
 ): Tools {
   return useMemo(() => {
-    // assembleToolPool is the shared function that both REPL and runAgent use.
-    // It handles: getTools() + MCP deny-rule filtering + dedup + MCP CLI exclusion.
     const assembled = assembleToolPool(toolPermissionContext, mcpTools)
 
     return mergeAndFilterTools(

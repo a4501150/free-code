@@ -1183,12 +1183,6 @@ async function streamCompactSummary({
  * Files already present as Read tool results in preservedMessages are skipped —
  * re-injecting identical content the model can already see in the preserved tail
  * is pure waste (up to 25K tok/compact).
- *
- * @param readFileState The current file state tracking recently read files
- * @param toolUseContext The tool use context for calling FileReadTool
- * @param maxFiles Maximum number of files to restore (default: 5)
- * @param preservedMessages Messages kept post-compact; Read results here are skipped
- * @returns Array of attachment messages for the most recently accessed files that fit within token budget
  */
 export async function createPostCompactFileAttachments(
   readFileState: Record<string, { content: string; timestamp: number }>,

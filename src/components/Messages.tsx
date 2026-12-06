@@ -916,8 +916,7 @@ const MessagesImpl = ({
         />
       )}
 
-      {/* Messages - rendered as memoized MessageRow components.
-          flatMap inserts the unseen-divider as a separate keyed sibling so
+      {/* flatMap inserts the unseen-divider as a separate keyed sibling so
           (a) non-fullscreen renders pay no per-message Fragment wrap, and
           (b) divider toggle in fullscreen preserves all MessageRows by key.
           Pre-compute derived values instead of passing renderableMessages to

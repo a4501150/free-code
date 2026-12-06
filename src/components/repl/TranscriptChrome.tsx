@@ -7,7 +7,6 @@ import type { JumpHandle } from '../VirtualMessageList.js'
 import figures from 'figures'
 
 /**
- * Small component to display transcript mode footer with dynamic keybinding.
  * Must be rendered inside KeybindingSetup to access keybinding context.
  */
 export function TranscriptModeFooter({

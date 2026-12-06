@@ -86,7 +86,6 @@ function initSessionMemoryCompactConfig(): void {
   }
   configInitialized = true
 
-  // Load config from settings, merging with defaults
   const settingsConfig = getInitialSettings()?.sessionMemoryCompactConfig
   const config: SessionMemoryCompactConfig = {
     minTokens: settingsConfig?.minTokens ?? DEFAULT_SM_COMPACT_CONFIG.minTokens,

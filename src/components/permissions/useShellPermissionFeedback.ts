@@ -71,12 +71,10 @@ export function useShellPermissionFeedback({
   }
 
   function handleFocus(value: string) {
-    // Notify that user is interacting with the dialog (only if focus changed)
-    // This prevents triggering on the initial mount/render
+    // Prevents onUserInteraction triggering on the initial mount/render
     if (value !== focusedOption) {
       toolUseConfirm.onUserInteraction()
     }
-    // Reset input mode when navigating away, but only if no text typed
     if (value !== 'yes' && yesInputMode && !acceptFeedback.trim()) {
       setYesInputMode(false)
     }

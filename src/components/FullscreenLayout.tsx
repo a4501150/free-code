@@ -346,7 +346,7 @@ export function FullscreenLayout({
   // writes via ScrollChromeContext; pillVisible subscribes directly to
   // ScrollBox. Both change rarely (pill flips once per threshold crossing,
   // sticky changes ~5-20×/transcript) — re-rendering FullscreenLayout on
-  // those is fine; re-rendering the 6966-line REPL + its 22+ useAppState
+  // those is fine; re-rendering the huge REPL + its many useAppState
   // selectors per-scroll-frame was not.
   const [stickyPrompt, setStickyPrompt] = useState<StickyPrompt | null>(null)
   const chromeCtx = useMemo(() => ({ setStickyPrompt }), [])

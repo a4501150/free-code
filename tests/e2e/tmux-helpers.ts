@@ -754,9 +754,6 @@ export class TmuxSession {
    * never look like the snapshot) instead of a fixed delay.
    *
    * This is the main test helper for tool-using prompts.
-   *
-   * @param prompt The user prompt to submit
-   * @param timeout Total timeout for the entire operation
    */
   async submitAndApprove(prompt: string, timeout = 30_000): Promise<string> {
     await this.submitPrompt(prompt)

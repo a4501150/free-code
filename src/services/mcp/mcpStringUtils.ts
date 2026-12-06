@@ -9,7 +9,6 @@ import { normalizeNameForMCP } from './normalization.js'
 /*
  * Extracts MCP server information from a tool name string
  * @param toolString The string to parse. Expected format: "mcp__serverName__toolName"
- * @returns An object containing server name and optional tool name, or null if not a valid MCP rule
  *
  * Known limitation: If a server name contains "__", parsing will be incorrect.
  * For example, "mcp__my__server__tool" would parse as server="my" and tool="server__tool"
@@ -88,9 +87,6 @@ export function getToolNameForPermissionCheck(tool: {
     : tool.name
 }
 
-/**
- * Extracts the display name from an MCP tool/command name.
- */
 export function getMcpDisplayName(
   fullName: string,
   serverName: string,
@@ -99,11 +95,7 @@ export function getMcpDisplayName(
   return fullName.replace(prefix, '')
 }
 
-/**
- * Extracts just the tool/command display name from a userFacingName
- * @param userFacingName The full user-facing name (e.g., "github - Add comment to issue (MCP)")
- * @returns The display name without server prefix and (MCP) suffix
- */
+/** Input shape: "github - Add comment to issue (MCP)". */
 export function extractMcpToolDisplayName(userFacingName: string): string {
   // This is really ugly but our current Tool type doesn't make it easy to have different display names for different purposes.
 

@@ -430,12 +430,6 @@ export async function loadMessagesFromJsonlPath(path: string): Promise<{
 }
 
 /**
- * Loads a conversation for resume from various sources.
- *
- * @param source - The source to load from:
- *   - undefined: load most recent conversation
- *   - string: session ID to load
- *   - LogOption: already loaded conversation
  * @param sourceJsonlFile - Alternate: path to a transcript jsonl.
  *   Used when --resume receives a .jsonl path (cli/print.ts routes
  *   on suffix), typically for cross-directory resume where the
@@ -444,7 +438,6 @@ export async function loadMessagesFromJsonlPath(path: string): Promise<{
  *   session ID are known, before anything is copied, restored or hooked.
  *   Throwing from it aborts the resume with nothing done. This is the only
  *   point at which a caller can still refuse the target.
- * @returns Object containing the deserialized messages and the original log, or null if not found
  */
 export type LoadConversationForResumeOptions = {
   beforeResumeSideEffects?: (target: {

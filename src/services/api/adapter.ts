@@ -125,7 +125,7 @@ export function hasThinkingBlocks(
 export interface ProviderAdapter {
   readonly providerType: ProviderType
 
-  // ── Domain transport methods (new) ──────────────────────────────
+  // ── Domain transport methods ────────────────────────────────────
 
   /**
    * Create a streaming request that produces domain events directly.

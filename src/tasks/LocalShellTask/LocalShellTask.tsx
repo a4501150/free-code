@@ -50,8 +50,8 @@ const STALL_TAIL_BYTES = 1024
 // are merely slow (git log -S, long builds) and only notify when the tail
 // looks like an interactive prompt the model can act on.
 const PROMPT_PATTERNS = [
-  /\(y\/n\)/i, // (Y/n), (y/N)
-  /\[y\/n\]/i, // [Y/n], [y/N]
+  /\(y\/n\)/i,
+  /\[y\/n\]/i,
   /\(yes\/no\)/i,
   /\b(?:Do you|Would you|Shall I|Are you sure|Ready to)\b.*\? *$/i, // directed questions
   /Press (any key|Enter)/i,
@@ -234,7 +234,6 @@ export async function spawnShellTask(
 /**
  * Register a foreground task that could be backgrounded later.
  * Called when a bash command has been running long enough to show the BackgroundHint.
- * @returns taskId for the registered task
  */
 export function registerForeground(
   input: LocalShellSpawnInput & { shellCommand: ShellCommand },
@@ -259,7 +258,7 @@ export function registerForeground(
     shellCommand,
     unregisterCleanup,
     lastReportedTotalLines: 0,
-    isBackgrounded: false, // Not yet backgrounded - running in foreground
+    isBackgrounded: false,
     agentId,
   }
 
@@ -267,10 +266,6 @@ export function registerForeground(
   return taskId
 }
 
-/**
- * Background a specific foreground task.
- * @returns true if backgrounded successfully, false otherwise
- */
 function backgroundTask(
   taskId: string,
   getAppState: () => AppState,
@@ -372,10 +367,6 @@ function backgroundTask(
   return true
 }
 
-/**
- * Background ALL foreground tasks (bash commands and agents).
- * Called when user presses Ctrl+B to background all running tasks.
- */
 /**
  * Check if there are any foreground tasks (bash or agent) that can be backgrounded.
  * Used to determine whether Ctrl+B should background existing tasks vs. background the session.

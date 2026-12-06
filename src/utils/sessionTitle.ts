@@ -74,8 +74,6 @@ const titleSchema = z.object({ title: z.string() })
  * Generate a sentence-case session title from a description or first message.
  * Returns null on error or if Haiku returns an unparseable response.
  *
- * @param description - The user's first message or a description of the session
- * @param signal - Abort signal for cancellation
  */
 export async function generateSessionTitle(
   description: string,

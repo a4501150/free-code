@@ -117,7 +117,6 @@ export function ManageMarketplaces({
           })
         }
 
-        // Sort: claude-plugin-directory first, then alphabetically
         states.sort((a, b) => {
           if (a.name === 'claude-plugin-directory') return -1
           if (b.name === 'claude-plugin-directory') return 1
@@ -209,7 +208,6 @@ export function ManageMarketplaces({
 
       for (const state of statesToProcess) {
         if (state.pendingRemove) {
-          // First uninstall all plugins from this marketplace
           if (state.installedPlugins && state.installedPlugins.length > 0) {
             const newEnabledPlugins = { ...settings?.enabledPlugins }
             for (const plugin of state.installedPlugins) {
@@ -221,7 +219,6 @@ export function ManageMarketplaces({
             })
           }
 
-          // Then remove the marketplace
           await removeMarketplaceSource(state.name)
           removedCount++
 
@@ -284,7 +281,6 @@ export function ManageMarketplaces({
         })
       }
 
-      // Sort: claude-plugin-directory first, then alphabetically
       newStates.sort((a, b) => {
         if (a.name === 'claude-plugin-directory') return -1
         if (b.name === 'claude-plugin-directory') return 1
@@ -375,7 +371,6 @@ export function ManageMarketplaces({
       },
     ]
 
-    // Only show auto-update toggle if auto-updater is not globally disabled
     if (!shouldSkipPluginAutoupdate()) {
       options.push({
         label: marketplace.autoUpdate

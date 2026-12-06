@@ -27,10 +27,6 @@ export type SystemInitInputs = {
  * Build the `system/init` SDKMessage — the first message on the SDK stream
  * carrying session metadata (cwd, tools, model, commands, etc.) that remote
  * clients use to render pickers and gate UI.
- *
- * Called from two paths that must produce identical shapes:
- *   - QueryEngine (print-mode / SDK) — yielded as the first
- *     stream message per query turn
  */
 export function buildSystemInitMessage(inputs: SystemInitInputs): SDKMessage {
   const initMessage: SDKMessage = {

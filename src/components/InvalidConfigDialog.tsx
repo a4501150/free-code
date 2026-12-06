@@ -74,7 +74,6 @@ const SAFE_ERROR_THEME_NAME: ThemeName = 'dark'
 export async function showInvalidConfigDialog({
   error,
 }: InvalidConfigHandlerProps): Promise<void> {
-  // Extend RenderOptions with theme property for this specific usage
   type SafeRenderOptions = Parameters<typeof render>[1] & { theme?: ThemeName }
 
   const renderOptions: SafeRenderOptions = {

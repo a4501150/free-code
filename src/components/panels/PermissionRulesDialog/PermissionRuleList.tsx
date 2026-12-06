@@ -478,7 +478,6 @@ export function PermissionRuleList({
         ])
       }
 
-      // Show warnings for any unreachable rules we just added
       if (unreachable && unreachable.length > 0) {
         for (const u of unreachable) {
           const severity = u.shadowType === 'deny' ? 'blocked' : 'shadowed'
@@ -563,13 +562,11 @@ export function PermissionRuleList({
       .map(opt => opt.value)
     const currentIndex = ruleKeys.indexOf(selectedKey)
 
-    // Try to focus on the next rule, or the previous if deleting the last one
     let nextFocusKey: string | undefined
     if (currentIndex !== -1) {
       if (currentIndex < ruleKeys.length - 1) {
         nextFocusKey = ruleKeys[currentIndex + 1]
       } else if (currentIndex > 0) {
-        // Focus on the previous rule (we're deleting the last one)
         nextFocusKey = ruleKeys[currentIndex - 1]
       }
     }
@@ -629,7 +626,6 @@ export function PermissionRuleList({
     return (
       <AddWorkspaceDirectory
         onAddDirectory={(path, remember) => {
-          // Apply the permission update to add the directory
           const destination: PermissionUpdateDestination = remember
             ? 'localSettings'
             : 'session'
@@ -646,7 +642,6 @@ export function PermissionRuleList({
           )
           onToolPermissionContextChange(updatedContext)
 
-          // Persist if remember is true
           if (remember) {
             persistPermissionUpdate(permissionUpdate)
           }

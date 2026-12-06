@@ -154,13 +154,11 @@ export function BrowseMarketplace({
 
   useKeybinding('confirm:no', handleBack, { context: 'Confirmation' })
 
-  // Load marketplaces and count installed plugins
   useEffect(() => {
     async function loadMarketplaceData() {
       try {
         const config = await loadKnownMarketplacesConfig()
 
-        // Load marketplaces with graceful degradation
         const { marketplaces, failures } =
           await loadMarketplacesWithGracefulDegradation(config)
 
@@ -171,7 +169,6 @@ export function BrowseMarketplace({
           data: marketplace,
         } of marketplaces) {
           if (marketplace) {
-            // Count how many plugins from this marketplace are installed
             const installedFromThisMarketplace = count(
               marketplace.plugins,
               plugin => isPluginInstalled(createPluginId(plugin.name, name)),
@@ -195,7 +192,6 @@ export function BrowseMarketplace({
 
         setMarketplaces(marketplaceInfos)
 
-        // Handle marketplace loading errors/warnings
         const successCount = count(marketplaces, m => m.data !== null)
         const errorResult = formatMarketplaceLoadingErrors(
           failures,
@@ -211,7 +207,6 @@ export function BrowseMarketplace({
           }
         }
 
-        // Skip marketplace selection if there's only one marketplace
         if (
           marketplaceInfos.length === 1 &&
           !targetMarketplace &&
@@ -226,7 +221,6 @@ export function BrowseMarketplace({
 
         // Handle targetMarketplace and targetPlugin after marketplaces are loaded
         if (targetPlugin) {
-          // Search for the plugin across all marketplaces
           let foundPlugin: InstallablePlugin | null = null
           let foundMarketplace: string | null = null
 
@@ -268,7 +262,6 @@ export function BrowseMarketplace({
                 `Plugin '${pluginId}' is already installed globally. Use '/plugin' to manage existing plugins.`,
               )
             } else {
-              // Navigate to the plugin details view
               setSelectedMarketplace(foundMarketplace)
               setSelectedPlugin(foundPlugin)
               setViewState('plugin-details')
@@ -277,7 +270,6 @@ export function BrowseMarketplace({
             setError(`Plugin "${targetPlugin}" not found in any marketplace`)
           }
         } else if (targetMarketplace) {
-          // Navigate directly to the specified marketplace
           const marketplaceExists = marketplaceInfos.some(
             m => m.name === targetMarketplace,
           )
@@ -299,7 +291,6 @@ export function BrowseMarketplace({
     void loadMarketplaceData()
   }, [setError, targetMarketplace, targetPlugin])
 
-  // Load plugins when a marketplace is selected
   useEffect(() => {
     if (!selectedMarketplace) return
 
@@ -314,7 +305,6 @@ export function BrowseMarketplace({
           throw new Error(`Failed to load marketplace: ${marketplaceName}`)
         }
 
-        // Filter out already installed plugins
         const installablePlugins: InstallablePlugin[] = []
         for (const entry of marketplace.plugins) {
           const pluginId = createPluginId(entry.name, marketplaceName)
@@ -329,14 +319,12 @@ export function BrowseMarketplace({
           })
         }
 
-        // Fetch install counts and sort by popularity
         try {
           const counts = await getInstallCounts()
           if (cancelled) return
           setInstallCounts(counts)
 
           if (counts) {
-            // Sort by install count (descending), then alphabetically
             installablePlugins.sort((a, b) => {
               const countA = counts.get(a.pluginId) ?? 0
               const countB = counts.get(b.pluginId) ?? 0
@@ -344,14 +332,12 @@ export function BrowseMarketplace({
               return a.entry.name.localeCompare(b.entry.name)
             })
           } else {
-            // No counts available - sort alphabetically
             installablePlugins.sort((a, b) =>
               a.entry.name.localeCompare(b.entry.name),
             )
           }
         } catch (error) {
           if (cancelled) return
-          // Log the error, then gracefully degrade to alphabetical sort
           logForDebugging(
             `Failed to fetch install counts: ${errorMessage(error)}`,
           )
@@ -420,12 +406,10 @@ export function BrowseMarketplace({
 
       setResult(message)
     } else if (successCount === 0) {
-      // All failed - show error with reasons
       setError(
         `Failed to install: ${formatFailureDetails(newFailedPlugins, true)}`,
       )
     } else {
-      // Mixed results - show partial success
       const message =
         `✓ Installed ${successCount} of ${successCount + failureCount} plugins. ` +
         `Failed: ${formatFailureDetails(newFailedPlugins, false)}. ` +
@@ -434,7 +418,6 @@ export function BrowseMarketplace({
       setResult(message)
     }
 
-    // Handle completion callback and navigation
     if (successCount > 0) {
       if (onInstallComplete) {
         await onInstallComplete()
@@ -480,14 +463,12 @@ export function BrowseMarketplace({
     }
   }
 
-  // Handle error state
   useEffect(() => {
     if (error) {
       setResult(error)
     }
   }, [error, setResult])
 
-  // Marketplace-list navigation
   useKeybindings(
     {
       'select:previous': () => {
@@ -511,7 +492,6 @@ export function BrowseMarketplace({
     { context: 'Select', isActive: viewState === 'marketplace-list' },
   )
 
-  // Plugin-list navigation
   useKeybindings(
     {
       'select:previous': () => {
@@ -577,7 +557,6 @@ export function BrowseMarketplace({
     { context: 'Plugin', isActive: viewState === 'plugin-list' },
   )
 
-  // Plugin-details navigation
   const detailsMenuOptions = React.useMemo(() => {
     if (!selectedPlugin) return []
     const hasHomepage = selectedPlugin.entry.homepage
@@ -696,7 +675,6 @@ export function BrowseMarketplace({
           <Text bold>Select marketplace</Text>
         </Box>
 
-        {/* Warning banner for marketplace load failures */}
         {warning && (
           <Box marginBottom={1} flexDirection="column">
             <Text color="warning">
@@ -760,7 +738,6 @@ export function BrowseMarketplace({
           <Text bold>Plugin Details</Text>
         </Box>
 
-        {/* Plugin metadata */}
         <Box flexDirection="column" marginBottom={1}>
           <Text bold>{selectedPlugin.entry.name}</Text>
           {selectedPlugin.entry.version && (
@@ -783,7 +760,6 @@ export function BrowseMarketplace({
           )}
         </Box>
 
-        {/* What will be installed */}
         <Box flexDirection="column" marginBottom={1}>
           <Text bold>Will install:</Text>
           {selectedPlugin.entry.commands && (
@@ -840,14 +816,12 @@ export function BrowseMarketplace({
 
         <PluginTrustWarning />
 
-        {/* Error message */}
         {installError && (
           <Box marginBottom={1}>
             <Text color="error">Error: {installError}</Text>
           </Box>
         )}
 
-        {/* Menu options */}
         <Box flexDirection="column">
           {menuOptions.map((option, index) => (
             <Box key={option.action}>
@@ -913,14 +887,12 @@ export function BrowseMarketplace({
         <Text bold>Install Plugins</Text>
       </Box>
 
-      {/* Scroll up indicator */}
       {pagination.scrollPosition.canScrollUp && (
         <Box>
           <Text dimColor> {figures.arrowUp} more above</Text>
         </Box>
       )}
 
-      {/* Plugin list */}
       {visiblePlugins.map((plugin, visibleIndex) => {
         const actualIndex = pagination.toActualIndex(visibleIndex)
         const isSelected = selectedIndex === actualIndex
@@ -980,14 +952,12 @@ export function BrowseMarketplace({
         )
       })}
 
-      {/* Scroll down indicator */}
       {pagination.scrollPosition.canScrollDown && (
         <Box>
           <Text dimColor> {figures.arrowDown} more below</Text>
         </Box>
       )}
 
-      {/* Error messages shown in the UI */}
       {error && (
         <Box marginTop={1}>
           <Text color="error">

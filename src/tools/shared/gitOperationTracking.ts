@@ -204,7 +204,6 @@ export function trackGitOperations(
   const prHit = GH_PR_ACTIONS.find(a => a.re.test(command))
   if (prHit?.action === 'created') {
     getPrCounter()?.add(1)
-    // Auto-link session to PR if we can extract PR URL from stdout
     if (stdout) {
       const prInfo = findPrInStdout(stdout)
       if (prInfo) {

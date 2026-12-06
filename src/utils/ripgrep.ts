@@ -485,11 +485,6 @@ export async function ripGrep(
  *
  * This is much more efficient than using native Node.js methods for counting files
  * in large directories since it uses ripgrep's highly optimized file traversal.
- *
- * @param path Directory path to count files in
- * @param abortSignal AbortSignal to cancel the operation
- * @param ignorePatterns Optional additional patterns to ignore (beyond .gitignore)
- * @returns Approximate file count rounded to the nearest power of 10
  */
 export const countFilesRoundedRg = memoize(
   async (

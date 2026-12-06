@@ -194,7 +194,6 @@ export function DiscoverPlugins({
             )
           }
         } catch (error) {
-          // Log the error, then gracefully degrade to alphabetical sort
           logForDebugging(
             `Failed to fetch install counts: ${errorMessage(error)}`,
           )
@@ -227,7 +226,6 @@ export function DiscoverPlugins({
           }
         }
 
-        // Handle targetPlugin - navigate directly to plugin details
         // Search in allPlugins (before filtering) to handle installed plugins gracefully
         if (targetPlugin) {
           const foundPlugin = allPlugins.find(
@@ -712,7 +710,7 @@ export function DiscoverPlugins({
         </Box>
       )}
 
-      {/* Plugin list - use startIndex in key to force re-render on scroll */}
+      {/* Use startIndex in key to force re-render on scroll */}
       {visiblePlugins.map((plugin, visibleIndex) => {
         const actualIndex = pagination.toActualIndex(visibleIndex)
         const isSelected = selectedIndex === actualIndex

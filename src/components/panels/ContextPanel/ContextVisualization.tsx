@@ -20,7 +20,6 @@ import { ContextSuggestions } from '../../ContextSuggestions.js'
 
 const RESERVED_CATEGORY_NAME = 'Autocompact buffer'
 
-// Order for displaying source groups: Project > User > Plugin > Built-in
 const SOURCE_DISPLAY_ORDER = ['Project', 'User', 'Plugin', 'Built-in']
 
 /** Group items by source type for display, sorted by tokens descending within each group */
@@ -106,7 +105,6 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
     messageBreakdown,
   } = data
 
-  // Filter out categories with 0 tokens for the legend, and exclude Free space and Autocompact buffer
   const visibleCategories = categories.filter(
     cat =>
       cat.tokens > 0 &&
@@ -121,7 +119,6 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
     <Box flexDirection="column" paddingLeft={1}>
       <Text bold>Context Usage</Text>
       <Box flexDirection="row" gap={2}>
-        {/* Fixed size grid */}
         <Box flexDirection="column" flexShrink={0}>
           {gridRows.map((row, rowIndex) => (
             <Box key={rowIndex} flexDirection="row" marginLeft={-1}>
@@ -150,7 +147,6 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
           ))}
         </Box>
 
-        {/* Legend to the right */}
         <Box flexDirection="column" gap={0} flexShrink={0}>
           <Text dimColor>
             {model} · {formatTokens(totalTokens)}/{formatTokens(rawMaxTokens)}{' '}

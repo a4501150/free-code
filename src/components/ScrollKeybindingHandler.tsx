@@ -185,8 +185,7 @@ export type WheelAccelState = {
 
 /** Compute rows for one wheel event, mutating accel state. Returns 0 when
  *  a direction flip is deferred for bounce detection — call sites no-op on
- *  step=0 (scrollBy(0) is a no-op, onScroll(false) is idempotent). Exported
- *  for tests. */
+ *  step=0 (scrollBy(0) is a no-op, onScroll(false) is idempotent). */
 export function computeWheelStep(
   state: WheelAccelState,
   dir: 1 | -1,
@@ -382,7 +381,7 @@ export function ScrollKeybindingHandler({
   const { addNotification } = useNotifications()
   // Lazy-inited on first wheel event so the XTVERSION probe (fired at
   // raw-mode-enable time) has resolved by then — initializing in useRef()
-  // would read getWheelBase() before the probe reply arrives over SSH.
+  // would read the scroll-speed base before the probe reply arrives over SSH.
   const wheelAccel = useRef<WheelAccelState | null>(null)
 
   function showCopiedToast(text: string): void {
@@ -950,7 +949,7 @@ export type ModalPagerAction =
   | 'bottom'
 
 /**
- * Maps a keystroke to a modal pager action. Exported for testing.
+ * Maps a keystroke to a modal pager action.
  * Returns null for keys the modal pager doesn't handle (they fall through).
  *
  * ctrl+u/d/b/f are the less-lineage bindings. g/G are bare letters (only
@@ -1036,7 +1035,7 @@ export function modalPagerAction(
  * state, or null if the action was null (nothing to do — caller should fall
  * through). Calls onBeforeJump(delta) before scrolling so the caller can
  * translate the text selection by the scroll delta (capture outgoing rows,
- * shift anchor+focus) instead of clearing it. Exported for testing.
+ * shift anchor+focus) instead of clearing it.
  */
 export function applyModalPagerAction(
   s: ScrollBoxHandle,

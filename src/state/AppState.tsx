@@ -48,7 +48,6 @@ export function AppStateProvider({
   onChangeAppState,
   store: providedStore,
 }: Props): React.ReactNode {
-  // Don't allow nested AppStateProviders.
   const hasAppStateContext = useContext(HasAppStateContext)
   if (hasAppStateContext) {
     throw new Error(
@@ -174,10 +173,6 @@ export function useAppStateStore(): AppStateStore {
 
 const NOOP_SUBSCRIBE = () => () => {}
 
-/**
- * Safe version of useAppState that returns undefined if called outside of AppStateProvider.
- * Useful for components that may be rendered in contexts where AppStateProvider isn't available.
- */
 export function useAppStateMaybeOutsideOfProvider<T>(
   selector: (state: AppState) => T,
 ): T | undefined {

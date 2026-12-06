@@ -9,7 +9,7 @@ import { getSessionMemoryPath } from '../../utils/permissions/filesystem.js'
 import { sleep } from '../../utils/sleep.js'
 
 const EXTRACTION_WAIT_TIMEOUT_MS = 15000
-const EXTRACTION_STALE_THRESHOLD_MS = 60000 // 1 minute
+const EXTRACTION_STALE_THRESHOLD_MS = 60000
 
 export type SessionMemoryConfig = {
   /** Minimum context window tokens before initializing session memory.

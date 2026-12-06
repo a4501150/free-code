@@ -346,7 +346,6 @@ export async function pluginListHandler(options: {
     const installations = installedData.plugins[pluginId]
     if (!installations || installations.length === 0) continue
 
-    // Find loading errors for this plugin
     const pluginName = parsePluginIdentifier(pluginId).name
     const pluginErrors = loadErrors.filter(
       e => e.source === pluginId || ('plugin' in e && e.plugin === pluginName),

@@ -15,7 +15,7 @@ import { autoCompactIfNeeded } from '../services/compact/autoCompact.js'
 // already importing query.ts (which imports everything), so there's no
 // new module-graph cost.
 //
-// Scope is intentionally narrow (4 deps) to prove the pattern. Followup
+// Scope is intentionally narrow to prove the pattern.
 export type QueryDeps = {
   // -- model
   callModel: typeof queryModelWithStreaming

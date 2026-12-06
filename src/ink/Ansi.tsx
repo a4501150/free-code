@@ -122,9 +122,6 @@ type Span = {
   props: SpanProps
 }
 
-/**
- * Parse an ANSI string into spans using the termio parser.
- */
 function parseToSpans(input: string): Span[] {
   const parser = new Parser()
   const actions = parser.feed(input)
@@ -163,9 +160,6 @@ function parseToSpans(input: string): Span[] {
   return spans
 }
 
-/**
- * Convert termio's TextStyle to SpanProps.
- */
 function textStyleToSpanProps(style: TextStyle): SpanProps {
   const props: SpanProps = {}
 
@@ -205,9 +199,6 @@ const NAMED_COLOR_MAP: Record<NamedColor, string> = {
   brightWhite: 'ansi:whiteBright',
 }
 
-/**
- * Convert termio's Color to the string format used by Ink.
- */
 function colorToString(color: TermioColor): Color | undefined {
   switch (color.type) {
     case 'named':

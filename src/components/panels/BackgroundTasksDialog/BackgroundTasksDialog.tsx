@@ -84,7 +84,6 @@ type ListItem =
       task: DeepImmutable<DreamTaskState>
     }
 
-// Helper to get filtered background tasks (excludes foregrounded local_agent)
 function getSelectableBackgroundTasks(
   tasks: Record<string, TaskState> | undefined,
   foregroundedTaskId: string | undefined,
@@ -107,8 +106,6 @@ export function BackgroundTasksDialog({
   // Track if we skipped list view on mount (for back button behavior)
   const skippedListOnMount = useRef(false)
 
-  // Compute initial view state - skip list if caller provided a specific task,
-  // or if there's exactly one task
   const [viewState, setViewState] = useState<ViewState>(() => {
     if (initialDetailTaskId) {
       skippedListOnMount.current = true
@@ -542,7 +539,6 @@ function Item({
   const { columns } = useTerminalSize()
   // Dialog border (2) + padding (2) + pointer prefix (2) + name/status overhead (~20)
   const maxActivityWidth = Math.max(30, columns - 26)
-  // In coordinator mode, use grey pointer instead of blue
   const useGreyPointer = isCoordinatorMode()
 
   return (

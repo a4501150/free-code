@@ -294,7 +294,6 @@ export async function countToolDefinitionTokens(
 
 /** Extract a human-readable name from a system prompt section's content */
 function extractSectionName(content: string): string {
-  // Try to find first markdown heading
   const headingMatch = content.match(/^#+\s+(.+)$/m)
   if (headingMatch) {
     return headingMatch[1]!.trim()
@@ -1072,7 +1071,6 @@ export async function analyzeContextUsage(
     })
   }
 
-  // Calculate free space (subtract both actual usage and reserved buffer)
   const freeTokens = Math.max(0, contextWindow - actualUsage - reservedTokens)
 
   cats.push({
@@ -1096,7 +1094,6 @@ export async function analyzeContextUsage(
       apiUsage.cache_read_input_tokens
     : null
 
-  // Use API total if available, otherwise fall back to estimated total
   const finalTotalTokens = totalFromAPI ?? totalIncludingReserved
 
   // Pre-calculate grid based on model context window and terminal width
@@ -1114,7 +1111,6 @@ export async function analyzeContextUsage(
   const GRID_HEIGHT = contextWindow >= 1000000 ? 10 : isNarrowScreen ? 5 : 10
   const TOTAL_SQUARES = GRID_WIDTH * GRID_HEIGHT
 
-  // Calculate squares per category (use rawEffectiveMax for visualization to show full context)
   const categorySquares = cats.map(cat => ({
     ...cat,
     squares:
@@ -1196,7 +1192,6 @@ export async function analyzeContextUsage(
     })
   }
 
-  // Add reserved squares at the end
   if (reservedCategory) {
     const squares = createCategorySquares(reservedCategory)
     for (const square of squares) {
@@ -1212,7 +1207,6 @@ export async function analyzeContextUsage(
   }
 
   // Format message breakdown (used by context suggestions for all users)
-  // Combine tool calls and results, then get top 5
   const toolsMap = new Map<
     string,
     { callTokens: number; resultTokens: number }
@@ -1228,7 +1222,6 @@ export async function analyzeContextUsage(
     toolsMap.set(name, { ...existing, resultTokens: tokens })
   }
 
-  // Convert to array and sort by total tokens (calls + results)
   const toolsByTypeArray = Array.from(toolsMap.entries())
     .map(([name, { callTokens, resultTokens }]) => ({
       name,

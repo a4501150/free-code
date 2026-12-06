@@ -249,7 +249,6 @@ export function sortLogs(logs: LogOption[]): LogOption[] {
       return modifiedDiff
     }
 
-    // If modified dates are equal, sort by created date (newest first)
     return b.created.getTime() - a.created.getTime()
   })
 }

@@ -3376,7 +3376,6 @@ function runHeadlessStreaming(
   return output
 }
 
-/** Creates a CanUseToolFn that incorporates a custom permission prompt tool. */
 export function createCanUseToolWithPermissionPrompt(
   permissionPromptTool: PermissionPromptTool,
 ): CanUseToolFn {

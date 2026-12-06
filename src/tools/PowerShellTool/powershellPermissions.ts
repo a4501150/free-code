@@ -143,9 +143,6 @@ function suggestionForExactCommand(command: string): PermissionUpdate[] {
   return sharedSuggestionForExactCommand(POWERSHELL_TOOL_NAME, command)
 }
 
-/**
- * PowerShell input schema type - simplified for initial implementation
- */
 type PowerShellInput = {
   command: string
   timeout?: number
@@ -604,10 +601,6 @@ async function getSubCommandsForPermissionCheck(
  * 2. Check prefix match against rules
  * 3. Run security check via powershellCommandIsSafe()
  * 4. Return appropriate PermissionResult
- *
- * @param input - The PowerShell tool input
- * @param context - The tool use context (for abort signal and session info)
- * @returns Promise resolving to PermissionResult
  */
 export async function powershellToolHasPermission(
   input: PowerShellInput,
@@ -1209,16 +1202,14 @@ export async function powershellToolHasPermission(
     }
   }
 
-  // Returns 'deny' when an Edit(...) deny rule matches an extracted path
-  // (pathValidation lines ~994, 1088, 1160, 1210), 'ask' for paths outside
-  // working dirs, or 'passthrough'.
+  // Returns 'deny' when an Edit(...) deny rule matches an extracted path,
+  // 'ask' for paths outside working dirs, or 'passthrough'.
   //
   // Thread hasCdSubCommand (BashTool compoundCommandHasCd parity): when the
   // compound contains a cwd-changing cmdlet, checkPathConstraints forces 'ask'
   // for any statement with path operations — relative paths resolve against the
-  // stale validator cwd, not PowerShell's runtime cwd. This is the architectural
-  // fix for the CWD-desync cluster (findings #3/#21/#27/#28), replacing the
-  // per-auto-allow-site guards with a single gate at the path-resolution layer.
+  // stale validator cwd, not PowerShell's runtime cwd. This single gate at the
+  // path-resolution layer replaces per-auto-allow-site guards.
   const pathResult = checkPathConstraints(
     input,
     parsed,

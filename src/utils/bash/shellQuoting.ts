@@ -34,9 +34,7 @@ function containsMultilineString(command: string): boolean {
 
 /**
  * Quotes a shell command appropriately, preserving heredocs and multiline strings
- * @param command The command to quote
  * @param addStdinRedirect Whether to add < /dev/null
- * @returns The properly quoted command
  */
 export function quoteShellCommand(
   command: string,
@@ -78,11 +76,6 @@ export function hasStdinRedirect(command: string): boolean {
   return /(?:^|[\s;&|])<(?![<(])\s*\S+/.test(command)
 }
 
-/**
- * Checks if stdin redirect should be added to a command
- * @param command The command to check
- * @returns true if stdin redirect can be safely added
- */
 export function shouldAddStdinRedirect(command: string): boolean {
   // Don't add stdin redirect for heredocs as it interferes with the heredoc terminator
   if (containsHeredoc(command)) {

@@ -1,10 +1,6 @@
 import type { LocalAgentTaskState } from '../tasks/LocalAgentTask/LocalAgentTask.js'
 import type { AppState } from './AppStateStore.js'
 
-/**
- * Return type for getActiveAgentForInput selector.
- * Discriminated union for type-safe input routing.
- */
 export type ActiveAgentForInput =
   | { type: 'leader' }
   | { type: 'named_agent'; task: LocalAgentTaskState }
@@ -14,8 +10,6 @@ export type ActiveAgentForInput =
  * Returns:
  * - { type: 'leader' } when not viewing an agent (input goes to the main session)
  * - { type: 'named_agent', task } when viewing a background agent
- *
- * Used by input routing logic to direct user messages to the correct agent.
  */
 export function getActiveAgentForInput(
   appState: AppState,

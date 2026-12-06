@@ -6,9 +6,7 @@ import { useShortcutDisplay } from '../keybindings/useShortcutDisplay.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { InVirtualListContext } from './messageActions.js'
 
-// Context to track if we're inside a sub agent
-// Similar to MessageResponseContext, this helps us avoid showing
-// too many "(ctrl+o to expand)" hints in sub agent output
+// Avoids showing too many "(ctrl+o to expand)" hints in sub agent output
 const SubAgentContext = React.createContext(false)
 
 export function SubAgentProvider({

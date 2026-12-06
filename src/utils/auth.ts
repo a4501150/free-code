@@ -117,7 +117,6 @@ export function isAnthropicAuthEnabled(): boolean {
   // 3. User has an external auth token (regardless of proxy configuration)
   // this may cause issues if users have complex proxy / gateway "client-side creds" auth scenarios,
   // e.g. if they want to set X-Api-Key to a gateway key but use Anthropic OAuth for the Authorization
-  // if we get reports of that, we should probably add an env var to force OAuth enablement
   const shouldDisableAuth =
     is3P ||
     (hasExternalAuthToken && !isManagedOAuthContext()) ||
@@ -235,7 +234,6 @@ export function getAnthropicApiKeyWithSource(
   }
 
   if (isEnvTruthy(process.env.CI) || process.env.NODE_ENV === 'test') {
-    // Check for API key from file descriptor first
     const apiKeyFromFd = getApiKeyFromFileDescriptor()
     if (apiKeyFromFd) {
       return {
@@ -275,7 +273,6 @@ export function getAnthropicApiKeyWithSource(
     }
   }
 
-  // Check for API key from file descriptor
   const apiKeyFromFd = getApiKeyFromFileDescriptor()
   if (apiKeyFromFd) {
     return {
@@ -797,7 +794,6 @@ async function runGcpAuthRefresh(): Promise<boolean> {
 
   // SECURITY: Check if gcpAuthRefresh is from project settings
   if (isGcpAuthRefreshFromProjectSettings()) {
-    // Pass true to indicate this is a dangerous feature that requires trust
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !getIsNonInteractiveSession()) {
       const error = new Error(

@@ -3221,7 +3221,7 @@ export function extractAtMentionedFiles(content: string): string[] {
   let match
   while ((match = quotedAtMentionRegex.exec(content)) !== null) {
     if (match[2] && !match[2].endsWith(' (agent)')) {
-      quotedMatches.push(match[2]) // The content inside quotes
+      quotedMatches.push(match[2])
     }
   }
 

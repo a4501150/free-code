@@ -6,8 +6,6 @@ import { formatDuration } from '../utils/format.js'
  * Uses useSyncExternalStore with interval-based updates for efficiency.
  *
  * @param startTime - Unix timestamp in ms
- * @param isRunning - Whether to actively update the timer
- * @param ms - How often should we trigger updates?
  * @param pausedMs - Total paused duration to subtract
  * @param endTime - If set, freezes the duration at this timestamp (for
  *   terminal tasks). Without this, viewing a 2-min task 30 min after

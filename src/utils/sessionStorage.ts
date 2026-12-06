@@ -1546,10 +1546,6 @@ function extractFirstPrompt(transcript: TranscriptMessage[]): string {
   return 'No prompt'
 }
 
-/**
- * Gets the last user message that was processed (i.e., before any non-user message appears).
- * Used to determine if a session has valid user interaction.
- */
 export function getFirstMeaningfulUserMessageTextContent<T extends Message>(
   transcript: T[],
 ): string | undefined {
@@ -1778,13 +1774,10 @@ function findLatestMessage<T extends { timestamp: string }>(
 
 /**
  * Builds a conversation chain from a leaf message to root
- * @param messages Map of all messages
- * @param leafMessage The leaf message to start from
  * @param opts.followCompactBoundaries Walk through compact boundaries via
  *   `logicalParentUuid` instead of stopping at their `parentUuid: null` root.
  *   For display surfaces that want the full history; leave off when
  *   reconstructing API context, where truncating at the boundary is the point.
- * @returns Array of messages from root to leaf
  */
 export function buildConversationChain(
   messages: Map<UUID, TranscriptMessage>,
@@ -3415,7 +3408,6 @@ export async function loadMessageLogs(limit?: number): Promise<LogOption[]> {
 /**
  * Loads message logs from all project directories.
  * @param limit Optional limit on number of session files to load per project (used when no index exists)
- * @returns List of message logs sorted by date
  */
 export async function loadAllProjectsMessageLogs(
   limit?: number,
@@ -3510,9 +3502,7 @@ export async function loadAllProjectsMessageLogsProgressive(
  *
  * Uses pure filesystem metadata for fast loading.
  *
- * @param worktreePaths Array of worktree paths (from getWorktreePaths)
  * @param limit Optional limit on number of session files to load per project
- * @returns List of message logs sorted by date
  */
 export type SessionLogResult = {
   logs: LogOption[]
@@ -3631,7 +3621,6 @@ async function getStatOnlyLogsForWorktrees(
 /**
  * Retrieves the transcript for a specific agent by agentId.
  * Directly loads the agent-specific transcript file.
- * @param agentId The agent ID to search for
  * @param opts.includePreCompactHistory Walk through compact boundaries so the
  *   chain spans the agent's whole life. For the drill-down transcript view;
  *   callers rebuilding API context (resume, summarization) must leave it off.

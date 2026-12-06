@@ -124,7 +124,7 @@ type AggregatedData = {
   total_files_modified: number
   days_active: number
   messages_per_day: number
-  message_hours: number[] // Hour of day for each user message (for time of day chart)
+  message_hours: number[] // For time of day chart
   multi_clauding: {
     overlap_events: number
     sessions_involved: number
@@ -979,7 +979,6 @@ function aggregateData(
       result.outcomes[sessionFacets.outcome] =
         (result.outcomes[sessionFacets.outcome] || 0) + 1
 
-      // Satisfaction counts
       for (const [level, count] of safeEntries(
         sessionFacets.user_satisfaction_counts,
       )) {
@@ -988,14 +987,12 @@ function aggregateData(
         }
       }
 
-      // Helpfulness
       result.helpfulness[sessionFacets.claude_helpfulness] =
         (result.helpfulness[sessionFacets.claude_helpfulness] || 0) + 1
 
       result.session_types[sessionFacets.session_type] =
         (result.session_types[sessionFacets.session_type] || 0) + 1
 
-      // Friction counts
       for (const [type, count] of safeEntries(sessionFacets.friction_counts)) {
         if (count > 0) {
           result.friction[type] = (result.friction[type] || 0) + count

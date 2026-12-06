@@ -110,7 +110,7 @@ export function registerMcpAddCommand(mcp: Command): void {
 
         const transportExplicit = options.transport !== undefined
 
-        // Check if the command looks like a URL (likely incorrect usage)
+        // Likely incorrect usage: the command arg looks like a URL
         const looksLikeUrl =
           actualCommand.startsWith('http://') ||
           actualCommand.startsWith('https://') ||

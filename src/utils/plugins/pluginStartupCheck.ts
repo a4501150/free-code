@@ -133,7 +133,7 @@ export function getPluginEditableScopes(): Map<string, ExtendedPluginScope> {
       } else if (value === false) {
         result.delete(pluginId)
       }
-      // Note: Other values (like version strings for future P2) are ignored for now
+      // Other values (e.g. version strings) are ignored on purpose.
     }
   }
 

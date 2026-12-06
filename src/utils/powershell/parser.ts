@@ -1115,11 +1115,9 @@ function transformRawOutput(raw: RawParsedOutput): ParsedPowerShellCommand {
 }
 
 /**
- * Parse a PowerShell command using the native AST parser.
  * Spawns pwsh to parse the command and returns structured results.
  * Results are memoized by command string.
  *
- * @param command - The PowerShell command to parse
  * @returns Parsed command structure, or a result with valid=false on failure
  */
 async function parsePowerShellCommandImpl(

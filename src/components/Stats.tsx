@@ -150,7 +150,6 @@ function StatsContent({ allTimePromise }: StatsContentProps): React.ReactNode {
       : (statsCache[dateRange] ??
         (allTimeResult.type === 'success' ? allTimeResult.data : null))
 
-  // All-time stats for the heatmap (always use all-time)
   const allTimeStats =
     allTimeResult.type === 'success' ? allTimeResult.data : null
 
@@ -342,10 +341,8 @@ function OverviewTab({
         </Box>
       )}
 
-      {/* Date range selector */}
       <DateRangeSelector dateRange={dateRange} isLoading={isLoading} />
 
-      {/* Section 1: Usage */}
       <Box flexDirection="row" gap={4} marginBottom={1}>
         <Box flexDirection="column" width={28}>
           {favoriteModel && (
@@ -365,7 +362,6 @@ function OverviewTab({
         </Box>
       </Box>
 
-      {/* Section 2: Activity - Row 1: Sessions | Longest session */}
       <Box flexDirection="row" gap={4}>
         <Box flexDirection="column" width={28}>
           <Text wrap="truncate">
@@ -385,7 +381,6 @@ function OverviewTab({
         </Box>
       </Box>
 
-      {/* Row 2: Active days | Longest streak */}
       <Box flexDirection="row" gap={4}>
         <Box flexDirection="column" width={28}>
           <Text wrap="truncate">
@@ -404,7 +399,6 @@ function OverviewTab({
         </Box>
       </Box>
 
-      {/* Row 3: Most active day | Current streak */}
       <Box flexDirection="row" gap={4}>
         <Box flexDirection="column" width={28}>
           {stats.peakActivityDay && (
@@ -425,7 +419,6 @@ function OverviewTab({
         </Box>
       </Box>
 
-      {/* Token breakdown */}
       <Box marginTop={1}>
         <Text wrap="truncate">
           Input <Text color="claude">{formatNumber(totals.input)}</Text>
@@ -438,7 +431,6 @@ function OverviewTab({
         </Text>
       </Box>
 
-      {/* Fun factoid */}
       {factoid && (
         <Box marginTop={1}>
           <Text color="suggestion">{factoid}</Text>
@@ -606,7 +598,6 @@ function ModelsTab({
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      {/* Token usage chart */}
       {chartOutput && (
         <Box flexDirection="column" marginBottom={1}>
           <Text bold>Tokens per Day</Text>
@@ -623,7 +614,6 @@ function ModelsTab({
         </Box>
       )}
 
-      {/* Date range selector */}
       <DateRangeSelector dateRange={dateRange} isLoading={isLoading} />
 
       {/* Model breakdown - two columns with fixed width */}
@@ -650,7 +640,6 @@ function ModelsTab({
         </Box>
       </Box>
 
-      {/* Scroll hint */}
       {showScrollHint && (
         <Box marginTop={1}>
           <Text color="subtle">

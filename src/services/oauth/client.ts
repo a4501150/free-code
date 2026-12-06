@@ -318,10 +318,6 @@ export async function fetchProfileInfo(accessToken: string): Promise<{
   return { ...result, rawProfile: profile }
 }
 
-/**
- * Gets the organization UUID from the OAuth access token
- * @returns The organization UUID or null if not authenticated
- */
 export async function getOrganizationUUID(): Promise<string | null> {
   // Fetch from profile (requires user:profile scope)
   const accessToken = getClaudeAIOAuthTokens()?.accessToken
@@ -338,7 +334,6 @@ export async function getOrganizationUUID(): Promise<string | null> {
 
 /**
  * Populate the OAuth account info if it has not already been cached in config.
- * @returns Whether or not the oauth account info was populated.
  */
 export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
   // Check env vars first (synchronous, no network call needed).

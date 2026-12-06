@@ -109,9 +109,6 @@ export function getMemoryScopeDisplay(
 /**
  * Load persistent memory for an agent with memory enabled.
  * Creates the memory directory if needed and returns a prompt with memory contents.
- *
- * @param agentType The agent's type name (used as directory name)
- * @param scope 'user' for ~/.freecode/agent-memory/ or 'project' for .freecode/agent-memory/
  */
 export function loadAgentMemoryPrompt(
   agentType: string,

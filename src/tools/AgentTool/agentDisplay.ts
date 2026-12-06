@@ -68,10 +68,6 @@ export function resolveAgentOverrides(
   return resolved
 }
 
-/**
- * Resolve the display model string for an agent.
- * Returns the model ID or 'inherit' for display purposes.
- */
 export function resolveAgentModelDisplay(
   agent: AgentDefinition,
 ): string | undefined {

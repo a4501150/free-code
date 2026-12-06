@@ -36,15 +36,6 @@ export function filterToolsByDenyRules<
  * This is the single source of truth for combining built-in tools with MCP tools.
  * Both REPL.tsx (via useMergedTools hook) and runAgent.ts (for subagent pools)
  * use this function to ensure consistent tool pool assembly.
- *
- * The function:
- * 1. Gets built-in tools via getTools() (respects mode filtering)
- * 2. Filters MCP tools by deny rules
- * 3. Deduplicates by tool name (built-in tools take precedence)
- *
- * @param permissionContext - Permission context for filtering built-in tools
- * @param mcpTools - MCP tools from appState.mcp.tools
- * @returns Combined, deduplicated array of built-in and MCP tools
  */
 export function assembleToolPool(
   permissionContext: ToolPermissionContext,
@@ -52,7 +43,6 @@ export function assembleToolPool(
 ): Tools {
   const builtInTools = getTools(permissionContext)
 
-  // Filter out MCP tools that are in the deny list
   const allowedMcpTools = filterToolsByDenyRules(mcpTools, permissionContext)
 
   // Sort each partition for prompt-cache stability, keeping built-ins as a

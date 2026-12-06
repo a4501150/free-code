@@ -177,7 +177,6 @@ export async function agenticSessionSearch(
     `Agentic search: loaded ${count(logsWithTranscripts, l => l.messages?.length > 0)}/${logsToSearch.length} logs with transcripts`,
   )
 
-  // Build session list for the prompt with all searchable metadata
   const sessionList = logsWithTranscripts
     .map((log, index) => {
       const parts: string[] = [`${index}:`]

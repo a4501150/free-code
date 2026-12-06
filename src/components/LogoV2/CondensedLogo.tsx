@@ -33,7 +33,6 @@ export function CondensedLogo(): ReactNode {
   // Account for: condensed clawd width (11 chars) + gap (2) + padding (2) = 15 chars
   const textWidth = Math.max(columns - 15, 20)
 
-  // Truncate version to fit within available width, accounting for "Claude Code v" prefix
   const versionPrefix = 'Claude Code v'
   const truncatedVersion = truncate(
     version,
@@ -48,7 +47,6 @@ export function CondensedLogo(): ReactNode {
       textWidth,
     )
 
-  // Truncate path, accounting for agent name if present
   const separator = ' · '
   const atPrefix = '@'
   const cwdAvailableWidth = agentName
@@ -65,7 +63,6 @@ export function CondensedLogo(): ReactNode {
       <Box flexDirection="row" gap={2} alignItems="center">
         <AnimatedClawd />
 
-        {/* Info */}
         <Box flexDirection="column">
           <Text>
             <Text bold>Claude Code</Text>{' '}

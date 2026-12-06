@@ -136,10 +136,6 @@ import { type AgentDefinition, isBuiltInAgent } from './loadAgentsDir.js'
  * Agents can define their own MCP servers in their frontmatter that are additive
  * to the parent's MCP clients. These servers are connected when the agent starts
  * and cleaned up when the agent finishes.
- *
- * @param agentDefinition The agent definition with optional mcpServers
- * @param parentClients MCP clients inherited from parent context
- * @returns Merged clients (parent + agent-specific), agent MCP tools, and cleanup function
  */
 async function initializeAgentMcpServers(
   agentDefinition: AgentDefinition,
@@ -149,7 +145,6 @@ async function initializeAgentMcpServers(
   tools: Tools
   cleanup: () => Promise<void>
 }> {
-  // If no agent-specific servers defined, return parent clients as-is
   if (!agentDefinition.mcpServers?.length) {
     return {
       clients: parentClients,
@@ -201,14 +196,12 @@ async function initializeAgentMcpServers(
       isNewlyCreated = true
     }
 
-    // Connect to the server
     const client = await connectToServer(name, config)
     agentClients.push(client)
     if (isNewlyCreated) {
       newlyCreatedClients.push(client)
     }
 
-    // Fetch tools if connected
     if (client.type === 'connected') {
       const tools = await fetchToolsForClient(client)
       agentTools.push(...tools)
@@ -241,7 +234,6 @@ async function initializeAgentMcpServers(
     }
   }
 
-  // Return merged clients (parent + agent-specific) and agent tools
   return {
     clients: [...parentClients, ...agentClients],
     tools: agentTools,
@@ -267,10 +259,6 @@ const NON_CARRIED_ATTACHMENT_TYPES: ReadonlySet<
   import('../../utils/attachments.js').Attachment['type']
 > = new Set(['max_turns_reached', 'structured_output'])
 
-/**
- * Type guard to check if a message from query() is a recordable Message type.
- * Matches the types we want to record: assistant, user, progress, or system compact_boundary.
- */
 function isRecordableMessage(
   msg: QueryMessage,
 ): msg is
@@ -384,8 +372,6 @@ export async function* runAgent({
    * this is the only channel by which subagent compaction reaches the UI. */
   onCompactProgress?: (event: CompactProgressEvent) => void
 }): AsyncGenerator<Message | StreamEvent, AgentRunOutcome> {
-  // Track subagent usage for feature discovery
-
   const appState = toolUseContext.getAppState()
   const permissionMode = appState.toolPermissionContext.mode
   // Always-shared channel to the root AppState store. toolUseContext.setAppState
@@ -418,7 +404,6 @@ export async function* runAgent({
     registerPerfettoAgent(agentId, agentDefinition.agentType, parentId)
   }
 
-  // Handle message forking for context sharing
   // Filter out incomplete tool calls from parent messages to avoid API errors
   const contextMessages: Message[] = forkContextMessages
     ? filterIncompleteToolCalls(forkContextMessages)
@@ -465,9 +450,6 @@ export async function* runAgent({
       ? systemContextNoGit
       : baseSystemContext
 
-  // Override permission mode if agent defines one
-  // However, don't override if parent is in bypassPermissions or acceptEdits mode - those should always take precedence
-  // For async agents, also set shouldAvoidPermissionPrompts since they can't show UI
   const agentPermissionMode = agentDefinition.permissionMode
   const agentGetAppState = () => {
     const state = toolUseContext.getAppState()
@@ -644,7 +626,6 @@ export async function* runAgent({
   if (skillsToPreload.length > 0) {
     const allSkills = await getSkillToolCommands(getProjectRoot())
 
-    // Filter valid skills and warn about missing ones
     const validSkills: Array<{
       skillName: string
       skill: (typeof allSkills)[0] & { type: 'prompt' }
@@ -707,7 +688,6 @@ export async function* runAgent({
     }
   }
 
-  // Initialize agent-specific MCP servers (additive to parent's servers)
   const {
     clients: mergedMcpClients,
     tools: agentMcpTools,
@@ -732,7 +712,6 @@ export async function* runAgent({
   // copies — there's exactly one.
   const agentSystemPrompt = asSystemPrompt(baseAgentSystemPrompt)
 
-  // Build agent-specific options
   const agentOptions: ToolUseContext['options'] = {
     isNonInteractiveSession: isAsync
       ? true
@@ -749,7 +728,6 @@ export async function* runAgent({
     agentDefinitions: toolUseContext.options.agentDefinitions,
   }
 
-  // Create subagent context using shared helper
   // - Sync agents share setAppState, setResponseLength, abortController with parent
   // - Async agents are fully isolated (but with explicit unlinked abortController)
   const agentToolUseContext = createSubagentContext(toolUseContext, {
@@ -1472,18 +1450,14 @@ export async function* runAgent({
   } finally {
     // Clean up agent-specific MCP servers (runs on normal completion, abort, or error)
     await mcpCleanup()
-    // Clean up agent's session hooks
     if (agentDefinition.hooks) {
       clearSessionHooks(rootSetAppState, agentId)
     }
-    // Clean up prompt cache tracking state for this agent
     cleanupAgentTracking(agentId)
     // Release cloned file state cache memory
     agentToolUseContext.readFileState.clear()
     initialMessages.length = 0
-    // Release perfetto agent registry entry
     unregisterPerfettoAgent(agentId)
-    // Release transcript subdir mapping
     clearAgentTranscriptSubdir(agentId)
     // Kill any background bash tasks this agent spawned. Without this, a
     // `run_in_background` shell loop (e.g. test fixture fake-logs.sh) outlives

@@ -53,7 +53,6 @@ export const SyntheticOutputTool = buildTool({
     return outputSchema
   },
   async call(input) {
-    // The tool just validates and returns the input as the structured output
     return {
       data: 'Structured output provided successfully',
       structured_output: input,

@@ -1453,7 +1453,7 @@ async function* queryModel(
       try {
         let isFirstChunk = true
         let lastEventTime: number | null = null // Set after first chunk to avoid measuring TTFB as a stall
-        const STALL_THRESHOLD_MS = 30_000 // 30 seconds
+        const STALL_THRESHOLD_MS = 30_000
         let totalStallTime = 0
         let stallCount = 0
 
@@ -1909,9 +1909,7 @@ async function* queryModel(
 
     // Check if this is a 404 error during stream creation that should trigger
     // non-streaming fallback. This handles gateways that return 404 for streaming
-    // endpoints but work fine with non-streaming. Before v2.1.8, BetaMessageStream
-    // threw 404s during iteration (caught by inner catch with fallback), but now
-    // with raw streams, 404s are thrown during creation (caught here).
+    // endpoints but work fine with non-streaming.
     const is404StreamCreationError =
       !didFallBackToNonStreaming &&
       errorFromRetry instanceof CannotRetryError &&
@@ -2342,8 +2340,6 @@ export function adjustDomainRequestForNonStreaming(
 ): DomainMessageRequest {
   const cappedMaxTokens = Math.min(request.maxTokens, maxTokensCap)
 
-  // Adjust thinking budget if it would exceed capped maxTokens
-  // to maintain the constraint: maxTokens > thinking.budgetTokens.
   const adjustedRequest = { ...request }
   if (adjustedRequest.thinking?.type === 'enabled') {
     adjustedRequest.thinking = {

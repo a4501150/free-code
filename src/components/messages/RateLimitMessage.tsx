@@ -72,7 +72,6 @@ export function RateLimitMessage({
   const isTeamOrEnterprise =
     subscriptionType === 'team' || subscriptionType === 'enterprise'
   const isMax20x = rateLimitTier === 'default_claude_max_20x'
-  // Always show upsell when using /mock-limits command, otherwise show for subscribers
   const shouldShowUpsell = shouldProcessMockLimits() || isClaudeAISubscriber()
 
   const canSeeRateLimitOptionsUpsell = shouldShowUpsell && !isMax20x

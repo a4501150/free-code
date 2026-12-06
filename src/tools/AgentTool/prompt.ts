@@ -27,20 +27,13 @@ function getToolsDescription(agent: AgentDefinition): string {
     }
     return effectiveTools.join(', ')
   } else if (hasAllowlist) {
-    // Allowlist only: show the specific tools available
     return tools.join(', ')
   } else if (hasDenylist) {
-    // Denylist only: show "All tools except X, Y, Z"
     return `All tools except ${disallowedTools.join(', ')}`
   }
-  // No restrictions
   return 'All tools'
 }
 
-/**
- * Format one agent line for the agent_listing_delta attachment message:
- * `- type: whenToUse (Tools: ...)`.
- */
 function getModelDisplayForPrompt(agent: AgentDefinition): string {
   const model = agent.model
   if (!model || isModelInheritKeyword(model)) return ''

@@ -19,11 +19,6 @@ export type UseMultiSelectStateProps<T> = {
    */
   isDisabled?: boolean
 
-  /**
-   * Number of items to display.
-   *
-   * @default 5
-   */
   visibleOptionCount?: number
 
   options: OptionWithDescription<T>[]
@@ -59,9 +54,6 @@ export type UseMultiSelectStateProps<T> = {
    */
   onUpFromFirstItem?: () => void
 
-  /**
-   * Focus the last option initially instead of the first.
-   */
   initialFocusLast?: boolean
 
   /**

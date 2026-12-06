@@ -18,7 +18,6 @@ type UsePaginationResult<T> = {
   pageSize: number
   getVisibleItems: (items: T[]) => T[]
   toActualIndex: (visibleIndex: number) => number
-  // Check if actual index is visible
   isOnCurrentPage: (actualIndex: number) => boolean
   // Navigation (kept for API compatibility)
   goToPage: (page: number) => void
@@ -68,7 +67,6 @@ export function usePagination<T>({
       return newOffset
     }
 
-    // Ensure the kept offset is still valid
     const maxOffset = Math.max(0, totalItems - maxVisible)
     const clampedOffset = Math.min(prevOffset, maxOffset)
     scrollOffsetRef.current = clampedOffset

@@ -230,7 +230,6 @@ export function AssistantToolUseMessage({
             </Text>
             {renderedToolUseMessage !== '' ? `(${renderedToolUseMessage})` : ''}
           </Text>
-          {/* Render tool-specific tags (timeout, model, resume ID, etc.) */}
           {input.success &&
             (param.name === AGENT_TOOL_NAME
               ? renderAgentToolUseTag(

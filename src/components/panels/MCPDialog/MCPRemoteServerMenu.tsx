@@ -278,7 +278,6 @@ export function MCPRemoteServerMenu({
       server.config.type === 'claudeai-proxy' &&
       server.config.id
     ) {
-      // Replace 'mcprs' prefix with 'mcpsrv' if present
       const serverId = server.config.id.startsWith('mcprs')
         ? 'mcpsrv' + server.config.id.slice(5)
         : server.config.id

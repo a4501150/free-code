@@ -791,14 +791,12 @@ export function renderToolUseProgressMessage(
     )
   }
 
-  // Process messages to group consecutive search/read operations into summaries (ants only)
   const processedMessages = processProgressMessages(
     progressMessages,
     tools,
     isAgentRunning,
   )
 
-  // For display, take the last few processed messages
   const displayedMessages = isTranscriptMode
     ? processedMessages
     : processedMessages.slice(-MAX_PROGRESS_MESSAGES_TO_SHOW)
@@ -1189,7 +1187,6 @@ function SingleAgentLastLineWithStats({
     />
   )
 
-  // Find the last tool_use block in the assistant message's content.
   const lastMsg = lastProcessed.message.data.message
   const content =
     lastMsg.type === 'assistant' || lastMsg.type === 'user'
@@ -1356,7 +1353,6 @@ function GroupedAgentToolUseView({
     return null
   }
 
-  // Calculate stats for each agent
   const agentStats = toolUses.map(
     ({ param, isResolved, isError, progressMessages, result }) => {
       const stats = calculateAgentStats(progressMessages, result?.output, nowMs)
@@ -1423,7 +1419,6 @@ function GroupedAgentToolUseView({
   const anyError = toolUses.some(t => t.isError)
   const allComplete = !anyUnresolved
 
-  // Check if all agents are the same type
   const allSameType =
     agentStats.length > 0 &&
     agentStats.every(stat => stat.agentType === agentStats[0]?.agentType)
@@ -1432,7 +1427,6 @@ function GroupedAgentToolUseView({
       ? agentStats[0]?.agentType
       : null
 
-  // Check if all resolved agents are async (background)
   const allAsync = agentStats.every(stat => stat.isAsync)
 
   const isSingleAgent = toolUses.length === 1

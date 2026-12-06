@@ -11,7 +11,7 @@
  * detail view can tail them live.
  *
  * The mirror is driven entirely by the MonitorManager hooks wired in
- * monitorNotifications.ts; it never touches the monitor process itself.
+ * notifications.ts; it never touches the monitor process itself.
  */
 import { type SetAppState, createTaskStateBase } from '../../Task.js'
 import type { Monitor } from '../../utils/monitors.js'

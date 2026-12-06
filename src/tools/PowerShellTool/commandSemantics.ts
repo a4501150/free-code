@@ -117,9 +117,6 @@ function heuristicallyExtractBaseCommand(command: string): string {
   return extractBaseCommand(last)
 }
 
-/**
- * Interpret command result based on semantic rules
- */
 export function interpretCommandResult(
   command: string,
   exitCode: number,

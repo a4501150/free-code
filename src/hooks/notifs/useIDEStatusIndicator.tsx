@@ -59,7 +59,6 @@ export function useIDEStatusIndicator({
       removeNotification('ide-status-hint')
       return
     }
-    // Wait a bit to let auto-connect happen first, avoiding brief hint flash
     if (hasShownHintRef.current) {
       return
     }

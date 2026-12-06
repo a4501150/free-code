@@ -183,7 +183,6 @@ export const inputSchema = z.object({
 type InputSchema = typeof inputSchema
 
 export const outputSchema = (() => {
-  // Output schema for inline skills (default)
   const inlineOutputSchema = z.object({
     success: z.boolean().describe('Whether the skill is valid'),
     commandName: z.string().describe('The name of the skill'),
@@ -194,7 +193,6 @@ export const outputSchema = (() => {
     model: z.string().optional().describe('Model override if specified'),
   })
 
-  // Output schema for forked skills
   const forkedOutputSchema = z.object({
     success: z.boolean().describe('Whether the skill completed successfully'),
     commandName: z.string().describe('The name of the skill'),
@@ -236,7 +234,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
   toAutoClassifierInput: ({ skill }) => skill ?? '',
 
   async validateInput({ skill }, context): Promise<ValidationResult> {
-    // Skills are just skill names, no arguments
     const trimmed = skill.trim()
     if (!trimmed) {
       return {
@@ -251,7 +248,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       ? trimmed.substring(1)
       : trimmed
 
-    // Get available commands (including MCP skills)
     const commands = await getAllCommands(context)
 
     const foundCommand = findCommand(normalizedCommandName, commands)
@@ -286,7 +282,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     { skill, args },
     context,
   ): Promise<PermissionDecision> {
-    // Skills are just skill names, no arguments
     const trimmed = skill.trim()
 
     const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
@@ -393,7 +388,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       },
     ]
 
-    // Default behavior: ask user for permission
     return {
       behavior: 'ask',
       message: `Execute skill: ${commandName}`,
@@ -418,7 +412,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     // - Skill doesn't have disableModelInvocation
     // - Skill is a prompt-based skill
 
-    // Skills are just names, with optional arguments
     const trimmed = skill.trim()
 
     const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
@@ -440,7 +433,7 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
 
     const processedCommand = await processPromptSlashCommand(
       commandName,
-      args || '', // Pass args if provided
+      args || '',
       commands,
       context,
     )
@@ -556,7 +549,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     result: Output,
     toolUseID: string,
   ): DomainToolResultBlockParam {
-    // Handle forked skill result
     if ('status' in result && result.status === 'forked') {
       return {
         type: 'tool_result' as const,
@@ -565,7 +557,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
       }
     }
 
-    // Inline skill result (default)
     return {
       type: 'tool_result' as const,
       tool_use_id: toolUseID,
@@ -624,7 +615,6 @@ function skillHasOnlySafeProperties(command: Command): boolean {
     if (SAFE_SKILL_PROPERTIES.has(key)) {
       continue
     }
-    // Property not in safe allowlist - check if it has a meaningful value
     const value = (command as Record<string, unknown>)[key]
     if (value === undefined || value === null) {
       continue

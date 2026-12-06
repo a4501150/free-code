@@ -119,9 +119,8 @@ export const SendUserFileTool = buildTool({
         }
       }
 
-      // Report success with file metadata. The file content itself
-      // is available to the LLM via FileReadTool — SendUserFileTool
-      // is about signaling intent to deliver a file to the user.
+      // The file content itself is available to the LLM via FileReadTool —
+      // SendUserFileTool is about signaling intent to deliver a file to the user.
       return {
         data: {
           sent: true,

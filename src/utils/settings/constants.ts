@@ -35,8 +35,6 @@ export function getSettingSourceName(source: SettingSource): string {
 
 /**
  * Get short display name for a setting source (capitalized, for context/skills UI)
- * @param source The setting source or 'plugin'/'built-in'
- * @returns Short capitalized display name like 'User', 'Project', 'Plugin'
  */
 export function getSourceDisplayName(
   source: SettingSource | 'plugin' | 'built-in',
@@ -59,8 +57,6 @@ export function getSourceDisplayName(
 
 /**
  * Get display name for a setting or permission rule source (lowercase, for inline use)
- * @param source The setting source or permission rule source
- * @returns Display name for the source in lowercase
  */
 export function getSettingSourceDisplayNameLowercase(
   source: SettingSource | 'cliArg' | 'command' | 'session',
@@ -85,8 +81,6 @@ export function getSettingSourceDisplayNameLowercase(
 
 /**
  * Get display name for a setting or permission rule source (capitalized, for UI labels)
- * @param source The setting source or permission rule source
- * @returns Display name for the source with first letter capitalized
  */
 export function getSettingSourceDisplayNameCapitalized(
   source: SettingSource | 'cliArg' | 'command' | 'session',
@@ -111,8 +105,6 @@ export function getSettingSourceDisplayNameCapitalized(
 
 /**
  * Parse the --setting-sources CLI flag into SettingSource array
- * @param flag Comma-separated string like "user,project,local"
- * @returns Array of SettingSource values
  */
 export function parseSettingSourcesFlag(flag: string): SettingSource[] {
   if (flag === '') return []
@@ -144,7 +136,6 @@ export function parseSettingSourcesFlag(flag: string): SettingSource[] {
 /**
  * Get enabled setting sources with flag settings always included last
  * (highest precedence).
- * @returns Array of enabled SettingSource values
  */
 export function getEnabledSettingSources(): SettingSource[] {
   const allowed = getAllowedSettingSources()
@@ -158,8 +149,6 @@ export function getEnabledSettingSources(): SettingSource[] {
 
 /**
  * Check if a specific source is enabled
- * @param source The source to check
- * @returns true if the source should be loaded
  */
 export function isSettingSourceEnabled(source: SettingSource): boolean {
   const enabled = getEnabledSettingSources()

@@ -12,7 +12,7 @@ const rateLimitOptions = {
 
     return true
   },
-  isHidden: true, // Hidden from help - only used internally
+  isHidden: true,
   call: (...args) =>
     import('./rate-limit-options.js').then(mod =>
       Reflect.apply(mod.call, undefined, args),

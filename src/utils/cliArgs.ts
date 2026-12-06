@@ -6,9 +6,6 @@
  * such as --settings which affects configuration loading. For normal flag parsing,
  * rely on Commander.js which handles this automatically.
  *
- * @param flagName The flag name including dashes (e.g., '--settings')
- * @param argv Optional argv array to parse (defaults to process.argv)
- * @returns The value if found, undefined otherwise
  */
 export function eagerParseCliFlag(
   flagName: string,

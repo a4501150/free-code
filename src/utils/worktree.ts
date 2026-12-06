@@ -923,11 +923,8 @@ export async function createAgentWorktree(slug: string): Promise<{
 }
 
 /**
- * Remove a worktree created by createAgentWorktree.
- * For git-based worktrees, removes the worktree directory and deletes the temporary branch.
- * For hook-based worktrees, delegates to the WorktreeRemove hook.
- * Must be called with the main repo's git root (for git worktrees), not the worktree path,
- * since the worktree directory is deleted during this operation.
+ * Must be called with the main repo's git root (for git worktrees), not the
+ * worktree path, since the worktree directory is deleted during this operation.
  */
 export async function removeAgentWorktree(
   worktreePath: string,
@@ -1293,7 +1290,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     newArgs.push(arg)
   }
 
-  // Get tmux prefix for user guidance
   let tmuxPrefix = 'C-b'
   const prefixResult = spawnSync('tmux', ['show-options', '-g', 'prefix'], {
     encoding: 'utf-8',

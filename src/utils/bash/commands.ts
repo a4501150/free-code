@@ -212,7 +212,6 @@ export function splitCommandWithOperators(command: string): string[] {
  * - Command contains no other flags
  * - All non-flag tokens are simple alphanumeric identifiers (no paths, special chars, etc.)
  *
- * @returns true if it's a help command, false otherwise
  */
 export function isHelpCommand(command: string): boolean {
   const trimmed = command.trim()
