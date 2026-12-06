@@ -260,13 +260,6 @@ function suggestionForPrefix(prefix: string): PermissionUpdate[] {
 
 export const permissionRuleExtractPrefix = sharedPermissionRuleExtractPrefix
 
-export function matchWildcardPattern(
-  pattern: string,
-  command: string,
-): boolean {
-  return sharedMatchWildcardPattern(pattern, command)
-}
-
 export const bashPermissionRule: (
   permissionRule: string,
 ) => ShellPermissionRule = parsePermissionRule
@@ -757,7 +750,7 @@ function filterRulesByContentsMatchingInput(
               return false
             }
             // In prefix mode (after splitting), wildcards can safely match subcommands
-            return matchWildcardPattern(bashRule.pattern, cmdToMatch)
+            return sharedMatchWildcardPattern(bashRule.pattern, cmdToMatch)
         }
       })
     })

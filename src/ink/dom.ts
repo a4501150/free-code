@@ -288,7 +288,7 @@ export const setAttribute = (
 export const setStyle = (node: DOMNode, style: Styles): void => {
   // Compare style properties to avoid marking dirty unnecessarily.
   // React creates new style objects on every render even when unchanged.
-  if (stylesEqual(node.style, style)) {
+  if (shallowEqual(node.style, style)) {
     return
   }
   node.style = style
@@ -308,10 +308,6 @@ export const setTextStyles = (
   }
   node.textStyles = textStyles
   markDirty(node)
-}
-
-function stylesEqual(a: Styles, b: Styles): boolean {
-  return shallowEqual(a, b)
 }
 
 function shallowEqual<T extends object>(

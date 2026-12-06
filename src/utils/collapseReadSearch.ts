@@ -268,17 +268,6 @@ export function getSearchOrReadFromContent(
 }
 
 /**
- * Checks if a tool is a search/read operation (for backwards compatibility).
- */
-function isSearchOrRead(
-  toolName: string,
-  toolInput: unknown,
-  tools: Tools,
-): boolean {
-  return getSearchOrReadInfo(toolName, toolInput, tools).isCollapsible
-}
-
-/**
  * Get the tool name, input, and search/read info from a message if it's a collapsible tool use.
  * Returns null if the message is not a collapsible tool use.
  */
@@ -348,7 +337,7 @@ function isNonCollapsibleToolUse(
     const content = msg.message.content[0]
     if (
       content?.type === 'tool_use' &&
-      !isSearchOrRead(content.name, content.input, tools)
+      !getSearchOrReadInfo(content.name, content.input, tools).isCollapsible
     ) {
       return true
     }
@@ -357,7 +346,8 @@ function isNonCollapsibleToolUse(
     const firstContent = msg.messages[0]?.message.content[0]
     if (
       firstContent?.type === 'tool_use' &&
-      !isSearchOrRead(msg.toolName, firstContent.input, tools)
+      !getSearchOrReadInfo(msg.toolName, firstContent.input, tools)
+        .isCollapsible
     ) {
       return true
     }
@@ -399,14 +389,14 @@ function isCollapsibleToolUse(
     const content = msg.message.content[0]
     return (
       content?.type === 'tool_use' &&
-      isSearchOrRead(content.name, content.input, tools)
+      getSearchOrReadInfo(content.name, content.input, tools).isCollapsible
     )
   }
   if (msg.type === 'grouped_tool_use') {
     const firstContent = msg.messages[0]?.message.content[0]
     return (
       firstContent?.type === 'tool_use' &&
-      isSearchOrRead(msg.toolName, firstContent.input, tools)
+      getSearchOrReadInfo(msg.toolName, firstContent.input, tools).isCollapsible
     )
   }
   return false

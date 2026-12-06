@@ -83,9 +83,9 @@ import { trackGitOperations } from '../shared/gitOperationTracking.js'
 import {
   bashToolHasPermission,
   isNormalizedCdCommand,
-  matchWildcardPattern,
   permissionRuleExtractPrefix,
 } from './bashPermissions.js'
+import { matchWildcardPattern } from '../../utils/permissions/shellRuleMatching.js'
 import { interpretCommandResult } from './commandSemantics.js'
 import {
   getDefaultTimeoutMs,
@@ -950,8 +950,6 @@ export const BashTool = buildTool({
             })
           : null
 
-      // Check for git index.lock error (stderr is in stdout now)
-
       if (!preventCwdChanges) {
         const appState = getAppState()
         if (resetCwdIfOutsideProject(appState.toolPermissionContext)) {
@@ -974,8 +972,7 @@ export const BashTool = buildTool({
         !isInterrupt &&
         waitNudgeDecision?.kind !== 'timeout-killed'
       ) {
-        // Pass '' for stdout to avoid duplication in getErrorParts()
-        // and processBashCommand.
+        // Pass '' for stdout to avoid duplicating the merged output.
         throw new ShellError(
           '',
           result.stdout || '',
@@ -1365,7 +1362,6 @@ async function* runShellCommand({
   // Handle Claude asking to run it in the background explicitly
   // When explicitly requested via run_in_background, always honor the request
   // regardless of the command type (isAutobackgroundingAllowed only applies to automatic backgrounding)
-  // Skip if background tasks are disabled - run in foreground instead
   if (run_in_background === true && !isBackgroundTasksDisabled) {
     const shellId = await spawnBackgroundTask()
 
