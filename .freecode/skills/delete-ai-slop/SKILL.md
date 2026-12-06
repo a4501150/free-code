@@ -14,13 +14,14 @@ window (docs): it either prevents a mistake the code cannot show, or it goes.
 
 Classify every comment and every doc claim, then act:
 
-| Category | Test | Action |
-| --- | --- | --- |
-| Tautology | Restates what the code visibly shows — narration, branch labels, JSDoc `@param`/`@returns` that mirror the signature, `{/* Menu */}` labels, doc sentences a glance at the code already tells | DELETE |
-| Stale | References renamed/moved/removed code or old behavior; change-log/ticket citations ("previously", "as of PR #", `gh-123`); commented-out dead code | DELETE |
-| Excuse | Papers over a hack instead of fixing it ("workaround because X is broken", "TODO: refactor", "temporary fix", "not sure if this is still used") | FIX the hack now; if deferral is explicitly approved, replace the comment with a `//TODO:` marker (the ratchet counts these) and append a row to `docs/excuses.md` |
-| Enforceable | A rule prose asks a human/agent to obey that a linter, type, or test could check | WRITE the check first, prove it fails without the rule, then delete the prose |
-| Decision Record | Non-obvious constraint, invariant, external-system quirk (OS/terminal/HTTP/provider/lib), or reasoned choice the code cannot show | KEEP in place, trimmed to the bare constraint |
+| Category             | Test                                                                                                                                                                                          | Action                                                                                                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tautology            | Restates what the code visibly shows — narration, branch labels, JSDoc `@param`/`@returns` that mirror the signature, `{/* Menu */}` labels, doc sentences a glance at the code already tells | DELETE                                                                                                                                                                  |
+| Stale                | References renamed/moved/removed code or old behavior; change-log/ticket citations ("previously", "as of PR #", `gh-123`); commented-out dead code                                            | DELETE                                                                                                                                                                  |
+| Excuse               | Papers over a hack instead of fixing it ("workaround because X is broken", "TODO: refactor", "temporary fix", "not sure if this is still used")                                               | FIX the hack now; if deferral is explicitly approved, replace the comment with a `//TODO:` marker (the ratchet counts these) and append a row to `docs/excuses.md`      |
+| Enforceable          | A rule prose asks a human/agent to obey that a linter, type, or test could check                                                                                                              | WRITE the check first, prove it fails without the rule, then delete the prose                                                                                           |
+| Pass-through wrapper | A function whose body is only `return original(args)` — the indirection adds no behavior, validation, or used seam (the code analogue of a tautology comment)                                 | DELETE and point call sites at the original; keep only when the wrapper is a used seam (test mock target, import cycle-breaker, type narrowing) and say so in a comment |
+| Decision Record      | Non-obvious constraint, invariant, external-system quirk (OS/terminal/HTTP/provider/lib), or reasoned choice the code cannot show                                                             | KEEP in place, trimmed to the bare constraint                                                                                                                           |
 
 Repo convention: decision records stay commented IN the file that governs
 them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
@@ -28,7 +29,7 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
 ## Procedure
 
 1. Inventory scope. Comments: tracked `.ts`/`.tsx` under `src/ tests/
-   scripts/` (plus the scope the user passes), excluding generated files —
+scripts/` (plus the scope the user passes), excluding generated files —
    headers matching `DO NOT EDIT` or `@generated`, and git-ignored bundles.
    Docs: `AGENTS.md`, `README.md`, package-local READMEs, and skill
    `SKILL.md` files. Record the pre-count with the counter from
@@ -49,17 +50,25 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
 4. For each agent's EXCUSE: fix the hack, or — only with the user's explicit
    approval to defer — add a `//TODO: <fix>` marker at the site and append a
    row to `docs/excuses.md`. Never leave excuse prose without a marker.
-5. Docs pass: for each kept-enforceable rule, land the check in
+5. Wrapper sweep (optional, separate commit): enumerate pass-through
+   candidates —
+   `rg -U 'function \w+\([^)]*\)[^{]*\{\n\s*return [\w.]+\([^)]*\)\n\s*\}' src -g '!*.test.*'`
+   plus one-line arrow delegators. For each: find references; if no test
+   mocks the wrapper and it adds no validation/narrowing, delete it and
+   repoint call sites. This changes code, so it lands as
+   `refactor: remove pass-through wrappers` with typecheck + unit suite,
+   never folded into the comment-only commit.
+6. Docs pass: for each kept-enforceable rule, land the check in
    `tests/unit/` (repoHygiene-style) in the same commit, then delete the
    prose. `AGENTS.md` has a byte budget pinned by `repoHygiene.test.ts` — to
    add a line there, first argue why no check can catch the failure it
    prevents, or write the check. Skill files are lazy-loaded on invocation,
    so their budget is per-use: keep descriptions terse and delete anything
    the tool schemas already say.
-6. Reset the ratchet: `UPDATE_COMMENT_BASELINE=1 bun test
-   tests/unit/commentRatchet.test.ts`. The test pins the exact counts, so a
+7. Reset the ratchet: `UPDATE_COMMENT_BASELINE=1 bun test
+tests/unit/commentRatchet.test.ts`. The test pins the exact counts, so a
    shrink requires an explicit baseline update — the ratchet only tightens.
-7. Commit as `chore(comments): <summary>` (plus `chore(docs): ...` for the
+8. Commit as `chore(comments): <summary>` (plus `chore(docs): ...` for the
    prose half); report lines shed from `git diff --numstat` and the
    remaining baseline.
 
