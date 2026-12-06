@@ -378,9 +378,13 @@ export function formatToken(
       return token.text
     case 'def':
     case 'del':
-    case 'html':
       // These token types are not rendered
       return ''
+    case 'html':
+      // No HTML renderer on the terminal — degrade to the raw source.
+      // Returning '' swallowed XML-ish tag blocks whole (e.g. AskUserQuestion
+      // previews showing <system-reminder …>), leaving an empty preview box.
+      return token.raw
   }
   return ''
 }
