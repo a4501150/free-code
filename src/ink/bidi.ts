@@ -55,7 +55,6 @@ export function reorderBidi(characters: ClusteredChar[]): ClusteredChar[] {
     return characters
   }
 
-  // Build a plain string from the clustered chars to run through bidi
   const plainText = characters.map(c => c.value).join('')
 
   // Check if there are any RTL characters — skip bidi if pure LTR
@@ -86,12 +85,10 @@ export function reorderBidi(characters: ClusteredChar[]): ClusteredChar[] {
     let i = 0
     while (i < reordered.length) {
       if (charLevels[i]! >= level) {
-        // Find the end of this run
         let j = i + 1
         while (j < reordered.length && charLevels[j]! >= level) {
           j++
         }
-        // Reverse the run in both arrays
         reverseRange(reordered, i, j - 1)
         reverseRangeNumbers(charLevels, i, j - 1)
         i = j

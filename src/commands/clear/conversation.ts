@@ -127,7 +127,6 @@ export async function clearConversation({
   readFileState.clear()
   loadedNestedMemoryPaths?.clear()
 
-  // Clean out necessary items from App State
   if (setAppState) {
     setAppState(prev => {
       // Partition tasks using the same predicate computed above:
@@ -138,7 +137,6 @@ export async function clearConversation({
           nextTasks[taskId] = task
           continue
         }
-        // Foreground task: kill it and drop from state
         try {
           if (task.status === 'running') {
             if (isLocalShellTask(task)) {
@@ -206,7 +204,6 @@ export async function clearConversation({
     writeSessionTranscriptSegment(outgoingMessages)
     await truncateSessionTranscriptInPlace()
   } else {
-    // Generate new session ID to provide fresh state
     // Set the old session as parent for analytics lineage tracking
     regenerateSessionId({ setCurrentAsParent: true })
     // Update the environment variable so subprocesses use the new session ID
@@ -246,10 +243,8 @@ export async function clearConversation({
     reAppendSessionMetadata()
   }
 
-  // Execute SessionStart hooks after clearing
   const hookMessages = await processSessionStartHooks('clear')
 
-  // Update messages with hook results
   if (hookMessages.length > 0) {
     setMessages(() => hookMessages)
   }

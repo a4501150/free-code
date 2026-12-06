@@ -103,8 +103,6 @@ function translateToGeminiContents(
   return out
 }
 
-// ── Gemini wire types ──────────────────────────────────────────────
-
 interface GeminiPart {
   text?: string
   functionCall?: { name: string; args: Record<string, unknown> }
@@ -127,8 +125,6 @@ interface GeminiContent {
   role: string
   parts: GeminiPart[]
 }
-
-// ── Domain → Gemini request translation ────────────────────────────
 
 // Gemini function declarations only accept an OpenAPI subset; JSON Schema
 // keywords like $schema, additionalProperties and propertyNames make the
@@ -440,8 +436,6 @@ function domainRequestToGeminiBody(
   return body
 }
 
-// ── Gemini finish reason → DomainStopReason ────────────────────────
-
 function geminiFinishReasonToStopReason(
   reason: string | undefined,
   hadToolCalls: boolean,
@@ -452,8 +446,6 @@ function geminiFinishReasonToStopReason(
   if (reason === 'MAX_TOKENS') return 'max_tokens'
   return 'end_turn'
 }
-
-// ── Gemini SSE → DomainStreamEvent ─────────────────────────────────
 
 async function* parseGeminiStream(
   response: Response,
@@ -713,8 +705,6 @@ async function* parseGeminiStream(
   yield { type: 'message_stop' }
 }
 
-// ── Non-streaming response parsing ─────────────────────────────────
-
 function parseGeminiNonStreamingResponse(
   body: Record<string, unknown>,
   modelId: string,
@@ -816,8 +806,6 @@ function defaultVertexBaseUrl(region: string): string {
   }
   return `https://${region}-aiplatform.googleapis.com/v1`
 }
-
-// ── Adapter ────────────────────────────────────────────────────────
 
 // Gemini reports prompt-size overflow as INVALID_ARGUMENT (400) rather than a
 // distinct status code, e.g. "The input token count (202188) exceeds the

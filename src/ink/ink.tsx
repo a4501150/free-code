@@ -705,10 +705,10 @@ export default class Ink {
   exitAlternateScreen(): void {
     this.options.stdout.write(
       ENTER_ALT_SCREEN + // re-enter alt — vim's rmcup dropped us to main
-        '\x1b[2J' + // clear screen (now alt again)
+        '\x1b[2J' + // clear screen
         '\x1b[H' + // cursor home
-        (this.altScreenMouseTracking ? ENABLE_MOUSE_TRACKING : '') + // re-enable mouse (skipped when mouse tracking is disabled)
-        '\x1b[?25l', // hide cursor (Ink manages)
+        (this.altScreenMouseTracking ? ENABLE_MOUSE_TRACKING : '') + // re-enable mouse
+        '\x1b[?25l', // hide cursor
     )
     this.resumeStdin()
     this.resetFramesForAltScreen()
@@ -872,11 +872,10 @@ export default class Ink {
     if (
       follow &&
       this.selection.anchor &&
-      // Only translate if the selection is ON scrollbox content. Selections
       // in the footer/prompt/StickyPromptHeader are on static text — the
       // scroll doesn't move what's under them. Without this guard, a
       // footer selection would be shifted by -delta then clamped to
-      // viewportBottom, teleporting it into the scrollbox. Mirror the
+      // viewportBottom, teleporting it into the scrollbox.
       // bounds check the deleted check() in ScrollKeybindingHandler had.
       this.selection.anchor.row >= follow.viewportTop &&
       this.selection.anchor.row <= follow.viewportBottom
@@ -945,7 +944,7 @@ export default class Ink {
     // so the diff picks up selection as ordinary cell changes and
     // LogUpdate remains a pure diff engine.
     //
-    // Full-screen damage (PR #20120) is a correctness backstop for the
+    // Full-screen damage is a correctness backstop for the
     // sibling-resize bleed: when flexbox siblings resize between frames
     // (spinner appears → bottom grows → scrollbox shrinks), the
     // cached-clear + clip-and-cull + setCellAt damage union can miss
@@ -1048,7 +1047,6 @@ export default class Ink {
       this.altScreenActive,
       // DECSTBM needs BSU/ESU atomicity — without it the outer terminal
       // renders the scrolled-but-not-yet-repainted intermediate state.
-      // tmux is the main case (re-emits DECSTBM with its own timing and
       // doesn't implement DEC 2026, so SYNC_OUTPUT_SUPPORTED is false).
       SYNC_OUTPUT_SUPPORTED,
     )

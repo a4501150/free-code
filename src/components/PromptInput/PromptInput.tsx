@@ -485,11 +485,9 @@ function PromptInput({
   const [showFastModePicker, setShowFastModePicker] = useState(false)
   const [showThinkingToggle, setShowThinkingToggle] = useState(false)
 
-  // Check if cursor is on the first line of input
   const isCursorOnFirstLine = useMemo(() => {
     const firstNewlineIndex = input.indexOf('\n')
     if (firstNewlineIndex === -1) {
-      return true // No newlines, cursor is always on first line
     }
     return cursorOffset <= firstNewlineIndex
   }, [input, cursorOffset])
@@ -497,7 +495,6 @@ function PromptInput({
   const isCursorOnLastLine = useMemo(() => {
     const lastNewlineIndex = input.lastIndexOf('\n')
     if (lastNewlineIndex === -1) {
-      return true // No newlines, cursor is always on last line
     }
     return cursorOffset > lastNewlineIndex
   }, [input, cursorOffset])
@@ -622,9 +619,7 @@ function PromptInput({
 
   const slashCommandTriggers = useMemo(() => {
     const positions = findSlashCommandPositions(displayedValue)
-    // Only highlight valid commands
     return positions.filter(pos => {
-      const commandName = displayedValue.slice(pos.start + 1, pos.end) // +1 to skip "/"
       return hasCommand(commandName, commands)
     })
   }, [displayedValue, commands])
@@ -696,7 +691,6 @@ function PromptInput({
       })
     }
 
-    // Add "btw" highlighting (solid yellow)
     for (const trigger of btwTriggers) {
       highlights.push({
         start: trigger.start,
@@ -706,7 +700,6 @@ function PromptInput({
       })
     }
 
-    // Add /command highlighting (blue)
     for (const trigger of slashCommandTriggers) {
       highlights.push({
         start: trigger.start,
@@ -725,7 +718,6 @@ function PromptInput({
       })
     }
 
-    // Dim interim voice dictation text
     if (voiceInterimRange) {
       highlights.push({
         start: voiceInterimRange.start,
@@ -751,7 +743,6 @@ function PromptInput({
       }
     }
 
-    // Same rainbow treatment for the ultrareview keyword
     for (const trigger of ultrareviewTriggers) {
       for (let i = trigger.start; i < trigger.end; i++) {
         highlights.push({
@@ -764,7 +755,6 @@ function PromptInput({
       }
     }
 
-    // Same rainbow treatment for the /buddy command
     for (const trigger of buddyTriggers) {
       for (let i = trigger.start; i < trigger.end; i++) {
         highlights.push({
@@ -797,7 +787,6 @@ function PromptInput({
 
   const { addNotification, removeNotification } = useNotifications()
 
-  // Show ultrathink notification
   useEffect(() => {
     if (thinkTriggers.length && isUltrathinkEnabled()) {
       addNotification({
@@ -822,12 +811,10 @@ function PromptInput({
     }
   }, [addNotification, ultrareviewTriggers.length])
 
-  // Dismiss stash hint when user makes any input change
   const dismissStashHint = useCallback(() => {
     removeNotification('stash-hint')
   }, [removeNotification])
 
-  // Initialize input buffer for undo functionality
   const { pushToBuffer, undo, canUndo, clearBuffer } = useInputBuffer({
     maxBufferSize: 50,
     debounceMs: 1000,
@@ -855,14 +842,11 @@ function PromptInput({
       }
       setHelpOpen(false)
 
-      // Dismiss stash hint when user makes any input change
       dismissStashHint()
 
-      // Cancel any pending prompt suggestion and speculation when user types
       abortPromptSuggestion()
       abortSpeculation(setAppState)
 
-      // Check if this is a single character insertion at the start
       const isSingleCharInsertion = value.length === input.length + 1
       const insertedAtStart = cursorOffset === 0
       const mode = getModeFromInput(value)
@@ -872,7 +856,6 @@ function PromptInput({
           onModeChange(mode)
           return
         }
-        // Multi-char insertion into empty input (e.g. tab-accepting "! gcloud auth login")
         if (input.length === 0) {
           onModeChange(mode)
           const valueWithoutMode = getValueFromInput(value).replaceAll(
@@ -888,12 +871,10 @@ function PromptInput({
 
       const processedValue = value.replaceAll('\t', '    ')
 
-      // Push current state to buffer before making changes
       if (input !== processedValue) {
         pushToBuffer(input, cursorOffset, pastedContents)
       }
 
-      // Deselect footer items when user types
       setAppState(prev =>
         prev.footerSelection === null
           ? prev
@@ -902,8 +883,7 @@ function PromptInput({
 
       // Debounced keystroke prefetch of the input-scoped attachment trio
       // (@-mentions, MCP resources, agent mentions) so submit consumes
-      // settled work — routed through the host (was a direct
-      // startUserInputAttachmentPrefetch call with getToolUseContext).
+      // settled work — routed through the host.
       host.prefetchAttachments(processedValue, messages, mainLoopModel)
 
       trackAndSetInput(processedValue)
@@ -945,7 +925,6 @@ function PromptInput({
     mode,
   )
 
-  // Dismiss search hint when user starts searching
   useEffect(() => {
     if (isSearchingHistory) {
       dismissSearchHint()
@@ -967,7 +946,6 @@ function PromptInput({
       return
     }
 
-    // If there's an editable queued command, move it to the input for editing when UP is pressed
     const hasEditableCommand = queuedCommands.some(isQueuedCommandEditable)
     if (hasEditableCommand) {
       void popAllCommandsFromQueue()
@@ -1035,7 +1013,6 @@ function PromptInput({
         return
       }
 
-      // Check for images early - we need this for suggestion logic below
       const hasImages = Object.values(pastedContents).some(
         c => c.type === 'image',
       )
@@ -1086,7 +1063,6 @@ function PromptInput({
         return
       }
 
-      // PromptInput UX: Check if suggestions dropdown is showing
       // For directory suggestions, allow submission (Tab is used for completion)
       const hasDirectorySuggestions =
         suggestionsState.suggestions.length > 0 &&
@@ -1103,15 +1079,12 @@ function PromptInput({
         return // Don't submit, user needs to clear suggestions first
       }
 
-      // Log suggestion outcome if one exists
       if (promptSuggestionState.text && promptSuggestionState.shownAt > 0) {
         logOutcomeAtSubmission(inputParam)
       }
 
-      // Clear stash hint notification on submit
       removeNotification('stash-hint')
 
-      // Route input to viewed background agent.
       const activeAgent = getActiveAgentForInput(store.getState())
       if (activeAgent.type !== 'leader') {
         await host.submitToAgent(
@@ -1126,7 +1099,6 @@ function PromptInput({
         return
       }
 
-      // Normal leader submission
       await host.submit(inputParam, {
         setCursorOffset,
         clearBuffer,
@@ -1197,14 +1169,12 @@ function PromptInput({
 
   function handlePromptKeyDown(e: KeyboardEvent): void {
     // Palette first (suggestion navigation/accept), then history, then the
-    // REPL-forwarded handlers — same composition order as before the
-    // palette became a child component.
+    // REPL-forwarded handlers.
     paletteRef.current?.handleKeyDown(e)
     historyHandleKeyDown(e)
     for (const handler of forwardedKeyDownHandlers) handler(e)
   }
 
-  // Track if prompt suggestion should be shown (computed later with terminal width).
   // Hidden in agent view — suggestion is main-session context only.
   const showPromptSuggestion =
     mode === 'prompt' &&
@@ -1261,10 +1231,8 @@ function PromptInput({
     // Cache path immediately (fast) so links work on render
     cacheImagePath(newContent)
 
-    // Store image to disk in background
     void storeImage(newContent)
 
-    // Update UI
     setPastedContents(prev => ({ ...prev, [pasteId]: newContent }))
     // Multi-image paste calls onImagePaste in a loop. If the ref is already
     // armed, the previous pill's lazy space fires now (before this pill)
@@ -1293,7 +1261,6 @@ function PromptInput({
 
   function onTextPaste(rawText: string) {
     pendingSpaceAfterPillRef.current = false
-    // Clean up pasted text - strip ANSI escape codes and normalize line endings and tabs
     let text = stripAnsi(rawText).replace(/\r/g, '\n').replaceAll('\t', '    ')
 
     // Match typed/auto-suggest: `!cmd` pasted into empty input enters bash mode.
@@ -1313,8 +1280,6 @@ function PromptInput({
     // is just an estimate.
     const maxLines = Math.min(rows - 10, 2)
 
-    // Use special handling for long pasted text (>PASTE_THRESHOLD chars)
-    // or if it exceeds the number of lines we want to show
     if (text.length > PASTE_THRESHOLD || numLines > maxLines) {
       const pasteId = nextPasteIdRef.current++
 
@@ -1328,7 +1293,6 @@ function PromptInput({
 
       insertTextAtCursor(formatPastedTextRef(pasteId, numLines))
     } else {
-      // For shorter pastes, just insert the text normally
       insertTextAtCursor(text)
     }
   }
@@ -1344,7 +1308,6 @@ function PromptInput({
   )
 
   function insertTextAtCursor(text: string) {
-    // Push current state to buffer before inserting
     pushToBuffer(input, cursorOffset, pastedContents)
 
     const newInput =
@@ -1369,7 +1332,6 @@ function PromptInput({
     onModeChange('prompt') // Always prompt mode for queued commands
     setCursorOffset(result.cursorOffset)
 
-    // Restore images from queued commands to pastedContents
     if (result.images.length > 0) {
       setPastedContents(prev => {
         const newContents = { ...prev }
@@ -1404,7 +1366,6 @@ function PromptInput({
   }
   useIdeAtMentioned(mcpClients, onIdeAtMentioned)
 
-  // Handler for chat:undo - undo last edit
   const handleUndo = useCallback(() => {
     if (canUndo) {
       const previousState = undo()
@@ -1416,7 +1377,6 @@ function PromptInput({
     }
   }, [canUndo, undo, trackAndSetInput, setPastedContents])
 
-  // Handler for chat:newline - insert a newline at the cursor position
   const handleNewline = useCallback(() => {
     pushToBuffer(input, cursorOffset, pastedContents)
     const newInput =
@@ -1432,7 +1392,6 @@ function PromptInput({
     pastedContents,
   ])
 
-  // Handler for chat:externalEditor - edit in $EDITOR
   const handleExternalEditor = useCallback(async () => {
     setIsExternalEditorActive(true)
 
@@ -1450,7 +1409,6 @@ function PromptInput({
       }
 
       if (result.content !== null && result.content !== input) {
-        // Push current state to buffer before making changes
         pushToBuffer(input, cursorOffset, pastedContents)
 
         trackAndSetInput(result.content)
@@ -1478,16 +1436,13 @@ function PromptInput({
     addNotification,
   ])
 
-  // Handler for chat:stash - stash/unstash prompt
   const handleStash = useCallback(() => {
     if (input.trim() === '' && stashedPrompt !== undefined) {
-      // Pop stash when input is empty
       trackAndSetInput(stashedPrompt.text)
       setCursorOffset(stashedPrompt.cursorOffset)
       setPastedContents(stashedPrompt.pastedContents)
       setStashedPrompt(undefined)
     } else if (input.trim() !== '') {
-      // Push to stash (save text, cursor position, and pasted contents)
       setStashedPrompt({ text: input, cursorOffset, pastedContents })
       trackAndSetInput('')
       setCursorOffset(0)
@@ -1503,7 +1458,6 @@ function PromptInput({
     setPastedContents,
   ])
 
-  // Handler for chat:modelPicker - toggle model picker
   const handleModelPicker = useCallback(() => {
     setShowModelPicker(prev => !prev)
     if (helpOpen) {
@@ -1511,7 +1465,6 @@ function PromptInput({
     }
   }, [helpOpen])
 
-  // Handler for chat:fastMode - toggle fast mode picker
   const handleFastModePicker = useCallback(() => {
     setShowFastModePicker(prev => !prev)
     if (helpOpen) {
@@ -1519,7 +1472,6 @@ function PromptInput({
     }
   }, [helpOpen])
 
-  // Handler for chat:thinkingToggle - toggle thinking mode
   const handleThinkingToggle = useCallback(() => {
     setShowThinkingToggle(prev => !prev)
     if (helpOpen) {
@@ -1532,13 +1484,11 @@ function PromptInput({
   const handleCycleMode = useCallback(() => {
     host.cyclePermissionMode(toolPermissionContext)
 
-    // Close help tips if they're open when mode is cycled
     if (helpOpen) {
       setHelpOpen(false)
     }
   }, [host, toolPermissionContext, helpOpen])
 
-  // Handler for chat:imagePaste - paste image from clipboard
   const handleImagePaste = useCallback(() => {
     void getImageFromClipboard().then(imageData => {
       if (imageData) {
@@ -1847,7 +1797,6 @@ function PromptInput({
       setHelpOpen(false)
     }
 
-    // Exit help mode when backspace is pressed and input is empty
     if (helpOpen && input === '' && (key.backspace || key.delete)) {
       setHelpOpen(false)
     }
@@ -1858,21 +1807,17 @@ function PromptInput({
     // - when double pressed, it's used to clear the input
     // - when input is empty, pop from command queue
 
-    // Handle ESC key press
     if (key.escape) {
-      // Abort active speculation
       if (speculation.status === 'active') {
         abortSpeculation(setAppState)
         return
       }
 
-      // Dismiss side question response if visible
       if (isSideQuestionVisible && onDismissSideQuestion) {
         onDismissSideQuestion()
         return
       }
 
-      // Close help menu if open
       if (helpOpen) {
         setHelpOpen(false)
         return
@@ -1885,7 +1830,6 @@ function PromptInput({
         return
       }
 
-      // If there's an editable queued command, move it to the input for editing when ESC is pressed
       const hasEditableCommand = queuedCommands.some(isQueuedCommandEditable)
       if (hasEditableCommand) {
         void popAllCommandsFromQueue()
@@ -1976,7 +1920,6 @@ function PromptInput({
       ? promptSuggestion
       : defaultPlaceholder
 
-  // Calculate if input has multiple lines
   const isInputWrapped = useMemo(() => input.includes('\n'), [input])
 
   // Memoized callbacks for model picker to prevent re-renders when unrelated
@@ -2065,7 +2008,6 @@ function PromptInput({
     [addNotification],
   )
 
-  // Memoize the fast mode picker element
   const fastModePickerElement = useMemo(() => {
     if (!showFastModePicker) return null
     return (
@@ -2078,7 +2020,6 @@ function PromptInput({
     )
   }, [showFastModePicker, handleFastModeSelect])
 
-  // Memoized callbacks for thinking toggle
   const handleThinkingSelect = useCallback(
     (enabled: boolean) => {
       setAppState(prev => ({
@@ -2104,7 +2045,6 @@ function PromptInput({
     setShowThinkingToggle(false)
   }, [])
 
-  // Memoize the thinking toggle element
   const thinkingToggleElement = useMemo(() => {
     if (!showThinkingToggle) return null
     return (
@@ -2423,7 +2363,7 @@ function PromptInput({
         // height=0 (NOT unmount) — this Box renders later in tree order so
         // it would paint over the overlay's bottom row. Keeping Notifications
         // mounted prevents AutoUpdater's initial-check effect from re-firing
-        // on every slash-completion toggle (PR#22413).
+        // on every slash-completion toggle.
         <Box
           position="absolute"
           marginTop={briefOwnsGap ? -2 : -1}
@@ -2461,13 +2401,11 @@ function getMaxPasteId(messages: Message[]): number {
   let maxId = 0
   for (const message of messages) {
     if (message.type === 'user') {
-      // Check image paste IDs
       if (message.imagePasteIds) {
         for (const id of message.imagePasteIds) {
           if (id > maxId) maxId = id
         }
       }
-      // Check text paste references in message content
       if (Array.isArray(message.message.content)) {
         for (const block of message.message.content) {
           if (block.type === 'text') {

@@ -31,7 +31,6 @@ import { execFileNoThrow } from './execFileNoThrow.js'
 import { logError } from './log.js'
 import { getPlatform } from './platform.js'
 
-// Constants for tmux socket management
 const TMUX_COMMAND = 'tmux'
 const CLAUDE_SOCKET_PREFIX = 'claude'
 
@@ -76,7 +75,6 @@ let serverPid: number | null = null
 let isInitializing = false
 let initPromise: Promise<void> | null = null
 
-// tmux availability - checked once upfront
 let tmuxAvailabilityChecked = false
 let tmuxAvailable = false
 
@@ -104,9 +102,6 @@ export function setClaudeSocketInfo(path: string, pid: number): void {
   serverPid = pid
 }
 
-/**
- * Returns whether the socket has been initialized.
- */
 export function isSocketInitialized(): boolean {
   return socketPath !== null && serverPid !== null
 }
@@ -188,12 +183,10 @@ export function hasTmuxToolBeenUsed(): boolean {
  * Bash commands will run without tmux isolation.
  */
 export async function ensureSocketInitialized(): Promise<void> {
-  // Already initialized
   if (isSocketInitialized()) {
     return
   }
 
-  // Check if tmux is available before trying to use it
   const available = await checkTmuxAvailable()
   if (!available) {
     return
@@ -205,7 +198,6 @@ export async function ensureSocketInitialized(): Promise<void> {
     try {
       await initPromise
     } catch {
-      // Ignore - the original caller logs the error
     }
     return
   }
@@ -216,7 +208,6 @@ export async function ensureSocketInitialized(): Promise<void> {
   try {
     await initPromise
   } catch (error) {
-    // Log error but don't throw - graceful degradation
     const err = toError(error)
     logError(err)
     logForDebugging(
@@ -240,7 +231,6 @@ async function killTmuxServer(): Promise<void> {
   if (result.code === 0) {
     logForDebugging(`[Socket] Successfully killed tmux server`)
   } else {
-    // Server may already be dead, which is fine
     logForDebugging(
       `[Socket] Failed to kill tmux server (exit ${result.code}): ${result.stderr}`,
     )
@@ -250,7 +240,6 @@ async function killTmuxServer(): Promise<void> {
 async function doInitialize(): Promise<void> {
   const socket = getClaudeSocketName()
 
-  // Create a new session with our custom socket
   // Pass CLAUDE_CODE_SKIP_PROMPT_HISTORY via -e so it's set in the initial shell environment
   //
   // On Windows, the tmux server inherits WSL_INTEROP from the short-lived
@@ -276,8 +265,6 @@ async function doInitialize(): Promise<void> {
   ])
 
   if (result.code !== 0) {
-    // Session might already exist from a previous run with same PID (unlikely but possible)
-    // Check if the session exists
     const checkResult = await execTmux([
       '-L',
       socket,
@@ -292,7 +279,6 @@ async function doInitialize(): Promise<void> {
     }
   }
 
-  // Register cleanup to kill the tmux server on exit
   registerCleanup(killTmuxServer)
 
   // Set CLAUDE_CODE_SKIP_PROMPT_HISTORY in the tmux GLOBAL environment (-g).
@@ -326,7 +312,6 @@ async function doInitialize(): Promise<void> {
     ])
   }
 
-  // Get the socket path and server PID
   const infoResult = await execTmux([
     '-L',
     socket,
@@ -344,12 +329,10 @@ async function doInitialize(): Promise<void> {
         return
       }
     }
-    // Parsing failed - log and fall through to fallback
     logForDebugging(
       `[Socket] Failed to parse socket info from tmux output: "${infoResult.stdout.trim()}". Using fallback path.`,
     )
   } else {
-    // Command failed - log and fall through to fallback
     logForDebugging(
       `[Socket] Failed to get socket info via display-message (exit ${infoResult.code}): ${infoResult.stderr}. Using fallback path.`,
     )
@@ -363,7 +346,6 @@ async function doInitialize(): Promise<void> {
   const baseTmpDir = process.env.TMPDIR || '/tmp'
   const fallbackPath = posix.join(baseTmpDir, `tmux-${uid}`, socket)
 
-  // Get server PID separately
   const pidResult = await execTmux([
     '-L',
     socket,
@@ -381,7 +363,6 @@ async function doInitialize(): Promise<void> {
       setClaudeSocketInfo(fallbackPath, pid)
       return
     }
-    // PID parsing failed
     logForDebugging(
       `[Socket] Failed to parse server PID from tmux output: "${pidResult.stdout.trim()}"`,
     )

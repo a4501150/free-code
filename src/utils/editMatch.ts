@@ -510,11 +510,9 @@ export function planEdit(
     }
     spans = spansFromOffsets(searchText, offsets, lineOffsets)
   } else {
-    // Last repair: whole-line whitespace tolerance for multi-line copies.
     const wsSpans = findWhitespaceSpans(fileText, oldString, lineOffsets)
     if (wsSpans === null) return notFound()
     if (newString === '') {
-      // Same delete-newline heuristic, applied per span.
       for (const s of wsSpans) {
         if (fileText[s.offset + s.length] === '\n') s.length += 1
       }

@@ -76,8 +76,6 @@ export class TerminalEvent extends Event {
     }
   }
 
-  // -- Internal setters used by the Dispatcher
-
   /** @internal */
   _setTarget(target: EventTarget): void {
     this._target = target

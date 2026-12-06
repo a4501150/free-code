@@ -173,7 +173,6 @@ export function useReplStreaming({
     current: false,
   }))
 
-  // Spinner tip
   const tipPickedThisTurnRef = useRef(false)
   const pickNewSpinnerTip = useCallback(() => {
     if (tipPickedThisTurnRef.current) return
@@ -221,7 +220,6 @@ export function useReplStreaming({
     endInteractionSpan()
   }, [pickNewSpinnerTip])
 
-  // Stop hook spinner suffix
   const stopHookSpinnerSuffix = useMemo(() => {
     const progressMsgs = messages.filter(
       (m): m is ProgressMessage<HookProgress> =>

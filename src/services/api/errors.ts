@@ -39,7 +39,7 @@ import {
   getRateLimitErrorMessage,
   type OverageDisabledReason,
 } from '../claudeAiLimits.js'
-import { shouldProcessRateLimits } from '../rateLimits/mocking.js' // Used for /mock-limits command
+import { shouldProcessRateLimits } from '../rateLimits/mocking.js'
 import {
   extractConnectionErrorDetails,
   formatAPIError,
@@ -204,14 +204,12 @@ export function getOauthOrgNotAllowedErrorMessage(): string {
     : OAUTH_ORG_NOT_ALLOWED_ERROR_MESSAGE
 }
 
-// Temp helper to log tool_use/tool_result mismatch errors
 function logToolUseToolResultMismatch(
   toolUseId: string,
   messages: Message[],
   messagesForAPI: (UserMessage | AssistantMessage)[],
 ): void {
   try {
-    // Find tool_use in normalized messages
     let normalizedIndex = -1
     for (let i = 0; i < messagesForAPI.length; i++) {
       const msg = messagesForAPI[i]
@@ -232,7 +230,6 @@ function logToolUseToolResultMismatch(
       if (normalizedIndex !== -1) break
     }
 
-    // Find tool_use in original messages
     let originalIndex = -1
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i]
@@ -255,7 +252,6 @@ function logToolUseToolResultMismatch(
       if (originalIndex !== -1) break
     }
 
-    // Build normalized sequence
     const normalizedSeq: string[] = []
     for (let i = normalizedIndex + 1; i < messagesForAPI.length; i++) {
       const msg = messagesForAPI[i]
@@ -283,7 +279,6 @@ function logToolUseToolResultMismatch(
       }
     }
 
-    // Build pre-normalized sequence
     const preNormalizedSeq: string[] = []
     for (let i = originalIndex + 1; i < messages.length; i++) {
       const msg = messages[i]
@@ -347,15 +342,10 @@ function logToolUseToolResultMismatch(
       }
     }
 
-    // Log to Statsig
   } catch (_) {
-    // Ignore errors in debug logging
   }
 }
 
-/**
- * Type guard to check if a value is a valid Message response from the API
- */
 export function isValidAPIMessage(
   value: unknown,
 ): value is DomainAssistantContent {
@@ -379,7 +369,6 @@ export function getAssistantMessageFromError(
     messagesForAPI?: (UserMessage | AssistantMessage)[]
   },
 ): AssistantMessage {
-  // Domain transport error: timeout
   if (error instanceof DomainConnectionTimeoutError) {
     return createAssistantAPIErrorMessage({
       content: API_TIMEOUT_ERROR_MESSAGE,
@@ -387,7 +376,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Domain transport error: connection
   if (
     error instanceof DomainConnectionError &&
     !(error instanceof DomainConnectionTimeoutError)
@@ -401,8 +389,6 @@ export function getAssistantMessageFromError(
       error: 'unknown',
     })
   }
-
-  // Preserve detailed domain transport error handling below.
 
   // Check for image size/resize errors (thrown before API call during validation)
   // Use getImageTooLargeErrorMessage() to show "esc esc" hint for CLI users
@@ -433,7 +419,6 @@ export function getAssistantMessageFromError(
     // Anthropic provider falls through to generic error rendering.
     (getNormalizedError(error)?.providerType ?? 'anthropic') === 'anthropic'
   ) {
-    // Check if this is the new API with multiple rate limit headers
     const rateLimitType = error.headers?.[
       'anthropic-ratelimit-unified-representative-claim'
     ] as 'five_hour' | 'seven_day' | 'seven_day_opus' | undefined
@@ -442,16 +427,13 @@ export function getAssistantMessageFromError(
       'anthropic-ratelimit-unified-overage-status'
     ] as 'allowed' | 'allowed_warning' | 'rejected' | undefined
 
-    // If we have the new headers, use the new message generation
     if (rateLimitType || overageStatus) {
-      // Build limits object from error headers to determine the appropriate message
       const limits: ClaudeAILimits = {
         status: 'rejected',
         unifiedRateLimitFallbackAvailable: false,
         isUsingOverage: false,
       }
 
-      // Extract rate limit information from headers
       const resetHeader = error.headers?.['anthropic-ratelimit-unified-reset']
       if (resetHeader) {
         limits.resetsAt = Number(resetHeader)
@@ -478,7 +460,6 @@ export function getAssistantMessageFromError(
         limits.overageDisabledReason = overageDisabledReason
       }
 
-      // Use the new message format for all new API rate limits
       const specificErrorMessage = getRateLimitErrorMessage(limits, model)
       if (specificErrorMessage) {
         return createAssistantAPIErrorMessage({
@@ -539,7 +520,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for PDF page limit errors
   if (
     error instanceof Error &&
     /maximum of \d+ PDF pages/.test(error.message)
@@ -551,7 +531,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for password-protected PDF errors
   if (
     error instanceof Error &&
     error.message.includes('The PDF specified is password protected')
@@ -628,7 +607,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for tool_use/tool_result concurrency error
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&
@@ -636,7 +614,6 @@ export function getAssistantMessageFromError(
       '`tool_use` ids were found without `tool_result` blocks immediately after',
     )
   ) {
-    // Log to Statsig if we have the message context
     if (options?.messages && options?.messagesForAPI) {
       const toolUseIdMatch = error.message.match(/toolu_[a-zA-Z0-9]+/)
       const toolUseId = toolUseIdMatch ? toolUseIdMatch[0] : null
@@ -659,7 +636,7 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Duplicate tool_use IDs (CC-1212). ensureToolResultPairing strips these
+  // Duplicate tool_use IDs. ensureToolResultPairing strips these
   // before send, so hitting this means a new corruption path slipped through.
   // Log for root-causing, and give users a recovery path instead of deadlock.
   if (
@@ -677,7 +654,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for invalid model name error for subscription users trying to use Opus
   if (
     isClaudeAISubscriber() &&
     error instanceof DomainTransportError &&
@@ -737,7 +713,6 @@ export function getAssistantMessageFromError(
     error instanceof Error &&
     error.message.toLowerCase().includes('x-api-key')
   ) {
-    // Check if the API key is from an external source
     const { source } = getAnthropicApiKeyWithSource()
     const isExternalSource =
       source === 'ANTHROPIC_API_KEY' || source === 'apiKeyHelper'
@@ -750,7 +725,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for OAuth token revocation error
   if (
     error instanceof DomainTransportError &&
     error.status === 403 &&
@@ -762,7 +736,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Check for OAuth organization not allowed error
   if (
     error instanceof DomainTransportError &&
     (error.status === 401 || error.status === 403) &&
@@ -776,7 +749,6 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Generic handler for other 401/403 authentication errors
   if (
     error instanceof DomainTransportError &&
     (error.status === 401 || error.status === 403)
@@ -838,14 +810,10 @@ export function getAssistantMessageFromError(
  * Returns a standardized error type string suitable for Datadog tagging.
  */
 export function classifyAPIError(error: unknown): string {
-  // Aborted requests
   if (error instanceof Error && error.message === 'Request was aborted.') {
     return 'aborted'
   }
 
-  // Preserve detailed domain transport classifications below.
-
-  // Timeout errors
   if (
     error instanceof DomainConnectionTimeoutError ||
     (error instanceof DomainConnectionError &&
@@ -854,7 +822,6 @@ export function classifyAPIError(error: unknown): string {
     return 'api_timeout'
   }
 
-  // Check for repeated 529 errors
   if (
     error instanceof Error &&
     error.message.includes(REPEATED_529_ERROR_MESSAGE)
@@ -862,7 +829,6 @@ export function classifyAPIError(error: unknown): string {
     return 'repeated_529'
   }
 
-  // Check for emergency capacity off switch
   if (
     error instanceof Error &&
     error.message.includes(CUSTOM_OFF_SWITCH_MESSAGE)
@@ -870,7 +836,6 @@ export function classifyAPIError(error: unknown): string {
     return 'capacity_off_switch'
   }
 
-  // Rate limiting (HTTP or mid-stream via normalized)
   if (error instanceof DomainTransportError) {
     const normalized = getNormalizedError(error)
     if (error.status === 429 || normalized?.kind === 'rate_limit') {
@@ -885,7 +850,6 @@ export function classifyAPIError(error: unknown): string {
     }
   }
 
-  // Prompt/content size errors
   if (
     (error instanceof DomainTransportError &&
       getNormalizedError(error)?.kind === 'context_overflow') ||
@@ -897,7 +861,6 @@ export function classifyAPIError(error: unknown): string {
     return 'prompt_too_long'
   }
 
-  // PDF errors
   if (
     error instanceof Error &&
     /maximum of \d+ PDF pages/.test(error.message)
@@ -912,7 +875,6 @@ export function classifyAPIError(error: unknown): string {
     return 'pdf_password_protected'
   }
 
-  // Image size errors
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&
@@ -922,7 +884,6 @@ export function classifyAPIError(error: unknown): string {
     return 'image_too_large'
   }
 
-  // Many-image dimension errors
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&
@@ -932,7 +893,6 @@ export function classifyAPIError(error: unknown): string {
     return 'image_too_large'
   }
 
-  // Tool use errors (400)
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&
@@ -959,7 +919,6 @@ export function classifyAPIError(error: unknown): string {
     return 'duplicate_tool_use_id'
   }
 
-  // Invalid model errors (400)
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&
@@ -968,7 +927,6 @@ export function classifyAPIError(error: unknown): string {
     return 'invalid_model'
   }
 
-  // Credit/billing errors
   if (
     error instanceof Error &&
     error.message
@@ -978,7 +936,6 @@ export function classifyAPIError(error: unknown): string {
     return 'credit_balance_low'
   }
 
-  // Authentication errors
   if (
     error instanceof Error &&
     error.message.toLowerCase().includes('x-api-key')
@@ -1004,7 +961,6 @@ export function classifyAPIError(error: unknown): string {
     return 'oauth_org_not_allowed'
   }
 
-  // Generic auth errors
   if (
     error instanceof DomainTransportError &&
     (error.status === 401 || error.status === 403)
@@ -1012,7 +968,6 @@ export function classifyAPIError(error: unknown): string {
     return 'auth_error'
   }
 
-  // Provider-specific model ID errors (e.g., Bedrock 403 without model name)
   if (
     getProviderRegistry().getCapabilities().enrichModelIdErrors &&
     error instanceof Error &&
@@ -1021,7 +976,6 @@ export function classifyAPIError(error: unknown): string {
     return 'bedrock_model_access'
   }
 
-  // Connection errors - check for SSL/TLS issues first
   if (error instanceof DomainConnectionError) {
     const connectionDetails = extractConnectionErrorDetails(error)
     if (connectionDetails?.isSSLError) {
@@ -1054,7 +1008,6 @@ export function classifyAPIError(error: unknown): string {
         break
     }
 
-    // Status code based fallbacks
     const status = error.status
     if (status !== undefined && status >= 500) return 'server_error'
     if (status !== undefined && status >= 400) return 'client_error'

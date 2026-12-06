@@ -59,7 +59,6 @@ export const call: LocalCommandCall = async (args, context) => {
           context.agentId,
         )
         markPostCompaction()
-        // Suppress warning immediately after successful compaction
         suppressCompactWarning()
 
         return {
@@ -70,7 +69,6 @@ export const call: LocalCommandCall = async (args, context) => {
       }
     }
 
-    // Fall back to traditional compaction
     const result = await compactConversation(
       messages,
       context,
@@ -80,11 +78,8 @@ export const call: LocalCommandCall = async (args, context) => {
       false,
     )
 
-    // Reset lastSummarizedMessageId since legacy compaction replaces all messages
-    // and the old message UUID will no longer exist in the new messages array
     setLastSummarizedMessageId(undefined)
 
-    // Suppress the "Context left until auto-compact" warning after successful compaction
     suppressCompactWarning()
 
     getUserContext.cache.clear?.()

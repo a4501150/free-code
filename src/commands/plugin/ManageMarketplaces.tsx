@@ -89,7 +89,6 @@ export function ManageMarketplaces({
   const [detailsMenuIndex, setDetailsMenuIndex] = useState(0)
   const hasAttemptedAutoAction = useRef(false)
 
-  // Load marketplaces and their installed plugins
   useEffect(() => {
     async function loadMarketplaces() {
       try {
@@ -97,13 +96,11 @@ export function ManageMarketplaces({
         const { enabled, disabled } = await loadAllPlugins()
         const allPlugins = [...enabled, ...disabled]
 
-        // Load marketplaces with graceful degradation
         const { marketplaces, failures } =
           await loadMarketplacesWithGracefulDegradation(config)
 
         const states: MarketplaceState[] = []
         for (const { name, config: entry, data: marketplace } of marketplaces) {
-          // Get all plugins installed from this marketplace
           const installedFromMarketplace = allPlugins.filter(plugin =>
             plugin.source.endsWith(`@${name}`),
           )
@@ -128,7 +125,6 @@ export function ManageMarketplaces({
         })
         setMarketplaceStates(states)
 
-        // Handle marketplace loading errors/warnings
         const successCount = count(marketplaces, m => m.data !== null)
         const errorResult = formatMarketplaceLoadingErrors(
           failures,
@@ -142,7 +138,6 @@ export function ManageMarketplaces({
           }
         }
 
-        // Auto-execute if target and action provided
         if (targetMarketplace && !hasAttemptedAutoAction.current && !error) {
           hasAttemptedAutoAction.current = true
           const targetIndex = states.findIndex(
@@ -151,7 +146,6 @@ export function ManageMarketplaces({
           if (targetIndex >= 0) {
             const targetState = states[targetIndex]
             if (action) {
-              // Mark the action as pending and execute
               setSelectedIndex(targetIndex + 1) // +1 because "Add Marketplace" is at index 0
               const newStates = [...states]
               if (action === 'update') {
@@ -160,10 +154,8 @@ export function ManageMarketplaces({
                 newStates[targetIndex]!.pendingRemove = true
               }
               setMarketplaceStates(newStates)
-              // Apply the change immediately
               setTimeout(applyChanges, 100, newStates)
             } else if (targetState) {
-              // No action - just show the details view for this marketplace
               setSelectedIndex(targetIndex + 1) // +1 because "Add Marketplace" is at index 0
               setSelectedMarketplace(targetState)
               setInternalView('details')
@@ -186,25 +178,21 @@ export function ManageMarketplaces({
       }
     }
     void loadMarketplaces()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
   }, [targetMarketplace, action, error])
 
-  // Check if there are any pending changes
   const hasPendingChanges = () => {
     return marketplaceStates.some(
       state => state.pendingUpdate || state.pendingRemove,
     )
   }
 
-  // Get count of pending operations
   const getPendingCounts = () => {
     const updateCount = count(marketplaceStates, s => s.pendingUpdate)
     const removeCount = count(marketplaceStates, s => s.pendingRemove)
     return { updateCount, removeCount }
   }
 
-  // Apply all pending changes
   const applyChanges = async (states?: MarketplaceState[]) => {
     const statesToProcess = states || marketplaceStates
     const wasInDetailsView = internalView === 'details'
@@ -220,14 +208,12 @@ export function ManageMarketplaces({
       const refreshedMarketplaces = new Set<string>()
 
       for (const state of statesToProcess) {
-        // Handle remove
         if (state.pendingRemove) {
           // First uninstall all plugins from this marketplace
           if (state.installedPlugins && state.installedPlugins.length > 0) {
             const newEnabledPlugins = { ...settings?.enabledPlugins }
             for (const plugin of state.installedPlugins) {
               const pluginId = createPluginId(plugin.name, state.name)
-              // Mark as disabled/uninstalled
               newEnabledPlugins[pluginId] = false
             }
             updateSettingsForSource('userSettings', {
@@ -242,9 +228,7 @@ export function ManageMarketplaces({
           continue
         }
 
-        // Handle update
         if (state.pendingUpdate) {
-          // Refresh individual marketplace for efficiency with progress reporting
           await refreshMarketplace(state.name, (message: string) => {
             setProgressMessage(message)
           })
@@ -258,7 +242,7 @@ export function ManageMarketplaces({
       // cache-on-miss (copyPluginToVersionedCache) creates the new version
       // dir on the next loadAllPlugins() call, but installed_plugins.json
       // stays on the old version — so cleanupOrphanedPluginVersionsInBackground
-      // stamps the NEW dir with .orphaned_at on the next startup. See #29512.
+      // stamps the NEW dir with .orphaned_at on the next startup.
       // updatePluginOp (called inside the helper) is what actually writes
       // installed_plugins.json via updateInstallationPathOnDisk.
       let updatedPluginCount = 0
@@ -269,15 +253,12 @@ export function ManageMarketplaces({
         updatedPluginCount = updatedPluginIds.length
       }
 
-      // Clear caches after changes
       clearAllCaches()
 
-      // Call completion callback
       if (onManageComplete) {
         await onManageComplete()
       }
 
-      // Reload marketplace data to show updated timestamps
       const config = await loadKnownMarketplacesConfig()
       const { enabled, disabled } = await loadAllPlugins()
       const allPlugins = [...enabled, ...disabled]
@@ -311,7 +292,6 @@ export function ManageMarketplaces({
       })
       setMarketplaceStates(newStates)
 
-      // Update selected marketplace reference with fresh data
       if (wasInDetailsView && selectedMarketplace) {
         const updatedMarketplace = newStates.find(
           s => s.name === selectedMarketplace.name,
@@ -321,7 +301,6 @@ export function ManageMarketplaces({
         }
       }
 
-      // Build success message
       const actions: string[] = []
       if (updatedCount > 0) {
         const pluginPart =
@@ -340,11 +319,9 @@ export function ManageMarketplaces({
 
       if (actions.length > 0) {
         const successMsg = `${figures.tick} ${actions.join(', ')}`
-        // If we were in details view, stay there and show success
         if (wasInDetailsView) {
           setSuccessMessage(successMsg)
         } else {
-          // Otherwise show result and exit to menu
           setResult(successMsg)
           setTimeout(setViewState, 2000, { type: 'menu' as const })
         }
@@ -363,11 +340,9 @@ export function ManageMarketplaces({
     }
   }
 
-  // Handle confirming marketplace removal
   const confirmRemove = async () => {
     if (!selectedMarketplace) return
 
-    // Mark for removal and apply
     const newStates = marketplaceStates.map(state =>
       state.name === selectedMarketplace.name
         ? { ...state, pendingRemove: true }
@@ -377,7 +352,6 @@ export function ManageMarketplaces({
     await applyChanges(newStates)
   }
 
-  // Build menu options for details view
   const buildDetailsMenuOptions = (
     marketplace: MarketplaceState | null,
   ): Array<{ label: string; secondaryLabel?: string; value: string }> => {
@@ -416,13 +390,11 @@ export function ManageMarketplaces({
     return options
   }
 
-  // Handle toggling auto-update for a marketplace
   const handleToggleAutoUpdate = async (marketplace: MarketplaceState) => {
     const newAutoUpdate = !marketplace.autoUpdate
     try {
       await setMarketplaceAutoUpdate(marketplace.name, newAutoUpdate)
 
-      // Update local state
       setMarketplaceStates(prev =>
         prev.map(state =>
           state.name === marketplace.name
@@ -431,7 +403,6 @@ export function ManageMarketplaces({
         ),
       )
 
-      // Update selected marketplace reference
       setSelectedMarketplace(prev =>
         prev ? { ...prev, autoUpdate: newAutoUpdate } : prev,
       )
@@ -442,7 +413,6 @@ export function ManageMarketplaces({
     }
   }
 
-  // Escape in details or confirm-remove view - go back to list
   useKeybinding(
     'confirm:no',
     () => {
@@ -457,7 +427,6 @@ export function ManageMarketplaces({
     },
   )
 
-  // Escape in list view with pending changes - clear pending changes
   useKeybinding(
     'confirm:no',
     () => {
@@ -476,7 +445,6 @@ export function ManageMarketplaces({
     },
   )
 
-  // Escape in list view without pending changes - exit to parent menu
   useKeybinding(
     'confirm:no',
     () => {
@@ -489,7 +457,6 @@ export function ManageMarketplaces({
     },
   )
 
-  // List view — navigation (up/down/enter via configurable keybindings)
   useKeybindings(
     {
       'select:previous': () => setSelectedIndex(prev => Math.max(0, prev - 1)),
@@ -516,7 +483,6 @@ export function ManageMarketplaces({
     { context: 'Select', isActive: !isProcessing && internalView === 'list' },
   )
 
-  // List view — marketplace-specific actions (u/r shortcuts)
   useInput(
     input => {
       const marketplaceIndex = selectedIndex - 1
@@ -545,7 +511,6 @@ export function ManageMarketplaces({
     { isActive: !isProcessing && internalView === 'list' },
   )
 
-  // Details view — navigation
   useKeybindings(
     {
       'select:previous': () =>
@@ -584,7 +549,6 @@ export function ManageMarketplaces({
     },
   )
 
-  // Confirm-remove view — y/n input
   useInput(
     input => {
       if (input === 'y' || input === 'Y') {
@@ -608,7 +572,6 @@ export function ManageMarketplaces({
           <Text bold>Manage marketplaces</Text>
         </Box>
 
-        {/* Add Marketplace option */}
         <Box flexDirection="row" gap={1}>
           <Text color="suggestion">{figures.pointer} +</Text>
           <Text bold color="suggestion">
@@ -640,7 +603,6 @@ export function ManageMarketplaces({
     )
   }
 
-  // Show confirmation dialog
   if (internalView === 'confirm-remove' && selectedMarketplace) {
     const pluginCount = selectedMarketplace.installedPlugins?.length || 0
     return (
@@ -678,9 +640,7 @@ export function ManageMarketplaces({
     )
   }
 
-  // Show marketplace details
   if (internalView === 'details' && selectedMarketplace) {
-    // Check if this marketplace is currently being processed
     // Check pendingUpdate first so we show updating state immediately when user presses Enter
     const isUpdating = selectedMarketplace.pendingUpdate || isProcessing
 
@@ -697,7 +657,6 @@ export function ManageMarketplaces({
           </Text>
         </Box>
 
-        {/* Installed plugins section */}
         {selectedMarketplace.installedPlugins &&
           selectedMarketplace.installedPlugins.length > 0 && (
             <Box flexDirection="column" marginTop={1}>
@@ -719,7 +678,6 @@ export function ManageMarketplaces({
             </Box>
           )}
 
-        {/* Processing indicator */}
         {isUpdating && (
           <Box marginTop={1} flexDirection="column">
             <Text color="claude">Updating marketplace…</Text>
@@ -727,21 +685,18 @@ export function ManageMarketplaces({
           </Box>
         )}
 
-        {/* Success message */}
         {!isUpdating && successMessage && (
           <Box marginTop={1}>
             <Text color="claude">{successMessage}</Text>
           </Box>
         )}
 
-        {/* Error message */}
         {!isUpdating && processError && (
           <Box marginTop={1}>
             <Text color="error">{processError}</Text>
           </Box>
         )}
 
-        {/* Menu options */}
         {!isUpdating && (
           <Box flexDirection="column" marginTop={1}>
             {menuOptions.map((option, idx) => {
@@ -761,7 +716,6 @@ export function ManageMarketplaces({
           </Box>
         )}
 
-        {/* Show explanatory text at the bottom when auto-update is enabled */}
         {!isUpdating &&
           !shouldSkipPluginAutoupdate() &&
           selectedMarketplace.autoUpdate && (
@@ -797,7 +751,6 @@ export function ManageMarketplaces({
     )
   }
 
-  // Show marketplace list
   const { updateCount, removeCount } = getPendingCounts()
 
   return (
@@ -806,7 +759,6 @@ export function ManageMarketplaces({
         <Text bold>Manage marketplaces</Text>
       </Box>
 
-      {/* Add Marketplace option */}
       <Box flexDirection="row" gap={1} marginBottom={1}>
         <Text color={selectedIndex === 0 ? 'suggestion' : undefined}>
           {selectedIndex === 0 ? figures.pointer : ' '} +
@@ -816,12 +768,10 @@ export function ManageMarketplaces({
         </Text>
       </Box>
 
-      {/* Marketplace list */}
       <Box flexDirection="column">
         {marketplaceStates.map((state, idx) => {
           const isSelected = idx + 1 === selectedIndex // +1 because Add Marketplace is at index 0
 
-          // Build status indicators
           const indicators: string[] = []
           if (state.pendingUpdate) indicators.push('UPDATE')
           if (state.pendingRemove) indicators.push('REMOVE')
@@ -874,7 +824,6 @@ export function ManageMarketplaces({
         })}
       </Box>
 
-      {/* Pending changes summary */}
       {hasPendingChanges() && (
         <Box marginTop={1} flexDirection="column">
           <Text>
@@ -894,14 +843,12 @@ export function ManageMarketplaces({
         </Box>
       )}
 
-      {/* Processing indicator */}
       {isProcessing && (
         <Box marginTop={1}>
           <Text color="claude">Processing changes…</Text>
         </Box>
       )}
 
-      {/* Error display */}
       {processError && (
         <Box marginTop={1}>
           <Text color="error">{processError}</Text>

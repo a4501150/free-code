@@ -207,9 +207,8 @@ export function savePluginOptions(
  * "uninstall failed" message for a cleanup side-effect.
  */
 export function deletePluginOptions(pluginId: string): void {
-  // Settings side — also wipes the legacy mcpServers sub-key (same story:
-  // orphaned on uninstall, never cleaned up before this PR).
-  //
+  // Settings side — also wipes the legacy mcpServers sub-key (orphaned
+  // on uninstall if left behind by an older version).
   // Use `undefined` (not `delete`) because `updateSettingsForSource` merges
   // via `mergeWith` — absent keys are ignored, only `undefined` triggers
   // removal. Cast is deliberate (CLAUDE.md's 10% case): adding z.undefined()

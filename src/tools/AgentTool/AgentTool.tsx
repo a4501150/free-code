@@ -140,7 +140,6 @@ const baseInputSchema = z.object({
   run_in_background: z.boolean().optional(),
 })
 
-// Full schema combining base + multi-agent params + isolation
 const fullInputSchema = (() => {
   const multiAgentInputSchema = z.object({
     name: z
@@ -194,7 +193,6 @@ type AgentToolInput = z.infer<typeof baseInputSchema> & {
   cwd?: string
 }
 
-// Output schema
 export const outputSchema = (() => {
   const syncOutputSchema = agentToolResultSchema.extend({
     status: z.literal('completed'),
@@ -224,11 +222,6 @@ export const outputSchema = (() => {
 type OutputSchema = typeof outputSchema
 type Output = z.input<OutputSchema>
 
-// Output type used by call() result mapping and the progress/UI renderers.
-/**
- * Shared async_launched result: computed identically for agents launched
- * async from the start and sync agents backgrounded mid-flight.
- */
 function asyncLaunchResult(
   toolUseContext: ToolUseContext,
   agentId: string,
@@ -276,10 +269,8 @@ export const AgentTool = buildTool({
   async prompt({ agents, tools, getToolPermissionContext, allowedAgentTypes }) {
     const toolPermissionContext = await getToolPermissionContext()
 
-    // Get MCP servers that have tools available
     const mcpServersWithTools = serverNamesWithTools(tools)
 
-    // Filter agents: first by MCP requirements, then by permission rules
     const agentsWithMcpRequirementsMet = filterAgentsByMcpRequirements(
       agents,
       mcpServersWithTools,
@@ -321,7 +312,6 @@ export const AgentTool = buildTool({
   ) {
     const startTime = Date.now()
 
-    // Get app state for permission mode and agent filtering
     const appState = toolUseContext.getAppState()
     const permissionMode = appState.toolPermissionContext.mode
     // setAppStateForTasks reaches the root store so task registration,
@@ -329,7 +319,6 @@ export const AgentTool = buildTool({
     const rootSetAppState =
       toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
 
-    // Filter agents to exclude those denied via Agent(AgentName) syntax
     const allAgents = toolUseContext.options.agentDefinitions.activeAgents
     const { allowedAgentTypes } = toolUseContext.options.agentDefinitions
     const agents = filterDeniedAgents(
@@ -349,7 +338,6 @@ export const AgentTool = buildTool({
 
     const found = agents.find(agent => agent.agentType === effectiveType)
     if (!found) {
-      // Check if the agent exists but is denied by permission rules
       const agentExistsButDenied = allAgents.find(
         agent => agent.agentType === effectiveType,
       )
@@ -437,12 +425,10 @@ export const AgentTool = buildTool({
       }
     }
 
-    // Initialize the color for this agent if it has a predefined one
     if (selectedAgent.color) {
       setAgentColor(selectedAgent.agentType, selectedAgent.color)
     }
 
-    // Resolve agent params for logging (these are already resolved in runAgent)
     const resolvedAgentModel = getAgentModel(
       selectedAgent.model,
       toolUseContext.options.mainLoopModel,
@@ -468,12 +454,8 @@ export const AgentTool = buildTool({
         appState.toolPermissionContext.additionalWorkingDirectories.keys(),
       )
 
-      // All agents have getSystemPrompt - pass toolUseContext to all
       const agentPrompt = selectedAgent.getSystemPrompt({ toolUseContext })
 
-      // Log agent memory loaded event for subagents
-
-      // Apply environment details enhancement
       enhancedSystemPrompt = await enhanceSystemPromptWithEnvDetails(
         [agentPrompt],
         resolvedAgentModel,
@@ -528,7 +510,6 @@ export const AgentTool = buildTool({
     // Create a stable agent ID early so it can be used for worktree slug
     const earlyAgentId = createAgentId()
 
-    // Set up worktree isolation if requested
     let worktreeInfo: {
       worktreePath: string
       worktreeBranch?: string
@@ -591,7 +572,6 @@ export const AgentTool = buildTool({
     const wrapWithCwd = <T,>(fn: () => T): T =>
       cwdOverridePath ? runWithCwdOverride(cwdOverridePath, fn) : fn()
 
-    // Helper to clean up worktree after agent completes
     const cleanupWorktreeIfNeeded = async (): Promise<{
       worktreePath?: string
       worktreeBranch?: string
@@ -656,7 +636,6 @@ export const AgentTool = buildTool({
         })
       }
 
-      // Wrap async agent execution in agent context for analytics attribution
       const asyncAgentContext = {
         agentId: asyncAgentId,
         agentType: 'subagent' as const,
@@ -718,10 +697,8 @@ export const AgentTool = buildTool({
         prompt,
       )
     } else {
-      // Create an explicit agentId for sync agents
       const syncAgentId = asAgentId(earlyAgentId)
 
-      // Set up agent context for sync execution (for analytics attribution)
       const syncAgentContext = {
         agentId: syncAgentId,
         agentType: 'subagent' as const,
@@ -732,8 +709,6 @@ export const AgentTool = buildTool({
         invocationEmitted: false,
       }
 
-      // Wrap entire sync agent execution in context for analytics attribution
-      // and optionally in a worktree cwd override for filesystem isolation
       return runWithAgentContext(syncAgentContext, () =>
         wrapWithCwd(async () => {
           const agentMessages: MessageType[] = []
@@ -793,7 +768,6 @@ export const AgentTool = buildTool({
             cancelAutoBackground = registration.cancelAutoBackground
           }
 
-          // Track if we've shown the background hint UI
           let backgroundHintShown = false
           // Track if the agent was backgrounded (cleanup handled by backgrounded finally)
           let wasBackgrounded = false
@@ -840,7 +814,6 @@ export const AgentTool = buildTool({
               : undefined,
           })[Symbol.asyncIterator]()
 
-          // Track if an error occurred during iteration
           let syncAgentError: Error | undefined
           let wasAborted = false
           // runAgent's AgentRunOutcome — the truthful stop reason when the
@@ -890,7 +863,6 @@ export const AgentTool = buildTool({
                 const appState = toolUseContext.getAppState()
                 const task = appState.tasks[foregroundTaskId]
                 if (isLocalAgentTask(task) && task.isBackgrounded) {
-                  // Capture the taskId for use in the async callback
                   const backgroundedTaskId = foregroundTaskId
                   wasBackgrounded = true
                   // Stop foreground summarization; the backgrounded closure
@@ -911,7 +883,6 @@ export const AgentTool = buildTool({
                         agentIterator.return({}).catch(() => {}),
                         sleep(1000),
                       ])
-                      // Initialize progress tracking from existing messages
                       const tracker = createProgressTracker()
                       const resolveActivity2 =
                         createActivityDescriptionResolver(
@@ -929,7 +900,7 @@ export const AgentTool = buildTool({
                       // return reaches finalizeAgentTool below.
                       const backgroundedStream = runAgent({
                         ...runAgentParams,
-                        isAsync: true, // Agent is now running in background
+                        isAsync: true,
                         override: {
                           ...runAgentParams.override,
                           agentId: asAgentId(backgroundedTaskId),
@@ -1002,7 +973,6 @@ export const AgentTool = buildTool({
                           rootSetAppState,
                         )
 
-                        // Track progress for backgrounded agents
                         updateProgressFromMessage(
                           tracker,
                           m,
@@ -1039,11 +1009,10 @@ export const AgentTool = buildTool({
 
                       // Mark task completed FIRST so TaskOutput(block=true)
                       // unblocks immediately. classifyHandoffIfNeeded and
-                      // cleanupWorktreeIfNeeded can hang — they must not gate
+                      // the status transition.
                       // the status transition (gh-20236).
                       completeAsyncAgent(agentResult, rootSetAppState)
 
-                      // Extract text from agent result content for the notification
                       let finalMessage = extractTextContent(
                         withAgentStoppedStatus(agentResult),
                         '\n',
@@ -1063,7 +1032,6 @@ export const AgentTool = buildTool({
                         finalMessage = `${handoffWarning}\n\n${finalMessage}`
                       }
 
-                      // Clean up worktree before notification so we can include it
                       const worktreeResult = await cleanupWorktreeIfNeeded()
 
                       enqueueAgentNotification({
@@ -1083,7 +1051,7 @@ export const AgentTool = buildTool({
                     } catch (error) {
                       if (error instanceof AbortError) {
                         // Transition status BEFORE worktree cleanup so
-                        // TaskOutput unblocks even if git hangs (gh-20236).
+                        // TaskOutput unblocks even if git hangs.
                         killAsyncAgent(backgroundedTaskId, rootSetAppState)
                         const worktreeResult = await cleanupWorktreeIfNeeded()
                         const partialResult =
@@ -1134,9 +1102,7 @@ export const AgentTool = buildTool({
                 }
               }
 
-              // Process the message from the race result
               if (raceResult.type !== 'message') {
-                // This shouldn't happen - background case handled above
                 continue
               }
               const { result } = raceResult
@@ -1211,7 +1177,6 @@ export const AgentTool = buildTool({
                 )
               }
 
-              // Emit task_progress for the VS Code subagent panel
               updateProgressFromMessage(
                 syncTracker,
                 message,
@@ -1260,7 +1225,6 @@ export const AgentTool = buildTool({
                 continue
               }
 
-              // Increment token count in spinner for assistant messages
               // Subagent streaming events are filtered out in runAgent.ts, so we
               // need to count tokens from completed messages here
               if (message.type === 'assistant') {
@@ -1303,7 +1267,6 @@ export const AgentTool = buildTool({
                     continue
                   }
 
-                  // Forward progress updates
                   if (onProgress) {
                     onProgress({
                       toolUseID: `agent_${assistantMessage.message.id}`,
@@ -1321,7 +1284,6 @@ export const AgentTool = buildTool({
               }
             }
           } catch (error) {
-            // Handle errors from the sync agent loop
             // AbortError should be re-thrown for proper interruption handling
             if (error instanceof AbortError) {
               wasAborted = true
@@ -1333,10 +1295,8 @@ export const AgentTool = buildTool({
               { level: 'error' },
             )
 
-            // Store the error to handle after cleanup
             syncAgentError = toError(error)
           } finally {
-            // Clear the background hint UI
             if (toolUseContext.setToolJSX) {
               toolUseContext.setToolJSX(null)
             }
@@ -1346,7 +1306,6 @@ export const AgentTool = buildTool({
             // closure owns a separate stop function (stopBackgroundedSummarization).
             stopForegroundSummarization?.()
 
-            // Unregister foreground task if agent completed without being backgrounded
             if (foregroundTaskId) {
               unregisterAgentForeground(foregroundTaskId, rootSetAppState)
               // Notify structured consumers (e.g. VS Code subagent panel) that this
@@ -1384,7 +1343,6 @@ export const AgentTool = buildTool({
               clearDumpState(syncAgentId)
             }
 
-            // Cancel auto-background timer if agent completed before it fired
             cancelAutoBackground?.()
 
             // Clean up worktree if applicable (in finally to handle abort/error paths)
@@ -1412,13 +1370,11 @@ export const AgentTool = buildTool({
           // whatever messages we have. If we have no assistant messages,
           // re-throw the error so it's properly handled by the tool framework.
           if (syncAgentError) {
-            // Check if we have any assistant messages to return
             const hasAssistantMessages = agentMessages.some(
               msg => msg.type === 'assistant',
             )
 
             if (!hasAssistantMessages) {
-              // No messages collected, re-throw the error
               throw syncAgentError
             }
 

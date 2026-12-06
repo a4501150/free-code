@@ -27,10 +27,6 @@ import {
   substituteUserConfigVariables,
 } from './pluginOptionsStorage.js'
 
-/**
- * Load MCP servers from an MCPB file
- * Handles downloading, extracting, and converting DXT manifest to MCP config
- */
 async function loadMcpServersFromMcpb(
   plugin: LoadedPlugin,
   mcpbPath: string,
@@ -51,9 +47,7 @@ async function loadMcpServersFromMcpb(
       },
     )
 
-    // Check if MCPB needs user configuration
     if ('status' in result && result.status === 'needs-config') {
-      // User config needed - this is normal for unconfigured plugins
       // Don't load the MCP server yet - user can configure via /plugin menu
       logForDebugging(
         `MCPB ${mcpbPath} requires user configuration. ` +
@@ -63,13 +57,10 @@ async function loadMcpServersFromMcpb(
       return null
     }
 
-    // Type guard passed - result is success type
     const successResult = result as McpbLoadResult
 
-    // Use the DXT manifest name as the server name
     const serverName = successResult.manifest.name
 
-    // Check for server name conflicts with existing servers
     // This will be checked later when merging all servers, but we log here for debugging
     logForDebugging(
       `Loaded MCP server "${serverName}" from MCPB (extracted to ${successResult.extractedPath})`,
@@ -85,7 +76,6 @@ async function loadMcpServersFromMcpb(
     // Use plugin@repository as source (consistent with other plugin errors)
     const source = `${plugin.name}@${plugin.repository}`
 
-    // Determine error type based on error message
     const isUrl = mcpbPath.startsWith('http')
     if (
       isUrl &&
@@ -147,9 +137,7 @@ export async function loadPluginMcpServers(
   if (plugin.manifest.mcpServers) {
     const mcpServersSpec = plugin.manifest.mcpServers
 
-    // Handle different mcpServers formats
     if (typeof mcpServersSpec === 'string') {
-      // Check if it's an MCPB file
       if (isMcpbSource(mcpServersSpec)) {
         const mcpbServers = await loadMcpServersFromMcpb(
           plugin,
@@ -160,7 +148,6 @@ export async function loadPluginMcpServers(
           servers = { ...servers, ...mcpbServers }
         }
       } else {
-        // Path to JSON file
         const mcpServers = await loadMcpServersFromFile(
           plugin.path,
           mcpServersSpec,
@@ -177,18 +164,14 @@ export async function loadPluginMcpServers(
         mcpServersSpec.map(async spec => {
           try {
             if (typeof spec === 'string') {
-              // Check if it's an MCPB file
               if (isMcpbSource(spec)) {
                 return await loadMcpServersFromMcpb(plugin, spec, errors)
               }
-              // Path to JSON file
               return await loadMcpServersFromFile(plugin.path, spec)
             }
-            // Inline MCP server configs (sync)
             return spec
           } catch (e) {
             // Defensive: if one spec throws, don't lose results from the
-            // others. The previous serial loop implicitly tolerated this.
             logForDebugging(
               `Failed to load MCP servers from spec for plugin ${plugin.name}: ${e}`,
               { level: 'error' },
@@ -203,7 +186,6 @@ export async function loadPluginMcpServers(
         }
       }
     } else {
-      // Direct MCP server configs
       servers = { ...servers, ...mcpServersSpec }
     }
   }
@@ -239,10 +221,8 @@ async function loadMcpServersFromFile(
   try {
     const parsed = jsonParse(content)
 
-    // Check if it's in the .mcp.json format with mcpServers key
     const mcpServers = parsed.mcpServers || parsed
 
-    // Validate each server config
     const validatedServers: Record<string, McpServerConfig> = {}
     for (const [name, config] of Object.entries(mcpServers)) {
       const result = McpServerConfigSchema.safeParse(config)
@@ -346,11 +326,9 @@ export function addPluginScopeToServers(
   const scopedServers: Record<string, ScopedMcpServerConfig> = {}
 
   for (const [name, config] of Object.entries(servers)) {
-    // Add plugin prefix to server name to avoid conflicts
     const scopedName = `plugin:${pluginName}:${name}`
     const scoped: ScopedMcpServerConfig = {
       ...config,
-      scope: 'dynamic', // Use dynamic scope for plugin servers
       pluginSource,
     }
     scopedServers[scopedName] = scoped
@@ -473,15 +451,12 @@ export function resolvePluginMcpEnvironment(
   const allMissingVars: string[] = []
 
   const resolveValue = (value: string): string => {
-    // First substitute plugin-specific variables
     let resolved = substitutePluginVariables(value, plugin)
 
-    // Then substitute user config variables if provided
     if (userConfig) {
       resolved = substituteUserConfigVariables(resolved, userConfig)
     }
 
-    // Finally expand general environment variables
     // This is done last so plugin-specific and user config vars take precedence
     const { expanded, missingVars } = expandEnvVarsInString(resolved)
     allMissingVars.push(...missingVars)
@@ -491,23 +466,19 @@ export function resolvePluginMcpEnvironment(
 
   let resolved: McpServerConfig
 
-  // Handle different server types
   switch (config.type) {
     case undefined:
     case 'stdio': {
       const stdioConfig = { ...config }
 
-      // Resolve command path
       if (stdioConfig.command) {
         stdioConfig.command = resolveValue(stdioConfig.command)
       }
 
-      // Resolve args
       if (stdioConfig.args) {
         stdioConfig.args = stdioConfig.args.map(arg => resolveValue(arg))
       }
 
-      // Resolve environment variables and add CLAUDE_PLUGIN_ROOT / CLAUDE_PLUGIN_DATA
       const resolvedEnv: Record<string, string> = {
         CLAUDE_PLUGIN_ROOT: plugin.path,
         CLAUDE_PLUGIN_DATA: getPluginDataDir(plugin.source),
@@ -529,12 +500,10 @@ export function resolvePluginMcpEnvironment(
     case 'ws': {
       const remoteConfig = { ...config }
 
-      // Resolve URL
       if (remoteConfig.url) {
         remoteConfig.url = resolveValue(remoteConfig.url)
       }
 
-      // Resolve headers
       if (remoteConfig.headers) {
         const resolvedHeaders: Record<string, string> = {}
         for (const [key, value] of Object.entries(remoteConfig.headers)) {
@@ -556,7 +525,6 @@ export function resolvePluginMcpEnvironment(
       break
   }
 
-  // Log and track missing variables if any were found and errors array provided
   if (errors && allMissingVars.length > 0) {
     const uniqueMissingVars = [...new Set(allMissingVars)]
     const varList = uniqueMissingVars.join(', ')
@@ -566,7 +534,6 @@ export function resolvePluginMcpEnvironment(
       { level: 'warn' },
     )
 
-    // Add error to the errors array if plugin and server names are provided
     if (pluginName && serverName) {
       errors.push({
         type: 'mcp-config-invalid',
@@ -629,6 +596,5 @@ export async function getPluginMcpServers(
     }
   }
 
-  // Add plugin scope
   return addPluginScopeToServers(resolvedServers, plugin.name, plugin.source)
 }

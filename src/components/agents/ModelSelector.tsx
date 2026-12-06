@@ -22,7 +22,6 @@ export function ModelSelector({
       label: model.label || model.id,
       description: model.description || model.id,
     }))
-    // Add inherit option
     options.push({
       value: 'inherit',
       label: 'Inherit from parent',

@@ -29,21 +29,18 @@ export function pushToKillRing(
 ): void {
   if (text.length > 0) {
     if (lastActionWasKill && killRing.length > 0) {
-      // Accumulate with the most recent kill
       if (direction === 'prepend') {
         killRing[0] = text + killRing[0]
       } else {
         killRing[0] = killRing[0] + text
       }
     } else {
-      // Add new entry to front of ring
       killRing.unshift(text)
       if (killRing.length > KILL_RING_MAX_SIZE) {
         killRing.pop()
       }
     }
     lastActionWasKill = true
-    // Reset yank state when killing new text
     lastActionWasYank = false
   }
 }
@@ -72,7 +69,6 @@ export function yankPop(): {
   if (!lastActionWasYank || killRing.length <= 1) {
     return null
   }
-  // Cycle to next item in kill ring
   killRingIndex = (killRingIndex + 1) % killRing.length
   const text = killRing[killRingIndex] ?? ''
   return { text, start: lastYankStart, length: lastYankLength }
@@ -208,21 +204,16 @@ export class Cursor {
               graphemes.length > visibleCount ? graphemes[maskCount]!.index : 0
             displayText = mask.repeat(maskCount) + text.slice(splitOffset)
           } else {
-            // Earlier wrapped lines: fully mask. Previously only the last line
+            // Earlier wrapped lines: fully mask — masking only the last line
             // was masked, leaking the start of the token on narrow terminals
             // where the pasted OAuth code wraps across multiple lines.
             displayText = mask.repeat(graphemes.length)
           }
         }
-        // looking for the line with the cursor
         if (line !== currentLine) return displayText.trimEnd()
 
         // Split the line into before/at/after cursor in a single pass over the
         // graphemes, accumulating display width until we reach the cursor column.
-        // This replaces a two-pass approach (displayWidthToStringIndex + a second
-        // segmenter pass) — the intermediate stringIndex from that approach is
-        // always a grapheme boundary, so the "cursor in the middle of a
-        // multi-codepoint character" branch was unreachable.
         let beforeCursor = ''
         let atCursor = cursorChar
         let afterCursor = ''
@@ -244,7 +235,6 @@ export class Cursor {
           }
         }
 
-        // Only invert the cursor if we have a cursor character to show
         // When ghost text is present and cursor is at end, show first ghost char in cursor
         let renderedCursor: string
         let ghostSuffix = ''
@@ -487,15 +477,12 @@ export class Cursor {
   upLogicalLine(): Cursor {
     const { start: currentStart } = this.getLogicalLineBounds()
 
-    // At first line - stay at beginning
     if (currentStart === 0) {
       return new Cursor(this.measuredText, 0, 0)
     }
 
-    // Calculate target column position
     const currentColumn = this.offset - currentStart
 
-    // Find previous line bounds
     const prevLineEnd = currentStart - 1
     const prevLineStart = this.findLogicalLineStart(prevLineEnd)
 
@@ -509,15 +496,12 @@ export class Cursor {
   downLogicalLine(): Cursor {
     const { start: currentStart, end: currentEnd } = this.getLogicalLineBounds()
 
-    // At last line - stay at end
     if (currentEnd >= this.text.length) {
       return new Cursor(this.measuredText, this.text.length, 0)
     }
 
-    // Calculate target column position
     const currentColumn = this.offset - currentStart
 
-    // Find next line bounds
     const nextLineStart = currentEnd + 1
     const nextLineEnd = this.findLogicalLineEnd(nextLineStart)
 
@@ -539,17 +523,14 @@ export class Cursor {
       return this
     }
 
-    // Use Intl.Segmenter for proper word boundary detection (including CJK)
     const wordBoundaries = this.measuredText.getWordBoundaries()
 
-    // Find the next word start boundary after current position
     for (const boundary of wordBoundaries) {
       if (boundary.isWordLike && boundary.start > this.offset) {
         return new Cursor(this.measuredText, boundary.start)
       }
     }
 
-    // If no next word found, go to end
     return new Cursor(this.measuredText, this.text.length)
   }
 
@@ -558,22 +539,16 @@ export class Cursor {
       return this
     }
 
-    // Use Intl.Segmenter for proper word boundary detection (including CJK)
     const wordBoundaries = this.measuredText.getWordBoundaries()
 
-    // Find the current word boundary we're in
     for (const boundary of wordBoundaries) {
       if (!boundary.isWordLike) continue
 
-      // If we're inside this word but NOT at the last character
       if (this.offset >= boundary.start && this.offset < boundary.end - 1) {
-        // Move to end of this word (last character position)
         return new Cursor(this.measuredText, boundary.end - 1)
       }
 
-      // If we're at the last character of a word (end - 1), find the next word's end
       if (this.offset === boundary.end - 1) {
-        // Find next word
         for (const nextBoundary of wordBoundaries) {
           if (nextBoundary.isWordLike && nextBoundary.start > this.offset) {
             return new Cursor(this.measuredText, nextBoundary.end - 1)
@@ -583,7 +558,6 @@ export class Cursor {
       }
     }
 
-    // If not in a word, find the next word and go to its end
     for (const boundary of wordBoundaries) {
       if (boundary.isWordLike && boundary.start > this.offset) {
         return new Cursor(this.measuredText, boundary.end - 1)
@@ -598,23 +572,17 @@ export class Cursor {
       return this
     }
 
-    // Use Intl.Segmenter for proper word boundary detection (including CJK)
     const wordBoundaries = this.measuredText.getWordBoundaries()
 
-    // Find the previous word start boundary before current position
-    // We need to iterate in reverse to find the previous word
     let prevWordStart: number | null = null
 
     for (const boundary of wordBoundaries) {
       if (!boundary.isWordLike) continue
 
-      // If we're at or after the start of this word, but this word starts before us
       if (boundary.start < this.offset) {
-        // If we're inside this word (not at the start), go to its start
         if (this.offset > boundary.start && this.offset <= boundary.end) {
           return new Cursor(this.measuredText, boundary.start)
         }
-        // Otherwise, remember this as a candidate for previous word
         prevWordStart = boundary.start
       }
     }
@@ -724,7 +692,6 @@ export class Cursor {
       pos = retreat(pos)
     }
 
-    // At position 0 with whitespace means no previous word exists, go to start
     if (pos === 0 && WHITESPACE_REGEX.test(this.graphemeAt(0))) {
       return new Cursor(this.measuredText, 0)
     }
@@ -748,13 +715,10 @@ export class Cursor {
   }
 
   nextWORD(): Cursor {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
     let nextCursor: Cursor = this
-    // If we're on a non-whitespace character, move to the next whitespace
     while (!nextCursor.isOverWhitespace() && !nextCursor.isAtEnd()) {
       nextCursor = nextCursor.right()
     }
-    // now move to the next non-whitespace character
     while (nextCursor.isOverWhitespace() && !nextCursor.isAtEnd()) {
       nextCursor = nextCursor.right()
     }
@@ -766,27 +730,21 @@ export class Cursor {
       return this
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
     let cursor: Cursor = this
 
-    // Check if we're already at the end of a WORD
-    // (current character is non-whitespace, but next character is whitespace or we're at the end)
     const atEndOfWORD =
       !cursor.isOverWhitespace() &&
       (cursor.right().isOverWhitespace() || cursor.right().isAtEnd())
 
     if (atEndOfWORD) {
-      // We're already at the end of a WORD, move to the next WORD
       cursor = cursor.right()
       return cursor.endOfWORD()
     }
 
-    // If we're on a whitespace character, find the next WORD
     if (cursor.isOverWhitespace()) {
       cursor = cursor.nextWORD()
     }
 
-    // Now move to the end of the current WORD
     while (!cursor.right().isOverWhitespace() && !cursor.isAtEnd()) {
       cursor = cursor.right()
     }
@@ -795,20 +753,16 @@ export class Cursor {
   }
 
   prevWORD(): Cursor {
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
     let cursor: Cursor = this
 
-    // if we are already at the beginning of a WORD, step off it
     if (cursor.left().isOverWhitespace()) {
       cursor = cursor.left()
     }
 
-    // Move left over any whitespace characters
     while (cursor.isOverWhitespace() && !cursor.isAtStart()) {
       cursor = cursor.left()
     }
 
-    // If we're over a non-whitespace character, move to the start of this WORD
     if (!cursor.isOverWhitespace()) {
       while (!cursor.left().isOverWhitespace() && !cursor.isAtStart()) {
         cursor = cursor.left()
@@ -870,7 +824,6 @@ export class Cursor {
   }
 
   deleteToLineEnd(): { cursor: Cursor; killed: string } {
-    // If cursor is on a newline character, delete just that character
     if (this.text[this.offset] === '\n') {
       return { cursor: this.modifyText(this.right()), killed: '\n' }
     }
@@ -881,7 +834,6 @@ export class Cursor {
   }
 
   deleteToLogicalLineEnd(): Cursor {
-    // If cursor is on a newline character, delete just that character
     if (this.text[this.offset] === '\n') {
       return this.modifyText(this.right())
     }
@@ -978,20 +930,16 @@ export class Cursor {
   }
 
   startOfFirstLine(): Cursor {
-    // Go to the very beginning of the text (first character of first line)
     return new Cursor(this.measuredText, 0, 0)
   }
 
   startOfLastLine(): Cursor {
-    // Go to the beginning of the last line
     const lastNewlineIndex = this.text.lastIndexOf('\n')
 
     if (lastNewlineIndex === -1) {
-      // If there are no newlines, the text is a single line
       return this.startOfLine()
     }
 
-    // Position after the last newline character
     return new Cursor(this.measuredText, lastNewlineIndex + 1, 0)
   }
 
@@ -1112,10 +1060,6 @@ export class MeasuredText {
     this.navigationCache = new Map()
   }
 
-  /**
-   * Lazily computes and caches wrapped lines.
-   * This expensive operation is deferred until actually needed.
-   */
   private get wrappedLines(): WrappedLine[] {
     if (!this._wrappedLines) {
       this._wrappedLines = this.measureWrappedText()
@@ -1129,7 +1073,6 @@ export class MeasuredText {
       for (const { index } of getGraphemeSegmenter().segment(this.text)) {
         this.graphemeBoundaries.push(index)
       }
-      // Add the end of text as a boundary
       this.graphemeBoundaries.push(this.text.length)
     }
     return this.graphemeBoundaries
@@ -1205,24 +1148,20 @@ export class MeasuredText {
     return result
   }
 
-  // Convert string index to display width
   public stringIndexToDisplayWidth(text: string, index: number): number {
     if (index <= 0) return 0
     if (index >= text.length) return stringWidth(text)
     return stringWidth(text.substring(0, index))
   }
 
-  // Convert display width to string index
   public displayWidthToStringIndex(text: string, targetWidth: number): number {
     if (targetWidth <= 0) return 0
     if (!text) return 0
 
-    // If the text matches our text, use the precomputed graphemes
     if (text === this.text) {
       return this.offsetAtDisplayWidth(targetWidth)
     }
 
-    // Otherwise compute on the fly
     let currentWidth = 0
     let currentOffset = 0
 
@@ -1240,16 +1179,12 @@ export class MeasuredText {
     return currentOffset
   }
 
-  /**
-   * Find the string offset that corresponds to a target display width.
-   */
   private offsetAtDisplayWidth(targetWidth: number): number {
     if (targetWidth <= 0) return 0
 
     let currentWidth = 0
     const boundaries = this.getGraphemeBoundaries()
 
-    // Iterate through grapheme boundaries
     for (let i = 0; i < boundaries.length - 1; i++) {
       const start = boundaries[i]
       const end = boundaries[i + 1]
@@ -1283,7 +1218,6 @@ export class MeasuredText {
         i === 0 || (startOffset > 0 && this.text[startOffset - 1] === '\n')
 
       if (text.length === 0) {
-        // For blank lines, find the next newline character after the last one
         lastNewLinePos = this.text.indexOf('\n', lastNewLinePos + 1)
 
         if (lastNewLinePos !== -1) {
@@ -1299,7 +1233,6 @@ export class MeasuredText {
             ),
           )
         } else {
-          // If we can't find another newline, this must be the end of text
           const startOffset = this.text.length
           wrappedLines.push(
             new WrappedLine(
@@ -1311,7 +1244,6 @@ export class MeasuredText {
           )
         }
       } else {
-        // For non-blank lines, find the text in this.text
         const startOffset = this.text.indexOf(text, searchOffset)
 
         if (startOffset === -1) {
@@ -1320,7 +1252,6 @@ export class MeasuredText {
 
         searchOffset = startOffset + text.length
 
-        // Check if this line ends with a newline in this.text
         const potentialNewlinePos = startOffset + text.length
         const endsWithNewline =
           potentialNewlinePos < this.text.length &&
@@ -1362,27 +1293,22 @@ export class MeasuredText {
   public getOffsetFromPosition(position: Position): number {
     const wrappedLine = this.getLine(position.line)
 
-    // Handle blank lines specially
     if (wrappedLine.text.length === 0 && wrappedLine.endsWithNewline) {
       return wrappedLine.startOffset
     }
 
-    // Account for leading whitespace
     const leadingWhitespace = wrappedLine.isPrecededByNewline
       ? 0
       : wrappedLine.text.length - wrappedLine.text.trimStart().length
 
-    // Convert display column to string index
     const displayColumnWithLeading = position.column + leadingWhitespace
     const stringIndex = this.displayWidthToStringIndex(
       wrappedLine.text,
       displayColumnWithLeading,
     )
 
-    // Calculate the actual offset
     const offset = wrappedLine.startOffset + stringIndex
 
-    // For normal lines
     const lineEnd = wrappedLine.startOffset + wrappedLine.text.length
 
     // Don't allow going past the end of the current line into the next line
@@ -1411,13 +1337,10 @@ export class MeasuredText {
         offset >= currentLine.startOffset &&
         (!nextLine || offset < nextLine.startOffset)
       ) {
-        // Calculate string position within the line
         const stringPosInLine = offset - currentLine.startOffset
 
-        // Handle leading whitespace for wrapped lines
         let displayColumn: number
         if (currentLine.isPrecededByNewline) {
-          // For lines preceded by newline, calculate display width directly
           displayColumn = this.stringIndexToDisplayWidth(
             currentLine.text,
             stringPosInLine,
@@ -1430,7 +1353,6 @@ export class MeasuredText {
             // Cursor is in the trimmed whitespace area, position at start
             displayColumn = 0
           } else {
-            // Calculate display width from the trimmed text
             const trimmedText = currentLine.text.trimStart()
             const posInTrimmed = stringPosInLine - leadingWhitespace
             displayColumn = this.stringIndexToDisplayWidth(

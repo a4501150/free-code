@@ -26,8 +26,6 @@ export function slowLogging(
 // --- Wrapped operations ---
 
 /**
- * Wrapped JSON.stringify with slow operation logging.
- * Use this instead of JSON.stringify directly to detect performance issues.
  *
  * @example
  * import { jsonStringify } from './slowOperations.js'
@@ -61,8 +59,6 @@ export function jsonStringify(
 }
 
 /**
- * Wrapped JSON.parse with slow operation logging.
- * Use this instead of JSON.parse directly to detect performance issues.
  *
  * @example
  * import { jsonParse } from './slowOperations.js'
@@ -78,8 +74,6 @@ export const jsonParse: typeof JSON.parse = (text, reviver) => {
 }
 
 /**
- * Wrapped structuredClone with slow operation logging.
- * Use this instead of structuredClone directly to detect performance issues.
  *
  * @example
  * import { clone } from './slowOperations.js'
@@ -91,8 +85,6 @@ export function clone<T>(value: T, options?: StructuredSerializeOptions): T {
 }
 
 /**
- * Wrapped cloneDeep with slow operation logging.
- * Use this instead of lodash cloneDeep directly to detect performance issues.
  *
  * @example
  * import { cloneDeep } from './slowOperations.js'

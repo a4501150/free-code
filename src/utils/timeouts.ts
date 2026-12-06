@@ -1,6 +1,6 @@
 // Constants for timeout values
-const DEFAULT_TIMEOUT_MS = 120_000 // 2 minutes
-const MAX_TIMEOUT_MS = 600_000 // 10 minutes
+const DEFAULT_TIMEOUT_MS = 120_000
+const MAX_TIMEOUT_MS = 600_000
 
 type EnvLike = Record<string, string | undefined>
 
@@ -30,10 +30,8 @@ export function getMaxBashTimeoutMs(env: EnvLike = process.env): number {
   if (envValue) {
     const parsed = parseInt(envValue, 10)
     if (!isNaN(parsed) && parsed > 0) {
-      // Ensure max is at least as large as default
       return Math.max(parsed, getDefaultBashTimeoutMs(env))
     }
   }
-  // Always ensure max is at least as large as default
   return Math.max(MAX_TIMEOUT_MS, getDefaultBashTimeoutMs(env))
 }

@@ -127,9 +127,8 @@ export function applySafeConfigEnvironmentVariables(): void {
   // snapshot so the desktop host's operational vars (OTEL, etc.) are not
   // overridden.
 
-  // Apply ALL env vars from trusted setting sources.
   // Gate on isSettingSourceEnabled so SDK settingSources: [] (isolation mode)
-  // doesn't get clobbered by ~/.freecode/freecode.json env (gh#217). flagSettings
+  // doesn't get clobbered by ~/.freecode/freecode.json env. flagSettings
   // is always enabled, so this only ever filters userSettings.
   for (const source of TRUSTED_SETTING_SOURCES) {
     if (!isSettingSourceEnabled(source)) continue
@@ -161,8 +160,6 @@ export function applySafeConfigEnvironmentVariables(): void {
  * dangerous environment variables such as LD_PRELOAD, PATH, etc.
  */
 export function applyConfigEnvironmentVariables(): void {
-  // Legacy: getGlobalConfig().env was read here but has been removed
-
   Object.assign(process.env, filterSettingsEnv(getSettings_DEPRECATED()?.env))
 
   // Clear caches so agents are rebuilt with the new env vars

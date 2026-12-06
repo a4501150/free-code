@@ -64,7 +64,6 @@ export function useReplMessages({
       rawSetMessages(next)
       publishTranscript?.()
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
 

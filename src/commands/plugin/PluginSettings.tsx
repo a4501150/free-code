@@ -26,9 +26,6 @@ export function PluginSettings({
    * Signal that plugin state has changed on disk (Layer 2) and active
    * components (Layer 3) are stale. User runs /reload-plugins to apply.
    * Previously this was updatePluginState() which did a partial refresh
-   * (commands only — agents/hooks/MCP were silently skipped). Now all
-   * Layer-3 refresh flows through the unified refreshActivePlugins()
-   * primitive via /reload-plugins, giving one consistent mental model:
    * plugin changes require /reload-plugins.
    */
   const markPluginsChanged = useCallback(() => {

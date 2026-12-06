@@ -152,12 +152,10 @@ function AskUserQuestionPermissionRequestBody({
         }
         // Right panel: preview box + notes (2 lines with margin)
         const rightPanelHeight = maxPreviewBoxHeight + 2
-        // Left panel: options + description
         const leftPanelHeight = q.options.length + 2
         const sideByHeight = Math.max(leftPanelHeight, rightPanelHeight)
         maxHeight = Math.max(maxHeight, sideByHeight + FOOTER_HELP_LINES)
       } else {
-        // For regular questions: options + "Other" + footer/help
         maxHeight = Math.max(
           maxHeight,
           q.options.length + 3 + FOOTER_HELP_LINES,
@@ -244,7 +242,6 @@ function AskUserQuestionPermissionRequestBody({
     questions?.every((q: Question) => q?.question && !!answers[q.question]) ??
     false
 
-  // Hide submit tab when there's only one question and it's single-select (auto-submit scenario)
   const hideSubmitTab = questions.length === 1 && !questions[0]?.multiSelect
 
   const handleCancel = useCallback(() => {
@@ -387,7 +384,6 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
               ? `${textInput} (Image attached)`
               : textInput
         } else if (label === '__other__') {
-          // Image-only submission — check if this question has images
           const questionImages = Object.values(
             pastedContentsByQuestion[questionText] ?? {},
           ).filter(c => c.type === 'image')
@@ -397,7 +393,6 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
         }
       }
 
-      // For single-select with only one question, auto-submit instead of showing review screen
       const isSingleQuestion = questions.length === 1
       if (!isMultiSelect && isSingleQuestion && shouldAdvance) {
         const updatedAnswers = {

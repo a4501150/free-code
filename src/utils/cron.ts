@@ -18,22 +18,19 @@ export type CronFields = {
 type FieldRange = { min: number; max: number }
 
 const FIELD_RANGES: FieldRange[] = [
-  { min: 0, max: 59 }, // minute
-  { min: 0, max: 23 }, // hour
-  { min: 1, max: 31 }, // dayOfMonth
-  { min: 1, max: 12 }, // month
+  { min: 0, max: 59 },
+  { min: 0, max: 23 },
+  { min: 1, max: 31 },
+  { min: 1, max: 12 },
   { min: 0, max: 6 }, // dayOfWeek (0=Sunday; 7 accepted as Sunday alias)
 ]
 
-// Parse a single cron field into a sorted array of matching values.
-// Supports: wildcard, N, star-slash-N (step), N-M (range), and comma-lists.
 // Returns null if invalid.
 function expandField(field: string, range: FieldRange): number[] | null {
   const { min, max } = range
   const out = new Set<number>()
 
   for (const part of field.split(',')) {
-    // wildcard or star-slash-N
     const stepMatch = part.match(/^\*(?:\/(\d+))?$/)
     if (stepMatch) {
       const step = stepMatch[1] ? parseInt(stepMatch[1], 10) : 1
@@ -42,7 +39,6 @@ function expandField(field: string, range: FieldRange): number[] | null {
       continue
     }
 
-    // N-M or N-M/S
     const rangeMatch = part.match(/^(\d+)-(\d+)(?:\/(\d+))?$/)
     if (rangeMatch) {
       const lo = parseInt(rangeMatch[1]!, 10)
@@ -58,7 +54,6 @@ function expandField(field: string, range: FieldRange): number[] | null {
       continue
     }
 
-    // plain N
     const singleMatch = part.match(/^\d+$/)
     if (singleMatch) {
       let n = parseInt(part, 10)
@@ -126,11 +121,9 @@ export function computeNextCronRun(
   const monthSet = new Set(fields.month)
   const dowSet = new Set(fields.dayOfWeek)
 
-  // Is the field wildcarded (full range)?
   const domWild = fields.dayOfMonth.length === 31
   const dowWild = fields.dayOfWeek.length === 7
 
-  // Round up to the next whole minute (strictly after `from`)
   const t = new Date(from.getTime())
   t.setSeconds(0, 0)
   t.setMinutes(t.getMinutes() + 1)
@@ -139,7 +132,6 @@ export function computeNextCronRun(
   for (let i = 0; i < maxIter; i++) {
     const month = t.getMonth() + 1
     if (!monthSet.has(month)) {
-      // Jump to start of next month
       t.setMonth(t.getMonth() + 1, 1)
       t.setHours(0, 0, 0, 0)
       continue
@@ -158,7 +150,6 @@ export function computeNextCronRun(
             : domSet.has(dom) || dowSet.has(dow)
 
     if (!dayMatches) {
-      // Jump to start of next day
       t.setDate(t.getDate() + 1)
       t.setHours(0, 0, 0, 0)
       continue
@@ -180,7 +171,6 @@ export function computeNextCronRun(
   return null
 }
 
-// --- cronToHuman ------------------------------------------------------------
 // Intentionally narrow: covers common patterns; falls through to the raw cron
 // string for anything else. The `utc` option exists for CCR remote triggers
 // (agents-platform.tsx), which run on servers and always use UTC cron strings
@@ -205,7 +195,6 @@ function formatLocalTime(minute: number, hour: number): string {
 }
 
 function formatUtcTimeAsLocal(minute: number, hour: number): string {
-  // Create a date in UTC and format in user's local timezone
   const d = new Date()
   d.setUTCHours(hour, minute, 0, 0)
   return d.toLocaleTimeString('en-US', {
@@ -228,7 +217,6 @@ export function cronToHuman(cron: string, opts?: { utc?: boolean }): string {
     string,
   ]
 
-  // Every N minutes: step/N * * * *
   const everyMinMatch = minute.match(/^\*\/(\d+)$/)
   if (
     everyMinMatch &&
@@ -241,7 +229,6 @@ export function cronToHuman(cron: string, opts?: { utc?: boolean }): string {
     return n === 1 ? 'Every minute' : `Every ${n} minutes`
   }
 
-  // Every hour: 0 * * * *
   if (
     minute.match(/^\d+$/) &&
     hour === '*' &&
@@ -254,7 +241,6 @@ export function cronToHuman(cron: string, opts?: { utc?: boolean }): string {
     return `Every hour at :${m.toString().padStart(2, '0')}`
   }
 
-  // Every N hours: 0 step/N * * *
   const everyHourMatch = hour.match(/^\*\/(\d+)$/)
   if (
     minute.match(/^\d+$/) &&
@@ -269,25 +255,20 @@ export function cronToHuman(cron: string, opts?: { utc?: boolean }): string {
     return n === 1 ? `Every hour${suffix}` : `Every ${n} hours${suffix}`
   }
 
-  // --- Remaining cases reference hour+minute: branch on utc ----------------
-
   if (!minute.match(/^\d+$/) || !hour.match(/^\d+$/)) return cron
   const m = parseInt(minute, 10)
   const h = parseInt(hour, 10)
   const fmtTime = utc ? formatUtcTimeAsLocal : formatLocalTime
 
-  // Daily at specific time: M H * * *
   if (dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
     return `Every day at ${fmtTime(m, h)}`
   }
 
-  // Specific day of week: M H * * D
   if (dayOfMonth === '*' && month === '*' && dayOfWeek.match(/^\d$/)) {
-    const dayIndex = parseInt(dayOfWeek, 10) % 7 // normalize 7 (Sunday alias) -> 0
+    const dayIndex = parseInt(dayOfWeek, 10) % 7
     let dayName: string | undefined
     if (utc) {
       // UTC day+time may land on a different local day (midnight crossing).
-      // Compute the actual local weekday by constructing the UTC instant.
       const ref = new Date()
       const daysToAdd = (dayIndex - ref.getUTCDay() + 7) % 7
       ref.setUTCDate(ref.getUTCDate() + daysToAdd)
@@ -299,7 +280,6 @@ export function cronToHuman(cron: string, opts?: { utc?: boolean }): string {
     if (dayName) return `Every ${dayName} at ${fmtTime(m, h)}`
   }
 
-  // Weekdays: M H * * 1-5
   if (dayOfMonth === '*' && month === '*' && dayOfWeek === '1-5') {
     return `Weekdays at ${fmtTime(m, h)}`
   }

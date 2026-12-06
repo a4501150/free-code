@@ -29,9 +29,6 @@ import {
 } from './hookHelpers.js'
 import { clearSessionHooks } from './sessionHooks.js'
 
-/**
- * Execute an agent-based hook using a multi-turn LLM query
- */
 export async function execAgentHook(
   hook: AgentHook,
   hookName: string,
@@ -40,22 +37,16 @@ export async function execAgentHook(
   signal: AbortSignal,
   toolUseContext: ToolUseContext,
   toolUseID: string | undefined,
-  // Kept for signature stability with the other exec*Hook functions.
-  // Was used by hook.prompt(messages) before the .transform() was removed
-  // (CC-79) — the only consumer of that was ExitPlanModeTool's
-  // programmatic construction, since refactored into VerifyPlanExecutionTool.
   _messages: Message[],
   agentName?: string,
 ): Promise<HookResult> {
   const effectiveToolUseID = toolUseID || `hook-${randomUUID()}`
 
-  // Get transcript path from context
   const transcriptPath = toolUseContext.agentId
     ? getAgentTranscriptPath(toolUseContext.agentId)
     : getTranscriptPath()
   const hookStartTime = Date.now()
   try {
-    // Replace $ARGUMENTS with the JSON input
     const processedPrompt = addArgumentsToPrompt(hook.prompt, jsonInput)
     logForDebugging(
       `Hooks: Processing agent hook with prompt: ${processedPrompt}`,
@@ -70,21 +61,17 @@ export async function execAgentHook(
       `Hooks: Starting agent query with ${agentMessages.length} messages`,
     )
 
-    // Setup timeout and combine with parent signal
     const hookTimeoutMs = hook.timeout ? hook.timeout * 1000 : 60000
     const hookAbortController = createAbortController()
 
-    // Combine parent signal with timeout, and have it abort our controller
     const { signal: parentTimeoutSignal, cleanup: cleanupCombinedSignal } =
       createCombinedAbortSignal(signal, { timeoutMs: hookTimeoutMs })
     const onParentTimeout = () => hookAbortController.abort()
     parentTimeoutSignal.addEventListener('abort', onParentTimeout)
 
-    // Combined signal is just our controller's signal now
     const combinedSignal = hookAbortController.signal
 
     try {
-      // Create StructuredOutput tool with our schema
       const structuredOutputTool = createStructuredOutputTool()
 
       // Filter out any existing StructuredOutput tool to avoid duplicates with different schemas
@@ -117,10 +104,8 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
       const model = hook.model ?? getUtilityModel()
       const MAX_AGENT_TURNS = 50
 
-      // Create unique agentId for this hook agent
       const hookAgentId = asAgentId(`hook-agent-${randomUUID()}`)
 
-      // Create a modified toolUseContext for the agent
       const agentToolUseContext: ToolUseContext = {
         ...toolUseContext,
         agentId: hookAgentId,
@@ -135,7 +120,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
         setInProgressToolUseIDs: () => {},
         getAppState() {
           const appState = toolUseContext.getAppState()
-          // Add session rule to allow reading transcript file
           const existingSessionRules =
             appState.toolPermissionContext.alwaysAllowRules.session ?? []
           return {
@@ -152,7 +136,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
         },
       }
 
-      // Register a session-level stop hook to enforce structured output
       registerStructuredOutputEnforcement(
         toolUseContext.setAppState,
         hookAgentId,
@@ -162,7 +145,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
       let turnCount = 0
       let hitMaxTurns = false
 
-      // Use query() for multi-turn execution
       for await (const message of query({
         messages: agentMessages,
         systemPrompt,
@@ -172,7 +154,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
         toolUseContext: agentToolUseContext,
         querySource: 'hook_agent',
       })) {
-        // Process stream events to update response length in the spinner
         handleMessageFromStream(
           message,
           () => {}, // onMessage - we handle messages below
@@ -184,7 +165,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
           () => {}, // onStreamingToolUses - not needed for hooks
         )
 
-        // Skip streaming events for further processing
         if (
           message.type === 'stream_event' ||
           message.type === 'stream_request_start'
@@ -192,11 +172,9 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
           continue
         }
 
-        // Count assistant turns
         if (message.type === 'assistant') {
           turnCount++
 
-          // Check if we've hit the turn limit
           if (turnCount >= MAX_AGENT_TURNS) {
             hitMaxTurns = true
             logForDebugging(
@@ -207,7 +185,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
           }
         }
 
-        // Check for structured output in attachments
         if (
           message.type === 'attachment' &&
           message.attachment.type === 'structured_output'
@@ -218,7 +195,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
             logForDebugging(
               `Hooks: Got structured output: ${jsonStringify(structuredOutputResult)}`,
             )
-            // Got structured output, abort and exit
             hookAbortController.abort()
             break
           }
@@ -228,10 +204,8 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
       parentTimeoutSignal.removeEventListener('abort', onParentTimeout)
       cleanupCombinedSignal()
 
-      // Clean up the session hook we registered for this agent
       clearSessionHooks(toolUseContext.setAppState, hookAgentId)
 
-      // Check if we got a result
       if (!structuredOutputResult) {
         // If we hit max turns, just log and return cancelled (no UI message)
         if (hitMaxTurns) {
@@ -253,7 +227,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
         }
       }
 
-      // Return result based on structured output
       if (!structuredOutputResult.ok) {
         logForDebugging(
           `Hooks: Agent hook condition was not met: ${structuredOutputResult.reason}`,
@@ -268,7 +241,6 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
         }
       }
 
-      // Condition was met
       logForDebugging(`Hooks: Agent hook condition was met`)
       return {
         hook,

@@ -49,7 +49,6 @@ export async function runExtraUsage(): Promise<ExtraUsageResult> {
       }
     } catch (error) {
       logError(error as Error)
-      // If eligibility check fails, continue — the create endpoint will enforce if necessary
     }
 
     try {
@@ -66,7 +65,6 @@ export async function runExtraUsage(): Promise<ExtraUsageResult> {
       }
     } catch (error) {
       logError(error as Error)
-      // Fall through to creating a new request below
     }
 
     try {
@@ -82,7 +80,6 @@ export async function runExtraUsage(): Promise<ExtraUsageResult> {
       }
     } catch (error) {
       logError(error as Error)
-      // Fall through to generic message below
     }
 
     return {

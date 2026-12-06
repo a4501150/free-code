@@ -63,7 +63,6 @@ export function AssistantTextMessage({
     return null
   }
 
-  // Handle all rate limit error messages from getRateLimitErrorMessage
   // Use the exported function to avoid fragile string coupling
   if (isRateLimitErrorMessage(text)) {
     return (

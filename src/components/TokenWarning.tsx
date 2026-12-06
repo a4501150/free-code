@@ -15,7 +15,6 @@ export function TokenWarning({ tokenUsage, model }: Props): React.ReactNode {
   const { percentLeft, isAboveWarningThreshold, isAboveErrorThreshold } =
     calculateTokenWarningState(tokenUsage, model)
 
-  // Use reactive hook to check if warning should be suppressed
   const suppressWarning = useCompactWarningSuppression()
 
   if (!isAboveWarningThreshold || suppressWarning) {

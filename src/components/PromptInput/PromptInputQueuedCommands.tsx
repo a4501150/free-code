@@ -38,9 +38,6 @@ function isIdleNotification(value: string): boolean {
 // Maximum number of task notification lines to show
 const MAX_VISIBLE_NOTIFICATIONS = 3
 
-/**
- * Create a synthetic overflow notification message for capped task notifications.
- */
 function createOverflowNotificationMessage(count: number): string {
   return wrapInSystemReminder(
     `<${SUMMARY_TAG}>+${count} more tasks completed</${SUMMARY_TAG}>
@@ -57,12 +54,10 @@ function createOverflowNotificationMessage(count: number): string {
 function processQueuedCommands(
   queuedCommands: QueuedCommand[],
 ): QueuedCommand[] {
-  // Filter out idle notifications - they are processed silently
   const filteredCommands = queuedCommands.filter(
     cmd => typeof cmd.value !== 'string' || !isIdleNotification(cmd.value),
   )
 
-  // Separate task notifications from other commands
   const taskNotifications = filteredCommands.filter(
     cmd => cmd.mode === 'task-notification',
   )
@@ -70,12 +65,10 @@ function processQueuedCommands(
     cmd => cmd.mode !== 'task-notification',
   )
 
-  // If notifications fit within limit, return all commands as-is
   if (taskNotifications.length <= MAX_VISIBLE_NOTIFICATIONS) {
     return [...otherCommands, ...taskNotifications]
   }
 
-  // Show first (MAX_VISIBLE_NOTIFICATIONS - 1) notifications, then a summary
   const visibleNotifications = taskNotifications.slice(
     0,
     MAX_VISIBLE_NOTIFICATIONS - 1,
@@ -83,7 +76,6 @@ function processQueuedCommands(
   const overflowCount =
     taskNotifications.length - (MAX_VISIBLE_NOTIFICATIONS - 1)
 
-  // Create synthetic overflow message
   const overflowCommand: QueuedCommand = {
     value: createOverflowNotificationMessage(overflowCount),
     mode: 'task-notification',

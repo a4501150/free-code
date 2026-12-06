@@ -82,7 +82,6 @@ export function onChangeAppState({
     notifyPermissionModeChanged(newMode)
   }
 
-  // mainLoopModel: remove it from settings?
   if (
     newState.mainLoopModel !== oldState.mainLoopModel &&
     newState.mainLoopModel === null
@@ -91,7 +90,6 @@ export function onChangeAppState({
     setMainLoopModelOverride(null)
   }
 
-  // mainLoopModel: add it to settings?
   if (
     newState.mainLoopModel !== oldState.mainLoopModel &&
     newState.mainLoopModel !== null
@@ -110,7 +108,6 @@ export function onChangeAppState({
     }
   }
 
-  // verbose
   if (
     newState.verbose !== oldState.verbose &&
     (settings.verbose ?? false) !== newState.verbose

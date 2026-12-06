@@ -56,27 +56,20 @@ export function useExitOnCtrlCD(
 
   const exitFn = useMemo(() => onExit ?? exit, [onExit, exit])
 
-  // Double-press handler for ctrl+c
   const handleCtrlCDoublePress = useDoublePress(
     pending => setExitState({ pending, keyName: 'Ctrl-C' }),
     exitFn,
   )
 
-  // Double-press handler for ctrl+d
   const handleCtrlDDoublePress = useDoublePress(
     pending => setExitState({ pending, keyName: 'Ctrl-D' }),
     exitFn,
   )
 
-  // Handler for app:interrupt (ctrl+c by default)
-  // Let features handle interrupt first via callback
   const handleInterrupt = useCallback(() => {
-    if (onInterrupt?.()) return // Feature handled it
     handleCtrlCDoublePress()
   }, [handleCtrlCDoublePress, onInterrupt])
 
-  // Handler for app:exit (ctrl+d by default)
-  // This also uses double-press to confirm exit
   const handleExit = useCallback(() => {
     handleCtrlDDoublePress()
   }, [handleCtrlDDoublePress])

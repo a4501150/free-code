@@ -27,12 +27,10 @@ export function MCPServerMultiselectDialog({
     const enabledServers = currentSettings.enabledMcpjsonServers || []
     const disabledServers = currentSettings.disabledMcpjsonServers || []
 
-    // Use partition to separate approved and rejected servers
     const [approvedServers, rejectedServers] = partition(serverNames, server =>
       selectedServers.includes(server),
     )
 
-    // Update settings with approved servers
     if (approvedServers.length > 0) {
       const newEnabledServers = [
         ...new Set([...enabledServers, ...approvedServers]),
@@ -42,7 +40,6 @@ export function MCPServerMultiselectDialog({
       })
     }
 
-    // Update settings with rejected servers
     if (rejectedServers.length > 0) {
       const newDisabledServers = [
         ...new Set([...disabledServers, ...rejectedServers]),
@@ -55,7 +52,6 @@ export function MCPServerMultiselectDialog({
     onDone()
   }
 
-  // Handle ESC to reject all servers
   const handleEscRejectAll = useCallback(() => {
     const currentSettings = getSettings_DEPRECATED() || {}
     const disabledServers = currentSettings.disabledMcpjsonServers || []

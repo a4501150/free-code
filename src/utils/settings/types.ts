@@ -8,7 +8,6 @@ const CLAUDE_CODE_SETTINGS_SCHEMA_URL =
   'https://json.schemastore.org/claude-code-settings.json'
 import { PermissionRuleSchema } from './permissionValidation.js'
 
-// Re-export hook schemas and types from centralized location for backward compatibility
 export {
   type AgentHook,
   type HookCommand,
@@ -19,21 +18,14 @@ export {
   type PromptHook,
 } from '../../schemas/hooks.js'
 
-// Also import for use within this file
 import { type HookCommand, HooksSchema } from '../../schemas/hooks.js'
 import { count } from '../array.js'
 
-/**
- * Schema for environment variables
- */
 export const EnvironmentVariablesSchema = z.record(
   z.string(),
   z.coerce.string(),
 )
 
-/**
- * Schema for permissions section
- */
 export const PermissionsSchema = z
   .object({
     allow: z
@@ -114,7 +106,6 @@ export const AllowedMcpServerEntrySchema = z
       .describe(
         'URL pattern with wildcard support (e.g., "https://*.example.com/*") for allowed remote MCP servers',
       ),
-    // Future extensibility: allowedTransports, requiredArgs, maxInstances, etc.
   })
   .refine(
     data => {
@@ -161,7 +152,6 @@ export const DeniedMcpServerEntrySchema = z
       .describe(
         'URL pattern with wildcard support (e.g., "https://*.example.com/*") for blocked remote MCP servers',
       ),
-    // Future extensibility: reason, blockedSince, etc.
   })
   .refine(
     data => {
@@ -380,8 +370,7 @@ export const PROVIDER_CREDENTIAL_REFRESH_TYPES = [
  * @deprecated Token-counting dispatch now goes through the provider adapter
  * registry (`src/services/api/adapters/`) — each adapter implements
  * `countTokens` using its native mechanism. This enum is retained because
- * beta header gating in `betas.ts` still branches on the hint string; it
- * will be migrated to capability-specific flags in a later release.
+ * beta header gating in `betas.ts` still branches on the hint string.
  */
 export const PROVIDER_TOKEN_COUNTING_METHODS = [
   'native',
@@ -390,7 +379,6 @@ export const PROVIDER_TOKEN_COUNTING_METHODS = [
 ] as const
 
 export const ProviderCapabilitiesSchema = z.object({
-  // Streaming & request features
   eagerInputStreaming: z
     .boolean()
     .optional()
@@ -400,7 +388,6 @@ export const ProviderCapabilitiesSchema = z.object({
     .optional()
     .describe('Supports x-client-request-id header for correlation'),
 
-  // Beta header placement
   betasInBody: z
     .boolean()
     .optional()
@@ -408,7 +395,6 @@ export const ProviderCapabilitiesSchema = z.object({
       'Beta flags go in request body extraParams, not HTTP headers (Bedrock)',
     ),
 
-  // Auth model
   authManagedExternally: z
     .boolean()
     .optional()
@@ -476,13 +462,11 @@ export const ProviderCapabilitiesSchema = z.object({
         'from outbound history entirely.',
     ),
 
-  // Token counting
   tokenCountingMethod: z
     .enum(PROVIDER_TOKEN_COUNTING_METHODS)
     .optional()
     .describe('How token counting works for this provider'),
 
-  // Model ID handling
   opaqueDeploymentIds: z
     .boolean()
     .optional()
@@ -496,7 +480,6 @@ export const ProviderCapabilitiesSchema = z.object({
       'Model IDs may carry region prefixes that must propagate to subagents (Bedrock)',
     ),
 
-  // Error handling
   enrichModelIdErrors: z
     .boolean()
     .optional()
@@ -504,13 +487,11 @@ export const ProviderCapabilitiesSchema = z.object({
       'Provider omits model ID from 403 errors; enrich with model name',
     ),
 
-  // Web search
   webSearch: z
     .boolean()
     .optional()
     .describe('Whether this provider supports server-side web search tool'),
 
-  // System prompt format
   customSyspromptPrefix: z
     .boolean()
     .optional()
@@ -894,7 +875,6 @@ const _settingsSchemaValue = z
     env: EnvironmentVariablesSchema.optional().describe(
       'Environment variables to set for Claude Code sessions',
     ),
-    // Attribution for commits and PRs
     attribution: z
       .object({
         commit: z
@@ -1266,7 +1246,6 @@ const _settingsSchemaValue = z
       .describe(
         `User-global MCP server configurations stored in ${globalConfigFile()}. Each key is a server name, value is the server config.`,
       ),
-    // Whether to automatically approve all MCP servers in the project
     enableAllProjectMcpServers: z
       .boolean()
       .optional()
@@ -1283,7 +1262,6 @@ const _settingsSchemaValue = z
       .array(z.string())
       .optional()
       .describe('List of rejected MCP servers from .mcp.json'),
-    // Allowlist of MCP servers
     allowedMcpServers: z
       .array(AllowedMcpServerEntrySchema)
       .optional()
@@ -1292,7 +1270,6 @@ const _settingsSchemaValue = z
           'If undefined, all servers are allowed. If empty array, no servers are allowed. ' +
           'Denylist takes precedence - if a server is on both lists, it is denied.',
       ),
-    // Enterprise denylist of MCP servers
     deniedMcpServers: z
       .array(DeniedMcpServerEntrySchema)
       .optional()
@@ -1324,7 +1301,6 @@ const _settingsSchemaValue = z
       })
       .optional()
       .describe('Git worktree configuration for --worktree flag.'),
-    // Whether to disable all hooks and statusLine
     disableAllHooks: z
       .boolean()
       .optional()
@@ -1392,7 +1368,6 @@ const _settingsSchemaValue = z
       .describe(
         'Enabled plugins using plugin-id@marketplace-id format. Example: { "formatter@anthropic-tools": true }. Also supports extended format with version constraints.',
       ),
-    // Extra marketplaces for this repository (usually for project settings)
     extraKnownMarketplaces: z
       .record(z.string(), ExtraKnownMarketplaceSchema)
       .check(ctx => {
@@ -2018,36 +1993,24 @@ export type AllowedMcpServerEntry = z.infer<typeof AllowedMcpServerEntrySchema>
 export type DeniedMcpServerEntry = z.infer<typeof DeniedMcpServerEntrySchema>
 export type SettingsJson = z.infer<ReturnType<typeof SettingsSchema>>
 
-/**
- * Type guard for MCP server entry with serverName
- */
 export function isMcpServerNameEntry(
   entry: AllowedMcpServerEntry | DeniedMcpServerEntry,
 ): entry is { serverName: string } {
   return 'serverName' in entry && entry.serverName !== undefined
 }
 
-/**
- * Type guard for MCP server entry with serverCommand
- */
 export function isMcpServerCommandEntry(
   entry: AllowedMcpServerEntry | DeniedMcpServerEntry,
 ): entry is { serverCommand: string[] } {
   return 'serverCommand' in entry && entry.serverCommand !== undefined
 }
 
-/**
- * Type guard for MCP server entry with serverUrl
- */
 export function isMcpServerUrlEntry(
   entry: AllowedMcpServerEntry | DeniedMcpServerEntry,
 ): entry is { serverUrl: string } {
   return 'serverUrl' in entry && entry.serverUrl !== undefined
 }
 
-/**
- * User configuration values for MCPB MCP servers
- */
 export type UserConfigValues = Record<
   string,
   string | number | boolean | string[]

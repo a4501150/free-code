@@ -200,9 +200,7 @@ export type ParsedPowerShellCommand = {
 // ---------------------------------------------------------------------------
 
 // Default 5s is fine for interactive use (warm pwsh spawn is ~450ms). Windows
-// CI under Defender/AMSI load can exceed 5s on consecutive spawns even after
-// CAN_SPAWN_PARSE_SCRIPT() warms the JIT (run 23574701241 windows-shard-5:
-// attackVectors F1 hit 2×5s timeout → valid:false → 'ask' instead of 'deny').
+// CI under Defender/AMSI load can exceed 5s on consecutive spawns even after CAN_SPAWN_PARSE_SCRIPT() warms the JIT.
 // Read inside parsePowerShellCommandImpl, not top-level, so settings are
 // loaded by then.
 const DEFAULT_PARSE_TIMEOUT_MS = 5_000
@@ -586,13 +584,9 @@ $output | ConvertTo-Json -Depth 10 -Compress
 // permits a 1,092-code-unit pure-CJK command (≈3,276 UTF-8 bytes) → inner
 // base64 ≈ 4,368 chars → final argv ≈ 40K chars, overflowing 32,767 by
 // ~7.4K. CreateProcess fails → valid:false → parse-fail degradation (deny
-// rules silently downgrade to ask). Finding #36.
+// rules silently downgrade to ask).
 //
 // COMPUTED from PARSE_SCRIPT_BODY.length so it cannot drift. The prior
-// hardcoded value (4,500) was derived from a ~6K body estimate; the body is
-// actually ~11K chars, so the real ceiling was ~1,850. Commands in the
-// 1,850–4,500 range passed this gate but then failed CreateProcess on
-// Windows, returning valid=false and skipping all AST-based security checks.
 //
 // Unix argv limits are typically 2MB+ (ARG_MAX) with ~128KB per-argument
 // limit (MAX_ARG_STRLEN on Linux; macOS has no per-arg limit below ARG_MAX).
@@ -626,7 +620,7 @@ export const WINDOWS_MAX_COMMAND_LENGTH = Math.max(
   0,
   Math.floor((CMD_B64_BUDGET * 3) / 4) - SAFETY_MARGIN,
 )
-// Pre-existing value, known to work on Unix. See comment above re: why the
+// Known to work on Unix. See comment above re: why the
 // Windows derivation must NOT be applied here. Unit: UTF-8 BYTES — for ASCII
 // commands (the common case) bytes==chars so no regression; for multibyte
 // commands this is slightly tighter but still far below Unix ARG_MAX (~128KB
@@ -823,7 +817,6 @@ export function stripModulePrefix(name: string): string {
   return name.substring(idx + 1)
 }
 
-/** Transform a raw CommandAst pipeline element into ParsedCommandElement */
 // exported for testing
 export function transformCommandAst(
   raw: RawPipelineElement,
@@ -873,7 +866,7 @@ export function transformCommandAst(
     // fold these (ſ is already lowercase), so every downstream name
     // comparison (NEVER_SUGGEST, deny-rule strEquals, resolveToCanonical,
     // security validators) misses. Force 'application' to gate auto-allow
-    // (blocks at the nameType !== 'application' checks). Finding #31.
+    // (blocks at the nameType !== 'application' checks).
     // Verified on Windows (pwsh 7.x, 2026-03): ſtart-proceſſ does NOT resolve.
     // Retained as defense-in-depth against future .NET/PS behavior changes
     // or module-provided command resolution hooks.
@@ -1003,7 +996,6 @@ export function transformStatement(raw: RawStatement): ParsedStatement {
   const redirections: ParsedRedirection[] = []
 
   if (raw.elements) {
-    // PipelineAst: walk pipeline elements
     for (const elem of ensureArray(raw.elements)) {
       if (elem.type === 'CommandAst') {
         commands.push(transformCommandAst(elem))
@@ -1043,7 +1035,6 @@ export function transformStatement(raw: RawStatement): ParsedStatement {
       }
     }
   } else {
-    // Non-pipeline statement: add synthetic command entry with full text
     commands.push({
       name: raw.text,
       nameType: 'unknown',
@@ -1138,7 +1129,7 @@ async function parsePowerShellCommandImpl(
   // constant definition). command.length counts UTF-16 code units; a CJK
   // character is 1 code unit but 3 UTF-8 bytes, so .length under-reports by
   // up to 3× and allows argv overflow on Windows → CreateProcess fails →
-  // valid:false → deny rules degrade to ask. Finding #36.
+  // valid:false → deny rules degrade to ask.
   const commandBytes = Buffer.byteLength(command, 'utf8')
   if (commandBytes > MAX_COMMAND_LENGTH) {
     logForDebugging(
@@ -1180,8 +1171,8 @@ async function parsePowerShellCommandImpl(
   // Spawn pwsh with one retry on timeout. On loaded CI runners (Windows
   // especially), pwsh spawn + .NET JIT + ParseInput occasionally exceeds 5s
   // even after CAN_SPAWN_PARSE_SCRIPT() warms the JIT. execa kills the process
-  // but exitCode is undefined, which the old code reported as the misleading
-  // "pwsh exited with code 1:" with empty stderr. A single retry absorbs
+  // but exitCode is undefined.
+  // A single retry absorbs
   // transient load spikes; a double timeout is reported as PwshTimeout.
   const parseTimeoutMs = getParseTimeoutMs()
   let stdout = ''
@@ -1551,16 +1542,13 @@ export function hasCommandNamed(
     if (cmdName === lowerName) {
       return true
     }
-    // Check if the command is an alias that resolves to the requested name
     const canonical = COMMON_ALIASES[cmdName]?.toLowerCase()
     if (canonical === lowerName) {
       return true
     }
-    // Check if the requested name is an alias and the command is its canonical form
     if (canonicalFromAlias && cmdName === canonicalFromAlias) {
       return true
     }
-    // Check if both resolve to the same canonical cmdlet (alias-to-alias match)
     if (canonical && canonicalFromAlias && canonical === canonicalFromAlias) {
       return true
     }

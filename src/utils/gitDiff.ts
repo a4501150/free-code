@@ -160,7 +160,6 @@ export function parseGitNumstat(stdout: string): NumstatResult {
     added += fileAdded
     removed += fileRemoved
 
-    // Only store first MAX_FILES entries
     if (perFileStats.size < MAX_FILES) {
       perFileStats.set(filePath, {
         added: fileAdded,
@@ -195,14 +194,11 @@ export function parseGitDiff(
   const result = new Map<string, StructuredPatchHunk[]>()
   if (!stdout.trim()) return result
 
-  // Split by file diffs
   const fileDiffs = stdout.split(/^diff --git /m).filter(Boolean)
 
   for (const fileDiff of fileDiffs) {
-    // Stop after MAX_FILES
     if (result.size >= MAX_FILES) break
 
-    // Skip files larger than 1MB
     if (fileDiff.length > MAX_DIFF_SIZE_BYTES) {
       continue
     }
@@ -214,7 +210,6 @@ export function parseGitDiff(
     if (!headerMatch) continue
     const filePath = headerMatch[2] ?? headerMatch[1] ?? ''
 
-    // Find and parse hunks
     const fileHunks: StructuredPatchHunk[] = []
     let currentHunk: StructuredPatchHunk | null = null
     let lineCount = 0
@@ -240,7 +235,6 @@ export function parseGitDiff(
         continue
       }
 
-      // Skip binary file markers and other metadata
       if (
         line.startsWith('index ') ||
         line.startsWith('---') ||
@@ -254,7 +248,6 @@ export function parseGitDiff(
         continue
       }
 
-      // Add diff lines to current hunk (with line limit)
       if (
         currentHunk &&
         (line.startsWith('+') ||
@@ -262,7 +255,6 @@ export function parseGitDiff(
           line.startsWith(' ') ||
           line === '')
       ) {
-        // Stop adding lines once we hit the limit
         if (lineCount >= MAX_LINES_PER_FILE) {
           continue
         }
@@ -276,7 +268,6 @@ export function parseGitDiff(
       }
     }
 
-    // Don't forget the last hunk
     if (currentHunk) {
       fileHunks.push(currentHunk)
     }
@@ -326,7 +317,6 @@ async function isInTransientGitState(): Promise<boolean> {
 async function fetchUntrackedFiles(
   maxFiles: number,
 ): Promise<Map<string, PerFileStats> | null> {
-  // Get list of untracked files (excludes gitignored)
   const { stdout, code } = await execFileNoThrow(
     gitExe(),
     ['--no-optional-locks', 'ls-files', '--others', '--exclude-standard'],
@@ -340,7 +330,6 @@ async function fetchUntrackedFiles(
 
   const perFileStats = new Map<string, PerFileStats>()
 
-  // Just record filenames, no content reading
   for (const filePath of untrackedPaths.slice(0, maxFiles)) {
     perFileStats.set(filePath, {
       added: 0,

@@ -19,7 +19,6 @@ export function IdeAutoConnectDialog({
     async (value: string) => {
       const autoConnect = value === 'yes'
 
-      // Save the preference.
       updateSettingsForSource('userSettings', { autoConnectIde: autoConnect })
 
       onComplete()

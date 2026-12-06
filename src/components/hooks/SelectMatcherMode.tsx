@@ -42,7 +42,6 @@ export function SelectMatcherMode({
   onSelect,
   onCancel,
 }: Props): React.ReactNode {
-  // Group matchers with their sources (already sorted by priority in parent)
   const matchersWithSources: MatcherWithSource[] = React.useMemo(() => {
     return matchersForSelectedEvent.map(matcher => {
       const hooks = hooksByEventAndMatcher[selectedEvent]?.[matcher] || []

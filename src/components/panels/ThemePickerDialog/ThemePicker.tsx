@@ -38,9 +38,7 @@ export type ThemePickerProps = {
   skipExitHandling?: boolean
   /** Called when the user cancels (presses Escape). If skipExitHandling is true and this is provided, it will be called instead of just saving the preview. */
   onCancel?: () => void
-  /** Current value of the syntaxHighlightingDisabled setting. */
   syntaxHighlightingDisabled: boolean
-  /** Request a new value for the syntaxHighlightingDisabled setting. */
   onSetSyntaxHighlightingDisabled: (disabled: boolean) => void
 }
 
@@ -190,7 +188,6 @@ export function ThemePicker({
     </Box>
   )
 
-  // Only wrap in a box when not in onboarding
   if (!showIntroText) {
     return (
       <>

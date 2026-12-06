@@ -43,21 +43,16 @@ export function SessionBackgroundHint({
   const handleDoublePress = useDoublePress(
     setShowSessionHint,
     onBackgroundSession,
-    () => {}, // First press just shows the hint
   )
 
-  // Handler for task:background - prioritizes foreground tasks, falls back to session backgrounding
-  // Skip all background functionality if background tasks are disabled
   const handleBackground = useCallback(() => {
     if (!isBackgroundTasksEnabled()) {
       return
     }
     const state = appStateStore.getState()
     if (hasForegroundTasks(state)) {
-      // Existing behavior - background running bash/agent tasks
       backgroundAll(() => appStateStore.getState(), setAppState)
     } else if (isEnvTruthy('false') && isLoading) {
-      // New behavior - double-press to background session (gated)
       handleDoublePress()
     }
   }, [setAppState, appStateStore, isLoading, handleDoublePress])
@@ -71,7 +66,6 @@ export function SessionBackgroundHint({
     isActive: hasForeground || (sessionBgEnabled && isLoading),
   })
 
-  // Get the configured shortcut for task:background
   const baseShortcut = useShortcutDisplay('task:background', 'Task')
   // In tmux, ctrl+b is the prefix key, so users need to press it twice to send ctrl+b
   const shortcut =

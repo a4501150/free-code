@@ -31,7 +31,6 @@ type TrackedTool = {
   isConcurrencySafe: boolean
   promise?: Promise<void>
   results?: Message[]
-  // Progress messages are stored separately and yielded immediately
   pendingProgress: Message[]
   contextModifiers?: Array<(context: ToolUseContext) => ToolUseContext>
 }
@@ -52,7 +51,6 @@ export class StreamingToolExecutor {
   // Aborting this does NOT abort the parent — query.ts won't end the turn.
   private siblingAbortController: AbortController
   private discarded = false
-  // Signal to wake up getRemainingResults when progress is available
   private progressAvailableResolve?: () => void
 
   constructor(
@@ -88,9 +86,6 @@ export class StreamingToolExecutor {
     void this.processQueue()
   }
 
-  /**
-   * Add a tool to the execution queue. Will start executing immediately if conditions allow.
-   */
   addTool(block: DomainToolUseBlock, assistantMessage: AssistantMessage): void {
     const toolDefinition = findToolByName(this.toolDefinitions, block.name)
     if (!toolDefinition) {
@@ -139,9 +134,6 @@ export class StreamingToolExecutor {
     void this.processQueue()
   }
 
-  /**
-   * Check if a tool can execute based on current concurrency state
-   */
   private canExecuteTool(isConcurrencySafe: boolean): boolean {
     const executingTools = this.tools.filter(t => t.status === 'executing')
     return (
@@ -150,9 +142,6 @@ export class StreamingToolExecutor {
     )
   }
 
-  /**
-   * Process the queue, starting tools when concurrency conditions allow
-   */
   private async processQueue(): Promise<void> {
     for (const tool of this.tools) {
       if (tool.status !== 'queued') continue
@@ -220,9 +209,6 @@ export class StreamingToolExecutor {
     })
   }
 
-  /**
-   * Determine why a tool should be cancelled.
-   */
   private getAbortReason(
     tool: TrackedTool,
   ): 'sibling_error' | 'user_interrupted' | 'streaming_fallback' | null {
@@ -275,9 +261,6 @@ export class StreamingToolExecutor {
     )
   }
 
-  /**
-   * Execute a tool and collect its results
-   */
   private async executeTool(tool: TrackedTool): Promise<void> {
     tool.status = 'executing'
     this.toolUseContext.setInProgressToolUseIDs(prev =>
@@ -313,7 +296,7 @@ export class StreamingToolExecutor {
       // (PermissionContext.ts cancelAndAbort) — that abort must bubble up to
       // the query controller so the query loop's post-tool abort check ends
       // the turn. Without bubble-up, ExitPlanMode "clear context + auto"
-      // sends REJECT_MESSAGE to the model instead of aborting (#21056 regression).
+      // sends REJECT_MESSAGE to the model instead of aborting.
       const toolAbortController = createChildAbortController(
         this.siblingAbortController,
       )
@@ -380,10 +363,8 @@ export class StreamingToolExecutor {
         }
 
         if (update.message) {
-          // Progress messages go to pendingProgress for immediate yielding
           if (update.message.type === 'progress') {
             tool.pendingProgress.push(update.message)
-            // Signal that progress is available
             if (this.progressAvailableResolve) {
               this.progressAvailableResolve()
               this.progressAvailableResolve = undefined
@@ -414,7 +395,6 @@ export class StreamingToolExecutor {
     const promise = collectResults()
     tool.promise = promise
 
-    // Process more queue when done
     void promise.finally(() => {
       void this.processQueue()
     })
@@ -455,9 +435,6 @@ export class StreamingToolExecutor {
     }
   }
 
-  /**
-   * Check if any tool has pending progress messages
-   */
   private hasPendingProgress(): boolean {
     return this.tools.some(t => t.pendingProgress.length > 0)
   }
@@ -489,7 +466,6 @@ export class StreamingToolExecutor {
           .filter(t => t.status === 'executing' && t.promise)
           .map(t => t.promise!)
 
-        // Also wait for progress to become available
         const progressPromise = new Promise<void>(resolve => {
           this.progressAvailableResolve = resolve
         })
@@ -505,23 +481,14 @@ export class StreamingToolExecutor {
     }
   }
 
-  /**
-   * Check if there are any completed results ready to yield
-   */
   private hasCompletedResults(): boolean {
     return this.tools.some(t => t.status === 'completed')
   }
 
-  /**
-   * Check if there are any tools still executing
-   */
   private hasExecutingTools(): boolean {
     return this.tools.some(t => t.status === 'executing')
   }
 
-  /**
-   * Check if there are any unfinished tools
-   */
   private hasUnfinishedTools(): boolean {
     return this.tools.some(t => t.status !== 'yielded')
   }

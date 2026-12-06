@@ -29,41 +29,29 @@ import { logForDebugging } from './debug.js'
 import { isEnvTruthy } from './envUtils.js'
 import { formatMs, formatTimelineLine, getPerformance } from './profilerBase.js'
 
-// Module-level state - initialized once when the module loads
-// eslint-disable-next-line custom-rules/no-process-env-top-level
 const ENABLED = isEnvTruthy(process.env.CLAUDE_CODE_PROFILE_QUERY)
 
 // Track memory snapshots separately (perf_hooks doesn't track memory)
 const memorySnapshots = new Map<string, NodeJS.MemoryUsage>()
 
-// Track query count for reporting
 let queryCount = 0
 
-// Track first token received time separately for summary
 let firstTokenTime: number | null = null
 
-/**
- * Start profiling a new query session
- */
 export function startQueryProfile(): void {
   if (!ENABLED) return
 
   const perf = getPerformance()
 
-  // Clear previous marks and memory snapshots
   perf.clearMarks()
   memorySnapshots.clear()
   firstTokenTime = null
 
   queryCount++
 
-  // Record the start checkpoint
   queryCheckpoint('query_user_input_received')
 }
 
-/**
- * Record a checkpoint with the given name
- */
 export function queryCheckpoint(name: string): void {
   if (!ENABLED) return
 
@@ -71,7 +59,6 @@ export function queryCheckpoint(name: string): void {
   perf.mark(name)
   memorySnapshots.set(name, process.memoryUsage())
 
-  // Track first token specially
   if (name === 'query_first_chunk_received' && firstTokenTime === null) {
     const marks = perf.getEntriesByType('mark')
     if (marks.length > 0) {
@@ -81,18 +68,12 @@ export function queryCheckpoint(name: string): void {
   }
 }
 
-/**
- * End the current query profiling session
- */
 export function endQueryProfile(): void {
   if (!ENABLED) return
 
   queryCheckpoint('query_profile_end')
 }
 
-/**
- * Identify slow operations (> 100ms delta)
- */
 function getSlowWarning(deltaMs: number, name: string): string {
   // Don't flag the first checkpoint as slow - it measures time from process start,
   // not actual processing overhead
@@ -107,7 +88,6 @@ function getSlowWarning(deltaMs: number, name: string): string {
     return ` ⚠️  SLOW`
   }
 
-  // Specific warnings for known bottlenecks
   if (name.includes('git_status') && deltaMs > 50) {
     return ' ⚠️  git status'
   }
@@ -118,9 +98,6 @@ function getSlowWarning(deltaMs: number, name: string): string {
   return ''
 }
 
-/**
- * Get a formatted report of all checkpoints for the current/last query
- */
 function getQueryProfileReport(): string {
   if (!ENABLED) {
     return 'Query profiling not enabled (set CLAUDE_CODE_PROFILE_QUERY=1)'
@@ -159,7 +136,6 @@ function getQueryProfileReport(): string {
       ),
     )
 
-    // Track key milestones for summary (use relative times)
     if (mark.name === 'query_api_request_sent') {
       apiRequestSentTime = relativeTime
     }
@@ -170,7 +146,6 @@ function getQueryProfileReport(): string {
     prevTime = mark.startTime
   }
 
-  // Calculate summary statistics (relative to baseline)
   const lastMark = marks[marks.length - 1]
   const totalTime = lastMark ? lastMark.startTime - baselineTime : 0
 
@@ -197,7 +172,6 @@ function getQueryProfileReport(): string {
     lines.push(`Total time: ${formatMs(totalTime)}ms`)
   }
 
-  // Add phase summary
   lines.push(getPhaseSummary(marks, baselineTime))
 
   lines.push('='.repeat(80))
@@ -205,9 +179,6 @@ function getQueryProfileReport(): string {
   return lines.join('\n')
 }
 
-/**
- * Get phase-based summary showing time spent in each major phase
- */
 function getPhaseSummary(
   marks: Array<{ name: string; startTime: number }>,
   baselineTime: number,
@@ -265,7 +236,6 @@ function getPhaseSummary(
     }
   }
 
-  // Calculate pre-API overhead (everything before api_request_sent)
   const apiRequestSent = markMap.get('query_api_request_sent')
   if (apiRequestSent !== undefined) {
     lines.push('')
@@ -277,9 +247,6 @@ function getPhaseSummary(
   return lines.join('\n')
 }
 
-/**
- * Log the query profile report to debug output
- */
 export function logQueryProfileReport(): void {
   if (!ENABLED) return
   logForDebugging(getQueryProfileReport())

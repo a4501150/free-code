@@ -306,7 +306,6 @@ const SYMBOLS: Record<string, string> = {
   '@ldots': '…',
 }
 
-/** Big-operator glyph table. */
 const BIG_OPS: Record<string, string> = {
   '\\sum': '∑',
   '\\prod': '∏',

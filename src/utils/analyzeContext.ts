@@ -688,7 +688,6 @@ export async function countDeferredToolTokens(
     (totalTokensRaw || 0) - TOOL_TOKEN_COUNT_OVERHEAD,
   )
 
-  // Per-tool proportions from local estimation (same approach as MCP tools).
   const estimates = await Promise.all(
     deferredTools.map(async t =>
       roughTokenCountEstimation(
@@ -783,7 +782,6 @@ function processAssistantMessage(
   msg: AssistantMessage | NormalizedAssistantMessage,
   breakdown: MessageBreakdown,
 ): void {
-  // Process each content block individually
   for (const block of msg.message.content) {
     const blockStr = jsonStringify(block)
     const blockTokens = roughTokenCountEstimation(blockStr)
@@ -796,7 +794,6 @@ function processAssistantMessage(
         (breakdown.toolCallsByType.get(toolName) || 0) + blockTokens,
       )
     } else {
-      // Text blocks or other non-tool content
       breakdown.assistantMessageTokens += blockTokens
     }
   }
@@ -807,15 +804,12 @@ function processUserMessage(
   breakdown: MessageBreakdown,
   toolUseIdToName: Map<string, string>,
 ): void {
-  // Handle both string and array content
   if (typeof msg.message.content === 'string') {
-    // Simple string content
     const tokens = roughTokenCountEstimation(msg.message.content)
     breakdown.userMessageTokens += tokens
     return
   }
 
-  // Process each content block individually
   for (const block of msg.message.content) {
     const blockStr = jsonStringify(block)
     const blockTokens = roughTokenCountEstimation(blockStr)
@@ -830,7 +824,6 @@ function processUserMessage(
         (breakdown.toolResultsByType.get(toolName) || 0) + blockTokens,
       )
     } else {
-      // Text blocks or other non-tool content
       breakdown.userMessageTokens += blockTokens
     }
   }
@@ -853,7 +846,6 @@ function processAttachment(
 async function approximateMessageTokens(
   messages: Message[],
 ): Promise<MessageBreakdown> {
-  // Initialize tracking
   const breakdown: MessageBreakdown = {
     totalTokens: 0,
     toolCallTokens: 0,
@@ -866,7 +858,6 @@ async function approximateMessageTokens(
     attachmentsByType: new Map<string, number>(),
   }
 
-  // Build a map of tool_use_id to tool_name for easier lookup
   const toolUseIdToName = new Map<string, string>()
   for (const msg of messages) {
     if (msg.type === 'assistant') {
@@ -883,7 +874,6 @@ async function approximateMessageTokens(
     }
   }
 
-  // Process each message for detailed breakdown
   for (const msg of messages) {
     if (msg.type === 'assistant') {
       processAssistantMessage(msg, breakdown)
@@ -894,7 +884,6 @@ async function approximateMessageTokens(
     }
   }
 
-  // Calculate total tokens using the API for accuracy
   const approximateMessageTokens = await countTokensWithFallback(
     normalizeMessagesForAPI(messages).map(_ => {
       if (_.type === 'assistant') {
@@ -921,7 +910,6 @@ export async function analyzeContextUsage(
   terminalWidth?: number,
   toolUseContext?: Pick<ToolUseContext, 'options'>,
   mainThreadAgentDefinition?: AgentDefinition,
-  /** Original messages, used to extract API usage */
   originalMessages?: Message[],
 ): Promise<ContextData> {
   const runtimeModel = getRuntimeMainLoopModel({

@@ -71,17 +71,14 @@ function getToolBuckets(): ToolBuckets {
     },
     MCP: {
       name: 'MCP tools',
-      toolNames: new Set(), // Dynamic - no static list
       isMcp: true,
     },
     OTHER: {
       name: 'Other tools',
-      toolNames: new Set(), // Dynamic - catch-all for uncategorized tools
     },
   }
 }
 
-// Helper to get MCP server buckets dynamically
 function getMcpServerBuckets(tools: Tools): Array<{
   serverName: string
   tools: Tools
@@ -110,7 +107,6 @@ export function ToolSelector({
   onComplete,
   onCancel,
 }: Props): React.ReactNode {
-  // Filter tools for custom agents
   const customAgentTools = useMemo(
     () => filterToolsForAgent({ tools, isBuiltIn: false, isAsync: false }),
     [tools],
@@ -127,8 +123,6 @@ export function ToolSelector({
   const [focusIndex, setFocusIndex] = useState(0)
   const [showIndividualTools, setShowIndividualTools] = useState(false)
 
-  // Filter selectedTools to only include tools that currently exist
-  // This handles MCP tools that disconnect while selected
   const validSelectedTools = useMemo(() => {
     const toolNames = new Set(customAgentTools.map(t => t.name))
     return selectedTools.filter(name => toolNames.has(name))
@@ -161,7 +155,6 @@ export function ToolSelector({
   }
 
   const handleConfirm = () => {
-    // Convert to undefined if all tools are selected (for cleaner file format)
     const allToolNames = customAgentTools.map(t => t.name)
     const areAllToolsSelected =
       validSelectedTools.length === allToolNames.length &&
@@ -171,7 +164,6 @@ export function ToolSelector({
     onComplete(finalTools)
   }
 
-  // Group tools by bucket
   const toolsByBucket = useMemo(() => {
     const toolBuckets = getToolBuckets()
     const buckets = {
@@ -183,7 +175,6 @@ export function ToolSelector({
     }
 
     customAgentTools.forEach(tool => {
-      // Check if it's an MCP tool first
       if (isMcpTool(tool)) {
         buckets.mcp.push(tool)
       } else if (toolBuckets.READ_ONLY.toolNames.has(tool.name)) {
@@ -193,7 +184,6 @@ export function ToolSelector({
       } else if (toolBuckets.EXECUTION.toolNames.has(tool.name)) {
         buckets.execution.push(tool)
       } else if (tool.name !== AGENT_TOOL_NAME) {
-        // Catch-all for uncategorized tools (except Task)
         buckets.other.push(tool)
       }
     })
@@ -211,7 +201,6 @@ export function ToolSelector({
     }
   }
 
-  // Build navigable items (no separators)
   const navigableItems: Array<{
     id: string
     label: string
@@ -221,7 +210,6 @@ export function ToolSelector({
     isHeader?: boolean
   }> = []
 
-  // Continue button
   navigableItems.push({
     id: 'continue',
     label: 'Continue',
@@ -229,7 +217,6 @@ export function ToolSelector({
     isContinue: true,
   })
 
-  // All tools
   navigableItems.push({
     id: 'bucket-all',
     label: `${isAllSelected ? figures.checkboxOn : figures.checkboxOff} All tools`,
@@ -239,7 +226,6 @@ export function ToolSelector({
     },
   })
 
-  // Create bucket menu items
   const toolBuckets = getToolBuckets()
   const bucketConfigs = [
     {
@@ -282,7 +268,6 @@ export function ToolSelector({
     })
   })
 
-  // Toggle button for individual tools
   const toggleButtonIndex = navigableItems.length
   navigableItems.push({
     id: 'toggle-individual',
@@ -291,7 +276,6 @@ export function ToolSelector({
       : 'Show advanced options',
     action: () => {
       setShowIndividualTools(!showIndividualTools)
-      // If hiding tools and focus is on an individual tool, move focus to toggle button
       if (showIndividualTools && focusIndex > toggleButtonIndex) {
         setFocusIndex(toggleButtonIndex)
       }
@@ -299,20 +283,16 @@ export function ToolSelector({
     isToggle: true,
   })
 
-  // Memoize MCP server buckets (must be outside conditional for hooks rules)
   const mcpServerBuckets = useMemo(
     () => getMcpServerBuckets(customAgentTools),
     [customAgentTools],
   )
 
-  // Individual tools (only if expanded)
   if (showIndividualTools) {
-    // Add MCP server buckets if any exist
     if (mcpServerBuckets.length > 0) {
       navigableItems.push({
         id: 'mcp-servers-header',
         label: 'MCP Servers:',
-        action: () => {}, // No action - just a header
         isHeader: true,
       })
 
@@ -330,7 +310,6 @@ export function ToolSelector({
         })
       })
 
-      // Add separator header before individual tools
       navigableItems.push({
         id: 'tools-header',
         label: 'Individual Tools:',
@@ -339,7 +318,6 @@ export function ToolSelector({
       })
     }
 
-    // Add individual tools
     customAgentTools.forEach(tool => {
       let displayName = tool.name
       if (tool.name.startsWith('mcp__')) {
@@ -377,7 +355,6 @@ export function ToolSelector({
     } else if (e.key === 'up') {
       e.preventDefault()
       let newIndex = focusIndex - 1
-      // Skip headers when navigating up
       while (newIndex > 0 && navigableItems[newIndex]?.isHeader) {
         newIndex--
       }
@@ -385,7 +362,6 @@ export function ToolSelector({
     } else if (e.key === 'down') {
       e.preventDefault()
       let newIndex = focusIndex + 1
-      // Skip headers when navigating down
       while (
         newIndex < navigableItems.length - 1 &&
         navigableItems[newIndex]?.isHeader
@@ -404,7 +380,6 @@ export function ToolSelector({
       autoFocus
       onKeyDown={handleKeyDown}
     >
-      {/* Render Continue button */}
       <Text
         color={focusIndex === 0 ? 'suggestion' : undefined}
         bold={focusIndex === 0}
@@ -415,7 +390,6 @@ export function ToolSelector({
       {/* Separator */}
       <Divider width={40} />
 
-      {/* Render all navigable items except Continue (which is at index 0) */}
       {navigableItems.slice(1).map((item, index) => {
         const isCurrentlyFocused = index + 1 === focusIndex
         const isToggleButton = item.isToggle

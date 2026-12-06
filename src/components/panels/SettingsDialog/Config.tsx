@@ -271,8 +271,8 @@ export function Config({
   // Bootstrap state snapshot — userMsgOptIn is outside AppState, so
   // revertChanges needs to restore it separately. Without this, cycling
   // defaultView to 'chat' then Escape leaves the tool active while the
-  // display filter reverts — the exact ambient-activation behavior this
-  // PR's entitlement/opt-in split is meant to prevent.
+  // display filter reverts — the exact ambient-activation behavior the
+  // entitlement/opt-in split is meant to prevent.
   const [initialUserMsgOptIn] = useState(() => getUserMsgOptIn())
   // Set on first user-visible change; gates revertChanges() on Escape so
   // opening-then-closing doesn't trigger redundant disk writes.
@@ -417,7 +417,6 @@ export function Config({
   function onChangeVerbose(value: boolean): void {
     updateUserSettings({ verbose: value })
 
-    // Update the app state for immediate UI feedback
     onVerboseChange(value)
     setChanges(prev => {
       if ('verbose' in prev) {
@@ -432,7 +431,6 @@ export function Config({
   }
 
   const settingsItems: Setting[] = [
-    // Global settings
     {
       id: 'autoCompactEnabled',
       category: 'contextSession' as const,
@@ -470,7 +468,6 @@ export function Config({
         updateSettingsForSource('localSettings', {
           spinnerTipsEnabled,
         })
-        // Update local state to reflect the change immediately
         setSettingsData(prev => ({
           ...prev,
           spinnerTipsEnabled,
@@ -491,7 +488,6 @@ export function Config({
           ...prev,
           prefersReducedMotion,
         }))
-        // Sync to AppState so components react immediately
         onAppStateSettingsPatch({ prefersReducedMotion })
       },
     },
@@ -883,7 +879,6 @@ export function Config({
       type: 'enum' as const,
       onChange(mode: string) {
         const parsedMode = permissionModeFromString(mode)
-        // Internal modes (e.g. auto) are stored directly
         const validatedMode = isExternalPermissionMode(parsedMode)
           ? toExternalPermissionMode(parsedMode)
           : parsedMode
@@ -899,7 +894,6 @@ export function Config({
           return
         }
 
-        // Update local state to reflect the change immediately.
         // validatedMode is typed as the wide PermissionMode union but at
         // runtime is always a PERMISSION_MODES member (the options dropdown
         // is built from that array above), so this narrowing is sound.
@@ -910,7 +904,6 @@ export function Config({
             defaultMode: validatedMode as (typeof PERMISSION_MODES)[number],
           },
         }))
-        // Track changes
         setChanges(prev => ({
           ...prev,
           defaultPermissionMode: `Set default permission mode to ${chalk.bold(mode)}`,
@@ -991,9 +984,7 @@ export function Config({
           label: 'Auto-update channel',
           value: settingsData?.autoUpdatesChannel ?? 'latest',
           type: 'managedEnum' as const,
-          onChange() {
-            // Handled via toggleSetting -> 'ChannelDowngrade'
-          },
+          onChange() {},
         },
     {
       id: 'theme',
@@ -1183,7 +1174,6 @@ export function Config({
       label: 'Language',
       value: currentLanguage ?? 'Default (English)',
       type: 'managedEnum' as const,
-      onChange: () => {}, // handled by LanguagePicker submenu
     },
     {
       id: 'editorMode',
@@ -1276,9 +1266,7 @@ export function Config({
               }
             })(),
             type: 'managedEnum' as const,
-            onChange() {
-              // Will be handled by toggleSetting function
-            },
+            onChange() {},
           },
         ]
       : []),
@@ -1587,7 +1575,6 @@ export function Config({
         iu?.permissions === undefined
           ? undefined
           : { ...iu.permissions, defaultMode: iu.permissions.defaultMode },
-      // Group B settings
       crossProjectResume: iu?.crossProjectResume,
       alwaysDebugLog: iu?.alwaysDebugLog,
       memoryUsageIndicator: iu?.memoryUsageIndicator,
@@ -1710,18 +1697,15 @@ export function Config({
 
     if (setting.id === 'autoUpdatesChannel') {
       if (autoUpdaterDisabledReason) {
-        // Auto-updates are disabled - show enable dialog instead
         setShowSubmenu('EnableAutoUpdates')
         setTabsHidden(true)
         return
       }
       const currentChannel = settingsData?.autoUpdatesChannel ?? 'latest'
       if (currentChannel === 'latest') {
-        // Switching to stable - show downgrade dialog
         setShowSubmenu('ChannelDowngrade')
         setTabsHidden(true)
       } else {
-        // Switching to latest - just do it and clear minimumVersion
         isDirty.current = true
         updateSettingsForSource('userSettings', {
           autoUpdatesChannel: 'latest',
@@ -1994,7 +1978,6 @@ export function Config({
               setShowSubmenu(null)
               setTabsHidden(false)
 
-              // Save to user settings
               updateSettingsForSource('userSettings', {
                 language,
               })
@@ -2138,7 +2121,6 @@ export function Config({
             }
 
             isDirty.current = true
-            // Switch to stable channel
             const newSettings: {
               autoUpdatesChannel: 'stable'
               minimumVersion?: string

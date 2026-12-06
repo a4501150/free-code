@@ -26,11 +26,6 @@ export type PDFResult<T> =
   | { success: true; data: T }
   | { success: false; error: PDFError }
 
-/**
- * Read a PDF file and return it as base64-encoded data.
- * @param filePath Path to the PDF file
- * @returns Result containing PDF data or a structured error
- */
 export async function readPDF(filePath: string): Promise<
   PDFResult<{
     type: 'pdf'
@@ -46,7 +41,6 @@ export async function readPDF(filePath: string): Promise<
     const stats = await fs.stat(filePath)
     const originalSize = stats.size
 
-    // Check if file is empty
     if (originalSize === 0) {
       return {
         success: false,
@@ -54,7 +48,6 @@ export async function readPDF(filePath: string): Promise<
       }
     }
 
-    // Check if PDF exceeds maximum size
     // The API has a 32MB total request limit. After base64 encoding (~33% larger),
     // a PDF must be under ~20MB raw to leave room for conversation context.
     if (originalSize > PDF_TARGET_RAW_SIZE) {
@@ -252,7 +245,6 @@ export async function extractPDFPages(
       }
     }
 
-    // Read generated image files and sort naturally
     const entries = await readdir(outputDir)
     const imageFiles = entries.filter(f => f.endsWith('.jpg')).sort()
     const pageCount = imageFiles.length

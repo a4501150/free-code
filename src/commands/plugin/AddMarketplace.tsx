@@ -62,7 +62,6 @@ export function AddMarketplace({
       return
     }
 
-    // Check if parseMarketplaceInput returned an error
     if ('error' in parsed) {
       setError(parsed.error)
       return
@@ -95,10 +94,8 @@ export function AddMarketplace({
       setLoading(false)
 
       if (cliMode) {
-        // In CLI mode, set result to trigger completion
         setResult(`Successfully added marketplace: ${name}`)
       } else {
-        // In interactive mode, switch to browse view
         setViewState({ type: 'browse-marketplace', targetMarketplace: name })
       }
     } catch (err) {
@@ -109,7 +106,6 @@ export function AddMarketplace({
       setLoading(false)
 
       if (cliMode) {
-        // In CLI mode, set result with error to trigger completion
         setResult(`Error: ${error.message}`)
       } else {
         setResult(null)
@@ -117,15 +113,13 @@ export function AddMarketplace({
     }
   }
 
-  // Auto-add if inputValue is provided
   useEffect(() => {
     if (inputValue && !hasAttemptedAutoAdd.current && !error && !result) {
       hasAttemptedAutoAdd.current = true
       void handleAdd()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
-  }, []) // Only run once on mount
+  }, [])
 
   return (
     <Box flexDirection="column">

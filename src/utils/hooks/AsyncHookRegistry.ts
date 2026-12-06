@@ -24,7 +24,6 @@ export type PendingAsyncHook = {
   stopProgressInterval: () => void
 }
 
-// Global registry state
 const pendingHooks = new Map<string, PendingAsyncHook>()
 
 export function registerPendingAsyncHook({

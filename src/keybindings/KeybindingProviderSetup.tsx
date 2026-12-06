@@ -11,7 +11,6 @@ import { useNotifications } from '../context/notifications.js'
 import type { InputEvent } from '../ink/events/input-event.js'
 // ChordInterceptor intentionally uses useInput to intercept all keystrokes before
 // other handlers process them - this is required for chord sequence support
-// eslint-disable-next-line custom-rules/prefer-use-keybindings
 import { type Key, useInput } from '../ink.js'
 import { count } from '../utils/array.js'
 import { logForDebugging } from '../utils/debug.js'
@@ -61,10 +60,6 @@ type Props = {
  * - User bindings override defaults (later entries win)
  * - Chord support with automatic timeout
  */
-/**
- * Display keybinding warnings to the user via notifications.
- * Shows a brief message pointing to /doctor for details.
- */
 function useKeybindingWarnings(
   warnings: KeybindingWarning[],
   isReload: boolean,
@@ -97,14 +92,12 @@ function useKeybindingWarnings(
       text: message,
       color: errorCount > 0 ? 'error' : 'warning',
       priority: errorCount > 0 ? 'immediate' : 'high',
-      // Keep visible for 60 seconds like settings errors
       timeoutMs: 60000,
     })
   }, [warnings, isReload, addNotification, removeNotification])
 }
 
 export function KeybindingSetup({ children }: Props): React.ReactNode {
-  // Load bindings synchronously for initial render
   const [{ bindings, warnings }, setLoadResult] =
     useState<KeybindingsLoadResult>(() => {
       const result = loadKeybindingsSyncWithWarnings()
@@ -114,10 +107,8 @@ export function KeybindingSetup({ children }: Props): React.ReactNode {
       return result
     })
 
-  // Track if this is a reload (not initial load)
   const [isReload, setIsReload] = useState(false)
 
-  // Display warnings via notifications
   useKeybindingWarnings(warnings, isReload)
 
   // Chord state management - use ref for immediate access, state for re-renders
@@ -129,7 +120,6 @@ export function KeybindingSetup({ children }: Props): React.ReactNode {
   >(null)
   const chordTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
-  // Handler registry for action callbacks (used by ChordInterceptor to invoke handlers)
   const handlerRegistryRef = useRef(
     new Map<
       string,
@@ -160,7 +150,6 @@ export function KeybindingSetup({ children }: Props): React.ReactNode {
     [],
   )
 
-  // Clear chord timeout when component unmounts or chord changes
   const clearChordTimeout = useCallback(() => {
     if (chordTimeoutRef.current) {
       clearTimeout(chordTimeoutRef.current)
@@ -168,13 +157,11 @@ export function KeybindingSetup({ children }: Props): React.ReactNode {
     }
   }, [])
 
-  // Wrapper for setPendingChord that manages timeout and syncs ref+state
   const setPendingChord = useCallback(
     (pending: ParsedKeystroke[] | null) => {
       clearChordTimeout()
 
       if (pending !== null) {
-        // Set timeout to cancel chord if not completed
         chordTimeoutRef.current = setTimeout(
           (pendingChordRef, setPendingChordState) => {
             logForDebugging('[keybindings] Chord timeout - cancelling')
@@ -187,19 +174,15 @@ export function KeybindingSetup({ children }: Props): React.ReactNode {
         )
       }
 
-      // Update ref immediately for synchronous access in resolve()
       pendingChordRef.current = pending
-      // Update state to trigger re-renders for UI updates
       setPendingChordState(pending)
     },
     [clearChordTimeout],
   )
 
   useEffect(() => {
-    // Initialize file watcher (idempotent - only runs once)
     void initializeKeybindingWatcher()
 
-    // Subscribe to changes
     const unsubscribe = subscribeToKeybindingChanges(result => {
       // Any callback invocation is a reload since initial load happens
       // synchronously in useState, not via this subscription
@@ -279,8 +262,6 @@ function ChordInterceptor({
         return
       }
 
-      // Build context list from registered handlers + activeContexts + Global
-      // This ensures we can resolve chords for all contexts that have handlers
       const registry = handlerRegistryRef.current
       const handlerContexts = new Set<KeybindingContextName>()
       if (registry) {
@@ -296,10 +277,8 @@ function ChordInterceptor({
         'Global',
       ]
 
-      // Track whether we're completing a chord (pending was non-null)
       const wasInChord = pendingChordRef.current !== null
 
-      // Check if this keystroke is part of a chord sequence
       const result = resolveKeyWithChordState(
         input,
         key,
@@ -316,7 +295,6 @@ function ChordInterceptor({
           break
 
         case 'match': {
-          // Clear pending state
           setPendingChord(null)
 
           // Only invoke handlers and stop propagation for chord completions
@@ -325,19 +303,17 @@ function ChordInterceptor({
           // (e.g., Enter needs to reach useTypeahead for autocomplete acceptance
           // before the submit handler fires).
           if (wasInChord) {
-            // Find and invoke the handler for this action
             // We need to check that the handler's context is in our resolved contexts
             // (which includes handlerContexts + activeContexts + Global)
             const contextsSet = new Set(contexts)
             if (registry) {
               const handlers = registry.get(result.action)
               if (handlers && handlers.size > 0) {
-                // Find handlers whose context is in our resolved contexts
                 for (const registration of handlers) {
                   if (contextsSet.has(registration.context)) {
                     registration.handler()
                     event.stopImmediatePropagation()
-                    break // Only invoke the first matching handler
+                    break
                   }
                 }
               }
@@ -362,7 +338,6 @@ function ChordInterceptor({
           break
 
         case 'none':
-          // No chord involvement - let other handlers process
           break
       }
     },

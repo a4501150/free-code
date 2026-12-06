@@ -21,46 +21,29 @@ import { slowLogging } from './slowOperations.js'
  * Allows abstraction for alternative implementations (e.g., mock, virtual).
  */
 export type FsOperations = {
-  // File access and information operations
-  /** Gets the current working directory */
   cwd(): string
-  /** Checks if a file or directory exists */
   existsSync(path: string): boolean
-  /** Gets file stats asynchronously */
   stat(path: string): Promise<fs.Stats>
-  /** Lists directory contents with file type information asynchronously */
   readdir(path: string): Promise<fs.Dirent[]>
-  /** Deletes file asynchronously */
   unlink(path: string): Promise<void>
-  /** Removes an empty directory asynchronously */
   rmdir(path: string): Promise<void>
-  /** Removes files and directories asynchronously (with recursive option) */
   rm(
     path: string,
     options?: { recursive?: boolean; force?: boolean },
   ): Promise<void>
-  /** Creates directory recursively asynchronously. */
   mkdir(path: string, options?: { mode?: number }): Promise<void>
-  /** Reads file content as string asynchronously */
   readFile(path: string, options: { encoding: BufferEncoding }): Promise<string>
-  /** Renames/moves file asynchronously */
   rename(oldPath: string, newPath: string): Promise<void>
-  /** Gets file stats */
   statSync(path: string): fs.Stats
-  /** Gets file stats without following symlinks */
   lstatSync(path: string): fs.Stats
 
-  // File content operations
-  /** Reads file content as string with specified encoding */
   readFileSync(
     path: string,
     options: {
       encoding: BufferEncoding
     },
   ): string
-  /** Reads raw file bytes as Buffer */
   readFileBytesSync(path: string): Buffer
-  /** Reads specified number of bytes from file start */
   readSync(
     path: string,
     options: {
@@ -70,25 +53,17 @@ export type FsOperations = {
     buffer: Buffer
     bytesRead: number
   }
-  /** Appends string to file */
   appendFileSync(path: string, data: string, options?: { mode?: number }): void
-  /** Copies file from source to destination */
   copyFileSync(src: string, dest: string): void
-  /** Deletes file */
   unlinkSync(path: string): void
-  /** Renames/moves file */
   renameSync(oldPath: string, newPath: string): void
-  /** Creates hard link */
   linkSync(target: string, path: string): void
-  /** Creates symbolic link */
   symlinkSync(
     target: string,
     path: string,
     type?: 'dir' | 'file' | 'junction',
   ): void
-  /** Reads symbolic link */
   readlinkSync(path: string): string
-  /** Resolves symbolic links and returns the canonical pathname */
   realpathSync(path: string): string
 
   // Directory operations
@@ -99,15 +74,10 @@ export type FsOperations = {
       mode?: number
     },
   ): void
-  /** Lists directory contents with file type information */
   readdirSync(path: string): fs.Dirent[]
-  /** Lists directory contents as strings */
   readdirStringSync(path: string): string[]
-  /** Checks if the directory is empty */
   isDirEmptySync(path: string): boolean
-  /** Removes an empty directory */
   rmdirSync(path: string): void
-  /** Removes files and directories (with recursive option) */
   rmSync(
     path: string,
     options?: {
@@ -115,7 +85,6 @@ export type FsOperations = {
       force?: boolean
     },
   ): void
-  /** Create a writable stream for writing data to a file. */
   createWriteStream(path: string): fs.WriteStream
   /** Reads raw file bytes as Buffer asynchronously.
    *  When maxBytes is set, only reads up to that many bytes. */
@@ -298,7 +267,6 @@ export function getPathsForPermissionCheck(inputPath: string): string[] {
   const pathSet = new Set<string>()
   const fsImpl = getFsImplementation()
 
-  // Always check the original path
   pathSet.add(path)
 
   // Block UNC paths before any filesystem access to prevent network
@@ -316,7 +284,6 @@ export function getPathsForPermissionCheck(inputPath: string): string[] {
     const maxDepth = 40 // Prevent runaway loops, matches typical SYMLOOP_MAX
 
     for (let depth = 0; depth < maxDepth; depth++) {
-      // Prevent infinite loops from circular symlinks
       if (visited.has(currentPath)) {
         break
       }
@@ -341,7 +308,6 @@ export function getPathsForPermissionCheck(inputPath: string): string[] {
 
       const stats = fsImpl.lstatSync(currentPath)
 
-      // Skip special file types that can cause issues
       if (
         stats.isFIFO() ||
         stats.isSocket() ||
@@ -355,15 +321,12 @@ export function getPathsForPermissionCheck(inputPath: string): string[] {
         break
       }
 
-      // Get the immediate symlink target
       const target = fsImpl.readlinkSync(currentPath)
 
-      // If target is relative, resolve it relative to the symlink's directory
       const absoluteTarget = nodePath.isAbsolute(target)
         ? target
         : nodePath.resolve(nodePath.dirname(currentPath), target)
 
-      // Add this intermediate target to the set
       pathSet.add(absoluteTarget)
       currentPath = absoluteTarget
     }
@@ -480,7 +443,6 @@ export const NodeFsOperations: FsOperations = {
         return
       } catch (e) {
         if (getErrnoCode(e) !== 'EEXIST') throw e
-        // File exists — fall through to normal append
       }
     }
     fs.appendFileSync(path, data)
@@ -602,13 +564,8 @@ export const NodeFsOperations: FsOperations = {
   },
 }
 
-// The currently active filesystem implementation
 let activeFs: FsOperations = NodeFsOperations
 
-/**
- * Gets the currently active filesystem implementation
- * @returns The currently active filesystem implementation
- */
 export function getFsImplementation(): FsOperations {
   return activeFs
 }

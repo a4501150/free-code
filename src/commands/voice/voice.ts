@@ -17,7 +17,6 @@ import {
 import { isVoiceModeEnabled } from '../../voice/voiceModeEnabled.js'
 
 export const call: LocalCommandCall = async () => {
-  // Check auth and kill-switch before allowing voice mode
   if (!isVoiceModeEnabled()) {
     // Differentiate: OAuth-less users get an auth hint, everyone else
     // gets nothing (command shouldn't be reachable when the kill-switch is on).
@@ -37,7 +36,6 @@ export const call: LocalCommandCall = async () => {
   const currentSettings = getInitialSettings()
   const isCurrentlyEnabled = currentSettings.voiceEnabled === true
 
-  // Toggle OFF — no checks needed
   if (isCurrentlyEnabled) {
     const result = updateSettingsForSource('userSettings', {
       voiceEnabled: false,
@@ -56,9 +54,6 @@ export const call: LocalCommandCall = async () => {
     }
   }
 
-  // Toggle ON — run pre-flight checks first
-
-  // Check recording availability (microphone access)
   const recording = await checkRecordingAvailability()
   if (!recording.available) {
     return {
@@ -68,7 +63,6 @@ export const call: LocalCommandCall = async () => {
     }
   }
 
-  // Check for API key
   if (!isVoiceStreamAvailable()) {
     return {
       type: 'text' as const,
@@ -77,7 +71,6 @@ export const call: LocalCommandCall = async () => {
     }
   }
 
-  // Check for recording tools
   const deps = await checkVoiceDependencies()
   if (!deps.available) {
     const hint = deps.installCommand
@@ -106,7 +99,6 @@ export const call: LocalCommandCall = async () => {
     }
   }
 
-  // All checks passed — enable voice
   const result = updateSettingsForSource('userSettings', { voiceEnabled: true })
   if (result.error) {
     return {

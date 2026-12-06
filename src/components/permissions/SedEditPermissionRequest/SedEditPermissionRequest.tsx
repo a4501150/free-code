@@ -33,8 +33,7 @@ export function SedEditPermissionRequest({
     () =>
       (async (): Promise<FileReadResult> => {
         // Detect encoding first (sync 4KB read — negligible) so UTF-16LE BOMs
-        // render correctly. This matches what readFileSync did before the
-        // async conversion.
+        // render correctly.
         const encoding = detectEncodingForResolvedPath(filePath)
         const raw = await getFsImplementation().readFile(filePath, { encoding })
         return {

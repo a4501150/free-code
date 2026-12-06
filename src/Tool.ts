@@ -37,14 +37,11 @@ import type {
   SystemMessage,
   UserMessage,
 } from './types/message.js'
-// Import permission types from centralized location to break import cycles
-// Import PermissionResult from centralized location to break import cycles
 import type {
   AdditionalWorkingDirectory,
   PermissionMode,
   PermissionResult,
 } from './types/permissions.js'
-// Import tool progress types from centralized location to break import cycles
 import type {
   AgentToolProgress,
   BashProgress,
@@ -60,7 +57,6 @@ import type { PermissionDecision } from './utils/permissions/PermissionResult.js
 import type { SystemPrompt } from './utils/systemPromptType.js'
 import type { ContentReplacementState } from './utils/toolResultStorage.js'
 
-// Re-export progress types for backwards compatibility
 export type {
   AgentToolProgress,
   BashProgress,
@@ -120,13 +116,10 @@ export type SetToolJSXFn = (
   } | null,
 ) => void
 
-// Import tool permission types from centralized location to break import cycles
 import type { ToolPermissionRulesBySource } from './types/permissions.js'
 
-// Re-export for backwards compatibility
 export type { ToolPermissionRulesBySource }
 
-// Apply DeepImmutable to the imported type
 export type ToolPermissionContext = DeepImmutable<{
   mode: PermissionMode
   additionalWorkingDirectories: Map<string, AdditionalWorkingDirectory>
@@ -185,11 +178,8 @@ export type ToolUseContext = {
     isNonInteractiveSession: boolean
     agentDefinitions: AgentDefinitionsResult
     maxBudgetUsd?: number
-    /** Custom system prompt that replaces the default system prompt */
     customSystemPrompt?: string
-    /** Additional system prompt appended after the main system prompt */
     appendSystemPrompt?: string
-    /** Override querySource for analytics tracking */
     querySource?: QuerySource
     /** Optional callback to get the latest tools (e.g., after MCP servers connect mid-query) */
     refreshTools?: () => Tools
@@ -311,7 +301,6 @@ export type ToolUseContext = {
   renderedSystemPrompt?: SystemPrompt
 }
 
-// Re-export ToolProgressData from centralized location
 export type { ToolProgressData }
 
 export type Progress = ToolProgressData | HookProgress
@@ -351,12 +340,8 @@ export type ToolCallProgress<P extends ToolProgressData = ToolProgressData> = (
   progress: ToolProgress<P>,
 ) => void
 
-// Type for any schema that outputs an object with string keys
 export type AnyObject = z.ZodType<{ [key: string]: unknown }>
 
-/**
- * Checks if a tool matches the given name (primary name or alias).
- */
 export function toolMatchesName(
   tool: { name: string; aliases?: string[] },
   name: string,
@@ -364,9 +349,6 @@ export function toolMatchesName(
   return tool.name === name || (tool.aliases?.includes(name) ?? false)
 }
 
-/**
- * Finds a tool by name or alias from a list of tools.
- */
 export function findToolByName(tools: Tools, name: string): Tool | undefined {
   return tools.find(t => toolMatchesName(t, name))
 }
@@ -521,7 +503,6 @@ export type Tool<
     context: ToolUseContext,
   ): Promise<PermissionResult>
 
-  // Optional method for tools that operate on a file path
   getPath?(input: z.infer<Input>): string
 
   /**
@@ -832,11 +813,10 @@ const TOOL_DEFAULTS = {
     Promise.resolve({ behavior: 'allow', updatedInput: input }),
   toAutoClassifierInput: (_input?: unknown) => '',
   userFacingName: (_input?: unknown) => '',
-  // 200KB is the historical per-tool result cap — enough for most tools
+  // The per-tool result cap — enough for most tools:
   // to surface output without OOMing the UI or context window. Tools with
   // unusual size profiles override.
   maxResultSizeChars: 200_000,
-  // Default JSON-encodes the output so content always becomes a string.
   mapToolResultToToolResultBlockParam: (
     content: unknown,
     toolUseID: string,
@@ -856,7 +836,6 @@ type ToolDefaults = typeof TOOL_DEFAULTS
 // D infers the concrete object-literal type from the call site. The
 // constraint provides contextual typing for method parameters; `any` in
 // constraint position is structural and never leaks into the return type.
-// BuiltTool<D> mirrors runtime `{...TOOL_DEFAULTS, ...def}` at the type level.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyToolDef = ToolDef<any, any, any>
 

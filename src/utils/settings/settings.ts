@@ -50,11 +50,6 @@ import {
   type ValidationError,
 } from './validation.js'
 
-/**
- * Handles file system errors appropriately
- * @param error The error to handle
- * @param path The file path that caused the error
- */
 function handleFileSystemError(error: unknown, path: string): void {
   if (
     typeof error === 'object' &&
@@ -70,12 +65,6 @@ function handleFileSystemError(error: unknown, path: string): void {
   }
 }
 
-/**
- * Parses a settings file into a structured format
- * @param path The path to the permissions file
- * @param source The source of the settings (optional, for error reporting)
- * @returns Parsed settings data and validation errors
- */
 export function parseSettingsFile(path: string): {
   settings: SettingsJson | null
   errors: ValidationError[]
@@ -167,9 +156,6 @@ export function getSettingsRootPathForSource(source: SettingSource): string {
   }
 }
 
-/**
- * Get the user settings filename based on cowork mode.
- */
 function getUserSettingsFilePath(): string {
   if (
     getUseCoworkPlugins() ||
@@ -273,8 +259,6 @@ export function getSettingsForSource(
 function getSettingsForSourceUncached(
   source: SettingSource,
 ): SettingsJson | null {
-  // Merge all candidate files for this source (e.g. user freecode.json
-  // plus modelSettings.json)
   const filePaths = getSettingsFilePathsForSource(source)
   let merged: SettingsJson | null = null
   for (const filePath of filePaths) {
@@ -319,7 +303,6 @@ export function updateSettingsForSource(
     return { error: null }
   }
 
-  // Create the folder if needed
   const filePath = getSettingsWritePathForSource(source)
   if (!filePath) {
     return { error: null }
@@ -334,7 +317,6 @@ export function updateSettingsForSource(
     // write fails before resetSettingsCache().
     let existingSettings = getSettingsForSourceUncached(source)
 
-    // If validation failed, check if file exists with a JSON syntax error
     if (!existingSettings) {
       let content: string | null = null
       try {
@@ -343,7 +325,6 @@ export function updateSettingsForSource(
         if (!isENOENT(e)) {
           throw e
         }
-        // File doesn't exist — fall through to merge with empty settings
       }
       if (content !== null) {
         const rawData = safeParseJSONC(content)
@@ -392,7 +373,6 @@ export function updateSettingsForSource(
         if (Array.isArray(srcValue)) {
           return srcValue
         }
-        // For non-arrays, let lodash handle the default merge behavior
         return undefined
       },
     )
@@ -483,7 +463,6 @@ export function updateSettingsForSource(
         // ENOENT: patchJsoncFile handles null content by serializing fresh.
       }
 
-      // Mark this as an internal write before writing the file
       markInternalWrite(filePath)
 
       writeFileSyncAndFlush_DEPRECATED(
@@ -492,7 +471,6 @@ export function updateSettingsForSource(
       )
     }
 
-    // Invalidate the session cache since settings have been updated
     resetSettingsCache()
 
     if (source === 'localSettings') {
@@ -513,9 +491,6 @@ export function updateSettingsForSource(
   return { error: null }
 }
 
-/**
- * Custom merge function for arrays - concatenate and deduplicate
- */
 function mergeArrays<T>(targetArray: T[], sourceArray: T[]): T[] {
   return uniq([...targetArray, ...sourceArray])
 }
@@ -532,7 +507,6 @@ export function settingsMergeCustomizer(
   if (Array.isArray(objValue) && Array.isArray(srcValue)) {
     return mergeArrays(objValue, srcValue)
   }
-  // Return undefined to let lodash handle default merge behavior
   return undefined
 }
 
@@ -540,11 +514,9 @@ export function settingsMergeCustomizer(
 let isLoadingSettings = false
 
 /**
- * Load settings from disk without using cache
  * This is the original implementation that actually reads from files
  */
 function loadSettingsFromDisk(): SettingsWithErrors {
-  // Prevent recursive calls to loadSettingsFromDisk
   if (isLoadingSettings) {
     return { settings: {}, errors: [] }
   }
@@ -571,14 +543,12 @@ function loadSettingsFromDisk(): SettingsWithErrors {
     const seenErrors = new Set<string>()
     const seenFiles = new Set<string>()
 
-    // Merge settings from each source in priority order with deep merging
     const enabledSrc = getEnabledSettingSources()
     for (const source of enabledSrc) {
       const filePaths = getSettingsFilePathsForSource(source)
       for (const filePath of filePaths) {
         const resolvedPath = resolve(filePath)
 
-        // Skip if we've already loaded this file from another source
         if (seenFiles.has(resolvedPath)) continue
         seenFiles.add(resolvedPath)
 
@@ -683,7 +653,7 @@ export function getSettingsWithSources(): SettingsWithSources {
 
 /**
  * Get merged settings and validation errors from all sources
- * This function now uses session-level caching to avoid repeated file I/O.
+ * Uses session-level caching to avoid repeated file I/O.
  * Settings changes require Claude Code restart, so cache is valid for entire session.
  * @returns Merged settings and all validation errors encountered
  */

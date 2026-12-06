@@ -57,7 +57,6 @@ export class AwsAuthStatusManager {
 
   endAuthentication(success: boolean): void {
     if (success) {
-      // Clear the status completely on success
       this.status = {
         isAuthenticating: false,
         output: [],
@@ -71,7 +70,6 @@ export class AwsAuthStatusManager {
 
   subscribe = this.changed.subscribe
 
-  // Clean up for testing
   static reset(): void {
     if (AwsAuthStatusManager.instance) {
       AwsAuthStatusManager.instance.changed.clear()

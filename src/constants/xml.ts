@@ -21,7 +21,6 @@ export const SYSTEM_REMINDER_TAG = 'system-reminder'
 // the type for rows that used to self-wrap in <task-notification>.
 export const TASK_NOTIFICATION_REMINDER_TYPE = 'task_notification'
 
-// XML tag names for task notifications (background task completions)
 export const TASK_NOTIFICATION_TAG = 'task-notification'
 
 // XML tag names for monitor notices, which ride the <task-notification>

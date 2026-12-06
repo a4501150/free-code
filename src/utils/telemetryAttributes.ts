@@ -1,6 +1,5 @@
 import { isEnvTruthy } from './envUtils.js'
 
-// Default configuration for metrics cardinality
 const METRICS_CARDINALITY_DEFAULTS = {
   OTEL_METRICS_INCLUDE_SESSION_ID: true,
   OTEL_METRICS_INCLUDE_VERSION: false,

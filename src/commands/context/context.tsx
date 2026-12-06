@@ -41,9 +41,9 @@ export async function call(
     tools,
     appState.agentDefinitions,
     terminalWidth,
-    context, // Pass full context for system prompt calculation
-    undefined, // mainThreadAgentDefinition
-    apiView, // Original messages for API usage extraction
+    context,
+    undefined,
+    apiView,
   )
 
   // Render to ANSI string to preserve colors and pass to onDone like local commands do

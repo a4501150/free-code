@@ -40,9 +40,6 @@ export type NotebookCellOutput =
       traceback: string[]
     }
 
-/**
- * Raw cell as stored in the `.ipynb` JSON.
- */
 export type NotebookCell = {
   cell_type: NotebookCellType
   source: string | string[]
@@ -52,9 +49,6 @@ export type NotebookCell = {
   metadata?: Record<string, unknown>
 }
 
-/**
- * Top-level `.ipynb` document shape we rely on.
- */
 export type NotebookContent = {
   cells: NotebookCell[]
   metadata: {
@@ -76,9 +70,6 @@ export type NotebookCellSourceOutput = {
   image?: NotebookOutputImage
 }
 
-/**
- * Post-processed cell, carrying just the fields the tool output needs.
- */
 export type NotebookCellSource = {
   cellType: NotebookCellType
   source: string

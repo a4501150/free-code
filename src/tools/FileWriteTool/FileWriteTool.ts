@@ -159,7 +159,6 @@ export const FileWriteTool = buildTool({
       return { result: false, message: secretError, errorCode: 0 }
     }
 
-    // Check if path should be ignored based on permission settings
     const appState = toolUseContext.getAppState()
     const denyRule = matchingRuleForInput(
       fullFilePath,
@@ -227,7 +226,6 @@ export const FileWriteTool = buildTool({
     const cwd = getCwd()
     const newSkillDirs = await discoverSkillDirsForPaths([fullFilePath], cwd)
     if (newSkillDirs.length > 0) {
-      // Store discovered dirs for attachment display
       for (const dir of newSkillDirs) {
         dynamicSkillDirTriggers?.add(dir)
       }
@@ -235,7 +233,6 @@ export const FileWriteTool = buildTool({
       addSkillDirectories(newSkillDirs).catch(() => {})
     }
 
-    // Activate conditional skills whose path patterns match this file
     activateConditionalSkillsForPaths([fullFilePath], cwd)
 
     await diagnosticTracker.beforeFileEdited(fullFilePath)
@@ -286,11 +283,7 @@ export const FileWriteTool = buildTool({
     const enc = meta?.encoding ?? 'utf8'
     const oldContent = meta?.content ?? null
 
-    // Write is a full content replacement — the model sent explicit line endings
-    // in `content` and meant them. Do not rewrite them. Previously we preserved
-    // the old file's line endings (or sampled the repo via ripgrep for new
-    // files), which silently corrupted e.g. bash scripts with \r on Linux when
-    // overwriting a CRLF file or when binaries in cwd poisoned the repo sample.
+      // Write is a full content replacement — the model sent explicit line endings
     writeTextContent(fullFilePath, content, enc, 'LF')
 
     // Notify VSCode about the file change for diff view
@@ -306,8 +299,6 @@ export const FileWriteTool = buildTool({
       source: 'write',
     })
 
-    // Log when writing to CLAUDE.md
-
     if (oldContent) {
       const patch = getPatchFromContents({
         filePath: file_path,
@@ -322,7 +313,6 @@ export const FileWriteTool = buildTool({
         structuredPatch: patch,
         originalFile: oldContent,
       }
-      // Track lines added and removed for file updates, right before yielding result
       countLinesChanged(patch)
 
       logFileOperation({
@@ -345,7 +335,6 @@ export const FileWriteTool = buildTool({
       originalFile: null,
     }
 
-    // For creation of new files, count all lines as additions, right before yielding the result
     countLinesChanged([], content)
 
     logFileOperation({

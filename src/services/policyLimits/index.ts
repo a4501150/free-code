@@ -47,24 +47,17 @@ function isNodeError(e: unknown): e is NodeJS.ErrnoException {
   return e instanceof Error
 }
 
-// Constants
 const CACHE_FILENAME = 'policy-limits.json'
-const FETCH_TIMEOUT_MS = 10000 // 10 seconds
 const DEFAULT_MAX_RETRIES = 5
-const POLLING_INTERVAL_MS = 60 * 60 * 1000 // 1 hour
 
-// Background polling state
 let pollingIntervalId: ReturnType<typeof setInterval> | null = null
 let cleanupRegistered = false
 
-// Promise that resolves when initial policy limits loading completes
 let loadingCompletePromise: Promise<void> | null = null
 let loadingCompleteResolve: (() => void) | null = null
 
 // Timeout for the loading promise to prevent deadlocks
-const LOADING_PROMISE_TIMEOUT_MS = 30000 // 30 seconds
 
-// Session-level cache for policy restrictions
 let sessionCache: PolicyLimitsResponse['restrictions'] | null = null
 
 /**
@@ -97,16 +90,10 @@ export function initializePolicyLimitsLoadingPromise(): void {
   }
 }
 
-/**
- * Get the path to the policy limits cache file
- */
 function getCachePath(): string {
   return join(getClaudeConfigHomeDir(), CACHE_FILENAME)
 }
 
-/**
- * Get the policy limits API endpoint
- */
 function getPolicyLimitsEndpoint(): string {
   return `${getOauthConfig().BASE_API_URL}/api/claude_code/policy_limits`
 }
@@ -167,11 +154,8 @@ export function isPolicyLimitsEligible(): boolean {
     if (apiKey) {
       return true
     }
-  } catch {
-    // No API key available - continue to check OAuth
-  }
+  } catch {}
 
-  // For OAuth users, check if they have Claude.ai tokens
   const tokens = getClaudeAIOAuthTokens()
   if (!tokens?.accessToken) {
     return false
@@ -202,7 +186,6 @@ function getAuthHeaders(): {
   headers: Record<string, string>
   error?: string
 } {
-  // Try API key first (for Console users)
   try {
     const { key: apiKey } = getAnthropicApiKeyWithSource({
       skipRetrievingKeyFromApiKeyHelper: true,
@@ -214,11 +197,8 @@ function getAuthHeaders(): {
         },
       }
     }
-  } catch {
-    // No API key available - continue to check OAuth
-  }
+  } catch {}
 
-  // Fall back to OAuth tokens (for Claude.ai users)
   const oauthTokens = getClaudeAIOAuthTokens()
   if (oauthTokens?.accessToken) {
     return {
@@ -235,9 +215,6 @@ function getAuthHeaders(): {
   }
 }
 
-/**
- * Fetch policy limits with retry logic and exponential backoff
- */
 async function fetchWithRetry(
   cachedChecksum?: string,
 ): Promise<PolicyLimitsFetchResult> {
@@ -303,12 +280,10 @@ async function fetchPolicyLimits(
         status === 200 || status === 304 || status === 404,
     })
 
-    // Handle 304 Not Modified - cached version is still valid
     if (response.status === 304) {
       logForDebugging('Policy limits: Using cached restrictions (304)')
       return {
         success: true,
-        restrictions: null, // Signal that cache is valid
         etag: cachedChecksum,
       }
     }
@@ -359,9 +334,6 @@ async function fetchPolicyLimits(
   }
 }
 
-/**
- * Load restrictions from cache file
- */
 // sync IO: called from sync context (getRestrictionsFromCache -> isPolicyAllowed)
 function loadCachedRestrictions(): PolicyLimitsResponse['restrictions'] | null {
   try {
@@ -378,9 +350,6 @@ function loadCachedRestrictions(): PolicyLimitsResponse['restrictions'] | null {
   }
 }
 
-/**
- * Save restrictions to cache file
- */
 async function saveCachedRestrictions(
   restrictions: PolicyLimitsResponse['restrictions'],
 ): Promise<void> {
@@ -428,7 +397,6 @@ async function fetchAndLoadPolicyLimits(): Promise<
       return null
     }
 
-    // Handle 304 Not Modified
     if (result.restrictions === null && cachedRestrictions) {
       logForDebugging('Policy limits: Cache still valid (304 Not Modified)')
       sessionCache = cachedRestrictions
@@ -475,18 +443,13 @@ async function fetchAndLoadPolicyLimits(): Promise<
 export function isPolicyAllowed(policy: string): boolean {
   const restrictions = getRestrictionsFromCache()
   if (!restrictions) {
-    return true // fail open
   }
   const restriction = restrictions[policy]
   if (!restriction) {
-    return true // unknown policy = allowed
   }
   return restriction.allowed
 }
 
-/**
- * Get restrictions synchronously from session cache or file
- */
 function getRestrictionsFromCache():
   | PolicyLimitsResponse['restrictions']
   | null {
@@ -533,10 +496,6 @@ export async function loadPolicyLimits(): Promise<void> {
   }
 }
 
-/**
- * Refresh policy limits asynchronously (for auth state changes)
- * Used when login occurs
- */
 export async function refreshPolicyLimits(): Promise<void> {
   await clearPolicyLimitsCache()
 
@@ -548,9 +507,6 @@ export async function refreshPolicyLimits(): Promise<void> {
   logForDebugging('Policy limits: Refreshed after auth change')
 }
 
-/**
- * Clear all policy limits (session, persistent, and stop polling)
- */
 export async function clearPolicyLimitsCache(): Promise<void> {
   stopBackgroundPolling()
 
@@ -566,9 +522,6 @@ export async function clearPolicyLimitsCache(): Promise<void> {
   }
 }
 
-/**
- * Background polling callback
- */
 async function pollPolicyLimits(): Promise<void> {
   if (!isPolicyLimitsEligible()) {
     return
@@ -588,9 +541,6 @@ async function pollPolicyLimits(): Promise<void> {
   }
 }
 
-/**
- * Start background polling for policy limits
- */
 export function startBackgroundPolling(): void {
   if (pollingIntervalId !== null) {
     return
@@ -611,9 +561,6 @@ export function startBackgroundPolling(): void {
   }
 }
 
-/**
- * Stop background polling for policy limits
- */
 export function stopBackgroundPolling(): void {
   if (pollingIntervalId !== null) {
     clearInterval(pollingIntervalId)

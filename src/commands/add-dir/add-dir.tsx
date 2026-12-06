@@ -57,7 +57,6 @@ export async function call(
   const directoryPath = (args ?? '').trim()
   const appState = context.getAppState()
 
-  // Helper to handle adding a directory (shared by both with-path and no-path cases)
   const handleAddDirectory = async (path: string, remember = false) => {
     const destination: PermissionUpdateDestination = remember
       ? 'localSettings'
@@ -69,7 +68,6 @@ export async function call(
       destination,
     }
 
-    // Apply to session context
     const latestAppState = context.getAppState()
     const updatedContext = applyPermissionUpdate(
       latestAppState.toolPermissionContext,
@@ -105,8 +103,6 @@ export async function call(
     onDone(messageWithHint)
   }
 
-  // When no path is provided, show AddWorkspaceDirectory input form directly
-  // and return to REPL after confirmation
   if (!directoryPath) {
     return (
       <AddWorkspaceDirectory

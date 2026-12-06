@@ -54,12 +54,10 @@ const detectRuntimes = memoize(async (): Promise<string[]> => {
  */
 const isWslEnvironment = memoize((): boolean => {
   try {
-    // Check for WSLInterop file which is a reliable indicator of WSL
     return getFsImplementation().existsSync(
       '/proc/sys/fs/binfmt_misc/WSLInterop',
     )
   } catch (_error) {
-    // If there's an error checking, assume not WSL
     return false
   }
 })
@@ -70,18 +68,14 @@ const isWslEnvironment = memoize((): boolean => {
  */
 const isNpmFromWindowsPath = memoize((): boolean => {
   try {
-    // Only relevant in WSL environment
     if (!isWslEnvironment()) {
       return false
     }
 
-    // Find the actual npm executable path
     const { cmd } = findExecutable('npm', [])
 
-    // If npm is in Windows path, it will start with /mnt/c/
     return cmd.startsWith('/mnt/c/')
   } catch (_error) {
-    // If there's an error, assume it's not from Windows
     return false
   }
 })
@@ -113,7 +107,6 @@ export const JETBRAINS_IDES = [
   'androidstudio',
 ]
 
-// Detect terminal type with fallbacks for all platforms
 function detectTerminal(): string | null {
   if (process.env.CURSOR_TRACE_ID) return 'cursor'
   // Cursor and Windsurf under WSL have TERM_PROGRAM=vscode
@@ -130,7 +123,6 @@ function detectTerminal(): string | null {
   if (bundleId?.includes('vscodium')) return 'codium'
   if (bundleId?.includes('windsurf')) return 'windsurf'
   if (bundleId?.includes('com.google.android.studio')) return 'androidstudio'
-  // Check for JetBrains IDEs in bundle ID
   if (bundleId) {
     for (const ide of JETBRAINS_IDES) {
       if (bundleId.includes(ide)) return ide
@@ -142,12 +134,10 @@ function detectTerminal(): string | null {
     return 'visualstudio'
   }
 
-  // Check for JetBrains terminal on Linux/Windows
   if (process.env.TERMINAL_EMULATOR === 'JetBrains-JediTerm') {
     // For macOS, bundle ID detection above already handles JetBrains IDEs
     if (process.platform === 'darwin') return 'pycharm'
 
-    // For finegrained detection on Linux/Windows use envDynamic.getTerminalWithJetBrainsDetection()
     return 'pycharm'
   }
 
@@ -179,7 +169,6 @@ function detectTerminal(): string | null {
   if (process.env.ALACRITTY_LOG) return 'alacritty'
   if (process.env.TILIX_ID) return 'tilix'
 
-  // Windows-specific detection
   if (process.env.WT_SESSION) return 'windows-terminal'
   if (process.env.SESSIONNAME && process.env.TERM === 'cygwin') return 'cygwin'
   if (process.env.MSYSTEM) return process.env.MSYSTEM.toLowerCase() // MINGW64, MSYS2, etc.
@@ -191,10 +180,8 @@ function detectTerminal(): string | null {
     return 'conemu'
   }
 
-  // WSL detection
   if (process.env.WSL_DISTRO_NAME) return `wsl-${process.env.WSL_DISTRO_NAME}`
 
-  // SSH session detection
   if (isSSHSession()) {
     return 'ssh-session'
   }
@@ -209,7 +196,6 @@ function detectTerminal(): string | null {
     return process.env.TERM
   }
 
-  // Detect non-interactive environment
   if (!process.stdout.isTTY) return 'non-interactive'
 
   return null
@@ -220,13 +206,11 @@ function detectTerminal(): string | null {
  * @returns The deployment platform name, or 'unknown' if not detected
  */
 export const detectDeploymentEnvironment = memoize((): string => {
-  // Cloud development environments
   if (isEnvTruthy(process.env.CODESPACES)) return 'codespaces'
   if (process.env.GITPOD_WORKSPACE_ID) return 'gitpod'
   if (process.env.REPL_ID || process.env.REPL_SLUG) return 'replit'
   if (process.env.PROJECT_DOMAIN) return 'glitch'
 
-  // Cloud platforms
   if (isEnvTruthy(process.env.VERCEL)) return 'vercel'
   if (
     process.env.RAILWAY_ENVIRONMENT_NAME ||
@@ -263,22 +247,18 @@ export const detectDeploymentEnvironment = memoize((): string => {
   }
   if (process.env.SPACE_CREATOR_USER_ID) return 'huggingface-spaces'
 
-  // CI/CD platforms
   if (isEnvTruthy(process.env.GITHUB_ACTIONS)) return 'github-actions'
   if (isEnvTruthy(process.env.GITLAB_CI)) return 'gitlab-ci'
   if (process.env.CIRCLECI) return 'circleci'
   if (process.env.BUILDKITE) return 'buildkite'
   if (isEnvTruthy(process.env.CI)) return 'ci'
 
-  // Container orchestration
   if (process.env.KUBERNETES_SERVICE_HOST) return 'kubernetes'
   try {
     if (getFsImplementation().existsSync('/.dockerenv')) return 'docker'
   } catch {
-    // Ignore errors checking for Docker
   }
 
-  // Platform-specific fallback for undetected environments
   if (env.platform === 'darwin') return 'unknown-darwin'
   if (env.platform === 'linux') return 'unknown-linux'
   if (env.platform === 'win32') return 'unknown-win32'
@@ -286,7 +266,6 @@ export const detectDeploymentEnvironment = memoize((): string => {
   return 'unknown'
 })
 
-// all of these should be immutable
 function isSSHSession(): boolean {
   return !!(
     process.env.SSH_CONNECTION ||

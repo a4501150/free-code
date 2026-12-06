@@ -171,13 +171,11 @@ function buildFetch(
   source: string | undefined,
   model?: string,
 ): ClientOptions['fetch'] {
-  // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
   const inner = fetchOverride ?? globalThis.fetch
   const injectClientRequestId = model
     ? getProviderRegistry().getCapability(model, 'clientRequestId')
     : getProviderRegistry().getCapabilities().clientRequestId
   return async (input, init) => {
-    // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
     const headers = new Headers(init?.headers)
     if (injectClientRequestId && !headers.has(CLIENT_REQUEST_ID_HEADER)) {
       headers.set(CLIENT_REQUEST_ID_HEADER, randomUUID())
@@ -185,7 +183,6 @@ function buildFetch(
 
     let body = init?.body
     try {
-      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const url = input instanceof Request ? input.url : String(input)
       const id = headers.get(CLIENT_REQUEST_ID_HEADER)
       logForDebugging(
@@ -239,7 +236,6 @@ async function createClientForProvider(
       ...headers,
     }
   } else {
-    // apiKey auth (default)
     const authHeaders = resolveAuthHeaders(provider)
     const resolvedKey =
       authHeaders['x-api-key'] || opts.apiKey || getAnthropicApiKey()

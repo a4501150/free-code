@@ -384,7 +384,6 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
     setActiveSessionId(null)
   }, [])
 
-  /** Attaching is always the same steps, whatever produced the key. */
   const adopt = useCallback(
     (processKey: string, sessionId: string) => {
       attachTo(processKey, sessionId)
@@ -483,7 +482,6 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
     return () => window.removeEventListener('keydown', onKey)
   }, [railOpen])
 
-  // Escape also steps out of a subagent transcript, back to the session.
   useEffect(() => {
     if (!viewedTaskId) return
     const onKey = (event: KeyboardEvent): void => {

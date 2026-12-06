@@ -91,7 +91,6 @@ export function extractConnectionErrorDetails(
     return null
   }
 
-  // Walk the cause chain to find the root error with a code
   let current: unknown = error
   const maxDepth = 5 // Prevent infinite loops
   let depth = 0
@@ -111,7 +110,6 @@ export function extractConnectionErrorDetails(
       }
     }
 
-    // Move to the next cause in the chain
     if (
       current instanceof Error &&
       'cause' in current &&
@@ -237,12 +235,10 @@ export function formatAPIError(error: DomainApiError): string {
   if (connectionDetails) {
     const { code, isSSLError } = connectionDetails
 
-    // Handle timeout errors
     if (code === 'ETIMEDOUT') {
       return 'Request timed out. Check your internet connection and proxy settings'
     }
 
-    // Handle SSL/TLS errors with specific messages
     if (isSSLError) {
       switch (code) {
         case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE':
@@ -286,7 +282,6 @@ export function formatAPIError(error: DomainApiError): string {
   }
 
   const sanitizedMessage = sanitizeMessageHTML(error.message)
-  // Use sanitized message if it's different from the original (i.e., HTML was sanitized)
   return sanitizedMessage !== error.message && sanitizedMessage.length > 0
     ? sanitizedMessage
     : error.message

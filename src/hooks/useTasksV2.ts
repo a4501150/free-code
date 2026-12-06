@@ -124,11 +124,9 @@ class TasksV2Store {
     const hasIncomplete = current.some(t => t.status !== 'completed')
 
     if (hasIncomplete || current.length === 0) {
-      // Has unresolved tasks (open/in_progress) or empty — reset hide state
       this.#hidden = current.length === 0
       this.#clearHideTimer()
     } else if (this.#hideTimer === null && !this.#hidden) {
-      // All tasks just became completed — schedule clear
       this.#hideTimer = setTimeout(
         this.#onHideTimerFired.bind(this, taskListId),
         HIDE_DELAY_MS,
@@ -294,9 +292,7 @@ export function useSubagentTasksV2(
         if (!cancelled) {
           setTasks(current.length > 0 ? current : undefined)
         }
-      } catch {
-        // Task dir may not exist yet
-      }
+      } catch {}
     }
 
     void fetchTasks()
@@ -307,9 +303,7 @@ export function useSubagentTasksV2(
     try {
       watcher = watch(getTasksDir(taskListId), () => void fetchTasks())
       watcher.unref()
-    } catch {
-      // Directory may not exist yet
-    }
+    } catch {}
 
     const poll = setInterval(() => void fetchTasks(), SUBAGENT_POLL_MS)
 

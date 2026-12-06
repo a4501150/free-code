@@ -9,9 +9,6 @@
 import { parseModelString, type ParsedModelString } from './parseModelString.js'
 import { getProviderRegistry } from './providerRegistry.js'
 
-/**
- * Convenience wrapper that uses the singleton provider registry.
- */
 export function parseModelStringFromRegistry(input: string): ParsedModelString {
   const registry = getProviderRegistry()
   return parseModelString(

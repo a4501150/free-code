@@ -47,8 +47,6 @@ export function PromptInputModeIndicator({
       justifyContent="flex-start"
     >
       {viewingAgentName ? (
-        // Use the viewed agent's color on the standard prompt character,
-        // matching the established style
         <PromptChar isLoading={isLoading} themeColor={viewingAgentColor} />
       ) : mode === 'bash' ? (
         <Text color="bashBorder" dimColor={isLoading}>

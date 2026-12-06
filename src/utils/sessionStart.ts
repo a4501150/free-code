@@ -51,7 +51,6 @@ export async function processSessionStartHooks(
   const additionalContexts: string[] = []
   const allWatchPaths: string[] = []
 
-  // Skip loading plugin hooks when disableAllHooks is set
   if (areAllHooksDisabled()) {
     logForDebugging('Skipping plugin hooks - disableAllHooks is enabled')
   } else {
@@ -81,7 +80,6 @@ export async function processSessionStartHooks(
 
       logError(enhancedError)
 
-      // Provide specific guidance based on error type
       const errorMessage =
         error instanceof Error ? error.message : String(error)
       let userGuidance = ''
@@ -124,8 +122,6 @@ export async function processSessionStartHooks(
     }
   }
 
-  // Execute SessionStart hooks, ignoring blocking errors
-  // Use the provided agentType or fall back to the one stored in bootstrap state
   const resolvedAgentType = agentType ?? getMainThreadAgentType()
   for await (const hookResult of executeSessionStartHooks(
     source,
@@ -157,7 +153,6 @@ export async function processSessionStartHooks(
     updateWatchPaths(allWatchPaths)
   }
 
-  // If hooks provided additional context, add it as a message
   if (additionalContexts.length > 0) {
     const contextMessage = createAttachmentMessage({
       type: 'hook_additional_context',
@@ -176,7 +171,6 @@ export async function processSetupHooks(
   trigger: 'init' | 'maintenance',
   { forceSyncExecution }: { forceSyncExecution?: boolean } = {},
 ): Promise<HookResultMessage[]> {
-  // Same rationale as processSessionStartHooks above.
   if (isBareMode()) {
     return []
   }

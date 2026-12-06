@@ -46,7 +46,6 @@ function getDisableExtglobCommand(shellPath: string): string | null {
     return '{ shopt -u extglob || setopt NO_EXTENDED_GLOB; } >/dev/null 2>&1 || true'
   }
 
-  // No shell prefix - use shell-specific command
   if (shellPath.includes('bash')) {
     return 'shopt -u extglob 2>/dev/null || true'
   } else if (shellPath.includes('zsh')) {
@@ -66,7 +65,6 @@ export async function createBashShellProvider(
         logForDebugging(`Failed to create shell snapshot: ${error}`)
         return undefined
       })
-  // Track the last resolved snapshot path for use in getSpawnArgs
   let lastSnapshotFilePath: string | undefined
 
   return {
@@ -115,7 +113,6 @@ export async function createBashShellProvider(
       // Defensive rewrite: the model sometimes emits Windows CMD-style `2>nul`
       // redirects. In POSIX bash (including Git Bash on Windows), this creates a
       // literal file named `nul` — a reserved device name that breaks git.
-      // See anthropics/claude-code#4928.
       const normalizedCommand = rewriteWindowsNullRedirect(command)
       // Interactive (PTY) mode: the child reads from its controlling tty —
       // redirecting stdin from /dev/null would break password prompts, and
@@ -125,7 +122,6 @@ export async function createBashShellProvider(
         !opts.interactive && shouldAddStdinRedirect(normalizedCommand)
       let quotedCommand = quoteShellCommand(normalizedCommand, addStdinRedirect)
 
-      // Special handling for pipes: move stdin redirect after first command
       // This ensures the redirect applies to the first command, not to eval itself.
       // Without this, `eval 'rg foo | wc -l' \< /dev/null` becomes
       // `rg foo | wc -l < /dev/null` — wc reads /dev/null and outputs 0, and
@@ -157,7 +153,6 @@ export async function createBashShellProvider(
         commandParts.push(`source ${quote([finalPath])} 2>/dev/null || true`)
       }
 
-      // Source session environment variables captured from session start hooks
       const sessionEnvScript = await getSessionEnvironmentScript()
       if (sessionEnvScript) {
         commandParts.push(sessionEnvScript)
@@ -177,7 +172,6 @@ export async function createBashShellProvider(
       commandParts.push(`pwd -P >| ${quote([shellCwdFilePath])}`)
       let commandString = commandParts.join(' && ')
 
-      // Apply the shellPrefix setting if set
       const shellPrefix = getInitialSettings().shellPrefix
       if (shellPrefix) {
         commandString = formatShellPrefixCommand(shellPrefix, commandString)

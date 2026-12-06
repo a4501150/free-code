@@ -14,9 +14,6 @@ import { globalConfigDir } from '../../utils/envUtils.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { registerBundledSkill } from '../bundledSkills.js'
 
-/**
- * Build a markdown table of all contexts.
- */
 function generateContextsTable(): string {
   return markdownTable(
     ['Context', 'Description'],
@@ -27,11 +24,7 @@ function generateContextsTable(): string {
   )
 }
 
-/**
- * Build a markdown table of all actions with their default bindings and context.
- */
 function generateActionsTable(): string {
-  // Build a lookup: action -> { keys, context }
   const actionInfo: Record<string, { keys: string[]; context: string }> = {}
   for (const block of DEFAULT_BINDINGS) {
     for (const [key, action] of Object.entries(block.bindings)) {
@@ -55,9 +48,6 @@ function generateActionsTable(): string {
   )
 }
 
-/**
- * Infer context from action prefix when not in DEFAULT_BINDINGS.
- */
 function inferContextFromAction(action: string): string {
   const prefix = action.split(':')[0]
   const prefixToContext: Record<string, string> = {
@@ -83,9 +73,6 @@ function inferContextFromAction(action: string): string {
   return prefixToContext[prefix ?? ''] ?? 'Unknown'
 }
 
-/**
- * Build a list of reserved shortcuts.
- */
 function generateReservedShortcuts(): string {
   const lines: string[] = []
 
@@ -299,7 +286,6 @@ export function registerKeybindingsSkill(): void {
     allowedTools: ['Read'],
     userInvocable: false,
     async getPromptForCommand(args) {
-      // Generate reference tables dynamically from source-of-truth arrays
       const contextsTable = generateContextsTable()
       const actionsTable = generateActionsTable()
       const reservedShortcuts = generateReservedShortcuts()
@@ -327,9 +313,6 @@ export function registerKeybindingsSkill(): void {
   })
 }
 
-/**
- * Build a markdown table from headers and rows.
- */
 function markdownTable(headers: string[], rows: string[][]): string {
   const separator = headers.map(() => '---')
   return [

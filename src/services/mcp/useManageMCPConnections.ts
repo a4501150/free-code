@@ -66,9 +66,6 @@ const MAX_RECONNECT_ATTEMPTS = 5
 const INITIAL_BACKOFF_MS = 1000
 const MAX_BACKOFF_MS = 30000
 
-/**
- * Create a unique key for a plugin error to enable deduplication
- */
 function getErrorKey(error: PluginError): string {
   const plugin = 'plugin' in error ? error.plugin : 'no-plugin'
   return `${error.type}:${error.source}:${plugin}`
@@ -84,12 +81,10 @@ function addErrorsToAppState(
   if (newErrors.length === 0) return
 
   setAppState(prevState => {
-    // Build set of existing error keys
     const existingKeys = new Set(
       prevState.plugins.errors.map(e => getErrorKey(e)),
     )
 
-    // Only add errors that don't already exist
     const uniqueNewErrors = newErrors.filter(
       error => !existingKeys.has(getErrorKey(error)),
     )
@@ -305,7 +300,6 @@ export function useManageMCPConnections(
     }) => {
       updateServer({ ...client, tools, commands, resources })
 
-      // Handle side effects based on client state
       switch (client.type) {
         case 'connected': {
           // Overwrite the default elicitation handler registered in connectToServer
@@ -352,7 +346,6 @@ export function useManageMCPConnections(
                 reconnectTimersRef.current.delete(client.name)
               }
 
-              // Attempt reconnection with exponential backoff
               const reconnectWithBackoff = async () => {
                 for (
                   let attempt = 1;
@@ -399,7 +392,6 @@ export function useManageMCPConnections(
                       `${transportType} reconnection attempt ${attempt} completed with status: ${result.client.type}`,
                     )
 
-                    // On final attempt, update state with the result
                     if (attempt === MAX_RECONNECT_ATTEMPTS) {
                       logMCPDebug(
                         client.name,
@@ -416,7 +408,6 @@ export function useManageMCPConnections(
                       `${transportType} reconnection attempt ${attempt} failed after ${elapsed}ms: ${error}`,
                     )
 
-                    // On final attempt, mark as failed
                     if (attempt === MAX_RECONNECT_ATTEMPTS) {
                       logMCPDebug(
                         client.name,
@@ -428,7 +419,6 @@ export function useManageMCPConnections(
                     }
                   }
 
-                  // Schedule next retry with exponential backoff
                   const backoffMs = Math.min(
                     INITIAL_BACKOFF_MS * Math.pow(2, attempt - 1),
                     MAX_BACKOFF_MS,
@@ -674,7 +664,6 @@ export function useManageMCPConnections(
         : await getClaudeCodeMcpConfigs(dynamicMcpConfig)
       const configs = { ...existingConfigs, ...dynamicMcpConfig }
 
-      // Add MCP errors to plugin errors for UI visibility (deduplicated)
       addErrorsToAppState(setAppState, mcpErrors)
 
       setAppState(prevState => {
@@ -751,7 +740,6 @@ export function useManageMCPConnections(
     _pluginReconnectKey,
   ])
 
-  // Load MCP configs and connect to servers
   // Two-phase loading: Claude Code configs first (fast), then claude.ai configs (may be slow)
   useEffect(() => {
     let cancelled = false
@@ -779,7 +767,6 @@ export function useManageMCPConnections(
           : await getClaudeCodeMcpConfigs(dynamicMcpConfig, claudeaiPromise)
       if (cancelled) return
 
-      // Add MCP errors to plugin errors for UI visibility (deduplicated)
       addErrorsToAppState(setAppState, mcpErrors)
 
       const configs = { ...claudeCodeConfigs, ...dynamicMcpConfig }
@@ -843,7 +830,6 @@ export function useManageMCPConnections(
             }
           })
 
-          // Now start connecting (only enabled servers)
           const enabledClaudeaiConfigs = Object.fromEntries(
             Object.entries(claudeaiConfigs).filter(
               ([name]) => !isMcpServerDisabled(name),
@@ -861,7 +847,6 @@ export function useManageMCPConnections(
         }
       }
 
-      // Log server counts after both phases complete
       const allConfigs = { ...configs, ...claudeaiConfigs }
       const counts = {
         global: 0,
@@ -923,7 +908,6 @@ export function useManageMCPConnections(
         throw new Error(`MCP server ${serverName} not found`)
       }
 
-      // Cancel any pending automatic reconnection attempt
       const existingTimer = reconnectTimersRef.current.get(serverName)
       if (existingTimer) {
         clearTimeout(existingTimer)
@@ -941,7 +925,6 @@ export function useManageMCPConnections(
     [store, onConnectionAttempt],
   )
 
-  // Expose function to toggle server enabled/disabled state
   const toggleMcpServer = useCallback(
     async (serverName: string): Promise<void> => {
       const client = store
@@ -954,7 +937,6 @@ export function useManageMCPConnections(
       const isCurrentlyDisabled = client.type === 'disabled'
 
       if (!isCurrentlyDisabled) {
-        // Cancel any pending automatic reconnection attempt
         const existingTimer = reconnectTimersRef.current.get(serverName)
         if (existingTimer) {
           clearTimeout(existingTimer)
@@ -975,22 +957,18 @@ export function useManageMCPConnections(
         })
         flushPendingUpdates()
 
-        // Disabling: disconnect and clean up if currently connected
         if (client.type === 'connected') {
           await clearServerCache(serverName, client.config)
         }
       } else {
-        // Enabling: persist enabled state to disk first
         setMcpServerEnabled(serverName, true)
 
-        // Mark as pending and reconnect
         updateServer({
           name: serverName,
           type: 'pending',
           config: client.config,
         })
 
-        // Reconnect the server
         const result = await reconnectMcpServerImpl(serverName, client.config)
 
         onConnectionAttempt(result)

@@ -94,7 +94,6 @@ async function findClaudeMd(startDir: string): Promise<string | null> {
 export function extractClaudeUpBlocks(markdown: string): string[] {
   const lines = markdown.split(/\r?\n/)
 
-  // Find the heading line.
   let headingIdx = -1
   let headingLevel = 0
   for (let i = 0; i < lines.length; i++) {
@@ -107,7 +106,6 @@ export function extractClaudeUpBlocks(markdown: string): string[] {
   }
   if (headingIdx === -1) return []
 
-  // Find end of section: next heading of depth <= headingLevel.
   let endIdx = lines.length
   for (let i = headingIdx + 1; i < lines.length; i++) {
     const m = lines[i]!.match(/^(#{1,6})\s+/)
@@ -126,7 +124,6 @@ export function extractClaudeUpBlocks(markdown: string): string[] {
       i++
       continue
     }
-    // Start of a fenced block — collect until closing ```.
     const body: string[] = []
     i++
     while (i < endIdx) {
@@ -135,7 +132,6 @@ export function extractClaudeUpBlocks(markdown: string): string[] {
       body.push(inner)
       i++
     }
-    i++ // consume closing fence
     const joined = body.join('\n').trim()
     if (joined) {
       blocks.push(joined)

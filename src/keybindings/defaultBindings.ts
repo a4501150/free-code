@@ -65,7 +65,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       enter: 'chat:submit',
       up: 'history:previous',
       down: 'history:next',
-      // Editing shortcuts (defined here, migration in progress)
       // Undo has two bindings to support different terminal behaviors:
       // - ctrl+_ for legacy terminals (send \x1f control char)
       // - ctrl+shift+- for Kitty protocol (sends physical key with modifiers)
@@ -75,7 +74,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       'ctrl+x ctrl+e': 'chat:externalEditor',
       'ctrl+g': 'chat:externalEditor',
       'ctrl+s': 'chat:stash',
-      // Image paste shortcut (platform-specific key defined above)
       [IMAGE_PASTE_KEY]: 'chat:imagePaste',
       'shift+up': 'chat:messageActions',
       // Voice activation (hold-to-talk). Registered so getShortcutDisplay
@@ -100,7 +98,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
     bindings: {
       // Settings menu uses escape only (not 'n') to dismiss
       escape: 'confirm:no',
-      // Config panel list navigation (reuses Select actions)
       up: 'select:previous',
       down: 'select:next',
       k: 'select:previous',
@@ -109,9 +106,7 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       'ctrl+n': 'select:next',
       // Toggle/activate the selected setting (space only — enter saves & closes)
       space: 'select:accept',
-      // Save and close the config panel
       enter: 'settings:close',
-      // Enter search mode
       '/': 'settings:search',
       // Retry loading usage data (only active on error)
       r: 'settings:retry',
@@ -124,7 +119,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       n: 'confirm:no',
       enter: 'confirm:yes',
       escape: 'confirm:no',
-      // Navigation for dialogs with lists
       up: 'confirm:previous',
       down: 'confirm:next',
       tab: 'confirm:nextField',
@@ -133,14 +127,12 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       'shift+tab': 'confirm:cycleMode',
       // Toggle permission explanation in permission dialogs
       'ctrl+e': 'confirm:toggleExplanation',
-      // Toggle permission debug info
       'ctrl+d': 'permission:toggleDebug',
     },
   },
   {
     context: 'Tabs',
     bindings: {
-      // Tab cycling navigation
       tab: 'tabs:next',
       'shift+tab': 'tabs:previous',
       right: 'tabs:next',
@@ -207,7 +199,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       escape: 'help:dismiss',
     },
   },
-  // Attachment navigation (select dialog image attachments)
   {
     context: 'Attachments',
     bindings: {
@@ -219,7 +210,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       escape: 'attachments:exit',
     },
   },
-  // Footer indicator navigation (tasks, teams, diff, loop)
   {
     context: 'Footer',
     bindings: {
@@ -234,7 +224,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       x: 'footer:close',
     },
   },
-  // Message selector (rewind dialog) navigation
   {
     context: 'MessageSelector',
     bindings: {
@@ -280,7 +269,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       p: 'messageActions:p',
     },
   },
-  // Diff dialog navigation
   {
     context: 'DiffDialog',
     bindings: {
@@ -293,7 +281,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       // Note: diff:back is handled by left arrow in detail mode
     },
   },
-  // Model picker effort cycling (ant-only)
   {
     context: 'ModelPicker',
     bindings: {
@@ -301,7 +288,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       right: 'modelPicker:increaseEffort',
     },
   },
-  // Select component navigation (used by /model, /resume, permission prompts, etc.)
   {
     context: 'Select',
     bindings: {
@@ -315,8 +301,6 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       escape: 'select:cancel',
     },
   },
-  // Plugin dialog actions (manage, browse, discover plugins)
-  // Navigation (select:*) uses the Select context above
   {
     context: 'Plugin',
     bindings: {

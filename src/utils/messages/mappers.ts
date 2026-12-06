@@ -45,7 +45,6 @@ export function toInternalMessages(
           } as Message,
         ]
       case 'system':
-        // Handle compact boundary messages
         if (msg.subtype === 'compact_boundary') {
           const compactMsg = msg
           return [
@@ -88,9 +87,6 @@ export function toSDKCompactMetadata(
   }
 }
 
-/**
- * Shared SDK→internal compact_metadata converter.
- */
 export function fromSDKCompactMetadata(
   meta: SDKCompactMetadata,
 ): CompactMetadata {

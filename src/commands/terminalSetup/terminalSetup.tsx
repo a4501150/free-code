@@ -149,20 +149,16 @@ No configuration needed. Just use Shift+Enter to add newlines.`
     return null
   }
 
-  // Check if terminal is supported
   if (!shouldOfferTerminalSetup()) {
     const terminalName = env.terminal || 'your current terminal'
     const currentPlatform = getPlatform()
 
-    // Build platform-specific terminal suggestions
     let platformTerminals = ''
     if (currentPlatform === 'macos') {
       platformTerminals = '   • macOS: Apple Terminal\n'
     } else if (currentPlatform === 'windows') {
       platformTerminals = '   • Windows: Windows Terminal\n'
     }
-    // For Linux and other platforms, we don't show native terminal options
-    // since they're not currently supported
 
     const message = `Terminal setup cannot be run from ${terminalName}.
 
@@ -197,8 +193,6 @@ async function installBindingsForVSCodeTerminal(
   editor: 'VSCode' | 'Cursor' | 'Windsurf' = 'VSCode',
   theme: ThemeName,
 ): Promise<string> {
-  // Check if we're running in a VSCode Remote SSH session
-  // In this case, keybindings need to be installed on the LOCAL machine
   if (isVSCodeRemoteSSH()) {
     return `${color(
       'warning',
@@ -227,10 +221,8 @@ async function installBindingsForVSCodeTerminal(
   const keybindingsPath = join(userDirPath, 'keybindings.json')
 
   try {
-    // Ensure user directory exists (idempotent with recursive)
     await mkdir(userDirPath, { recursive: true })
 
-    // Read existing keybindings file, or default to empty array if it doesn't exist
     let content = '[]'
     let keybindings: VSCodeKeybinding[] = []
     let fileExists = false
@@ -242,7 +234,6 @@ async function installBindingsForVSCodeTerminal(
       if (!isFsInaccessible(e)) throw e
     }
 
-    // Backup the existing file before modifying it
     if (fileExists) {
       const randomSha = randomBytes(4).toString('hex')
       const backupPath = `${keybindingsPath}.${randomSha}.bak`
@@ -258,7 +249,6 @@ async function installBindingsForVSCodeTerminal(
       }
     }
 
-    // Check if keybinding already exists
     const existingBinding = keybindings.find(
       binding =>
         binding.key === 'shift+enter' &&
@@ -274,7 +264,6 @@ async function installBindingsForVSCodeTerminal(
       )}${EOL}${chalk.dim(`See ${formatPathLink(keybindingsPath)}`)}${EOL}`
     }
 
-    // Create the new keybinding
     const newKeybinding: VSCodeKeybinding = {
       key: 'shift+enter',
       command: 'workbench.action.terminal.sendSequence',
@@ -285,7 +274,6 @@ async function installBindingsForVSCodeTerminal(
     // Modify the content by adding the new keybinding while preserving comments and formatting
     const updatedContent = addItemToJSONCArray(content, newKeybinding)
 
-    // Write the updated content back to the file
     await writeFile(keybindingsPath, updatedContent, { encoding: 'utf-8' })
 
     return `${color(
@@ -305,7 +293,6 @@ async function installBindingsForVSCodeTerminal(
 async function enableOptionAsMetaForProfile(
   profileName: string,
 ): Promise<boolean> {
-  // First try to add the property (in case it doesn't exist)
   // Quote the profile name to handle names with spaces (e.g., "Man Page", "Red Sands")
   const { code: addCode } = await execFileNoThrow('/usr/libexec/PlistBuddy', [
     '-c',
@@ -313,7 +300,6 @@ async function enableOptionAsMetaForProfile(
     getTerminalPlistPath(),
   ])
 
-  // If adding fails (likely because it already exists), try setting it instead
   if (addCode !== 0) {
     const { code: setCode } = await execFileNoThrow('/usr/libexec/PlistBuddy', [
       '-c',
@@ -337,7 +323,6 @@ async function enableOptionAsMetaForProfile(
 async function disableAudioBellForProfile(
   profileName: string,
 ): Promise<boolean> {
-  // First try to add the property (in case it doesn't exist)
   // Quote the profile name to handle names with spaces (e.g., "Man Page", "Red Sands")
   const { code: addCode } = await execFileNoThrow('/usr/libexec/PlistBuddy', [
     '-c',
@@ -345,7 +330,6 @@ async function disableAudioBellForProfile(
     getTerminalPlistPath(),
   ])
 
-  // If adding fails (likely because it already exists), try setting it instead
   if (addCode !== 0) {
     const { code: setCode } = await execFileNoThrow('/usr/libexec/PlistBuddy', [
       '-c',
@@ -371,7 +355,6 @@ async function enableOptionAsMetaForTerminal(
   theme: ThemeName,
 ): Promise<string> {
   try {
-    // Create a backup of the current plist file
     const backupPath = await backupTerminalPreferences()
     if (!backupPath) {
       throw new Error(
@@ -379,7 +362,6 @@ async function enableOptionAsMetaForTerminal(
       )
     }
 
-    // Read the current default profile from the plist
     const { stdout: defaultProfile, code: readCode } = await execFileNoThrow(
       'defaults',
       ['read', 'com.apple.Terminal', 'Default Window Settings'],
@@ -411,7 +393,6 @@ async function enableOptionAsMetaForTerminal(
 
     const startupProfileName = startupProfile.trim()
 
-    // Only proceed if the startup profile is different from the default profile
     if (startupProfileName !== defaultProfileName) {
       const startupOptionAsMetaEnabled =
         await enableOptionAsMetaForProfile(startupProfileName)
@@ -429,7 +410,6 @@ async function enableOptionAsMetaForTerminal(
       )
     }
 
-    // Flush the preferences cache
     await execFileNoThrow('killall', ['cfprefsd'])
 
     return `${color(
@@ -453,10 +433,8 @@ key = "Return"
 mods = "Shift"
 chars = "\\u001B\\r"`
 
-  // Get Alacritty config file paths in order of preference
   const configPaths: string[] = []
 
-  // XDG config path (Linux and macOS)
   const xdgConfigHome = process.env.XDG_CONFIG_HOME
   if (xdgConfigHome) {
     configPaths.push(join(xdgConfigHome, 'alacritty', 'alacritty.toml'))
@@ -464,7 +442,6 @@ chars = "\\u001B\\r"`
     configPaths.push(join(homedir(), '.config', 'alacritty', 'alacritty.toml'))
   }
 
-  // Windows-specific path
   if (platform() === 'win32') {
     const appData = process.env.APPDATA
     if (appData) {
@@ -472,7 +449,6 @@ chars = "\\u001B\\r"`
     }
   }
 
-  // Find existing config file by attempting to read it, or use first preferred path
   let configPath: string | null = null
   let configContent = ''
   let configExists = false
@@ -485,11 +461,9 @@ chars = "\\u001B\\r"`
       break
     } catch (e: unknown) {
       if (!isFsInaccessible(e)) throw e
-      // File missing or inaccessible — try next config path
     }
   }
 
-  // If no config exists, use the first path (XDG/default location)
   if (!configPath) {
     configPath = configPaths[0] ?? null
   }
@@ -500,7 +474,6 @@ chars = "\\u001B\\r"`
 
   try {
     if (configExists) {
-      // Check if keybinding already exists (look for Shift+Return binding)
       if (
         configContent.includes('mods = "Shift"') &&
         configContent.includes('key = "Return"')
@@ -513,7 +486,6 @@ chars = "\\u001B\\r"`
         )}${EOL}${chalk.dim(`See ${formatPathLink(configPath)}`)}${EOL}`
       }
 
-      // Create backup
       const randomSha = randomBytes(4).toString('hex')
       const backupPath = `${configPath}.${randomSha}.bak`
       try {
@@ -527,18 +499,15 @@ chars = "\\u001B\\r"`
         )}${EOL}${chalk.dim(`See ${formatPathLink(configPath)}`)}${EOL}${chalk.dim(`Backup path: ${formatPathLink(backupPath)}`)}${EOL}`
       }
     } else {
-      // Ensure config directory exists (idempotent with recursive)
       await mkdir(dirname(configPath), { recursive: true })
     }
 
-    // Add the keybinding to the config
     let updatedContent = configContent
     if (configContent && !configContent.endsWith('\n')) {
       updatedContent += '\n'
     }
     updatedContent += '\n' + ALACRITTY_KEYBINDING + '\n'
 
-    // Write the updated config
     await writeFile(configPath, updatedContent, { encoding: 'utf-8' })
 
     return `${color(
@@ -562,10 +531,8 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
   const keymapPath = join(zedDir, 'keymap.json')
 
   try {
-    // Ensure zed directory exists (idempotent with recursive)
     await mkdir(zedDir, { recursive: true })
 
-    // Read existing keymap file, or default to empty array if it doesn't exist
     let keymapContent = '[]'
     let fileExists = false
     try {
@@ -576,7 +543,6 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
     }
 
     if (fileExists) {
-      // Check if keybinding already exists
       if (keymapContent.includes('shift-enter')) {
         return `${color(
           'warning',
@@ -586,7 +552,6 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
         )}${EOL}${chalk.dim(`See ${formatPathLink(keymapPath)}`)}${EOL}`
       }
 
-      // Create backup
       const randomSha = randomBytes(4).toString('hex')
       const backupPath = `${keymapPath}.${randomSha}.bak`
       try {
@@ -601,7 +566,6 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
       }
     }
 
-    // Parse and modify the keymap
     let keymap: Array<{
       context?: string
       bindings: Record<string, string | string[]>
@@ -615,7 +579,6 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
       keymap = []
     }
 
-    // Add the new keybinding for terminal context
     keymap.push({
       context: 'Terminal',
       bindings: {
@@ -623,7 +586,6 @@ async function installBindingsForZed(theme: ThemeName): Promise<string> {
       },
     })
 
-    // Write the updated keymap
     await writeFile(keymapPath, jsonStringify(keymap, null, 2) + '\n', {
       encoding: 'utf-8',
     })

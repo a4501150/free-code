@@ -135,8 +135,7 @@ export type QueryEngineConfig = {
 
 /**
  * QueryEngine owns the query lifecycle and session state for a conversation.
- * It extracts the core logic from ask() into a standalone class that can be
- * used by both the headless/SDK path and (in a future phase) the REPL.
+ * Used by both the headless/SDK path and the REPL.
  *
  * One QueryEngine per conversation. Each submitMessage() call starts a new
  * turn within the same conversation. State (messages, file cache, usage, etc.)
@@ -199,7 +198,6 @@ export class QueryEngine {
     const persistSession = !isSessionPersistenceDisabled()
     const startTime = Date.now()
 
-    // Wrap canUseTool to track permission denials
     const wrappedCanUseTool: CanUseToolFn = async (
       tool,
       input,
@@ -217,7 +215,6 @@ export class QueryEngine {
         forceDecision,
       )
 
-      // Track denials for SDK reporting
       if (result.behavior !== 'allow') {
         this.permissionDenials.push({
           tool_name: tool.name,
@@ -275,7 +272,6 @@ export class QueryEngine {
       ...(appendSystemPrompt ? [appendSystemPrompt] : []),
     ])
 
-    // Register function hook for structured output enforcement
     const hasStructuredOutputTool = tools.some(t =>
       toolMatchesName(t, SYNTHETIC_OUTPUT_TOOL_NAME),
     )
@@ -349,7 +345,6 @@ export class QueryEngine {
       setSDKStatus,
     }
 
-    // Handle orphaned permission (only once per engine lifetime)
     if (orphanedPermission && !this.hasHandledOrphanedPermission) {
       this.hasHandledOrphanedPermission = true
       for await (const message of handleOrphanedPermission(
@@ -386,7 +381,6 @@ export class QueryEngine {
       querySource: 'sdk',
     })
 
-    // Push new messages, including user input and any attachments
     this.mutableMessages.push(...messagesFromUserInput)
 
     // A manual /compact returns post-compact messages led by a compact
@@ -399,7 +393,6 @@ export class QueryEngine {
       pruneMessagesToLastCompactBoundary(this.mutableMessages)
     }
 
-    // Update params to reflect updates from processing /slash commands
     const messages = [...this.mutableMessages]
 
     // Persist the user's message(s) to transcript BEFORE entering the query
@@ -431,7 +424,6 @@ export class QueryEngine {
       }
     }
 
-    // Filter messages that should be acknowledged after transcript
     const replayableMessages = messagesFromUserInput.filter(
       msg =>
         (msg.type === 'user' &&
@@ -442,7 +434,6 @@ export class QueryEngine {
     )
     const messagesToAck = replayUserMessages ? replayableMessages : []
 
-    // Update the ToolPermissionContext based on user input processing (as necessary)
     setAppState(prev => ({
       ...prev,
       toolPermissionContext: {
@@ -527,7 +518,6 @@ export class QueryEngine {
       fastMode: initialAppState.fastMode,
     })
 
-    // Record when system message is yielded for headless latency tracking
     headlessProfilerCheckpoint('system_message_yielded')
 
     if (!shouldQuery) {
@@ -635,9 +625,7 @@ export class QueryEngine {
     let currentMessageUsage: NonNullableUsage = EMPTY_USAGE
     let turnCount = 1
     let hasAcknowledgedInitialMessages = false
-    // Track structured output from StructuredOutput tool calls
     let structuredOutputFromTool: unknown
-    // Track the last stop_reason from assistant messages
     let lastStopReason: string | null = null
     // Reference-based watermark so error_during_execution's errors[] is
     // turn-scoped. A length-based index breaks when the 100-entry ring buffer
@@ -660,7 +648,6 @@ export class QueryEngine {
       maxTurns,
       taskBudget,
     })) {
-      // Record assistant, user, and compact boundary messages
       if (
         message.type === 'assistant' ||
         message.type === 'user' ||
@@ -766,7 +753,6 @@ export class QueryEngine {
           // does not forward partial messages still has a phase to report.
           recordStreamActivity(message.event)
           if (message.event.type === 'message_start') {
-            // Reset current message usage for new message
             currentMessageUsage = EMPTY_USAGE
             currentMessageUsage = updateUsage(
               currentMessageUsage,
@@ -787,7 +773,6 @@ export class QueryEngine {
             }
           }
           if (message.event.type === 'message_stop') {
-            // Accumulate current message usage into total
             this.totalUsage = accumulateUsage(
               this.totalUsage,
               currentMessageUsage,
@@ -813,11 +798,9 @@ export class QueryEngine {
             void recordTranscript(messages)
           }
 
-          // Extract structured output from StructuredOutput tool calls
           if (message.attachment.type === 'structured_output') {
             structuredOutputFromTool = message.attachment.data
           }
-          // Handle max turns reached signal from query.ts
           else if (message.attachment.type === 'max_turns_reached') {
             if (persistSession) {
               if (
@@ -871,11 +854,9 @@ export class QueryEngine {
           }
           break
         case 'stream_request_start':
-          // Don't yield stream request start messages
           break
         case 'system': {
           this.mutableMessages.push(message)
-          // Yield compact boundary messages to SDK
           if (
             message.subtype === 'compact_boundary' &&
             message.compactMetadata
@@ -914,11 +895,9 @@ export class QueryEngine {
               uuid: message.uuid,
             }
           }
-          // Don't yield other system messages in headless mode
           break
         }
         case 'tool_use_summary':
-          // Yield tool use summary messages to SDK
           yield {
             type: 'tool_use_summary' as const,
             summary: message.summary,
@@ -929,7 +908,6 @@ export class QueryEngine {
           break
       }
 
-      // Check if USD budget has been exceeded
       if (maxBudgetUsd !== undefined && getTotalCost() >= maxBudgetUsd) {
         if (persistSession) {
           if (
@@ -962,7 +940,6 @@ export class QueryEngine {
         return
       }
 
-      // Check if structured output retry limit exceeded (only on user messages)
       if (message.type === 'user' && jsonSchema) {
         const currentCalls = countToolCalls(
           this.mutableMessages,
@@ -1009,7 +986,7 @@ export class QueryEngine {
       }
     }
 
-    // Stop hooks yield progress/attachment messages AFTER the assistant
+      // response (via yield* handleStopHooks in query.ts). Since stop hooks push
     // response (via yield* handleStopHooks in query.ts). Since #23537 pushes
     // those to `messages` inline, last(messages) can be a progress/attachment
     // instead of the assistant — which makes textResult extraction below
@@ -1061,7 +1038,7 @@ export class QueryEngine {
         uuid: randomUUID(),
         // Diagnostic prefix: these are what isResultSuccessful() checks — if
         // the result type isn't assistant-with-text/thinking or user-with-
-        // tool_result, and stop_reason isn't end_turn, that's why this fired.
+      // errors[] is turn-scoped via the watermark; it does not dump the
         // errors[] is turn-scoped via the watermark; previously it dumped the
         // entire process's logError buffer (ripgrep timeouts, ENOENT, etc).
         errors: (() => {
@@ -1078,7 +1055,6 @@ export class QueryEngine {
       return
     }
 
-    // Extract the text result based on message type
     let textResult = ''
     let isApiError = false
 

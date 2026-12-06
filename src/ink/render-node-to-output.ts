@@ -26,7 +26,7 @@ function isXtermJsHost(): boolean {
 
 // Per-frame scratch: set when any node's yoga position/size differs from
 // its cached value, or a child was removed. Read by ink.tsx to decide
-// whether the full-damage sledgehammer (PR #20120) is needed this frame.
+// whether the full-damage sledgehammer is needed this frame.
 // Applies on both alt-screen and main-screen. Steady-state frames
 // (spinner tick, clock tick, text append into a fixed-height box) don't
 // shift layout → narrow damage bounds → O(changed cells) diff instead of
@@ -80,7 +80,6 @@ export function beginRealFrame(): void {
   scrollDrainNode = null
 }
 
-/** The shift-flag snapshot beginReferenceRender hands to its end pair. */
 export type ShiftFlags = { shifted: boolean; flip: boolean }
 
 /**
@@ -200,11 +199,11 @@ const SCROLL_MIN_PER_FRAME = 4
 // instant (click → visible jump → done), not micro-stutter 1-row frames.
 // Higher pending drains at a small fixed step so fast-scroll animation
 // stays smooth (no big jumps). Pending >MAX snaps excess.
-const SCROLL_INSTANT_THRESHOLD = 5 // ≤ this: drain all at once
-const SCROLL_HIGH_PENDING = 12 // threshold for HIGH step
-const SCROLL_STEP_MED = 2 // pending (INSTANT, HIGH): catch-up
-const SCROLL_STEP_HIGH = 3 // pending ≥ HIGH: fast flick
-const SCROLL_MAX_PENDING = 30 // snap excess beyond this
+const SCROLL_INSTANT_THRESHOLD = 5
+const SCROLL_HIGH_PENDING = 12
+const SCROLL_STEP_MED = 2
+const SCROLL_STEP_HIGH = 3
+const SCROLL_MAX_PENDING = 30
 
 // xterm.js adaptive drain. Returns rows applied; mutates pendingScrollDelta.
 function drainAdaptive(
@@ -271,10 +270,6 @@ function wrapWithOsc8Link(text: string, url: string): string {
   return `${OSC}8;;${url}${BEL}${text}${OSC}8;;${BEL}`
 }
 
-/**
- * Build a mapping from each character position in the plain text to its segment index.
- * Returns an array where charToSegment[i] is the segment index for character i.
- */
 function buildCharToSegmentMap(segments: StyledSegment[]): number[] {
   const map: number[] = []
   for (let i = 0; i < segments.length; i++) {
@@ -317,7 +312,6 @@ function applyStylesToWrappedText(
       const originalHasWhitespace =
         charIndex < originalPlain.length && /\s/.test(originalPlain[charIndex]!)
 
-      // Only skip if original has whitespace but line doesn't
       if (originalHasWhitespace && !lineStartsWithWhitespace) {
         while (
           charIndex < originalPlain.length &&
@@ -336,7 +330,6 @@ function applyStylesToWrappedText(
       const currentSegmentIndex = charToSegment[charIndex] ?? runSegmentIndex
 
       if (currentSegmentIndex !== runSegmentIndex) {
-        // Flush the current run
         const runText = line.slice(runStart, i)
         const segment = segments[runSegmentIndex]
         if (segment) {
@@ -355,7 +348,6 @@ function applyStylesToWrappedText(
       charIndex++
     }
 
-    // Flush the final run
     const runText = line.slice(runStart)
     const segment = segments[runSegmentIndex]
     if (segment) {
@@ -388,12 +380,10 @@ function applyStylesToWrappedText(
       const nextLine = lines[lineIdx + 1]!
       const nextLineFirstChar = nextLine.length > 0 ? nextLine[0] : null
 
-      // Skip whitespace until we hit a char that matches the next line's first char
       while (
         charIndex < originalPlain.length &&
         /\s/.test(originalPlain[charIndex]!)
       ) {
-        // Stop if we found the character that starts the next line
         if (
           nextLineFirstChar !== null &&
           originalPlain[charIndex] === nextLineFirstChar
@@ -469,7 +459,6 @@ function applyPaddingToText(
   return text
 }
 
-// After nodes are laid out, render each to output object, which later gets rendered to terminal
 function renderNodeToOutput(
   node: DOMElement,
   output: Output,
@@ -496,7 +485,6 @@ function renderNodeToOutput(
 
   if (yogaNode) {
     if (yogaNode.getDisplay() === LayoutDisplay.None) {
-      // Clear old position if node was visible before becoming hidden
       if (node.dirty) {
         const cached = nodeCache.get(node)
         if (cached) {
@@ -543,8 +531,6 @@ function renderNodeToOutput(
       y = 0
     }
 
-    // Check if we can skip this subtree (clean node with unchanged layout).
-    // Blit cells from previous screen instead of re-rendering.
     const cached = nodeCache.get(node)
     // A node that paints nothing (childless box: no background, no
     // opacity fill, no border) must not blit-restore its rect. Its
@@ -691,7 +677,6 @@ function renderNodeToOutput(
           : undefined,
       )
 
-      // First, get plain text to check if wrapping is needed
       const plainText = segments.map(s => s.text).join('')
 
       if (plainText.length > 0) {
@@ -705,7 +690,6 @@ function renderNodeToOutput(
         const maxWidth = Math.min(getMaxWidth(yogaNode), output.width - x)
         const textWrap = node.style.textWrap ?? 'wrap'
 
-        // Check if wrapping is needed
         const needsWrapping = widestLine(plainText) > maxWidth
 
         let text: string
@@ -746,7 +730,6 @@ function renderNodeToOutput(
           // Hyperlinks are handled per-run in applyStylesToWrappedText via
           // wrapWithOsc8Link, similar to how styles are applied per-run.
         } else {
-          // No wrapping needed: apply styles directly
           text = segments
             .map(segment => {
               let styledText = applyTextStyles(segment.text, segment.styles)
@@ -865,10 +848,6 @@ function renderNodeToOutput(
         // pass that just produced scrollHeight. Deterministic alternative
         // to scrollTo(N) which bakes a number that's stale by the throttled
         // render; the element ref defers the read to now. One-shot snap.
-        // A prior eased-seek version (proportional drain over ~5 frames)
-        // moved scrollTop without firing React's notify → parent's quantized
-        // store snapshot never updated → StickyTracker got stale range props
-        // → firstVisible wrong. Also: SCROLL_MIN_PER_FRAME=4 with snap-at-1
         // ping-ponged forever at delta=2. Smooth needs drain-end notify
         // plumbing; shipping instant first. stickyScroll overrides.
         // Reference renders (render-check.ts) paint the CURRENT scroll
@@ -1195,8 +1174,8 @@ function renderNodeToOutput(
               // A clean child's yogaTop is unchanged iff this is zero (no
               // sibling above it grew/shrank/mounted). When zero, the skip
               // check cached.y−delta === screenY reduces to delta === delta
-              // (tautology) → skip without yoga reads. Restores O(dirty)
-              // that #24536 traded away: for bottom-append the dirty child
+              // (tautology) → skip without yoga reads. Restores O(dirty) skip
+              // for bottom-append the dirty child
               // is last (all clean children skip); for virtual-scroll range
               // shift the topSpacer shrink + new-item heights self-balance
               // to zero before reaching the clean block. Middle-growth
@@ -1227,13 +1206,11 @@ function renderNodeToOutput(
                   const prev = nodeCache.get(childElem)
                   cumHeightShift += childH - (prev ? prev.height : 0)
                 }
-                // Skip culled children (outside viewport)
                 if (
                   childBottom <= scrollTop ||
                   childTop >= scrollTop + innerHeight
                 )
                   continue
-                // Skip children entirely within edge rows (already rendered)
                 if (childTop >= edgeTopLocal && childBottom <= edgeBottomLocal)
                   continue
                 const screenY = Math.floor(contentY + childTop)
@@ -1417,7 +1394,6 @@ function renderNodeToOutput(
                 bottom + 1,
                 Math.floor(r.y + r.height) - delta,
               )
-              // Skip if entirely within edge rows (already rendered).
               if (shiftedTop >= edgeTop && shiftedBottom <= edgeBottom + 1)
                 continue
               if (shiftedTop >= shiftedBottom) continue
@@ -1576,7 +1552,6 @@ function renderNodeToOutput(
       )
     }
 
-    // Cache layout bounds for dirty tracking
     const rect = { x, y, width, height, top: yogaTop }
     nodeCache.set(node, rect)
     if (!referenceRender && node.style.position === 'absolute') {
@@ -1848,7 +1823,6 @@ function dropSubtreeCache(node: DOMElement): void {
   }
 }
 
-// Exported for testing
 export { buildCharToSegmentMap, applyStylesToWrappedText }
 
 export default renderNodeToOutput

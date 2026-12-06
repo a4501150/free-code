@@ -74,13 +74,9 @@ export type PluginInstallationStatusProp = {
 }
 
 export type PluginSettingsDialogProps = PluginSettingsProps & {
-  /** MCP clients from the host store — forwarded to the Installed tab. */
   mcpClients: MCPServerConnection[]
-  /** MCP tools from the host store — forwarded to the Installed tab. */
   mcpTools: Tool[]
-  /** Plugin loader errors from the host store (Errors tab + badge count). */
   pluginErrors: PluginError[]
-  /** Background install status from the host store (Errors tab + badge count). */
   installationStatus: PluginInstallationStatusProp
   /**
    * Host-side write-back: marks plugin state on disk as stale (needsRefresh) so
@@ -143,9 +139,6 @@ type ErrorRow = {
   scope?: string
 }
 
-/**
- * Determine which settings sources define an extraKnownMarketplace entry.
- */
 function getExtraMarketplaceSourceInfo(name: string): {
   editableSources: Array<{ source: EditableSettingSource; scope: string }>
 } {
@@ -216,10 +209,6 @@ function isTransientError(error: PluginError): boolean {
   return TRANSIENT_ERROR_TYPES.has(error.type)
 }
 
-/**
- * Extract the plugin name from a PluginError, checking explicit fields first,
- * then falling back to the source field (format: "pluginName@marketplace").
- */
 function getPluginNameFromError(error: PluginError): string | undefined {
   if ('pluginId' in error && error.pluginId) return error.pluginId
   if ('plugin' in error && error.plugin) return error.plugin
@@ -239,7 +228,6 @@ function buildErrorRows(
 ): ErrorRow[] {
   const rows: ErrorRow[] = []
 
-  // --- Transient errors at the top (restart to retry) ---
   for (const error of transientErrors) {
     const pluginName =
       'pluginId' in error
@@ -255,8 +243,6 @@ function buildErrorRows(
     })
   }
 
-  // --- Marketplace errors ---
-  // Track shown marketplace names to avoid duplicates across sources
   const shownMarketplaceNames = new Set<string>()
 
   for (const m of failedMarketplaces) {
@@ -300,7 +286,6 @@ function buildErrorRows(
     })
   }
 
-  // --- Plugin errors ---
   const shownPluginNames = new Set<string>()
   for (const error of pluginLoadingErrors) {
     const pluginName = getPluginNameFromError(error)
@@ -308,7 +293,6 @@ function buildErrorRows(
     if (pluginName) shownPluginNames.add(pluginName)
 
     const marketplace = 'marketplace' in error ? error.marketplace : undefined
-    // Try pluginId@marketplace format first, then just pluginName
     const scope = pluginName
       ? (pluginScopes.get(error.source) ?? pluginScopes.get(pluginName))
       : undefined
@@ -325,7 +309,6 @@ function buildErrorRows(
     })
   }
 
-  // --- Other errors (non-marketplace, non-plugin-specific) ---
   for (const error of otherErrors) {
     rows.push({
       label: error.source,
@@ -338,10 +321,6 @@ function buildErrorRows(
   return rows
 }
 
-/**
- * Remove a marketplace from extraKnownMarketplaces in the given settings sources,
- * and also remove any associated enabled plugins.
- */
 function removeExtraMarketplace(
   name: string,
   sources: Array<{ source: EditableSettingSource }>,
@@ -352,7 +331,6 @@ function removeExtraMarketplace(
 
     const updates: Record<string, unknown> = {}
 
-    // Remove from extraKnownMarketplaces
     if (settings.extraKnownMarketplaces?.[name]) {
       updates.extraKnownMarketplaces = {
         ...settings.extraKnownMarketplaces,
@@ -403,7 +381,6 @@ function ErrorsTabContent({
     Array<{ name: string; error: string }>
   >([])
 
-  // Detect marketplaces that are installed but fail to load their data
   useEffect(() => {
     void (async () => {
       try {
@@ -422,10 +399,8 @@ function ErrorsTabContent({
   )
   const failedMarketplaceNames = new Set(failedMarketplaces.map(m => m.name))
 
-  // Transient errors (git/network) — show at top with "restart to retry"
   const transientErrors = errors.filter(isTransientError)
 
-  // Marketplace-related loading errors not already covered by install failures
   const extraMarketplaceErrors = errors.filter(
     e =>
       (e.type === 'marketplace-not-found' ||
@@ -433,7 +408,6 @@ function ErrorsTabContent({
       !failedMarketplaceNames.has(e.marketplace),
   )
 
-  // Plugin-specific loading errors
   const pluginLoadingErrors = errors.filter(e => {
     if (isTransientError(e)) return false
     if (
@@ -445,7 +419,6 @@ function ErrorsTabContent({
     return getPluginNameFromError(e) !== undefined
   })
 
-  // Remaining errors with no plugin association
   const otherErrors = errors.filter(e => {
     if (isTransientError(e)) return false
     if (
@@ -468,7 +441,6 @@ function ErrorsTabContent({
     pluginScopes,
   )
 
-  // Handle escape to exit the plugin menu
   useKeybinding(
     'confirm:no',
     () => {
@@ -536,7 +508,6 @@ function ErrorsTabContent({
     { context: 'Select', isActive: rows.length > 0 },
   )
 
-  // Clamp selectedIndex when rows shrink (e.g. after removal)
   const clampedIndex = Math.min(selectedIndex, Math.max(0, rows.length - 1))
   if (clampedIndex !== selectedIndex) {
     setSelectedIndex(clampedIndex)
@@ -692,7 +663,6 @@ function getInitialViewState(parsedCommand: ParsedCommand): ViewState {
       return { type: 'marketplace-menu' }
     case 'menu':
     default:
-      // Default to discover view showing all plugins
       return { type: 'discover-plugins' }
   }
 }
@@ -751,7 +721,6 @@ export function PluginSettings({
     parsedCommand.action === 'add' &&
     parsedCommand.target !== undefined
 
-  // Handle tab switching (called by Tabs component)
   const handleTabChange = useCallback((tabId: string) => {
     const tab = tabId as TabId
     setActiveTab(tab)
@@ -811,14 +780,12 @@ export function PluginSettings({
     }
   }, [result, onComplete])
 
-  // Handle help view completion
   useEffect(() => {
     if (viewState.type === 'help') {
       onComplete()
     }
   }, [viewState.type, onComplete])
 
-  // Render different views based on state
   if (viewState.type === 'help') {
     return (
       <Box flexDirection="column">
@@ -882,7 +849,6 @@ export function PluginSettings({
   }
 
   if (viewState.type === 'marketplace-menu') {
-    // Show a simple menu for marketplace operations
     setViewState({ type: 'menu' })
     return null
   }
@@ -908,7 +874,6 @@ export function PluginSettings({
       />
     )
   }
-  // Render tabbed interface using the design system Tabs component
   return (
     <Pane color="suggestion">
       <Tabs

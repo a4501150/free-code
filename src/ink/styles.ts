@@ -69,14 +69,8 @@ export type Styles = {
   readonly left?: number | `${number}%`
   readonly right?: number | `${number}%`
 
-  /**
-   * Size of the gap between an element's columns.
-   */
   readonly columnGap?: number
 
-  /**
-   * Size of the gap between element's rows.
-   */
   readonly rowGap?: number
 
   /**
@@ -99,24 +93,12 @@ export type Styles = {
    */
   readonly marginY?: number
 
-  /**
-   * Top margin.
-   */
   readonly marginTop?: number
 
-  /**
-   * Bottom margin.
-   */
   readonly marginBottom?: number
 
-  /**
-   * Left margin.
-   */
   readonly marginLeft?: number
 
-  /**
-   * Right margin.
-   */
   readonly marginRight?: number
 
   /**
@@ -134,24 +116,12 @@ export type Styles = {
    */
   readonly paddingY?: number
 
-  /**
-   * Top padding.
-   */
   readonly paddingTop?: number
 
-  /**
-   * Bottom padding.
-   */
   readonly paddingBottom?: number
 
-  /**
-   * Left padding.
-   */
   readonly paddingLeft?: number
 
-  /**
-   * Right padding.
-   */
   readonly paddingRight?: number
 
   /**
@@ -220,24 +190,12 @@ export type Styles = {
    */
   readonly height?: number | string
 
-  /**
-   * Sets a minimum width of the element.
-   */
   readonly minWidth?: number | string
 
-  /**
-   * Sets a minimum height of the element.
-   */
   readonly minHeight?: number | string
 
-  /**
-   * Sets a maximum width of the element.
-   */
   readonly maxWidth?: number | string
 
-  /**
-   * Sets a maximum height of the element.
-   */
   readonly maxHeight?: number | string
 
   /**

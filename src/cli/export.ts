@@ -48,10 +48,8 @@ export async function exportHandler(
       process.exit(1)
     }
   } else {
-    // Treat as a filesystem path to a .json/.jsonl log file
     const resolved = resolve(source)
     try {
-      // Just verify file exists; loadConversationForResume handles reading.
       await readFile(resolved)
     } catch (e) {
       if (isENOENT(e)) {

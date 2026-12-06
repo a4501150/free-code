@@ -11,7 +11,6 @@ import { SelectOption } from './select-option.js'
 import { useSelectInput } from './use-select-input.js'
 import { useSelectState } from './use-select-state.js'
 
-// Extract text content from ReactNode for width calculation
 function getTextContent(node: ReactNode): string {
   if (typeof node === 'string') return node
   if (typeof node === 'number') return String(node)
@@ -70,11 +69,6 @@ export type OptionWithDescription<T = string> =
     })
 
 export type SelectProps<T> = {
-  /**
-   * When disabled, user input is ignored.
-   *
-   * @default false
-   */
   readonly isDisabled?: boolean
 
   /**
@@ -84,11 +78,6 @@ export type SelectProps<T> = {
    */
   readonly disableSelection?: boolean
 
-  /**
-   * When true, hides the numeric indexes next to each option.
-   *
-   * @default false
-   */
   readonly hideIndexes?: boolean
 
   /**
@@ -98,29 +87,14 @@ export type SelectProps<T> = {
    */
   readonly visibleOptionCount?: number
 
-  /**
-   * Highlight text in option labels.
-   */
   readonly highlightText?: string
 
-  /**
-   * Options.
-   */
   readonly options: OptionWithDescription<T>[]
 
-  /**
-   * Default value.
-   */
   readonly defaultValue?: T
 
-  /**
-   * Callback when cancel is pressed.
-   */
   readonly onCancel?: () => void
 
-  /**
-   * Callback when selected option changes.
-   */
   readonly onChange?: (value: T) => void
 
   /**
@@ -185,9 +159,6 @@ export type SelectProps<T> = {
     setValue: (value: string) => void,
   ) => void
 
-  /**
-   * Optional callback when an image is pasted into an input option.
-   */
   readonly onImagePaste?: (
     base64Image: string,
     mediaType?: string,
@@ -196,14 +167,8 @@ export type SelectProps<T> = {
     sourcePath?: string,
   ) => void
 
-  /**
-   * Pasted content to display inline in input options.
-   */
   readonly pastedContents?: Record<number, PastedContent>
 
-  /**
-   * Callback to remove a pasted image by its ID.
-   */
   readonly onRemoveImage?: (id: number) => void
 }
 
@@ -230,11 +195,9 @@ export function Select<T>({
   pastedContents,
   onRemoveImage,
 }: SelectProps<T>): React.ReactNode {
-  // Image selection mode state
   const [imagesSelected, setImagesSelected] = useState(false)
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
 
-  // State for input type options
   const [inputValues, setInputValues] = useState<Map<T, string>>(() => {
     const initialMap = new Map<T, string>()
     options.forEach(option => {
@@ -267,7 +230,6 @@ export function Select<T>({
           })
         }
 
-        // Always track the latest initialValue
         lastInitialValues.current.set(option.value, newInitial)
       }
     }
@@ -332,7 +294,6 @@ export function Select<T>({
           const isFocused = !isDisabled && state.focusedValue === option.value
           const isSelected = state.value === option.value
 
-          // Handle input type options
           if (option.type === 'input') {
             const inputValue = inputValues.has(option.value)
               ? inputValues.get(option.value)!
@@ -387,10 +348,8 @@ export function Select<T>({
             )
           }
 
-          // Handle text type options
           let label: ReactNode = option.label
 
-          // Only apply highlight when label is a string
           if (
             typeof option.label === 'string' &&
             highlightText &&
@@ -471,7 +430,6 @@ export function Select<T>({
           const isFocused = !isDisabled && state.focusedValue === option.value
           const isSelected = state.value === option.value
 
-          // Handle input type options
           if (option.type === 'input') {
             const inputValue = inputValues.has(option.value)
               ? inputValues.get(option.value)!
@@ -526,10 +484,8 @@ export function Select<T>({
             )
           }
 
-          // Handle text type options
           let label: ReactNode = option.label
 
-          // Only apply highlight when label is a string
           if (
             typeof option.label === 'string' &&
             highlightText &&
@@ -610,16 +566,13 @@ export function Select<T>({
 
   const maxIndexWidth = hideIndexes ? 0 : state.options.length.toString().length
 
-  // Check if any visible options have descriptions (for two-column layout)
   // Also check that there are NO input options, since they're not supported in two-column layout
-  // Skip two-column layout when inlineDescriptions is enabled
   const hasInputOptions = state.visibleOptions.some(opt => opt.type === 'input')
   const hasDescriptions =
     !inlineDescriptions &&
     !hasInputOptions &&
     state.visibleOptions.some(opt => opt.description)
 
-  // Pre-compute option data for two-column layout
   const optionData = state.visibleOptions.map((option, index) => {
     const isFirstVisibleOption = option.index === state.visibleFromIndex
     const isLastVisibleOption = option.index === state.visibleToIndex - 1
@@ -659,7 +612,6 @@ export function Select<T>({
     }
   })
 
-  // Calculate max label width for alignment when descriptions exist
   if (hasDescriptions) {
     const maxLabelWidth = Math.max(
       ...optionData.map(data => {
@@ -691,7 +643,6 @@ export function Select<T>({
               key={String(data.option.value)}
               isFocused={data.isFocused}
             >
-              {/* Label part - no gap, handle spacing explicitly */}
               <Box flexDirection="row" flexShrink={0}>
                 {data.isFocused ? (
                   <Text color="suggestion">{figures.pointer}</Text>

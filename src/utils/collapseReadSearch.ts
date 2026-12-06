@@ -86,17 +86,14 @@ function isMemorySearch(toolInput: unknown): boolean {
   if (!input) {
     return false
   }
-  // Check if the search path targets a memory file or directory (Grep/Glob tools)
   if (input.path) {
     if (isAutoManagedMemoryFile(input.path) || isMemoryDirectory(input.path)) {
       return true
     }
   }
-  // Check glob patterns that indicate memory file access
   if (input.glob && isAutoManagedMemoryPattern(input.glob)) {
     return true
   }
-  // For shell commands (bash grep/rg, PowerShell Select-String, etc.),
   // check if the command targets memory paths
   if (input.command && isShellCommandTargetingMemory(input.command)) {
     return true
@@ -166,7 +163,6 @@ export function getSearchOrReadInfo(
   toolInput: unknown,
   tools: Tools,
 ): SearchOrReadResult {
-  // Memory file writes/edits are collapsible
   if (isMemoryWriteOrEdit(toolName, toolInput)) {
     return {
       isCollapsible: true,
@@ -431,7 +427,6 @@ function isCollapsibleToolResult(
       (c): c is { type: 'tool_result'; tool_use_id: string } =>
         c.type === 'tool_result',
     )
-    // Only return true if there are tool results AND all of them are for collapsible tools
     return (
       toolResults.length > 0 &&
       toolResults.every(r => collapsibleToolUseIds.has(r.tool_use_id))
@@ -895,11 +890,9 @@ export function collapseReadSearchGroups(
 
   for (const msg of messages) {
     if (isCollapsibleToolUse(msg, tools)) {
-      // This is a collapsible tool use - type predicate narrows to CollapsibleMessage
       const toolInfo = getCollapsibleToolInfo(msg, tools)!
 
       if (toolInfo.isMemoryWrite) {
-        // Memory file write/edit — check if it's team memory
         const count = countToolUses(msg)
         if (teamMemOps.isTeamMemoryWriteOrEdit(toolInfo.name, toolInfo.input)) {
           currentGroup.teamMemoryWriteCount += count
@@ -962,10 +955,8 @@ export function collapseReadSearchGroups(
           currentGroup.latestDisplayHint = commandAsHint(input.command)
         }
       } else if (toolInfo.isSearch) {
-        // Use the isSearch flag from the tool to properly categorize bash search commands
         const count = countToolUses(msg)
         currentGroup.searchCount += count
-        // Check if the search targets memory files (via path or glob pattern)
         if (teamMemOps.isTeamMemorySearch(toolInfo.input)) {
           currentGroup.teamMemorySearchCount += count
           const hint = searchArgsAsHint(toolInfo.input)
@@ -1008,7 +999,6 @@ export function collapseReadSearchGroups(
           } else if (isAutoManagedMemoryFile(filePath)) {
             currentGroup.memoryReadFilePaths.add(filePath)
           } else {
-            // Non-memory file read — update display hint
             currentGroup.latestDisplayHint = getDisplayPath(filePath)
           }
         }
@@ -1023,7 +1013,6 @@ export function collapseReadSearchGroups(
         //   as its input completes; the count only ever grows.
         if (filePaths.length === 0 && toolInfo.name === BASH_TOOL_NAME) {
           currentGroup.readOperationCount += countToolUses(msg)
-          // Use the Bash command as the display hint (truncated for readability)
           const input = toolInfo.input as { command?: string } | undefined
           if (input?.command) {
             currentGroup.latestDisplayHint = commandAsHint(input.command)
@@ -1031,7 +1020,6 @@ export function collapseReadSearchGroups(
         }
       }
 
-      // Track tool use IDs for matching results
       for (const id of getToolUseIdsFromMessage(msg)) {
         currentGroup.toolUseIds.add(id)
       }
@@ -1039,12 +1027,10 @@ export function collapseReadSearchGroups(
       currentGroup.messages.push(msg)
     } else if (isCollapsibleToolResult(msg, currentGroup.toolUseIds)) {
       currentGroup.messages.push(msg)
-      // Scan bash results for commit SHAs / PR URLs to surface in the summary
       if (currentGroup.bashCommands?.size) {
         scanBashResultForGitOps(msg, currentGroup)
       }
     } else if (currentGroup.messages.length > 0 && isPreToolHookSummary(msg)) {
-      // Absorb PreToolUse hook summaries into the group instead of deferring
       currentGroup.hookCount += msg.hookCount
       currentGroup.hookTotalMs +=
         msg.totalDurationMs ??
@@ -1080,15 +1066,12 @@ export function collapseReadSearchGroups(
         result.push(msg)
       }
     } else if (isTextBreaker(msg)) {
-      // Assistant text breaks the group
       flushGroup()
       result.push(msg)
     } else if (isNonCollapsibleToolUse(msg, tools)) {
-      // Non-collapsible tool use breaks the group
       flushGroup()
       result.push(msg)
     } else {
-      // User messages with non-collapsible tool results break the group
       flushGroup()
       result.push(msg)
     }
@@ -1124,7 +1107,6 @@ export function getSearchReadSummaryText(
 ): string {
   const parts: string[] = []
 
-  // Memory operations first
   if (memoryCounts) {
     const { memorySearchCount, memoryReadCount, memoryWriteCount } =
       memoryCounts
@@ -1169,7 +1151,6 @@ export function getSearchReadSummaryText(
         `${verb} ${memoryWriteCount} ${memoryWriteCount === 1 ? 'memory' : 'memories'}`,
       )
     }
-    // Team memory operations
     teamMemOps.appendTeamMemorySummaryParts(memoryCounts, isActive, parts)
   }
 

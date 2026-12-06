@@ -27,9 +27,7 @@ function validateFlagsAgainstAllowlist(
   allowedFlags: string[],
 ): boolean {
   for (const flag of flags) {
-    // Handle combined flags like -nE or -Er
     if (flag.startsWith('-') && !flag.startsWith('--') && flag.length > 2) {
-      // Check each character in combined flag
       for (let i = 1; i < flag.length; i++) {
         const singleFlag = '-' + flag[i]
         if (!allowedFlags.includes(singleFlag)) {
@@ -37,7 +35,6 @@ function validateFlagsAgainstAllowlist(
         }
       }
     } else {
-      // Single flag or long flag
       if (!allowedFlags.includes(flag)) {
         return false
       }
@@ -83,19 +80,16 @@ export function isLinePrintingCommand(
       hasNFlag = true
       break
     }
-    // Check in combined flags
     if (flag.startsWith('-') && !flag.startsWith('--') && flag.includes('n')) {
       hasNFlag = true
       break
     }
   }
 
-  // Must have -n flag for Pattern 1
   if (!hasNFlag) {
     return false
   }
 
-  // Must have at least one expression
   if (expressions.length === 0) {
     return false
   }
@@ -145,18 +139,14 @@ function isSubstitutionCommand(
 ): boolean {
   const allowFileWrites = options?.allowFileWrites ?? false
 
-  // When not allowing file writes, must NOT have file arguments
   if (!allowFileWrites && hasFileArguments) {
     return false
   }
 
   const flags = args.filter(a => a.startsWith('-') && a !== '--')
 
-  // Validate flags based on mode
-  // Base allowed flags for both modes
   const allowedFlags = ['-E', '--regexp-extended', '-r', '--posix']
 
-  // When allowing file writes, also permit -i and --in-place
   if (allowFileWrites) {
     allowedFlags.push('-i', '--in-place')
   }
@@ -165,20 +155,17 @@ function isSubstitutionCommand(
     return false
   }
 
-  // Must have exactly one expression
   if (expressions.length !== 1) {
     return false
   }
 
   const expr = expressions[0]!.trim()
 
-  // STRICT ALLOWLIST: Must be exactly a substitution command starting with 's'
   // This rejects standalone commands like 'e', 'w file', etc.
   if (!expr.startsWith('s')) {
     return false
   }
 
-  // Parse substitution: s/pattern/replacement/flags
   // Only allow / as delimiter (strict)
   const substitutionMatch = expr.match(/^s\/(.*?)$/)
   if (!substitutionMatch) {
@@ -187,13 +174,11 @@ function isSubstitutionCommand(
 
   const rest = substitutionMatch[1]!
 
-  // Find the positions of / delimiters
   let delimiterCount = 0
   let lastDelimiterPos = -1
   let i = 0
   while (i < rest.length) {
     if (rest[i] === '\\') {
-      // Skip escaped character
       i += 2
       continue
     }
@@ -204,15 +189,12 @@ function isSubstitutionCommand(
     i++
   }
 
-  // Must have found exactly 2 delimiters (pattern and replacement)
   if (delimiterCount !== 2) {
     return false
   }
 
-  // Extract flags (everything after the last delimiter)
   const exprFlags = rest.slice(lastDelimiterPos + 1)
 
-  // Validate flags: only allow g, p, i, I, m, M, and optionally ONE digit 1-9
   const allowedFlagChars = /^[gpimIM]*[1-9]?[gpimIM]*$/
   if (!allowedFlagChars.test(exprFlags)) {
     return false
@@ -246,19 +228,15 @@ export function sedArgsAreAllowedByAllowlist(
 ): boolean {
   const allowFileWrites = options?.allowFileWrites ?? false
 
-  // Extract sed expressions (content inside quotes where actual sed commands live)
   let expressions: string[]
   try {
     expressions = extractSedExpressions(args)
   } catch (_error) {
-    // Dangerous flag combination, treat as not allowed
     return false
   }
 
-  // Check if sed command has file arguments
   const hasFileArguments = hasFileArgs(args)
 
-  // Check if command matches allowlist patterns
   let isPattern1 = false
   let isPattern2 = false
 
@@ -269,7 +247,6 @@ export function sedArgsAreAllowedByAllowlist(
       allowFileWrites: true,
     })
   } else {
-    // Standard read-only mode: check both patterns
     isPattern1 = isLinePrintingCommand(args, expressions)
     isPattern2 = isSubstitutionCommand(args, expressions, hasFileArguments)
   }
@@ -307,14 +284,12 @@ export function hasFileArgs(args: string[]): boolean {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!
 
-    // Handle -e flag followed by expression
     if ((arg === '-e' || arg === '--expression') && i + 1 < args.length) {
       hasEFlag = true
-      i++ // Skip the next argument since it's the expression
+      i++
       continue
     }
 
-    // Handle --expression=value format
     if (arg.startsWith('--expression=')) {
       hasEFlag = true
       continue
@@ -326,7 +301,6 @@ export function hasFileArgs(args: string[]): boolean {
       continue
     }
 
-    // Skip other flags
     if (arg.startsWith('-')) continue
 
     argCount++
@@ -367,15 +341,13 @@ export function extractSedExpressions(args: string[]): string[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!
 
-    // Handle -e flag followed by expression
     if ((arg === '-e' || arg === '--expression') && i + 1 < args.length) {
       foundEFlag = true
       expressions.push(args[i + 1]!)
-      i++ // Skip the next argument since we consumed it
+      i++
       continue
     }
 
-    // Handle --expression=value format
     if (arg.startsWith('--expression=')) {
       foundEFlag = true
       expressions.push(arg.slice('--expression='.length))
@@ -389,7 +361,6 @@ export function extractSedExpressions(args: string[]): string[] {
       continue
     }
 
-    // Skip other flags
     if (arg.startsWith('-')) continue
 
     // If we haven't found any -e flags, the first non-flag argument is the sed expression
@@ -422,7 +393,6 @@ function containsDangerousOperations(expression: string): boolean {
   // Reject non-ASCII characters (Unicode homoglyphs, combining chars, etc.)
   // Examples: ｗ (fullwidth), ᴡ (small capital), w̃ (combining tilde)
   // Check for characters outside ASCII range (0x01-0x7F, excluding null byte)
-  // eslint-disable-next-line no-control-regex
   if (/[^\x01-\x7F]/.test(cmd)) {
     return true
   }
@@ -506,7 +476,7 @@ function containsDangerousOperations(expression: string): boolean {
 
   // Check for dangerous write commands
   // Patterns: [address]w filename, [address]W filename, /pattern/w filename, /pattern/W filename
-  // Simplified to avoid exponential backtracking (CodeQL issue)
+  // Simplified to avoid exponential backtracking
   // Check for w/W in contexts where it would be a command (with optional whitespace)
   if (
     /^[wW]\s*\S+/.test(cmd) || // At start: w file
@@ -522,7 +492,7 @@ function containsDangerousOperations(expression: string): boolean {
 
   // Check for dangerous execute commands
   // Patterns: [address]e [command], /pattern/e [command], or commands starting with e
-  // Simplified to avoid exponential backtracking (CodeQL issue)
+  // Simplified to avoid exponential backtracking
   // Check for e in contexts where it would be a command (with optional whitespace)
   if (
     /^e/.test(cmd) || // At start: e cmd
@@ -543,12 +513,10 @@ function containsDangerousOperations(expression: string): boolean {
   if (substitutionMatch) {
     const flags = substitutionMatch[2] || ''
 
-    // Check for write flag: s/old/new/w filename or s/old/new/gw filename
     if (flags.includes('w') || flags.includes('W')) {
       return true
     }
 
-    // Check for execute flag: s/old/new/e or s/old/new/ge
     if (flags.includes('e') || flags.includes('E')) {
       return true
     }
@@ -611,7 +579,6 @@ export function checkSedConstraints(
     }
   }
 
-  // No dangerous sed commands found (or no sed commands at all)
   return {
     behavior: 'passthrough',
     message: 'No dangerous sed operations detected',

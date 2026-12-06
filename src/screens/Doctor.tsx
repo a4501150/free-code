@@ -152,7 +152,6 @@ export function Doctor({ onDone }: Props): React.ReactNode {
     onDone('Claude Code diagnostics dismissed', { display: 'system' })
   }, [onDone])
 
-  // Handle dismiss via keybindings (Enter, Escape, or Ctrl+C)
   useKeybindings(
     {
       'confirm:yes': handleDismiss,
@@ -161,7 +160,6 @@ export function Doctor({ onDone }: Props): React.ReactNode {
     { context: 'Confirmation' },
   )
 
-  // Loading state
   if (!diagnostic) {
     return (
       <Pane>
@@ -170,7 +168,6 @@ export function Doctor({ onDone }: Props): React.ReactNode {
     )
   }
 
-  // Format the diagnostic output according to spec
   return (
     <Pane>
       <Box flexDirection="column">

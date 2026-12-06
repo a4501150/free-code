@@ -27,7 +27,7 @@ export function HelpV2({ onClose, commands }: Props): React.ReactNode {
   const { rows, columns } = useTerminalSize()
   const maxHeight = Math.floor(rows / 2)
   // Inside the modal slot, FullscreenLayout already caps height and Pane/Tabs
-  // use flexShrink=0 (see #23592) — our own height= constraint would clip the
+  // use flexShrink=0 — our own height= constraint would clip the
   // footer since Tabs won't shrink to fit. Let the modal slot handle sizing.
   const insideModal = useIsInsideModal()
 

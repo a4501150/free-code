@@ -110,7 +110,6 @@ export function AppStateProvider({
 }
 
 function useAppStore(): AppStateStore {
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const store = useContext(AppStoreContext)
   if (!store) {
     throw new ReferenceError(

@@ -2,7 +2,6 @@
 // profileCheckpoint marks entry before heavy module evaluation begins
 import { profileCheckpoint, profileReport } from './utils/startupProfiler.js'
 
-// eslint-disable-next-line custom-rules/no-top-level-side-effects
 profileCheckpoint('main_tsx_entry')
 
 import {
@@ -206,7 +205,6 @@ import {
 import { logSkillsLoaded } from './utils/telemetry/skillLoadedEvent.js'
 import { generateTempFilePath } from './utils/tempfile.js'
 import { validateUuid } from './utils/uuid.js'
-// Plugin startup checks are now handled non-blockingly in REPL.tsx
 
 import { registerMcpAddCommand } from 'src/commands/mcp/addCommand.js'
 import { registerMcpXaaIdpCommand } from 'src/commands/mcp/xaaIdpCommand.js'
@@ -360,14 +358,11 @@ import {
 import { completionHandler } from './cli/completion.js'
 import { startBackgroundHousekeeping } from './utils/backgroundHousekeeping.js'
 
-// eslint-disable-next-line custom-rules/no-top-level-side-effects
 profileCheckpoint('main_tsx_imports_loaded')
 
-// Check if running in debug/inspection mode
 function isBeingDebugged() {
   const isBun = isRunningWithBun()
 
-  // Check for inspect flags in process arguments (including all variants)
   const hasInspectArg = process.execArgv.some(arg => {
     if (isBun) {
       // Note: Bun has an issue with single-file executables where application arguments
@@ -376,20 +371,16 @@ function isBeingDebugged() {
       // We're fine to skip that check, because Bun doesn't support Node.js legacy --debug or --debug-brk flags
       return /--inspect(-brk)?/.test(arg)
     } else {
-      // In Node.js, check for both --inspect and legacy --debug flags
       return /--inspect(-brk)?|--debug(-brk)?/.test(arg)
     }
   })
 
-  // Check if NODE_OPTIONS contains inspect flags
   const hasInspectEnv =
     process.env.NODE_OPTIONS &&
     /--inspect(-brk)?|--debug(-brk)?/.test(process.env.NODE_OPTIONS)
 
-  // Check if inspector is available and active (indicates debugging)
   try {
     // Dynamic import would be better but is async - use global object instead
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const inspector = (global as any).require('inspector')
     const hasInspectorUrl = !!inspector.url()
     return hasInspectorUrl || hasInspectArg || hasInspectEnv
@@ -461,7 +452,6 @@ function prefetchSystemContextIfSafe(): void {
     return
   }
 
-  // In interactive mode, only prefetch if trust has already been established
   const hasTrust = checkHasTrustDialogAccepted()
   if (hasTrust) {
     logForDiagnosticsNoPII('info', 'prefetch_system_context_has_trust')
@@ -469,7 +459,6 @@ function prefetchSystemContextIfSafe(): void {
   } else {
     logForDiagnosticsNoPII('info', 'prefetch_system_context_skipped_no_trust')
   }
-  // Otherwise, don't prefetch - wait for trust to be established first
 }
 
 /**
@@ -529,7 +518,6 @@ function loadSettingsFromFlag(settingsFile: string): void {
     let settingsPath: string
 
     if (looksLikeJson) {
-      // It's a JSON string - validate and create temp file
       const parsedJson = safeParseJSON(trimmedSettings)
       if (!parsedJson) {
         process.stderr.write(
@@ -551,7 +539,6 @@ function loadSettingsFromFlag(settingsFile: string): void {
       })
       writeFileSync_DEPRECATED(settingsPath, trimmedSettings, 'utf8')
     } else {
-      // It's a file path - resolve and validate by attempting to read
       const { resolvedPath: resolvedSettingsPath } = safeResolvePath(
         getFsImplementation(),
         settingsFile,
@@ -607,13 +594,11 @@ function loadSettingSourcesFromFlag(settingSourcesArg: string): void {
  */
 function eagerLoadSettings(): void {
   profileCheckpoint('eagerLoadSettings_start')
-  // Parse --settings flag early to ensure settings are loaded before init()
   const settingsFile = eagerParseCliFlag('--settings')
   if (settingsFile) {
     loadSettingsFromFlag(settingsFile)
   }
 
-  // Parse --setting-sources flag early to control which sources are loaded
   const settingSourcesArg = eagerParseCliFlag('--setting-sources')
   if (settingSourcesArg !== undefined) {
     loadSettingSourcesFromFlag(settingSourcesArg)
@@ -622,7 +607,6 @@ function eagerLoadSettings(): void {
 }
 
 function initializeEntrypoint(isNonInteractive: boolean): void {
-  // Skip if already set (e.g., by SDK or other entrypoints)
   if (process.env.CLAUDE_CODE_ENTRYPOINT) {
     return
   }
@@ -644,7 +628,6 @@ function initializeEntrypoint(isNonInteractive: boolean): void {
   // Note: 'local-agent' entrypoint is set by the local agent mode launcher
   // via CLAUDE_CODE_ENTRYPOINT env var (handled by early return above)
 
-  // Set based on interactive status
   process.env.CLAUDE_CODE_ENTRYPOINT = isNonInteractive ? 'sdk-cli' : 'cli'
 }
 
@@ -656,7 +639,6 @@ export async function main() {
   // See: https://docs.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-searchpathw
   process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
-  // Initialize warning handler early to catch warnings
   initializeWarningHandler()
 
   process.on('exit', () => {
@@ -681,19 +663,16 @@ export async function main() {
   const isNonInteractive =
     hasPrintFlag || hasInitOnlyFlag || !process.stdout.isTTY
 
-  // Stop capturing early input for non-interactive modes
   if (isNonInteractive) {
     stopCapturingEarlyInput()
   }
 
-  // Set simplified tracking fields
   const isInteractive = !isNonInteractive
   setIsInteractive(isInteractive)
 
   // Initialize entrypoint based on mode - needs to be set before any event is logged
   initializeEntrypoint(isNonInteractive)
 
-  // Determine client type
   const clientType = (() => {
     if (isEnvTruthy(process.env.GITHUB_ACTIONS)) return 'github-action'
     if (process.env.CLAUDE_CODE_ENTRYPOINT === 'sdk-ts') return 'sdk-typescript'
@@ -725,7 +704,6 @@ export async function main() {
 
   profileCheckpoint('main_client_type_determined')
 
-  // Parse and load settings flags early, before init()
   eagerLoadSettings()
 
   profileCheckpoint('main_before_run')
@@ -1234,8 +1212,6 @@ async function run(): Promise<CommanderCommand> {
         prompt = undefined
       }
 
-      // Log event for any single-word prompt
-
       // Assistant mode exists only in the headless gateway child — one
       // assistant per machine, and the TUI can only join it (see the
       // assistantJoin branch after the setup screens). Permission mode is
@@ -1354,7 +1330,6 @@ async function run(): Promise<CommanderCommand> {
       const tmuxEnabled =
         isWorktreeModeEnabled() && (options as { tmux?: boolean }).tmux === true
 
-      // Validate tmux option
       if (tmuxEnabled) {
         if (!worktreeEnabled) {
           process.stderr.write(chalk.red('Error: --tmux requires --worktree\n'))
@@ -1387,7 +1362,6 @@ async function run(): Promise<CommanderCommand> {
         setAllHookEventsEnabled(true)
       }
 
-      // Validate session ID if provided
       if (sessionId) {
         // Check for conflicting flags
         // --session-id can be used with --continue or --resume when --fork-session is also provided
@@ -1409,7 +1383,6 @@ async function run(): Promise<CommanderCommand> {
           process.exit(1)
         }
 
-        // Check if session ID already exists
         if (sessionIdExists(validatedSessionId)) {
           process.stderr.write(
             chalk.red(
@@ -1420,10 +1393,8 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Get isNonInteractiveSession from state (was set before init())
       const isNonInteractiveSession = getIsNonInteractiveSession()
 
-      // Handle system prompt options
       let systemPrompt = options.systemPrompt
       if (options.systemPromptFile) {
         if (options.systemPrompt) {
@@ -1457,7 +1428,6 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Handle append system prompt options
       let appendSystemPrompt = options.appendSystemPrompt
       if (options.appendSystemPromptFile) {
         if (options.appendSystemPrompt) {
@@ -1497,7 +1467,6 @@ async function run(): Promise<CommanderCommand> {
           dangerouslySkipPermissions,
         })
 
-      // Store session bypass permissions mode for trust dialog check
       setSessionBypassPermissionsMode(permissionMode === 'bypassPermissions')
       // autoModeFlagCli is the "did the user intend auto this session" signal.
       // Set when: --enable-auto-mode, --permission-mode auto, resolved mode
@@ -1514,11 +1483,9 @@ async function run(): Promise<CommanderCommand> {
         setAutoModeFlagCli(true)
       }
 
-      // Parse the MCP config files/strings if provided
       let dynamicMcpConfig: Record<string, ScopedMcpServerConfig> = {}
 
       if (mcpConfig && mcpConfig.length > 0) {
-        // Process mcpConfig array
         const processedConfigs = mcpConfig
           .map(config => config.trim())
           .filter(config => config.length > 0)
@@ -1530,7 +1497,6 @@ async function run(): Promise<CommanderCommand> {
           let configs: Record<string, McpServerConfig> | null = null
           let errors: ValidationError[] = []
 
-          // First try to parse as JSON string
           const parsedJson = safeParseJSON(configItem)
           if (parsedJson) {
             const result = parseMcpConfig({
@@ -1545,7 +1511,6 @@ async function run(): Promise<CommanderCommand> {
               errors = result.errors
             }
           } else {
-            // Try as file path
             const configPath = resolve(configItem)
             const result = parseMcpConfigFromFilePath({
               filePath: configPath,
@@ -1591,7 +1556,7 @@ async function run(): Promise<CommanderCommand> {
           // Add dynamic scope to all configs. type:'sdk' entries pass through
           // unchanged — they're extracted into sdkMcpConfigs downstream and
           // passed to print.ts. The Python SDK relies on this path (it doesn't
-          // send sdkMcpServers in the initialize message). Dropping them here
+          // broke Coworker. The policy filter below already exempts
           // broke Coworker (inc-5122). The policy filter below already exempts
           // type:'sdk', and the entries are inert without an SDK transport on
           // stdin, so there's no bypass risk from letting them through.
@@ -1616,10 +1581,8 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Extract strict MCP config flag
       const strictMcpConfig = options.strictMcpConfig || false
 
-      // Store additional directories for CLAUDE.md loading (controlled by env var)
       setAdditionalDirectoriesForClaudeMd(addDir)
 
       // Channel server allowlist from --channels flag — servers whose
@@ -1720,7 +1683,6 @@ async function run(): Promise<CommanderCommand> {
       // Conditional require avoids leaking the tool-name string into
       // external builds.
       if (baseTools.length > 0) {
-        /* eslint-disable @typescript-eslint/no-require-imports */
         const { BRIEF_TOOL_NAME, LEGACY_BRIEF_TOOL_NAME } =
           require('./tools/BriefTool/prompt.js') as typeof import('./tools/BriefTool/prompt.js')
         const { isBriefEntitled } =
@@ -1757,7 +1719,6 @@ async function run(): Promise<CommanderCommand> {
         )
       }
 
-      // Print any warnings from initialization
       warnings.forEach(warning => {
         // biome-ignore lint/suspicious/noConsole:: intentional console output
         console.error(warning)
@@ -1827,7 +1788,6 @@ async function run(): Promise<CommanderCommand> {
         process.exit(1)
       }
 
-      // Validate replayUserMessages is only used with stream-json formats
       if (options.replayUserMessages) {
         if (inputFormat !== 'stream-json' || outputFormat !== 'stream-json') {
           // biome-ignore lint/suspicious/noConsole:: intentional console output
@@ -1838,7 +1798,6 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Validate includePartialMessages is only used with print mode and stream-json output
       if (effectiveIncludePartialMessages) {
         if (!isNonInteractiveSession || outputFormat !== 'stream-json') {
           writeToStderr(
@@ -1848,7 +1807,6 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Validate --no-session-persistence is only used with print mode
       if (options.sessionPersistence === false && !isNonInteractiveSession) {
         writeToStderr(
           `Error: --no-session-persistence can only be used with --print mode.`,
@@ -2005,7 +1963,6 @@ async function run(): Promise<CommanderCommand> {
       )
       profileCheckpoint('action_commands_loaded')
 
-      // Parse CLI agents if provided via --agents flag
       let cliAgents: typeof agentDefinitionsResult.activeAgents = []
       if (agentsJson) {
         try {
@@ -2018,7 +1975,6 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Merge CLI agents with existing ones
       const allAgents = [...agentDefinitionsResult.allAgents, ...cliAgents]
       const agentDefinitions = {
         ...agentDefinitionsResult,
@@ -2026,7 +1982,6 @@ async function run(): Promise<CommanderCommand> {
         activeAgents: getActiveAgentsFromList(allAgents),
       }
 
-      // Look up main thread agent from CLI flag or settings
       const agentSetting = agentCli ?? getInitialSettings().agent
       let mainThreadAgentDefinition:
         | (typeof agentDefinitions.activeAgents)[number]
@@ -2044,7 +1999,6 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Store the main thread agent type in bootstrap state so hooks can access it
       setMainThreadAgentType(mainThreadAgentDefinition?.agentType)
 
       // Log agent flag usage — only log agent name for built-in agents to avoid leaking custom agent names
@@ -2105,7 +2059,6 @@ async function run(): Promise<CommanderCommand> {
         initialMainLoopModel ?? getDefaultMainLoopModel(),
       )
 
-      // Advisor: log if configured
       if (isAdvisorEnabled()) {
         const advisorOption = (options as { advisor?: string }).advisor
         if (advisorOption) {
@@ -2134,7 +2087,6 @@ async function run(): Promise<CommanderCommand> {
         !getUserMsgOptIn() &&
         getInitialSettings().defaultView === 'chat'
       ) {
-        /* eslint-disable @typescript-eslint/no-require-imports */
         const { isBriefEntitled } =
           require('./tools/BriefTool/BriefTool.js') as typeof import('./tools/BriefTool/BriefTool.js')
         /* eslint-enable @typescript-eslint/no-require-imports */
@@ -2152,7 +2104,6 @@ async function run(): Promise<CommanderCommand> {
       let getFpsMetrics!: () => FpsMetrics | undefined
       let stats!: StatsStore
 
-      // Show setup screens after commands are loaded
       if (!isNonInteractiveSession) {
         const ctx = getRenderContext(false)
         getFpsMetrics = ctx.getFpsMetrics
@@ -2241,7 +2192,6 @@ async function run(): Promise<CommanderCommand> {
           agentDef.pendingSnapshotUpdate = undefined
         }
 
-        // Skip executing /login if we just completed onboarding for it
         if (onboardingShown && prompt?.trim().toLowerCase() === '/login') {
           prompt = ''
         }
@@ -2288,7 +2238,6 @@ async function run(): Promise<CommanderCommand> {
       if (!skipStartupPrefetches) {
         logForDebugging('Starting background startup prefetches')
 
-        // Fetch bootstrap data from the server and update all cache values.
         void fetchBootstrapData()
 
         void prefetchFastModeStatus()
@@ -2299,10 +2248,9 @@ async function run(): Promise<CommanderCommand> {
       }
 
       if (!isNonInteractiveSession) {
-        void refreshExampleCommands() // Pre-fetch example commands (runs git log, no API call)
+        void refreshExampleCommands()
       }
 
-      // Resolve MCP configs (started early, overlaps with setup/trust dialog work)
       const { servers: existingMcpConfigs } = await mcpConfigPromise
       logForDebugging(
         `[STARTUP] MCP configs resolved in ${mcpConfigResolvedMs}ms (awaited at +${Date.now() - mcpConfigStart}ms)`,
@@ -2310,7 +2258,6 @@ async function run(): Promise<CommanderCommand> {
       // CLI flag (--mcp-config) should override file-based configs, matching settings precedence
       const allMcpConfigs = { ...existingMcpConfigs, ...dynamicMcpConfig }
 
-      // Separate SDK configs from regular MCP configs
       const sdkMcpConfigs: Record<string, McpSdkServerConfig> = {}
       const regularMcpConfigs: Record<string, ScopedMcpServerConfig> = {}
 
@@ -2355,7 +2302,7 @@ async function run(): Promise<CommanderCommand> {
       // Skip for initOnly/init/maintenance (handled separately), non-interactive
       // (handled via setupTrigger), and resume/continue (conversationRecovery.ts
       // fires 'resume' instead — without this guard, hooks fire TWICE on /resume
-      // and the second systemMessage clobbers the first. gh-30825)
+      // and the second systemMessage clobbers the first.
       const hooksPromise =
         initOnly ||
         init ||
@@ -2486,7 +2433,6 @@ async function run(): Promise<CommanderCommand> {
       // the next interactive session will reconcile. The await here was
       // blocking -p on a marketplace round-trip.
       if (isBareMode()) {
-        // skip — no-op
       } else if (isNonInteractiveSession) {
         // In headless mode, await to ensure plugin sync completes before CLI exits
         await initializeVersionedPlugins()
@@ -2514,7 +2460,6 @@ async function run(): Promise<CommanderCommand> {
         return
       }
 
-      // --print mode
       if (isNonInteractiveSession) {
         if (outputFormat === 'stream-json' || outputFormat === 'json') {
           setHasFormattedOutput(true)
@@ -2543,7 +2488,6 @@ async function run(): Promise<CommanderCommand> {
         sessionStartHooksPromise?.catch(() => {})
 
         // Headless mode supports all prompt commands and some local commands
-        // If disableSlashCommands is true, return empty array
         const commandsHeadless = disableSlashCommands
           ? []
           : commands.filter(
@@ -2575,14 +2519,11 @@ async function run(): Promise<CommanderCommand> {
           assistantEnabled,
         }
 
-        // Init app state
         const headlessStore = createStore(
           headlessInitialState,
           onChangeAppState,
         )
 
-        // Check if bypassPermissions should be disabled based on Statsig gate
-        // This runs in parallel to the code below, to avoid blocking the main loop.
         if (
           toolPermissionContext.mode === 'bypassPermissions' ||
           allowDangerouslySkipPermissions
@@ -2590,7 +2531,6 @@ async function run(): Promise<CommanderCommand> {
           void checkAndDisableBypassPermissions(toolPermissionContext)
         }
 
-        // Async check of auto mode gate — corrects state and disables auto if needed.
         void verifyAutoModeGateAccess(
           toolPermissionContext,
           headlessStore.getState().fastMode,
@@ -2602,13 +2542,11 @@ async function run(): Promise<CommanderCommand> {
           })
         })
 
-        // Set global state for session persistence
         if (options.sessionPersistence === false) {
           setSessionPersistenceDisabled(true)
         }
 
         // Store SDK betas in global state for context window calculation
-        // Only store allowed betas (filters by allowlist and subscriber status)
         setSdkBetas(filterAllowedSdkBetas(betas))
 
         // Print-mode MCP: per-server incremental push into headlessStore.
@@ -2667,7 +2605,7 @@ async function run(): Promise<CommanderCommand> {
         profileCheckpoint('after_connectMcp')
         // Dedup: suppress plugin MCP servers that duplicate a claude.ai
         // connector (connector wins), then connect claude.ai servers.
-        // Bounded wait — #23725 made this blocking so single-turn -p sees
+        // Bounded wait — single-turn -p sees
         // connectors, but with 40+ slow connectors tengu_startup_perf p99
         // climbed to 76s. If fetch+connect doesn't finish in time, proceed;
         // the promise keeps running and updates headlessStore in the
@@ -2721,7 +2659,7 @@ async function run(): Promise<CommanderCommand> {
           // handles `plugin:*` keys; this catches manual `.mcp.json` entries.
           // plugin:* must be excluded here — step 1 already suppressed
           // those (claude.ai wins); leaving them in suppresses the
-          // connector too, and neither survives (gh-39974).
+            // connector too, and neither survives.
           const nonPluginConfigs = pickBy(
             regularMcpConfigs,
             (_, n) => !n.startsWith('plugin:'),
@@ -2804,13 +2742,10 @@ async function run(): Promise<CommanderCommand> {
         return
       }
 
-      // Log model config at startup
-
       // Get deprecation warning for the initial model (resolvedInitialModel computed earlier for hooks parallelization)
       const deprecationWarning =
         getModelDeprecationWarning(resolvedInitialModel)
 
-      // Build initial notification queue
       const initialNotifications: Array<{
         key: string
         text: string
@@ -2932,7 +2867,6 @@ async function run(): Promise<CommanderCommand> {
         fastMode: getInitialFastModeSetting(resolvedInitialModel),
       }
 
-      // Add CLI initial prompt to history
       if (inputPrompt) {
         addToHistory(String(inputPrompt))
       }
@@ -2959,7 +2893,6 @@ async function run(): Promise<CommanderCommand> {
         thinkingConfig,
       }
 
-      // Shared context for processResumedConversation calls
       const resumeContext = {
         modeApi: coordinatorModeModule,
         mainThreadAgentDefinition,
@@ -2998,7 +2931,6 @@ async function run(): Promise<CommanderCommand> {
       })
 
       if (options.continue) {
-        // Continue the most recent conversation directly
         let resumeSucceeded = false
         try {
           const resumeStart = performance.now()
@@ -3066,7 +2998,6 @@ async function run(): Promise<CommanderCommand> {
           process.exit(1)
         }
       } else if (options.resume || options.fromPr) {
-        // Handle resume flow - from file (ant-only), session ID, or interactive selector
 
         // Clear stale caches before resuming to ensure fresh file/skill discovery
         clearSessionCaches()
@@ -3075,12 +3006,9 @@ async function run(): Promise<CommanderCommand> {
 
         let maybeSessionId = validateUuid(options.resume)
         let searchTerm: string | undefined = undefined
-        // Store full LogOption when found by custom title (for cross-worktree resume)
         let matchedLog: LogOption | null = null
-        // PR filter for --from-pr flag
         let filterByPr: boolean | number | string | undefined = undefined
 
-        // Handle --from-pr flag
         if (options.fromPr) {
           if (options.fromPr === true) {
             // Show all sessions with linked PRs
@@ -3104,7 +3032,6 @@ async function run(): Promise<CommanderCommand> {
             })
 
             if (matches.length === 1) {
-              // Exact match found - store full LogOption for cross-worktree resume
               matchedLog = matches[0]!
               maybeSessionId = getSessionIdFromLog(matchedLog) ?? null
             } else {
@@ -3114,9 +3041,7 @@ async function run(): Promise<CommanderCommand> {
           }
         }
 
-        // If not loaded as a file, try as session ID
         if (maybeSessionId) {
-          // Resume specific session by ID
           const sessionId = maybeSessionId
           try {
             const resumeStart = performance.now()
@@ -3166,7 +3091,6 @@ async function run(): Promise<CommanderCommand> {
           }
         }
 
-        // If we have a processed resume, render the REPL
         if (processedResume) {
           maybeActivateBrief(options)
 
@@ -3240,7 +3164,6 @@ async function run(): Promise<CommanderCommand> {
       'Output the version number',
     )
 
-  // Worktree flags
   program.option(
     '-w, --worktree [name]',
     'Create a new git worktree for this session (optionally specify a name)',
@@ -3325,8 +3248,6 @@ async function run(): Promise<CommanderCommand> {
     profileCheckpoint('run_after_parse')
     return program
   }
-
-  // claude mcp
 
   const mcp = program
     .command('mcp')
@@ -3428,8 +3349,6 @@ async function run(): Promise<CommanderCommand> {
       await mcpResetChoicesHandler()
     })
 
-  // claude auth
-
   const auth = program
     .command('auth')
     .description('Manage authentication')
@@ -3499,7 +3418,6 @@ async function run(): Promise<CommanderCommand> {
   const coworkOption = () =>
     new Option('--cowork', 'Use cowork_plugins directory').hideHelp()
 
-  // Plugin validate command
   const pluginCmd = program
     .command('plugin')
     .alias('plugins')
@@ -3514,7 +3432,6 @@ async function run(): Promise<CommanderCommand> {
       await pluginValidateHandler(manifestPath, options)
     })
 
-  // Plugin list command
   pluginCmd
     .command('list')
     .description('List installed plugins')
@@ -3534,7 +3451,6 @@ async function run(): Promise<CommanderCommand> {
       },
     )
 
-  // Marketplace subcommands
   const marketplaceCmd = pluginCmd
     .command('marketplace')
     .description('Manage Claude Code marketplaces')
@@ -3589,7 +3505,6 @@ async function run(): Promise<CommanderCommand> {
       await marketplaceUpdateHandler(name, options)
     })
 
-  // Plugin install command
   pluginCmd
     .command('install <plugin>')
     .alias('i')
@@ -3608,7 +3523,6 @@ async function run(): Promise<CommanderCommand> {
       },
     )
 
-  // Plugin uninstall command
   pluginCmd
     .command('uninstall <plugin>')
     .alias('remove')
@@ -3633,7 +3547,6 @@ async function run(): Promise<CommanderCommand> {
       },
     )
 
-  // Plugin enable command
   pluginCmd
     .command('enable <plugin>')
     .description('Enable a disabled plugin')
@@ -3648,7 +3561,6 @@ async function run(): Promise<CommanderCommand> {
       },
     )
 
-  // Plugin disable command
   pluginCmd
     .command('disable [plugin]')
     .description('Disable an enabled plugin')
@@ -3667,7 +3579,6 @@ async function run(): Promise<CommanderCommand> {
       },
     )
 
-  // Plugin update command
   pluginCmd
     .command('update <plugin>')
     .description(
@@ -3685,7 +3596,6 @@ async function run(): Promise<CommanderCommand> {
     )
   // END ANT-ONLY
 
-  // Setup token command
   program
     .command('setup-token')
     .description(
@@ -3696,7 +3606,6 @@ async function run(): Promise<CommanderCommand> {
       await setupTokenHandler(root)
     })
 
-  // Agents command - list configured agents
   program
     .command('agents')
     .description('List configured agents')
@@ -3742,7 +3651,6 @@ async function run(): Promise<CommanderCommand> {
       process.exit()
     })
 
-  // Doctor command - check installation health
   program
     .command('doctor')
     .description(
@@ -3753,7 +3661,6 @@ async function run(): Promise<CommanderCommand> {
       await doctorHandler(root)
     })
 
-  // Migrate config directory between ~/.claude and ~/.freecode
   program
     .command('migrate-config')
     .description(
@@ -3803,12 +3710,6 @@ async function run(): Promise<CommanderCommand> {
       process.exit(0)
     })
 
-  // claude update
-  //
-  // For SemVer-compliant versioning with build metadata (X.X.X+SHA):
-  // - We perform exact string comparison (including SHA) to detect any change
-  // - This ensures users always get the latest build, even when only the SHA changes
-  // - UI shows both versions including build metadata for clarity
   // claude update/upgrade removed — auto-updater disabled for custom fork
 
   // claude up — run the nearest CLAUDE.md's "# claude up" setup instructions.
@@ -3819,7 +3720,6 @@ async function run(): Promise<CommanderCommand> {
     )
     .action(async () => {
       await up()
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3833,7 +3733,6 @@ async function run(): Promise<CommanderCommand> {
     )
     .action(async (logId: string | undefined) => {
       await logHandler(logId)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3846,7 +3745,6 @@ async function run(): Promise<CommanderCommand> {
     .argument('[number]', 'Index (0 = most recent).', parseInt)
     .action(async (n: number | undefined) => {
       await errorHandler(n)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3871,7 +3769,6 @@ Examples:
     )
     .action(async (source: string, outputFile: string) => {
       await exportHandler(source, outputFile)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3889,7 +3786,6 @@ Examples:
         opts: { description?: string; list?: string },
       ) => {
         await taskCreateHandler(subject, opts)
-        // eslint-disable-next-line custom-rules/no-process-exit
         process.exit(0)
       },
     )
@@ -3903,7 +3799,6 @@ Examples:
     .action(
       async (opts: { list?: string; pending?: boolean; json?: boolean }) => {
         await taskListHandler(opts)
-        // eslint-disable-next-line custom-rules/no-process-exit
         process.exit(0)
       },
     )
@@ -3914,7 +3809,6 @@ Examples:
     .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
     .action(async (id: string, opts: { list?: string }) => {
       await taskGetHandler(id, opts)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3940,7 +3834,6 @@ Examples:
         },
       ) => {
         await taskUpdateHandler(id, opts)
-        // eslint-disable-next-line custom-rules/no-process-exit
         process.exit(0)
       },
     )
@@ -3951,11 +3844,9 @@ Examples:
     .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
     .action(async (opts: { list?: string }) => {
       await taskDirHandler(opts)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
-  // claude completion <shell>
   program
     .command('completion <shell>', { hidden: true })
     .description('Generate shell completion script (bash, zsh, or fish)')
@@ -3965,7 +3856,6 @@ Examples:
     )
     .action(async (shell: string, opts: { output?: string }) => {
       await completionHandler(shell, opts, program)
-      // eslint-disable-next-line custom-rules/no-process-exit
       process.exit(0)
     })
 
@@ -3977,10 +3867,8 @@ Examples:
   }
   profileCheckpoint('run_after_parse')
 
-  // Record final checkpoint for total_time calculation
   profileCheckpoint('main_after_run')
 
-  // Log startup perf to Statsig (sampled) and output detailed report if enabled
   profileReport()
 
   return program
@@ -3997,7 +3885,6 @@ Examples:
 function reportFatalActionError(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error)
   process.stderr.write(`${message}\n`)
-  // eslint-disable-next-line custom-rules/no-process-exit
   process.exit(1)
 }
 
@@ -4057,7 +3944,6 @@ function maybeActivateBrief(options: unknown): void {
   // to activate the tool + prompt section.
   // initialIsBriefOnly reads getUserMsgOptIn() directly.
   // Conditional require: static import would leak the tool name string
-  // into external builds via BriefTool.ts → prompt.ts.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { isBriefEntitled } =
     require('./tools/BriefTool/BriefTool.js') as typeof import('./tools/BriefTool/BriefTool.js')

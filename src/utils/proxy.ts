@@ -50,20 +50,10 @@ export function getAddressFamily(options: LookupOptions): 0 | 4 | 6 {
 
 type EnvLike = Record<string, string | undefined>
 
-/**
- * Get the active proxy URL if one is configured
- * Prefers lowercase variants over uppercase (https_proxy > HTTPS_PROXY > http_proxy > HTTP_PROXY)
- * @param env Environment variables to check (defaults to process.env for production use)
- */
 export function getProxyUrl(env: EnvLike = process.env): string | undefined {
   return env.https_proxy || env.HTTPS_PROXY || env.http_proxy || env.HTTP_PROXY
 }
 
-/**
- * Get the NO_PROXY environment variable value
- * Prefers lowercase over uppercase (no_proxy > NO_PROXY)
- * @param env Environment variables to check (defaults to process.env for production use)
- */
 export function getNoProxy(env: EnvLike = process.env): string | undefined {
   return env.no_proxy || env.NO_PROXY
 }
@@ -85,7 +75,6 @@ export function shouldBypassProxy(
 ): boolean {
   if (!noProxy) return false
 
-  // Handle wildcard
   if (noProxy === '*') return true
 
   try {
@@ -94,18 +83,15 @@ export function shouldBypassProxy(
     const port = url.port || (url.protocol === 'https:' ? '443' : '80')
     const hostWithPort = `${hostname}:${port}`
 
-    // Split by comma or space and trim each entry
     const noProxyList = noProxy.split(/[,\s]+/).filter(Boolean)
 
     return noProxyList.some(pattern => {
       pattern = pattern.toLowerCase().trim()
 
-      // Check for port-specific match
       if (pattern.includes(':')) {
         return hostWithPort === pattern
       }
 
-      // Check for domain suffix match (with or without leading dot)
       if (pattern.startsWith('.')) {
         // Pattern ".example.com" should match "sub.example.com" and "example.com"
         // but NOT "notexample.com"
@@ -113,11 +99,9 @@ export function shouldBypassProxy(
         return hostname === pattern.substring(1) || hostname.endsWith(suffix)
       }
 
-      // Check for exact hostname match or IP address
       return hostname === pattern
     })
   } catch {
-    // If URL parsing fails, don't bypass proxy
     return false
   }
 }
@@ -163,8 +147,6 @@ export const getProxyAgent = memoize((uri: string): undici.Dispatcher => {
   const mtlsConfig = getMTLSConfig()
   const caCerts = getCACertificates()
 
-  // Use EnvHttpProxyAgent to respect NO_PROXY
-  // This agent automatically checks NO_PROXY for each request
   const proxyOptions: undici.EnvHttpProxyAgent.Options & {
     requestTls?: {
       cert?: string | Buffer
@@ -173,7 +155,6 @@ export const getProxyAgent = memoize((uri: string): undici.Dispatcher => {
       ca?: string | string[] | Buffer
     }
   } = {
-    // Override both HTTP and HTTPS proxy with the provided URI
     httpProxy: uri,
     httpsProxy: uri,
     noProxy: process.env.NO_PROXY || process.env.no_proxy,
@@ -209,7 +190,6 @@ export function getWebSocketProxyAgent(url: string): Agent | undefined {
     return undefined
   }
 
-  // Check if URL should bypass proxy
   if (shouldBypassProxy(url)) {
     return undefined
   }
@@ -268,7 +248,6 @@ export function getProxyFetchOptions(opts?: { forAnthropicAPI?: boolean }): {
 
   const proxyUrl = getProxyUrl()
 
-  // If we have a proxy, use the proxy agent (which includes mTLS config)
   if (proxyUrl) {
     if (typeof Bun !== 'undefined') {
       return { ...base, proxy: proxyUrl, ...getTLSFetchOptions() }
@@ -276,7 +255,6 @@ export function getProxyFetchOptions(opts?: { forAnthropicAPI?: boolean }): {
     return { ...base, dispatcher: getProxyAgent(proxyUrl) }
   }
 
-  // Otherwise, use TLS options directly if available
   return { ...base, ...getTLSFetchOptions() }
 }
 
@@ -296,7 +274,6 @@ export function configureGlobalAgents(): void {
     proxyInterceptorId = undefined
   }
 
-  // Reset proxy-related defaults so reconfiguration is clean
   axios.defaults.proxy = undefined
   axios.defaults.httpAgent = undefined
   axios.defaults.httpsAgent = undefined
@@ -305,37 +282,28 @@ export function configureGlobalAgents(): void {
     // workaround for https://github.com/axios/axios/issues/4531
     axios.defaults.proxy = false
 
-    // Create proxy agent with mTLS options if available
     const proxyAgent = createHttpsProxyAgent(proxyUrl)
 
-    // Add axios request interceptor to handle NO_PROXY
     proxyInterceptorId = axios.interceptors.request.use(config => {
-      // Check if URL should bypass proxy based on NO_PROXY
       if (config.url && shouldBypassProxy(config.url)) {
-        // Bypass proxy - use mTLS agent if configured, otherwise undefined
         if (mtlsAgent) {
           config.httpsAgent = mtlsAgent
           config.httpAgent = mtlsAgent
         } else {
-          // Remove any proxy agents to use direct connection
           delete config.httpsAgent
           delete config.httpAgent
         }
       } else {
-        // Use proxy agent
         config.httpsAgent = proxyAgent
         config.httpAgent = proxyAgent
       }
       return config
     })
 
-    // Set global dispatcher that now respects NO_PROXY via EnvHttpProxyAgent
     undici.setGlobalDispatcher(getProxyAgent(proxyUrl))
   } else if (mtlsAgent) {
-    // No proxy but mTLS is configured
     axios.defaults.httpsAgent = mtlsAgent
 
-    // Set undici global dispatcher with mTLS
     const mtlsOptions = getTLSFetchOptions()
     if (mtlsOptions.dispatcher) {
       undici.setGlobalDispatcher(mtlsOptions.dispatcher)
@@ -343,10 +311,6 @@ export function configureGlobalAgents(): void {
   }
 }
 
-/**
- * Get AWS SDK client configuration with proxy support
- * Returns configuration object that can be spread into AWS service client constructors
- */
 export async function getAWSClientProxyConfig(): Promise<object> {
   const proxyUrl = getProxyUrl()
 
@@ -373,9 +337,6 @@ export async function getAWSClientProxyConfig(): Promise<object> {
   }
 }
 
-/**
- * Clear proxy agent cache.
- */
 export function clearProxyCache(): void {
   getProxyAgent.cache.clear?.()
   logForDebugging('Cleared proxy agent cache')

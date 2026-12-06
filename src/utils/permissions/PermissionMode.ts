@@ -7,7 +7,6 @@ import {
   PERMISSION_MODES,
   type PermissionMode,
 } from '../../types/permissions.js'
-// Re-export for backwards compatibility
 export {
   EXTERNAL_PERMISSION_MODES,
   PERMISSION_MODES,
@@ -79,9 +78,6 @@ const PERMISSION_MODE_CONFIG: Partial<
   },
 }
 
-/**
- * Type guard to check if a PermissionMode is an ExternalPermissionMode.
- */
 export function isExternalPermissionMode(
   _mode: PermissionMode,
 ): _mode is ExternalPermissionMode {

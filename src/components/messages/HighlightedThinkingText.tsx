@@ -51,7 +51,6 @@ export function HighlightedThinkingText({
     return <PointerRow color={pointerColor}>{text}</PointerRow>
   }
 
-  // Static rainbow (no shimmer — transcript messages don't animate)
   const parts: React.ReactNode[] = []
   let cursor = 0
   for (const t of triggers) {

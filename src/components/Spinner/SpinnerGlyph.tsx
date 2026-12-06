@@ -69,7 +69,6 @@ export function SpinnerGlyph({
       )
     }
 
-    // Fallback for ANSI themes
     const color = stalledIntensity > 0.5 ? 'error' : messageColor
     return (
       <Box flexWrap="wrap" height={1} width={2}>

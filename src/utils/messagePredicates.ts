@@ -18,8 +18,7 @@ import {
 } from './messages.js'
 
 // tool_result messages share type:'user' with human turns; the discriminant
-// is the optional toolUseResult field. Four PRs (#23977, #24016, #24022,
-// #24025) independently fixed miscounts from checking type==='user' alone.
+// is the optional toolUseResult field.
 export function isHumanTurn(m: Message): m is UserMessage {
   return m.type === 'user' && !m.isMeta && m.toolUseResult === undefined
 }
@@ -68,7 +67,6 @@ export function selectableUserMessagesFilter(
         ? lastBlock.text.trim()
         : ''
 
-  // Filter out non-user-authored messages (command outputs, task notifications, ticks).
   if (
     messageText.indexOf(`<${LOCAL_COMMAND_STDOUT_TAG}>`) !== -1 ||
     messageText.indexOf(`<${LOCAL_COMMAND_STDERR_TAG}>`) !== -1 ||
@@ -96,7 +94,6 @@ export function messagesAfterAreOnlySynthetic(
     const msg = messages[i]
     if (!msg) continue
 
-    // Skip known non-meaningful message types
     if (isSyntheticMessage(msg)) continue
     if (isToolUseResultMessage(msg)) continue
     if (msg.type === 'progress') continue
@@ -104,7 +101,6 @@ export function messagesAfterAreOnlySynthetic(
     if (msg.type === 'attachment') continue
     if (msg.type === 'user' && msg.isMeta) continue
 
-    // Assistant with actual content = meaningful
     if (msg.type === 'assistant') {
       const content = msg.message.content
       if (Array.isArray(content)) {
@@ -118,12 +114,9 @@ export function messagesAfterAreOnlySynthetic(
       continue
     }
 
-    // User messages that aren't synthetic or meta = meaningful
     if (msg.type === 'user') {
       return false
     }
-
-    // Other types (e.g., tombstone) are non-meaningful, continue
   }
   return true
 }

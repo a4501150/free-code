@@ -167,9 +167,6 @@ function buildHookSchemas() {
   }
 }
 
-/**
- * Schema for hook command (excludes function hooks - they can't be persisted)
- */
 export const HookCommandSchema = (() => {
   const {
     BashCommandHookSchema,
@@ -185,9 +182,6 @@ export const HookCommandSchema = (() => {
   ])
 })()
 
-/**
- * Schema for matcher configuration with multiple hooks
- */
 export const HookMatcherSchema = z.object({
   matcher: z
     .string()
@@ -208,7 +202,6 @@ export const HooksSchema = z.partialRecord(
   z.array(HookMatcherSchema),
 )
 
-// Inferred types from schemas
 export type HookCommand = z.infer<typeof HookCommandSchema>
 export type PromptHook = Extract<HookCommand, { type: 'prompt' }>
 export type AgentHook = Extract<HookCommand, { type: 'agent' }>

@@ -5,7 +5,7 @@
  * Team memory is scoped per-repo (identified by git remote hash) and shared
  * across all authenticated org members.
  *
- * API contract (anthropic/anthropic#250711 + #283027):
+ * API contract:
  *   GET  /api/claude_code/team_memory?repo={owner/repo}            → TeamMemoryData (includes entryChecksums)
  *   GET  /api/claude_code/team_memory?repo={owner/repo}&view=hashes → metadata + entryChecksums only (no entry bodies)
  *   PUT  /api/claude_code/team_memory?repo={owner/repo}            → upload entries (upsert semantics)
@@ -66,7 +66,7 @@ import {
 } from './types.js'
 
 const TEAM_MEMORY_SYNC_TIMEOUT_MS = 30_000
-// Per-entry size cap — server default from anthropic/anthropic#293258.
+// Per-entry size cap — server default.
 // Pre-filtering oversized entries saves bandwidth: the structured 413 for
 // this case doesn't give us anything to learn (one file is just too big).
 const MAX_FILE_SIZE_BYTES = 250_000
@@ -77,8 +77,8 @@ const MAX_FILE_SIZE_BYTES = 250_000
 // Gateway body-size cap.  The API gateway rejects PUT bodies over ~256-512KB
 // with an unstructured (HTML) 413 before the request reaches the app server —
 // distinguishable from the app's structured entry-count 413 only by latency
-// (~750ms gateway vs ~2.3s app on comparable payloads).  #21969 removed the
-// client entry-count cap; cold pushes from heavy users then sent 300KB-1.4MB
+// (~750ms gateway vs ~2.3s app on comparable payloads).  With no
+// client entry-count cap, cold pushes from heavy users sent 300KB-1.4MB
 // bodies and hit this.  200KB leaves headroom under the observed threshold
 // and keeps a single-entry-at-MAX_FILE_SIZE_BYTES solo batch (~250KB) just
 // under the real gateway limit.  Batches larger than this are split into
@@ -86,8 +86,6 @@ const MAX_FILE_SIZE_BYTES = 250_000
 const MAX_PUT_BODY_BYTES = 200_000
 const MAX_RETRIES = 3
 const MAX_CONFLICT_RETRIES = 2
-
-// ─── Sync state ─────────────────────────────────────────────
 
 /**
  * Mutable state for the team memory sync service.
@@ -106,7 +104,7 @@ export type SyncState = {
   serverChecksums: Map<string, string>
   /**
    * Server-enforced max_entries cap, learned from a structured 413 response
-   * (anthropic/anthropic#293258 adds error_code + extra_details.max_entries).
+   * (adds error_code + extra_details.max_entries).
    * Stays null until a 413 is observed — the server's cap is GB-tunable
    * per-org so there is no correct client-side default.  While null,
    * readLocalTeamMemory sends everything and lets the server be
@@ -125,7 +123,7 @@ export function createSyncState(): SyncState {
 
 /**
  * Compute `sha256:<hex>` over the UTF-8 bytes of the given content.
- * Format matches the server's entryChecksums values (anthropic/anthropic#283027)
+ * Format matches the server's entryChecksums values
  * so local-vs-server comparison works by direct string equality.
  */
 export function hashContent(content: string): string {
@@ -139,8 +137,6 @@ export function hashContent(content: string): string {
 function isErrnoException(e: unknown): e is NodeJS.ErrnoException {
   return e instanceof Error && 'code' in e && typeof e.code === 'string'
 }
-
-// ─── Auth & endpoint ─────────────────────────────────────────
 
 /**
  * Check if user is authenticated with first-party OAuth (required for team memory sync).
@@ -184,8 +180,6 @@ function getAuthHeaders(): {
   }
   return { error: 'No OAuth token available for team memory sync' }
 }
-
-// ─── Fetch (pull) ────────────────────────────────────────────
 
 async function fetchTeamMemoryOnce(
   state: SyncState,
@@ -528,7 +522,7 @@ async function uploadTeamMemory(
     let serverErrorCode: 'team_memory_too_many_entries' | undefined
     let serverMaxEntries: number | undefined
     let serverReceivedEntries: number | undefined
-    // Parse structured 413 (anthropic/anthropic#293258). The server's
+      // Parse structured 413. The server's
     // RequestTooLargeException includes error_code + extra_details with
     // the effective max_entries (may be GB-tuned per-org). Cache it so
     // the next push trims to the right value.
@@ -554,14 +548,12 @@ async function uploadTeamMemory(
   }
 }
 
-// ─── Local file operations ───────────────────────────────────
-
 /**
  * Read all team memory files from the local directory into a flat key-value map.
  * Keys are relative paths from the team memory directory.
  * Empty files are included (content will be empty string).
  *
- * PSR M22174: Each file is scanned for credentials before inclusion
+ * Each file is scanned for credentials before inclusion
  * using patterns from gitleaks. Files containing secrets are SKIPPED
  * (not uploaded) and collected in skippedSecrets so the caller can
  * warn the user.
@@ -595,7 +587,7 @@ async function readLocalTeamMemory(maxEntries: number | null): Promise<{
               const content = await readFile(fullPath, 'utf8')
               const relPath = relative(teamDir, fullPath).replaceAll('\\', '/')
 
-              // PSR M22174: scan for secrets BEFORE adding to the upload
+              // Scan for secrets BEFORE adding to the upload
               // payload. If a secret is detected, skip this file entirely
               // so it never leaves the machine.
               const secretMatches = scanForSecrets(content)
@@ -618,7 +610,6 @@ async function readLocalTeamMemory(maxEntries: number | null): Promise<{
 
               entries[relPath] = content
             } catch {
-              // Skip unreadable files
             }
           }
         }),
@@ -637,7 +628,7 @@ async function readLocalTeamMemory(maxEntries: number | null): Promise<{
   await walkDir(teamDir)
 
   // Truncate only if we've LEARNED a cap from the server (via a structured
-  // 413's extra_details.max_entries — anthropic/anthropic#293258).  The
+  // 413's extra_details.max_entries).  The
   // server's entry-count cap is GB-tunable per-org via
   // claude_code_team_memory_limits; we have no way to know it in advance.
   // Before the first 413 we send everything and let the server be
@@ -751,8 +742,6 @@ async function writeRemoteEntriesToLocal(
   return count(results, Boolean)
 }
 
-// ─── Public API ──────────────────────────────────────────────
-
 /**
  * Check if team memory sync is available (requires first-party OAuth).
  */
@@ -830,7 +819,7 @@ export async function pullTeamMemory(
   const responseChecksums = result.data.content.entryChecksums
 
   // Refresh serverChecksums from server-provided per-key hashes.
-  // Requires anthropic/anthropic#283027 — if the response lacks entryChecksums
+  // Requires server-side entryChecksums — if the response lacks entryChecksums
   // (pre-deploy server), serverChecksums stays empty and the next push uploads
   // everything; it self-corrects on push success.
   state.serverChecksums.clear()
@@ -912,7 +901,7 @@ export async function pushTeamMemory(
   // Read local entries once at the start. Conflict resolution does NOT re-read
   // from disk — the delta computation against a refreshed serverChecksums naturally
   // excludes server-origin content, so the user's local edit cannot be clobbered.
-  // Secret scanning (PSR M22174) happens here once — files with detected
+  // Secret scanning happens here once — files with detected
   // secrets are excluded from the upload set.
   const localRead = await readLocalTeamMemory(state.serverMaxEntries)
   const entries = localRead.entries
@@ -1031,7 +1020,7 @@ export async function pushTeamMemory(
 
     if (!result.conflict) {
       // If the server returned a structured 413 with its effective
-      // max_entries (anthropic/anthropic#293258), cache it so the next push
+      // max_entries, cache it so the next push
       // trims to the right cap. The server may GB-tune this per-org.
       // This push still fails — re-trimming mid-push would require re-reading
       // local entries and re-computing the delta, and we'd need
@@ -1102,7 +1091,7 @@ export async function pushTeamMemory(
     // pushed with identical content.
     const probe = await fetchTeamMemoryHashes(state, repoSlug)
     if (!probe.success || !probe.entryChecksums) {
-      // Requires anthropic/anthropic#283027. A transient probe failure here is
+      // Requires server-side entryChecksums. A transient probe failure here is
       // fine: the push is failed and the watcher will retry on the next edit.
       logPush(startTime, {
         success: false,
@@ -1142,7 +1131,6 @@ export async function syncTeamMemory(state: SyncState): Promise<{
   filesPushed: number
   error?: string
 }> {
-  // 1. Pull remote → local (skip ETag cache for full sync)
   const pullResult = await pullTeamMemory(state, { skipEtagCache: true })
   if (!pullResult.success) {
     return {
@@ -1153,7 +1141,6 @@ export async function syncTeamMemory(state: SyncState): Promise<{
     }
   }
 
-  // 2. Push local → remote (with conflict resolution)
   const pushResult = await pushTeamMemory(state)
   if (!pushResult.success) {
     return {
@@ -1175,8 +1162,6 @@ export async function syncTeamMemory(state: SyncState): Promise<{
     filesPushed: pushResult.filesUploaded,
   }
 }
-
-// ─── Telemetry helpers ───────────────────────────────────────
 
 function logPull(
   startTime: number,

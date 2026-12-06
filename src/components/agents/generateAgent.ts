@@ -92,7 +92,6 @@ Key principles for your system prompts:
 Remember: The agents you create should be autonomous experts capable of handling their designated tasks with minimal additional guidance. Your system prompts are their complete operational manual.
 `
 
-// Agent memory instructions to include in the system prompt when memory is mentioned or relevant
 const AGENT_MEMORY_INSTRUCTIONS = `
 
 7. **Agent Memory Instructions**: If the user mentions "memory", "remember", "learn", "persist", or similar concepts, OR if the agent would benefit from building up knowledge across conversations (e.g., code reviewers learning patterns, architects learning codebase structure, etc.), include domain-specific memory update instructions in the systemPrompt.
@@ -131,13 +130,10 @@ export async function generateAgent(
 
   const userMessage = createUserMessage({ content: prompt })
 
-  // Fetch user and system contexts
   const userContext = await getUserContext()
 
-  // Prepend user context to messages and append system context to system prompt
   const messagesWithContext = prependUserContext([userMessage], userContext)
 
-  // Include memory instructions when the feature is enabled
   const systemPrompt = isAutoMemoryEnabled()
     ? AGENT_CREATION_SYSTEM_PROMPT + AGENT_MEMORY_INSTRUCTIONS
     : AGENT_CREATION_SYSTEM_PROMPT

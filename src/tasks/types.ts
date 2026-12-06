@@ -1,6 +1,3 @@
-// Union of all concrete task state types
-// Use this for components that need to work with any task type
-
 import type { DreamTaskState } from './DreamTask/DreamTask.js'
 import type { LocalAgentTaskState } from './LocalAgentTask/LocalAgentTask.js'
 import type { LocalShellTaskState } from './LocalShellTask/guards.js'
@@ -12,7 +9,6 @@ export type TaskState =
   | MonitorMcpTaskState
   | DreamTaskState
 
-// Task types that can appear in the background tasks indicator
 export type BackgroundTaskState =
   | LocalShellTaskState
   | LocalAgentTaskState

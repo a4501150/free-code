@@ -34,7 +34,6 @@ import {
 import type { CommandMetadata, PluginManifest } from './schemas.js'
 import { walkPluginMarkdown } from './walkPluginMarkdown.js'
 
-// Similar to MarkdownFile but for plugin sources
 type PluginMarkdownFile = {
   filePath: string
   baseDir: string
@@ -42,21 +41,14 @@ type PluginMarkdownFile = {
   content: string
 }
 
-// Configuration for loading commands or skills
 type LoadConfig = {
   isSkillMode: boolean // true when loading from skills/ directory
 }
 
-/**
- * Check if a file path is a skill file (SKILL.md)
- */
 function isSkillFile(filePath: string): boolean {
   return /^skill\.md$/i.test(basename(filePath))
 }
 
-/**
- * Get command name from file path, handling both regular files and skills
- */
 function getCommandNameFromFile(
   filePath: string,
   baseDir: string,
@@ -65,12 +57,10 @@ function getCommandNameFromFile(
   const isSkill = isSkillFile(filePath)
 
   if (isSkill) {
-    // For skills, use the parent directory name
     const skillDirectory = dirname(filePath)
     const parentOfSkillDir = dirname(skillDirectory)
     const commandBaseName = basename(skillDirectory)
 
-    // Build namespace from parent of skill directory
     const relativePath = parentOfSkillDir.startsWith(baseDir)
       ? parentOfSkillDir.slice(baseDir.length).replace(/^\//, '')
       : ''
@@ -80,11 +70,9 @@ function getCommandNameFromFile(
       ? `${pluginName}:${namespace}:${commandBaseName}`
       : `${pluginName}:${commandBaseName}`
   } else {
-    // For regular files, use filename without .md
     const fileDirectory = dirname(filePath)
     const commandBaseName = basename(filePath).replace(/\.md$/, '')
 
-    // Build namespace from file directory
     const relativePath = fileDirectory.startsWith(baseDir)
       ? fileDirectory.slice(baseDir.length).replace(/^\//, '')
       : ''
@@ -96,9 +84,6 @@ function getCommandNameFromFile(
   }
 }
 
-/**
- * Recursively collects all markdown files from a directory
- */
 async function collectMarkdownFiles(
   dirPath: string,
   baseDir: string,
@@ -129,9 +114,6 @@ async function collectMarkdownFiles(
   return files
 }
 
-/**
- * Transforms plugin markdown files to handle skill directories
- */
 function transformPluginSkillFiles(
   files: PluginMarkdownFile[],
 ): PluginMarkdownFile[] {
@@ -149,14 +131,12 @@ function transformPluginSkillFiles(
   for (const [dir, dirFiles] of filesByDir) {
     const skillFiles = dirFiles.filter(f => isSkillFile(f.filePath))
     if (skillFiles.length > 0) {
-      // Use the first skill file if multiple exist
       const skillFile = skillFiles[0]!
       if (skillFiles.length > 1) {
         logForDebugging(
           `Multiple skill files found in ${dir}, using ${basename(skillFile.filePath)}`,
         )
       }
-      // Directory has a skill - only include the skill file
       result.push(skillFile)
     } else {
       result.push(...dirFiles)
@@ -175,17 +155,14 @@ async function loadCommandsFromDirectory(
   config: LoadConfig = { isSkillMode: false },
   loadedPaths: Set<string> = new Set(),
 ): Promise<Command[]> {
-  // Collect all markdown files
   const markdownFiles = await collectMarkdownFiles(
     commandsPath,
     commandsPath,
     loadedPaths,
   )
 
-  // Apply skill transformation
   const processedFiles = transformPluginSkillFiles(markdownFiles)
 
-  // Convert to commands
   const commands: Command[] = []
   for (const file of processedFiles) {
     const commandName = getCommandNameFromFile(
@@ -212,9 +189,6 @@ async function loadCommandsFromDirectory(
   return commands
 }
 
-/**
- * Create a Command from a plugin markdown file
- */
 function createPluginCommand(
   commandName: string,
   file: PluginMarkdownFile,
@@ -324,7 +298,6 @@ function createPluginCommand(
         return displayName || commandName
       },
       async getPromptForCommand(args, context) {
-        // For skills from skills/ directory, include base directory
         let finalContent = config.isSkillMode
           ? `Base directory for this skill: ${dirname(file.filePath)}\n\n${content}`
           : content
@@ -336,7 +309,6 @@ function createPluginCommand(
           argumentNames,
         )
 
-        // Replace ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} with their paths
         finalContent = substitutePluginVariables(finalContent, {
           path: pluginPath,
           source: sourceName,
@@ -369,7 +341,6 @@ function createPluginCommand(
           )
         }
 
-        // Replace ${CLAUDE_SESSION_ID} with the current session ID
         finalContent = finalContent.replace(
           /\$\{CLAUDE_SESSION_ID\}/g,
           getSessionId(),
@@ -419,7 +390,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
   if (isBareMode() && getInlinePlugins().length === 0) {
     return []
   }
-  // Only load commands from enabled plugins
   const { enabled, errors } = await loadAllPluginsCacheOnly()
 
   if (errors.length > 0) {
@@ -435,7 +405,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
       const loadedPaths = new Set<string>()
       const pluginCommands: Command[] = []
 
-      // Load commands from default commands directory
       if (plugin.commandsPath) {
         try {
           const commands = await loadCommandsFromDirectory(
@@ -462,7 +431,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
         }
       }
 
-      // Load commands from additional paths specified in manifest
       if (plugin.commandsPaths) {
         logForDebugging(
           `Plugin ${plugin.name} has commandsPaths: ${plugin.commandsPaths.join(', ')}`,
@@ -479,7 +447,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
               )
 
               if (stats.isDirectory()) {
-                // Load all .md files and skill directories from directory
                 const commands = await loadCommandsFromDirectory(
                   commandPath,
                   plugin.name,
@@ -506,20 +473,16 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
                   return []
                 }
 
-                // Load single command file
                 const content = await fs.readFile(commandPath, {
                   encoding: 'utf-8',
                 })
                 const { frontmatter, content: markdownContent } =
                   parseFrontmatter(content, commandPath)
 
-                // Check if there's metadata for this command (object-mapping format)
                 let commandName: string | undefined
                 let metadataOverride: CommandMetadata | undefined
 
                 if (plugin.commandsMetadata) {
-                  // Find metadata by matching the command's absolute path to the metadata source
-                  // Convert metadata.source (relative to plugin root) to absolute path for comparison
                   for (const [name, metadata] of Object.entries(
                     plugin.commandsMetadata,
                   )) {
@@ -537,12 +500,10 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
                   }
                 }
 
-                // Fall back to filename-based naming if no metadata
                 if (!commandName) {
                   commandName = `${plugin.name}:${basename(commandPath).replace(/\.md$/, '')}`
                 }
 
-                // Apply metadata overrides to frontmatter
                 const finalFrontmatter = metadataOverride
                   ? {
                       ...frontmatter,
@@ -608,17 +569,14 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
         for (const [name, metadata] of Object.entries(
           plugin.commandsMetadata,
         )) {
-          // Only process entries with inline content (no source)
           if (metadata.content && !metadata.source) {
             try {
-              // Parse inline content for frontmatter
               const { frontmatter, content: markdownContent } =
                 parseFrontmatter(
                   metadata.content,
                   `<inline:${plugin.name}:${name}>`,
                 )
 
-              // Apply metadata overrides to frontmatter
               const finalFrontmatter: FrontmatterData = {
                 ...frontmatter,
                 ...(metadata.description && {
@@ -638,7 +596,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
               const commandName = `${plugin.name}:${name}`
               const file: PluginMarkdownFile = {
                 filePath: `<inline:${commandName}>`, // Virtual path for inline content
-                baseDir: plugin.path, // Use plugin root as base directory
                 frontmatter: finalFrontmatter,
                 content: markdownContent,
               }
@@ -695,7 +652,6 @@ async function loadSkillsFromDirectory(
   const fs = getFsImplementation()
   const skills: Command[] = []
 
-  // First, check if skillsPath itself contains SKILL.md (direct skill directory)
   const directSkillPath = join(skillsPath, 'SKILL.md')
   let directSkillContent: string | null = null
   try {
@@ -713,7 +669,6 @@ async function loadSkillsFromDirectory(
   }
 
   if (directSkillContent !== null) {
-    // This is a direct skill directory, load the skill from here
     if (isDuplicatePath(fs, directSkillPath, loadedPaths)) {
       return skills
     }
@@ -738,8 +693,6 @@ async function loadSkillsFromDirectory(
         sourceName,
         pluginManifest,
         pluginPath,
-        true, // isSkill
-        { isSkillMode: true }, // config
       )
 
       if (skill) {
@@ -756,7 +709,6 @@ async function loadSkillsFromDirectory(
     return skills
   }
 
-  // Otherwise, scan for subdirectories containing SKILL.md files
   let entries
   try {
     entries = await fs.readdir(skillsPath)
@@ -780,7 +732,6 @@ async function loadSkillsFromDirectory(
       const skillDirPath = join(skillsPath, entry.name)
       const skillFilePath = join(skillDirPath, 'SKILL.md')
 
-      // Try to read SKILL.md directly; skip if it doesn't exist
       let content: string
       try {
         content = await fs.readFile(skillFilePath, { encoding: 'utf-8' })
@@ -818,8 +769,6 @@ async function loadSkillsFromDirectory(
           sourceName,
           pluginManifest,
           pluginPath,
-          true, // isSkill
-          { isSkillMode: true }, // config
         )
 
         if (skill) {
@@ -843,7 +792,6 @@ export const getPluginSkills = memoize(async (): Promise<Command[]> => {
   if (isBareMode() && getInlinePlugins().length === 0) {
     return []
   }
-  // Only load skills from enabled plugins
   const { enabled, errors } = await loadAllPluginsCacheOnly()
 
   if (errors.length > 0) {
@@ -859,14 +807,12 @@ export const getPluginSkills = memoize(async (): Promise<Command[]> => {
   // Process plugins in parallel; each plugin has its own loadedPaths scope
   const perPluginSkills = await Promise.all(
     enabled.map(async (plugin): Promise<Command[]> => {
-      // Track loaded file paths to prevent duplicates within this plugin
       const loadedPaths = new Set<string>()
       const pluginSkills: Command[] = []
 
       logForDebugging(
         `Checking plugin ${plugin.name}: skillsPath=${plugin.skillsPath ? 'exists' : 'none'}, skillsPaths=${plugin.skillsPaths ? plugin.skillsPaths.length : 0} paths`,
       )
-      // Load skills from default skills directory
       if (plugin.skillsPath) {
         logForDebugging(
           `Attempting to load skills from plugin ${plugin.name} default skillsPath: ${plugin.skillsPath}`,
@@ -893,7 +839,6 @@ export const getPluginSkills = memoize(async (): Promise<Command[]> => {
         }
       }
 
-      // Load skills from additional paths specified in manifest
       if (plugin.skillsPaths) {
         logForDebugging(
           `Attempting to load skills from plugin ${plugin.name} skillsPaths: ${plugin.skillsPaths.join(', ')}`,

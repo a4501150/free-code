@@ -31,9 +31,6 @@ export type File = {
   content: string
 }
 
-/**
- * Check if a path exists asynchronously.
- */
 export async function pathExists(path: string): Promise<boolean> {
   try {
     await stat(path)
@@ -151,27 +148,18 @@ export function getAbsoluteAndRelativePaths(path: string | undefined): {
 }
 
 export function getDisplayPath(filePath: string): string {
-  // Use relative path if file is in the current working directory
   const { relativePath } = getAbsoluteAndRelativePaths(filePath)
   if (relativePath && !relativePath.startsWith('..')) {
     return relativePath
   }
 
-  // Use tilde notation for files in home directory
   const homeDir = homedir()
   if (filePath.startsWith(homeDir + sep)) {
     return '~' + filePath.slice(homeDir.length)
   }
 
-  // Otherwise return the absolute path
   return filePath
 }
-
-/**
- * Find files with the same name but different extensions in the same directory
- * @param filePath The path to the file that doesn't exist
- * @returns The found file with a different extension, or undefined if none found
- */
 
 export function findSimilarFile(filePath: string): string | undefined {
   const fs = getFsImplementation()
@@ -179,17 +167,14 @@ export function findSimilarFile(filePath: string): string | undefined {
     const dir = dirname(filePath)
     const fileBaseName = basename(filePath, extname(filePath))
 
-    // Get all files in the directory
     const files = fs.readdirSync(dir)
 
-    // Find files with the same base name but different extension
     const similarFiles = files.filter(
       file =>
         basename(file.name, extname(file.name)) === fileBaseName &&
         join(dir, file.name) !== filePath,
     )
 
-    // Return just the filename of the first match if found
     const firstMatch = similarFiles[0]
     if (firstMatch) {
       return firstMatch.name
@@ -236,7 +221,6 @@ export async function suggestPathUnderCwd(
     const resolvedDir = await realpath(dirname(requestedPath))
     resolvedPath = join(resolvedDir, basename(requestedPath))
   } catch {
-    // Parent directory doesn't exist, use the original path
   }
 
   // Only check if the requested path is under cwd's parent but not under cwd itself.
@@ -251,10 +235,8 @@ export async function suggestPathUnderCwd(
     return undefined
   }
 
-  // Get the relative path from the parent directory
   const relFromParent = relative(cwdParent, resolvedPath)
 
-  // Check if the same relative path exists under cwd
   const correctedPath = join(cwd, relFromParent)
   try {
     await stat(correctedPath)
@@ -277,12 +259,8 @@ export function isCompactLinePrefixEnabled(): boolean {
   return true
 }
 
-/**
- * Adds cat -n style line numbers to the content.
- */
 export function addLineNumbers({
   content,
-  // 1-indexed
   startLine,
 }: {
   content: string
@@ -320,11 +298,6 @@ export function stripLineNumberPrefix(line: string): string {
   return match?.[1] ?? line
 }
 
-/**
- * Checks if a directory is empty.
- * @param dirPath The path to the directory to check
- * @returns true if the directory is empty or does not exist, false otherwise
- */
 export function isDirEmpty(dirPath: string): boolean {
   try {
     return getFsImplementation().isDirEmptySync(dirPath)
@@ -355,9 +328,7 @@ export function writeFileSyncAndFlush_DEPRECATED(
   // symlinks to ensure we write to the target while preserving the symlink itself
   let targetPath = filePath
   try {
-    // Try to read the symlink - if successful, it's a symlink
     const linkTarget = fs.readlinkSync(filePath)
-    // Resolve to absolute path
     targetPath = isAbsolute(linkTarget)
       ? linkTarget
       : resolve(dirname(filePath), linkTarget)
@@ -366,7 +337,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
     // ENOENT (doesn't exist) or EINVAL (not a symlink) — keep targetPath = filePath
   }
 
-  // Try atomic write first
   const tempPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`
 
   // Check if target file exists and get its permissions (single stat, reused in both atomic and fallback paths)
@@ -379,7 +349,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
   } catch (e) {
     if (!isENOENT(e)) throw e
     if (options.mode !== undefined) {
-      // Use provided mode for new files
       targetMode = options.mode
       logForDebugging(
         `Setting permissions for new file: ${targetMode.toString(8)}`,
@@ -390,7 +359,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
   try {
     logForDebugging(`Writing to temp file: ${tempPath}`)
 
-    // Write to temp file with flush and mode (if specified for new file)
     const writeOptions: {
       encoding: BufferEncoding
       flush: boolean
@@ -409,7 +377,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
       `Temp file written successfully, size: ${content.length} bytes`,
     )
 
-    // For existing files or if mode was not set atomically, apply permissions
     if (targetExists && targetMode !== undefined) {
       chmodSync(tempPath, targetMode)
       logForDebugging(`Applied original permissions to temp file`)
@@ -425,7 +392,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
       level: 'error',
     })
 
-    // Clean up temp file on error
     try {
       logForDebugging(`Cleaning up temp file: ${tempPath}`)
       fs.unlinkSync(tempPath)
@@ -433,7 +399,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
       logForDebugging(`Failed to clean up temp file: ${cleanupError}`)
     }
 
-    // Fallback to non-atomic write
     logForDebugging(`Falling back to non-atomic write for ${targetPath}`)
     try {
       const fallbackOptions: {
@@ -444,7 +409,6 @@ export function writeFileSyncAndFlush_DEPRECATED(
         encoding: options.encoding,
         flush: true,
       }
-      // Only set mode for new files
       if (!targetExists && options.mode !== undefined) {
         fallbackOptions.mode = options.mode
       }
@@ -483,7 +447,6 @@ export function getDesktopPath(): string {
       }
     }
 
-    // Fallback: try to find desktop in typical Windows user location
     try {
       const usersDir = '/mnt/c/Users'
       const userDirs = getFsImplementation().readdirSync(usersDir)
@@ -509,24 +472,14 @@ export function getDesktopPath(): string {
     }
   }
 
-  // Linux/unknown platform fallback
   const desktopPath = join(homeDir, 'Desktop')
   if (getFsImplementation().existsSync(desktopPath)) {
     return desktopPath
   }
 
-  // If Desktop folder doesn't exist, fallback to home directory
   return homeDir
 }
 
-/**
- * Validates that a file size is within the specified limit.
- * Returns true if the file is within the limit, false otherwise.
- *
- * @param filePath The path to the file to validate
- * @param maxSizeBytes The maximum allowed file size in bytes
- * @returns true if file size is within limit, false otherwise
- */
 export function isFileWithinReadSizeLimit(
   filePath: string,
   maxSizeBytes: number = MAX_OUTPUT_SIZE,
@@ -535,7 +488,6 @@ export function isFileWithinReadSizeLimit(
     const stats = getFsImplementation().statSync(filePath)
     return stats.size <= maxSizeBytes
   } catch {
-    // If we can't stat the file, return false to indicate validation failure
     return false
   }
 }
@@ -546,7 +498,6 @@ export function isFileWithinReadSizeLimit(
  * case-insensitive comparison.
  */
 export function normalizePathForComparison(filePath: string): string {
-  // Use path.normalize() to clean up redundant separators and resolve . and ..
   let normalized = normalize(filePath)
 
   // On Windows, normalize for case-insensitive comparison:
@@ -559,9 +510,6 @@ export function normalizePathForComparison(filePath: string): string {
   return normalized
 }
 
-/**
- * Compare two file paths for equality, handling Windows case-insensitivity.
- */
 export function pathsEqual(path1: string, path2: string): boolean {
   return normalizePathForComparison(path1) === normalizePathForComparison(path2)
 }

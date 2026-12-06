@@ -32,7 +32,6 @@ export function createMovedToPluginCommand({
     name,
     description,
     progressMessage,
-    contentLength: 0, // Dynamic content
     userFacingName() {
       return name
     },

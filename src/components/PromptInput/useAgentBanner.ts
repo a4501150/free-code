@@ -17,10 +17,6 @@ type AgentBannerInfo = {
 /**
  * Hook that returns banner information for the viewed background agent,
  * standalone agent, or --agent CLI context.
- * - Viewing a background agent (CoordinatorTaskPanel): Returns agent name
- *   with its color
- * - Standalone agent: Returns agent name with their color background
- * - --agent CLI flag: Returns "@agentName" with cyan background
  */
 export function useAgentBanner(): AgentBannerInfo {
   const standaloneAgentContext = useAppState(s => s.standaloneAgentContext)
@@ -58,7 +54,6 @@ export function useAgentBanner(): AgentBannerInfo {
     }
   }
 
-  // --agent CLI flag.
   if (agent) {
     const agentDef = state.agentDefinitions.activeAgents.find(
       a => a.agentType === agent,

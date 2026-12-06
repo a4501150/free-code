@@ -222,7 +222,6 @@ async function resolveRefInDir(
   dir: string,
   ref: string,
 ): Promise<string | null> {
-  // Try loose ref file
   try {
     const content = (await readFile(join(dir, ref), 'utf-8')).trim()
     if (content.startsWith('ref:')) {
@@ -239,9 +238,7 @@ async function resolveRefInDir(
       return null
     }
     return content
-  } catch {
-    // Loose ref doesn't exist, try packed-refs
-  }
+  } catch {}
 
   try {
     const packed = await readFile(join(dir, 'packed-refs'), 'utf-8')
@@ -258,9 +255,7 @@ async function resolveRefInDir(
         return isValidGitSha(sha) ? sha : null
       }
     }
-  } catch {
-    // No packed-refs
-  }
+  } catch {}
 
   return null
 }
@@ -302,9 +297,7 @@ export async function readRawSymref(
         return name
       }
     }
-  } catch {
-    // Not a loose ref
-  }
+  } catch {}
   return null
 }
 
@@ -362,7 +355,6 @@ class GitFileWatcher {
     // re-read the commondir file on every branch switch.
     this.commonDir = await getCommonDir(this.gitDir)
 
-    // Watch .git/HEAD and .git/config
     this.watchPath(join(this.gitDir, 'HEAD'), () => {
       void this.onHeadChanged()
     })
@@ -371,7 +363,6 @@ class GitFileWatcher {
       this.invalidate()
     })
 
-    // Watch the current branch's ref file for commit changes
     await this.watchCurrentBranchRef()
 
     registerCleanup(async () => {
@@ -399,7 +390,6 @@ class GitFileWatcher {
     const refPath =
       head?.type === 'branch' ? join(refsDir, 'refs', 'heads', head.name) : null
 
-    // Already watching this ref (or already not watching anything)
     if (refPath === this.branchRefPath) {
       return
     }

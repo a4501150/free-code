@@ -39,7 +39,6 @@ export type TaskContext = {
   setAppState: SetAppState
 }
 
-// Base fields shared by all task states
 export type TaskStateBase = {
   id: string
   type: TaskType
@@ -71,16 +70,12 @@ export type LocalShellSpawnInput = {
   interactive?: boolean
 }
 
-// What getTaskByType dispatches for: kill. spawn/render were never
-// called polymorphically (removed in #22546). All six kill implementations
-// use only setAppState — getAppState/abortController were dead weight.
 export type Task = {
   name: string
   type: TaskType
   kill(taskId: string, setAppState: SetAppState): Promise<void>
 }
 
-// Task ID prefixes
 const TASK_ID_PREFIXES: Record<string, string> = {
   local_bash: 'b', // Keep as 'b' for backward compatibility
   local_agent: 'a',
@@ -89,7 +84,6 @@ const TASK_ID_PREFIXES: Record<string, string> = {
   dream: 'd',
 }
 
-// Get task ID prefix
 function getTaskIdPrefix(type: TaskType): string {
   return TASK_ID_PREFIXES[type] ?? 'x'
 }

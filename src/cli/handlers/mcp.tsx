@@ -71,7 +71,6 @@ async function checkMcpServerHealth(
   }
 }
 
-// mcp serve (lines 4512–4532)
 export async function mcpServeHandler({
   debug,
   verbose,
@@ -98,12 +97,10 @@ export async function mcpServeHandler({
   }
 }
 
-// mcp remove (lines 4545–4635)
 export async function mcpRemoveHandler(
   name: string,
   options: { scope?: string },
 ): Promise<void> {
-  // Look up config before removing so we can clean up secure storage
   const serverBeforeRemoval = getMcpConfigByName(name)
 
   const cleanupSecureStorage = () => {
@@ -127,15 +124,12 @@ export async function mcpRemoveHandler(
       cliOk(`File modified: ${describeMcpConfigFilePath(scope)}`)
     }
 
-    // If no scope specified, check where the server exists
     const projectConfig = getCurrentProjectConfig()
     const globalConfig = getGlobalConfig()
 
-    // Check if server exists in project scope (.mcp.json)
     const { servers: projectServers } = getMcpConfigsByScope('project')
     const mcpJsonExists = !!projectServers[name]
 
-    // Count how many scopes contain this server
     const scopes: Array<Exclude<ConfigScope, 'dynamic'>> = []
     if (projectConfig.mcpServers?.[name]) scopes.push('local')
     if (mcpJsonExists) scopes.push('project')
@@ -144,7 +138,6 @@ export async function mcpRemoveHandler(
     if (scopes.length === 0) {
       cliError(`No MCP server found with name: "${name}"`)
     } else if (scopes.length === 1) {
-      // Server exists in only one scope, remove it
       const scope = scopes[0]!
 
       await removeMcpConfig(name, scope)
@@ -154,7 +147,6 @@ export async function mcpRemoveHandler(
       )
       cliOk(`File modified: ${describeMcpConfigFilePath(scope)}`)
     } else {
-      // Server exists in multiple scopes
       process.stderr.write(`MCP server "${name}" exists in multiple scopes:\n`)
       scopes.forEach(scope => {
         process.stderr.write(
@@ -172,7 +164,6 @@ export async function mcpRemoveHandler(
   }
 }
 
-// mcp list (lines 4641–4688)
 export async function mcpListHandler(): Promise<void> {
   const { servers: configs } = await getAllMcpConfigs()
   if (Object.keys(configs).length === 0) {
@@ -184,7 +175,6 @@ export async function mcpListHandler(): Promise<void> {
     // biome-ignore lint/suspicious/noConsole:: intentional console output
     console.log('Checking MCP server health...\n')
 
-    // Check servers concurrently
     const entries = Object.entries(configs)
     const results = await pMap(
       entries,
@@ -219,7 +209,6 @@ export async function mcpListHandler(): Promise<void> {
   await gracefulShutdown(0)
 }
 
-// mcp get (lines 4694–4786)
 export async function mcpGetHandler(name: string): Promise<void> {
   const server = getMcpConfigByName(name)
   if (!server) {
@@ -231,7 +220,6 @@ export async function mcpGetHandler(name: string): Promise<void> {
   // biome-ignore lint/suspicious/noConsole:: intentional console output
   console.log(`  Scope: ${getScopeLabel(server.scope)}`)
 
-  // Check server health
   const status = await checkMcpServerHealth(name, server)
   // biome-ignore lint/suspicious/noConsole:: intentional console output
   console.log(`  Status: ${status}`)
@@ -313,7 +301,6 @@ export async function mcpGetHandler(name: string): Promise<void> {
   await gracefulShutdown(0)
 }
 
-// mcp add-json (lines 4801–4870)
 export async function mcpAddJsonHandler(
   name: string,
   json: string,
@@ -367,7 +354,6 @@ export async function mcpAddJsonHandler(
   }
 }
 
-// mcp add-from-claude-desktop (lines 4881–4927)
 export async function mcpAddFromDesktopHandler(options: {
   scope?: string
 }): Promise<void> {
@@ -406,7 +392,6 @@ export async function mcpAddFromDesktopHandler(options: {
   }
 }
 
-// mcp reset-project-choices (lines 4935–4952)
 export async function mcpResetChoicesHandler(): Promise<void> {
   saveCurrentProjectConfig(current => ({
     ...current,

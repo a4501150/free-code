@@ -13,9 +13,6 @@ export function runWithCwdOverride<T>(cwd: string, fn: () => T): T {
   return cwdOverrideStorage.run(cwd, fn)
 }
 
-/**
- * Get the current working directory
- */
 export function pwd(): string {
   return cwdOverrideStorage.getStore() ?? getCwdState()
 }

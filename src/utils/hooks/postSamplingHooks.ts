@@ -9,7 +9,6 @@ import type { SystemPrompt } from '../systemPromptType.js'
 
 // Generic context for REPL hooks (both post-sampling and stop hooks)
 export type REPLHookContext = {
-  messages: Message[] // Full message history including assistant responses
   systemPrompt: SystemPrompt
   userContext: { [k: string]: string }
   systemContext: { [k: string]: string }
@@ -21,7 +20,6 @@ export type PostSamplingHook = (
   context: REPLHookContext,
 ) => Promise<void> | void
 
-// Internal registry for post-sampling hooks
 const postSamplingHooks: PostSamplingHook[] = []
 
 /**
@@ -32,9 +30,6 @@ export function registerPostSamplingHook(hook: PostSamplingHook): void {
   postSamplingHooks.push(hook)
 }
 
-/**
- * Execute all registered post-sampling hooks
- */
 export async function executePostSamplingHooks(
   messages: Message[],
   systemPrompt: SystemPrompt,

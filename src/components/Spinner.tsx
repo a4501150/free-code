@@ -5,18 +5,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { stringWidth } from '../ink/stringWidth.js'
 import { getGraphemeSegmenter } from '../utils/intl.js'
 
-/** Interval for the shimmer animation tick (ms). */
 const SHIMMER_INTERVAL_MS = 150
 
-/** Compute the glimmer index for a reverse-sweep shimmer animation. */
 function computeGlimmerIndex(tick: number, messageWidth: number): number {
   const cycleLength = messageWidth + 20
   return messageWidth + 10 - (tick % cycleLength)
 }
 
-/**
- * Split text into three segments by visual column position for shimmer rendering.
- */
 function computeShimmerSegments(
   text: string,
   glimmerIndex: number,
@@ -215,7 +210,6 @@ function SpinnerWithVerbInner({
         ? 'thinking'
         : null
 
-  // Find the current in-progress task and next pending task
   const currentTodo = tasksV2?.find(
     task => task.status !== 'pending' && task.status !== 'completed',
   )
@@ -226,7 +220,6 @@ function SpinnerWithVerbInner({
   // so mount == turn here: the verb rotates per turn but never mid-turn.
   const [randomVerb] = useState(() => sample(getSpinnerVerbs()) ?? 'Working')
 
-  // The main session's own verb
   const leaderVerb =
     overrideMessage ??
     currentTodo?.activeForm ??
@@ -244,7 +237,6 @@ function SpinnerWithVerbInner({
       : leaderVerb)
   const message = effectiveVerb + '…'
 
-  // Track CLI activity when spinner is active
   useEffect(() => {
     const operationId = 'spinner-' + mode
     activityManager.startCLIActivity(operationId)
@@ -282,7 +274,6 @@ function SpinnerWithVerbInner({
     ? 'claudeBlueShimmer_FOR_SYSTEM_SPINNER'
     : (overrideShimmerColor ?? defaultShimmerColor)
 
-  // When viewing a completed/failed local agent, show static status
   if (viewedLocalAgent && viewedLocalAgent.status !== 'running') {
     const elapsed = formatDuration(
       (viewedLocalAgent.endTime ?? Date.now()) -
@@ -348,18 +339,6 @@ function SpinnerWithVerbInner({
           // summary line; when the panel is gone (collapsed view, store hide
           // after all-complete) the store also collapses expandedView, so
           // suppressing on showExpandedTodos alone is enough.
-          // IMPORTANT: we need this width="100%" to avoid a bug in our vendored
-          // renderer (src/ink incremental diffing) where the tip gets duplicated
-          // over and over while the spinner is running if the terminal is very
-          // small. Root cause (investigated, not fixed): in log-update.ts the
-          // growth path renders rows above prev.screen.height via
-          // renderFrameSlice and lets the terminal scroll naturally, assuming
-          // new rows only appear at the tail. When a sibling above re-wraps in
-          // a narrow terminal, the tip shifts down and each growth frame paints
-          // another copy before the erase pass clears the old one; width=100%
-          // makes the tip box pin to the full row so the diff overwrites the
-          // stale copy in place. Fixing it properly needs the erased region to
-          // cover re-wrapped rows mid-frame — needs a small-terminal tmux repro.
           <Box width="100%" flexDirection="column">
             {(nextTask || effectiveTip) && (
               <MessageResponse>
@@ -473,7 +452,6 @@ function BriefSpinner({
   const dotFrame = Math.floor(time / 300) % 3
   const dots = reducedMotion ? '…  ' : '.'.repeat(dotFrame + 1).padEnd(3)
 
-  // Shimmer: reverse-sweep highlight across the verb.
   const verbWidth = useMemo(() => stringWidth(verb), [verb])
   const glimmerIndex = reducedMotion
     ? -100
@@ -482,9 +460,6 @@ function BriefSpinner({
 
   const { columns } = useTerminalSize()
   const rightText = runningCount > 0 ? `${runningCount} in background` : ''
-  // Manual right-align via space padding — flexGrow spacers inside
-  // FullscreenLayout's `main` slot don't resolve a width and caused the
-  // diff engine to miss dot-frame updates.
   const leftWidth = verbWidth + 3
   const pad = Math.max(1, columns - 2 - leftWidth - stringWidth(rightText))
 
@@ -537,7 +512,6 @@ export function Spinner(): React.ReactNode {
   const reducedMotion = settings.prefersReducedMotion ?? false
   const [ref, time] = useAnimationFrame(reducedMotion ? null : 120)
 
-  // Reduced motion: static dot instead of animated spinner
   if (reducedMotion) {
     return (
       <Box ref={ref} flexWrap="wrap" height={1} width={2}>

@@ -63,10 +63,6 @@ export type ListSessionsOptions = {
   includeWorktrees?: boolean
 }
 
-// ---------------------------------------------------------------------------
-// Field extraction — shared by listSessionsImpl and getSessionInfoImpl
-// ---------------------------------------------------------------------------
-
 /**
  * Parses SessionInfo fields from a lite session read (head/tail/stat).
  * Returns null for sidechain sessions or metadata-only sessions with no
@@ -81,7 +77,6 @@ export function parseSessionInfoFromLite(
 ): SessionInfo | null {
   const { head, tail, mtime, size } = lite
 
-  // Check first line for sidechain sessions
   const firstNewline = head.indexOf('\n')
   const firstLine = firstNewline >= 0 ? head.slice(0, firstNewline) : head
   if (
@@ -116,7 +111,6 @@ export function parseSessionInfoFromLite(
     extractLastJsonStringField(tail, 'summary') ||
     firstPrompt
 
-  // Skip metadata-only sessions (no title, no summary, no prompt)
   if (!summary) return null
   const gitBranch =
     extractLastJsonStringField(tail, 'gitBranch') ||
@@ -145,11 +139,6 @@ export function parseSessionInfoFromLite(
     createdAt,
   }
 }
-
-// ---------------------------------------------------------------------------
-// Candidate discovery — stat-only pass. Cheap: 1 syscall per file, no
-// data reads. Lets us sort/filter before doing expensive head/tail reads.
-// ---------------------------------------------------------------------------
 
 type Candidate = {
   sessionId: string
@@ -212,11 +201,6 @@ async function readCandidate(c: Candidate): Promise<SessionInfo | null> {
 
   return info
 }
-
-// ---------------------------------------------------------------------------
-// Sort + limit — batch-read candidates in sorted order until `limit`
-// survivors are collected (some candidates filter out on full read).
-// ---------------------------------------------------------------------------
 
 /** Batch size for concurrent reads when walking the sorted candidate list. */
 const READ_BATCH_SIZE = 32
@@ -296,10 +280,6 @@ async function readAllAndSort(candidates: Candidate[]): Promise<SessionInfo[]> {
   return sessions
 }
 
-// ---------------------------------------------------------------------------
-// Project directory enumeration (single-project vs all-projects)
-// ---------------------------------------------------------------------------
-
 /**
  * Gathers candidate session files for a specific project directory
  * (and optionally its git worktrees).
@@ -322,14 +302,12 @@ async function gatherProjectCandidates(
     worktreePaths = []
   }
 
-  // No worktrees (or git not available / scanning disabled) — just scan the single project dir
   if (worktreePaths.length <= 1) {
     const projectDir = await findProjectDir(canonicalDir)
     if (!projectDir) return []
     return listCandidates(projectDir, doStat, canonicalDir)
   }
 
-  // Worktree-aware scanning: find all project dirs matching any worktree
   const projectsDir = getProjectsDir()
   const caseInsensitive = process.platform === 'win32'
 
@@ -348,7 +326,6 @@ async function gatherProjectCandidates(
   try {
     allDirents = await readdir(projectsDir, { withFileTypes: true })
   } catch {
-    // Fall back to single project dir
     const projectDir = await findProjectDir(canonicalDir)
     if (!projectDir) return []
     return listCandidates(projectDir, doStat, canonicalDir)

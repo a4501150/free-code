@@ -13,11 +13,9 @@ const MAX_LINES_TO_RENDER = 10
 type Props = {
   file_path: string
   operation: 'write' | 'update'
-  // For updates - show diff
   patch?: StructuredPatchHunk[]
   firstLine: string | null
   fileContent?: string
-  // For new file creation - show content preview
   content?: string
   style?: 'condensed'
   verbose: boolean
@@ -43,12 +41,10 @@ export function FileEditToolUseRejectedMessage({
     </Box>
   )
 
-  // For condensed style, just show the text
   if (style === 'condensed' && !verbose) {
     return <MessageResponse>{text}</MessageResponse>
   }
 
-  // For new file creation, show content preview (dimmed)
   if (operation === 'write' && content !== undefined) {
     const lines = content.split('\n')
     const numLines = lines.length
@@ -75,7 +71,6 @@ export function FileEditToolUseRejectedMessage({
     )
   }
 
-  // For updates, show diff
   if (!patch || patch.length === 0) {
     return <MessageResponse>{text}</MessageResponse>
   }

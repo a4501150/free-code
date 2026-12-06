@@ -7,7 +7,6 @@ import {
   shouldProcessRateLimits,
 } from './rateLimits/mocking.js'
 
-// Re-export message functions from centralized location
 export {
   getRateLimitErrorMessage,
   getRateLimitWarning,
@@ -74,13 +73,6 @@ const RATE_LIMIT_DISPLAY_NAMES: Record<RateLimitType, string> = {
   overage: 'extra usage limit',
 }
 
-/**
- * Calculate what fraction of a time window has elapsed.
- * Used for time-relative early warning fallback.
- * @param resetsAt - Unix epoch timestamp in seconds when the limit resets
- * @param windowSeconds - Duration of the window in seconds
- * @returns fraction (0-1) of the window that has elapsed
- */
 function computeTimeProgress(resetsAt: number, windowSeconds: number): number {
   const nowSeconds = Date.now() / 1000
   const windowStart = resetsAt - windowSeconds
@@ -88,7 +80,6 @@ function computeTimeProgress(resetsAt: number, windowSeconds: number): number {
   return Math.max(0, Math.min(1, elapsed / windowSeconds))
 }
 
-// Reason why overage is disabled/rejected
 // These values come from the API's unified limiter
 export type OverageDisabledReason =
   | 'overage_not_provisioned' // Overage is not provisioned for this org or seat tier
@@ -183,7 +174,6 @@ function getHeaderBasedEarlyWarning(
   headers: globalThis.Headers,
   unifiedRateLimitFallbackAvailable: boolean,
 ): ClaudeAILimits | null {
-  // Check each claim type for surpassed threshold header
   for (const [claimAbbrev, rateLimitType] of Object.entries(
     EARLY_WARNING_CLAIM_MAP,
   )) {
@@ -247,7 +237,6 @@ function getTimeRelativeEarlyWarning(
   const resetsAt = Number(resetHeader)
   const timeProgress = computeTimeProgress(resetsAt, windowSeconds)
 
-  // Check if any threshold is exceeded: high usage early in the window
   const shouldWarn = thresholds.some(
     t => utilization >= t.utilization && timeProgress <= t.timePct,
   )
@@ -311,7 +300,6 @@ function computeNewLimitsFromHeaders(
   const unifiedRateLimitFallbackAvailable =
     headers.get('anthropic-ratelimit-unified-fallback') === 'available'
 
-  // Headers for rate limit type and overage support
   const rateLimitType = headers.get(
     'anthropic-ratelimit-unified-representative-claim',
   ) as RateLimitType | null
@@ -325,18 +313,14 @@ function computeNewLimitsFromHeaders(
     ? Number(overageResetsAtHeader)
     : undefined
 
-  // Reason why overage is disabled (spending cap or wallet empty)
   const overageDisabledReason = headers.get(
     'anthropic-ratelimit-unified-overage-disabled-reason',
   ) as OverageDisabledReason | null
 
-  // Determine if we're using overage (standard limits rejected but overage allowed)
   const isUsingOverage =
     status === 'rejected' &&
     (overageStatus === 'allowed' || overageStatus === 'allowed_warning')
 
-  // Check for early warning based on surpassed-threshold header
-  // If status is allowed/allowed_warning and we find a surpassed threshold, show warning
   let finalStatus: QuotaStatus = status
   if (status === 'allowed' || status === 'allowed_warning') {
     const earlyWarning = getEarlyWarningFromHeaders(
@@ -346,7 +330,6 @@ function computeNewLimitsFromHeaders(
     if (earlyWarning) {
       return earlyWarning
     }
-    // No early warning threshold surpassed
     finalStatus = 'allowed'
   }
 
@@ -362,10 +345,6 @@ function computeNewLimitsFromHeaders(
   }
 }
 
-/**
- * Legacy cache hook retained for callers. Extra usage disabled reasons are no
- * longer persisted to GlobalConfig.
- */
 function cacheExtraUsageDisabledReason(_headers: globalThis.Headers): void {
   return
 }
@@ -373,11 +352,9 @@ function cacheExtraUsageDisabledReason(_headers: globalThis.Headers): void {
 export function extractQuotaStatusFromHeaders(
   headers: globalThis.Headers,
 ): void {
-  // Check if we need to process rate limits
   const isSubscriber = isClaudeAISubscriber()
 
   if (!shouldProcessRateLimits(isSubscriber)) {
-    // If we have any rate limit state, clear it
     rawUtilization = {}
     if (currentLimits.status !== 'allowed' || currentLimits.resetsAt) {
       const defaultLimits: ClaudeAILimits = {

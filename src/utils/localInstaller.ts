@@ -1,7 +1,3 @@
-/**
- * Utilities for handling local installation
- */
-
 import { access, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { getClaudeConfigHomeDir } from './envUtils.js'
@@ -15,9 +11,6 @@ function getLocalInstallDir(): string {
   return join(getClaudeConfigHomeDir(), 'local')
 }
 
-/**
- * Check if we're running from our managed local installation
- */
 export function isRunningFromLocalInstallation(): boolean {
   const execPath = process.argv[1] || ''
   return execPath.includes('/.claude/local/node_modules/')
@@ -54,9 +47,6 @@ export async function localInstallationExists(): Promise<boolean> {
   }
 }
 
-/**
- * Get shell type to determine appropriate path setup
- */
 export function getShellType(): string {
   const shellPath = process.env.SHELL || ''
   if (shellPath.includes('zsh')) return 'zsh'

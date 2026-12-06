@@ -64,8 +64,6 @@ export function AssistantToolUseMessage({
   const toggleAgentExpansion = useToggleAgentToolUseExpansion(param.id)
   const isAgentTool = param.name === AGENT_TOOL_NAME
 
-  // Look up the agent definition for AgentTool so renderAgentToolUseTag
-  // can show the effective model tag (with the role-configured exemption).
   const agentDefinition = useAppStateMaybeOutsideOfProvider(state => {
     if (param.name !== AGENT_TOOL_NAME) return undefined
     const subagentType = (param.input as { subagent_type?: string })
@@ -80,7 +78,7 @@ export function AssistantToolUseMessage({
   // Zod safeParse allocates per call, and some tools' userFacingName()
   // (BashTool → shell-quote parse) are expensive. Without
   // this, ~50 bash messages × shell-quote-per-render pushed transition
-  // render past the shimmer tick → abort → infinite retry (#21605).
+  // render past the shimmer tick → abort → infinite retry.
   const parsed = useMemo(() => {
     if (!tools) return null
     const tool = findToolByName(tools, param.name)
@@ -120,7 +118,6 @@ export function AssistantToolUseMessage({
   }, [tools, param])
 
   if (!parsed) {
-    // Guard against undefined tools (required prop) or unknown tool name
     logError(
       new Error(
         tools

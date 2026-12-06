@@ -123,7 +123,6 @@ export function createPermissionRequestMessage(
   toolName: string,
   decisionReason?: PermissionDecisionReason,
 ): string {
-  // Handle different decision reason types
   if (decisionReason) {
     if (decisionReason.type === 'classifier') {
       return `Classifier '${decisionReason.classifier}' requires approval for this ${toolName} command: ${decisionReason.reason}`
@@ -177,7 +176,6 @@ export function createPermissionRequestMessage(
     }
   }
 
-  // Default message without listing allowed commands
   const message = `Claude requested permissions to use ${toolName}, but you haven't granted it yet.`
 
   return message
@@ -212,7 +210,6 @@ function toolMatchesRule(
   tool: Pick<Tool, 'name' | 'mcpInfo' | 'permissionRuleToolName'>,
   rule: PermissionRule,
 ): boolean {
-  // Rule must not have content to match the entire tool
   if (rule.ruleValue.ruleContent !== undefined) {
     return false
   }
@@ -223,7 +220,6 @@ function toolMatchesRule(
   // builtins should not match their MCP replacements.
   const nameForRuleMatch = getToolNameForPermissionCheck(tool)
 
-  // Direct tool name match
   if (rule.ruleValue.toolName === nameForRuleMatch) {
     return true
   }
@@ -301,8 +297,6 @@ export function filterDeniedAgents<T extends { agentType: string }>(
   agentToolName: string,
 ): T[] {
   // Parse deny rules once and collect Agent(x) contents into a Set.
-  // Previously this called getDenyRuleForAgent per agent, which re-parsed
-  // every deny rule for every agent (O(agents×rules) parse calls).
   const deniedAgentTypes = new Set<string>()
   for (const rule of getDenyRules(context)) {
     if (
@@ -394,7 +388,6 @@ async function runPermissionRequestHooksForHeadlessAgent(
       const decision = hookResult.permissionRequestResult
       if (decision.behavior === 'allow') {
         const finalInput = decision.updatedInput ?? input
-        // Persist permission updates if provided
         if (decision.updatedPermissions?.length) {
           persistPermissionUpdates(decision.updatedPermissions)
           context.setAppState(prev => ({
@@ -594,7 +587,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
           if (isAbortError(e)) {
             throw e
           }
-          // If the acceptEdits check fails, fall through to the classifier
         }
       }
 
@@ -616,7 +608,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         }
       }
 
-      // Run the auto mode classifier
       const action = formatActionForClassifier(tool.name, input)
       setClassifierChecking(toolUseID)
       let classifierResult
@@ -632,14 +623,12 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         clearClassifierChecking(toolUseID)
       }
 
-      // Log classifier decision for metrics (including overhead telemetry)
       const yoloDecision = classifierResult.unavailable
         ? 'unavailable'
         : classifierResult.shouldBlock
           ? 'blocked'
           : 'allowed'
 
-      // Compute classifier cost in USD for overhead analysis
       const classifierCostUSD =
         classifierResult.usage && classifierResult.model
           ? calculateCostFromTokens(
@@ -697,7 +686,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
           }
         }
 
-        // Update denial tracking and check limits
         const newDenialState = recordDenial(denialState)
         persistDenialState(context, newDenialState)
 
@@ -733,7 +721,6 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         }
       }
 
-      // Reset consecutive denials on success
       const newDenialState = recordSuccess(denialState)
       persistDenialState(context, newDenialState)
 
@@ -1148,7 +1135,6 @@ export async function deletePermissionRule({
     destination: rule.source as PermissionUpdateDestination,
   })
 
-  // Per-destination logic to delete the rule from settings
   const destination = rule.source
   switch (destination) {
     case 'localSettings':
@@ -1167,18 +1153,13 @@ export async function deletePermissionRule({
     }
   }
 
-  // Update React state with updated context
   setToolPermissionContext(updatedContext)
 }
 
-/**
- * Helper to convert PermissionRule array to PermissionUpdate array
- */
 function convertRulesToUpdates(
   rules: PermissionRule[],
   updateType: 'addRules' | 'replaceRules',
 ): PermissionUpdate[] {
-  // Group rules by source and behavior
   const grouped = new Map<string, PermissionRuleValue[]>()
 
   for (const rule of rules) {
@@ -1189,7 +1170,6 @@ function convertRulesToUpdates(
     grouped.get(key)!.push(rule.ruleValue)
   }
 
-  // Convert to PermissionUpdate array
   const updates: PermissionUpdate[] = []
   for (const [key, ruleValues] of grouped) {
     const [source, behavior] = key.split(':')

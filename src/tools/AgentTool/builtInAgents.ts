@@ -25,7 +25,7 @@ export function getBuiltInAgents(): AgentDefinition[] {
   }
 
   // One built-in by default. Helper personas (Explore, statusline-setup,
-  // claude-code-guide) were cut: general-purpose carries their guidance.
+  // claude-code-guide) are absent: general-purpose carries their guidance.
   const agents: AgentDefinition[] = [GENERAL_PURPOSE_AGENT]
 
   if (isForkAgentEnabled()) {

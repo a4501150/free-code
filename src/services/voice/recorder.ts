@@ -144,7 +144,6 @@ export async function checkVoiceDependencies(): Promise<{
   missing: string[]
   installCommand: string | null
 }> {
-  // Windows: no supported recording backend
   if (process.platform === 'win32') {
     return {
       available: false,
@@ -155,7 +154,6 @@ export async function checkVoiceDependencies(): Promise<{
     }
   }
 
-  // On Linux, arecord (ALSA utils) is a valid recording backend
   if (process.platform === 'linux' && hasCommand('arecord')) {
     return { available: true, missing: [], installCommand: null }
   }
@@ -198,7 +196,6 @@ export async function requestMicrophonePermission(): Promise<boolean> {
 }
 
 export async function checkRecordingAvailability(): Promise<RecordingAvailability> {
-  // Windows: no supported recording backend
   if (process.platform === 'win32') {
     return {
       available: false,
@@ -223,10 +220,8 @@ export async function checkRecordingAvailability(): Promise<RecordingAvailabilit
       return { available: false, reason: wslNoAudioReason }
     }
     logForDebugging(`[voice] arecord probe failed: ${probe.stderr}`)
-    // fall through to SoX
   }
 
-  // Fallback: check for SoX
   if (!hasCommand('rec')) {
     // WSL without arecord AND without SoX: the generic "install SoX"
     // hint below is misleading on WSL1/Win10 (no audio devices at all),
@@ -281,7 +276,6 @@ export async function startRecording(
     return startArecordRecording(onData, onEnd)
   }
 
-  // SoX rec (macOS and Linux)
   return startSoxRecording(onData, onEnd, options)
 }
 

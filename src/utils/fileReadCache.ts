@@ -22,7 +22,6 @@ class FileReadCache {
   readFile(filePath: string): { content: string; encoding: BufferEncoding } {
     const fs = getFsImplementation()
 
-    // Get file stats for cache invalidation
     let stats
     try {
       stats = fs.statSync(filePath)
@@ -35,7 +34,6 @@ class FileReadCache {
     const cacheKey = filePath
     const cachedData = this.cache.get(cacheKey)
 
-    // Check if we have valid cached data
     if (cachedData && cachedData.mtime === stats.mtimeMs) {
       return {
         content: cachedData.content,
@@ -43,20 +41,17 @@ class FileReadCache {
       }
     }
 
-    // Cache miss or stale data - read the file
     const encoding = detectFileEncoding(filePath)
     const content = fs
       .readFileSync(filePath, { encoding })
       .replaceAll('\r\n', '\n')
 
-    // Update cache
     this.cache.set(cacheKey, {
       content,
       encoding,
       mtime: stats.mtimeMs,
     })
 
-    // Evict oldest entries if cache is too large
     if (this.cache.size > this.maxCacheSize) {
       const firstKey = this.cache.keys().next().value
       if (firstKey) {
@@ -67,23 +62,14 @@ class FileReadCache {
     return { content, encoding }
   }
 
-  /**
-   * Clears the entire cache. Useful for testing or memory management.
-   */
   clear(): void {
     this.cache.clear()
   }
 
-  /**
-   * Removes a specific file from the cache.
-   */
   invalidate(filePath: string): void {
     this.cache.delete(filePath)
   }
 
-  /**
-   * Gets cache statistics for debugging/monitoring.
-   */
   getStats(): { size: number; entries: string[] } {
     return {
       size: this.cache.size,

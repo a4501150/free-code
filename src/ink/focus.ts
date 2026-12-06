@@ -67,8 +67,6 @@ export class FocusManager {
    * the removed subtree. Dispatches blur and restores focus from stack.
    */
   handleNodeRemoved(node: DOMElement, root: DOMElement): void {
-    // Remove the node, any descendants, and hidden (unfocusable) entries
-    // from the stack
     this.focusStack = this.focusStack.filter(
       n => n !== node && isInTree(n, root) && !isHiddenFromLayout(n),
     )
@@ -83,7 +81,6 @@ export class FocusManager {
       this.defaultTarget = null
     }
 
-    // Check if activeElement is the removed node OR a descendant
     if (!this.activeElement) return
     if (this.activeElement !== node && isInTree(this.activeElement, root)) {
       return

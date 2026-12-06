@@ -29,7 +29,6 @@ import { ripGrep } from '../utils/ripgrep.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
 import { createSignal } from '../utils/signal.js'
 
-// Lazily constructed singleton
 let fileIndex: FileIndex | null = null
 
 function getFileIndex(): FileIndex {
@@ -46,7 +45,6 @@ const indexBuildComplete = createSignal()
 export const onIndexBuildComplete = indexBuildComplete.subscribe
 let cacheGeneration = 0
 
-// Background fetch for untracked files
 let untrackedFetchPromise: Promise<void> | null = null
 
 // Store tracked files so we can rebuild index with untracked
@@ -145,9 +143,6 @@ function getGitIndexMtime(): number | null {
   }
 }
 
-/**
- * Normalize git paths relative to originalCwd
- */
 function normalizeGitPaths(
   files: string[],
   repoRoot: string,
@@ -162,9 +157,6 @@ function normalizeGitPaths(
   })
 }
 
-/**
- * Merge already-normalized untracked files into the cache
- */
 async function mergeUntrackedIntoNormalizedCache(
   normalizedUntracked: string[],
 ): Promise<void> {
@@ -204,7 +196,6 @@ async function loadRipgrepIgnorePatterns(
 ): Promise<ReturnType<typeof ignore> | null> {
   const cacheKey = `${repoRoot}:${cwd}`
 
-  // Return cached result if available
   if (ignorePatternsCacheKey === cacheKey) {
     return ignorePatternsCache
   }
@@ -282,7 +273,6 @@ async function getFilesUsingGit(
 
     const trackedFiles = trackedResult.stdout.trim().split('\n').filter(Boolean)
 
-    // Normalize paths relative to the current working directory
     let normalizedTracked = normalizeGitPaths(trackedFiles, repoRoot, cwd)
 
     // Apply .ignore/.rgignore patterns if present (faster than falling back to ripgrep)
@@ -295,7 +285,6 @@ async function getFilesUsingGit(
       )
     }
 
-    // Cache tracked files for later merge with untracked
     cachedTrackedFiles = normalizedTracked
 
     const duration = Date.now() - startTime
@@ -337,7 +326,6 @@ async function getFilesUsingGit(
               cwd,
             )
 
-            // Apply .ignore/.rgignore patterns to normalized untracked files
             const ignorePatterns = await loadRipgrepIgnorePatterns(
               repoRoot,
               cwd,
@@ -353,7 +341,6 @@ async function getFilesUsingGit(
             logForDebugging(
               `[FileIndex] background untracked fetch: ${normalizedUntracked.length} files`,
             )
-            // Pass already-normalized files directly to merge function
             void mergeUntrackedIntoNormalizedCache(normalizedUntracked)
           }
         })
@@ -417,9 +404,6 @@ function collectDirectoryNames(
   }
 }
 
-/**
- * Gets additional files from Claude config directories
- */
 async function getClaudeConfigFiles(cwd: string): Promise<string[]> {
   const markdownFileArrays = await Promise.all(
     CLAUDE_CONFIG_DIRECTORIES.map(subdir =>
@@ -431,9 +415,6 @@ async function getClaudeConfigFiles(cwd: string): Promise<string[]> {
   )
 }
 
-/**
- * Gets project files using git ls-files (fast) or ripgrep (fallback)
- */
 async function getProjectFiles(
   abortSignal: AbortSignal,
   respectGitignore: boolean,
@@ -442,7 +423,6 @@ async function getProjectFiles(
     `[FileIndex] getProjectFiles called, respectGitignore=${respectGitignore}`,
   )
 
-  // Try git ls-files first (much faster for git repos)
   const gitFiles = await getFilesUsingGit(abortSignal, respectGitignore)
   if (gitFiles !== null) {
     logForDebugging(
@@ -451,7 +431,6 @@ async function getProjectFiles(
     return gitFiles
   }
 
-  // Fall back to ripgrep
   logForDebugging(
     `[FileIndex] git ls-files returned null, falling back to ripgrep`,
   )
@@ -488,11 +467,6 @@ async function getProjectFiles(
   return relativePaths
 }
 
-/**
- * Gets both files and their directory paths for providing path suggestions
- * Uses git ls-files for git repos (fast) or ripgrep as fallback
- * Returns a FileIndex populated for fast fuzzy search
- */
 export async function getPathsForSuggestions(): Promise<FileIndex> {
   const signal = AbortSignal.timeout(10_000)
   const index = getFileIndex()
@@ -506,7 +480,6 @@ export async function getPathsForSuggestions(): Promise<FileIndex> {
       getClaudeConfigFiles(cwd),
     ])
 
-    // Cache for mergeUntrackedIntoNormalizedCache
     cachedConfigFiles = configFiles
 
     const allFiles = [...projectFiles, ...configFiles]
@@ -538,9 +511,6 @@ export async function getPathsForSuggestions(): Promise<FileIndex> {
   return index
 }
 
-/**
- * Finds the common prefix between two strings
- */
 function findCommonPrefix(a: string, b: string): string {
   const minLength = Math.min(a.length, b.length)
   let i = 0
@@ -550,9 +520,6 @@ function findCommonPrefix(a: string, b: string): string {
   return a.substring(0, i)
 }
 
-/**
- * Finds the longest common prefix among an array of suggestion items
- */
 export function findLongestCommonPrefix(suggestions: SuggestionItem[]): string {
   if (suggestions.length === 0) return ''
 
@@ -566,9 +533,6 @@ export function findLongestCommonPrefix(suggestions: SuggestionItem[]): string {
   return prefix
 }
 
-/**
- * Creates a file suggestion item
- */
 function createFileSuggestionItem(
   filePath: string,
   score?: number,
@@ -580,9 +544,6 @@ function createFileSuggestionItem(
   }
 }
 
-/**
- * Find matching files and folders for a given query using the TS file index
- */
 const MAX_SUGGESTIONS = 15
 function findMatchingFiles(
   fileIndex: FileIndex,
@@ -654,10 +615,6 @@ export function startBackgroundCacheRefresh(): void {
     })
 }
 
-/**
- * Gets the top-level files and directories in the current working directory
- * @returns Array of file/directory paths in the current directory
- */
 async function getTopLevelPaths(): Promise<string[]> {
   const fs = getFsImplementation()
   const cwd = getCwd()
@@ -667,7 +624,6 @@ async function getTopLevelPaths(): Promise<string[]> {
     return entries.map(entry => {
       const fullPath = path.join(cwd, entry.name)
       const relativePath = path.relative(cwd, fullPath)
-      // Add trailing separator for directories
       return entry.isDirectory() ? relativePath + path.sep : relativePath
     })
   } catch (error) {
@@ -685,7 +641,6 @@ export async function generateFileSuggestions(
   partialPath: string,
   showOnEmpty = false,
 ): Promise<SuggestionItem[]> {
-  // If input is empty and we don't want to show suggestions on empty, return nothing
   if (!partialPath && !showOnEmpty) {
     return []
   }
@@ -701,7 +656,6 @@ export async function generateFileSuggestions(
     return results.slice(0, MAX_SUGGESTIONS).map(createFileSuggestionItem)
   }
 
-  // If the partial path is empty or just a dot, return current directory suggestions
   if (partialPath === '' || partialPath === '.' || partialPath === './') {
     const topLevelPaths = await getTopLevelPaths()
     startBackgroundCacheRefresh()
@@ -718,14 +672,12 @@ export async function generateFileSuggestions(
     const wasBuilding = fileListRefreshPromise !== null
     startBackgroundCacheRefresh()
 
-    // Handle both './' and '.\'
     let normalizedPath = partialPath
     const currentDirPrefix = '.' + path.sep
     if (partialPath.startsWith(currentDirPrefix)) {
       normalizedPath = partialPath.substring(2)
     }
 
-    // Handle tilde expansion for home directory
     if (normalizedPath.startsWith('~')) {
       normalizedPath = expandPath(normalizedPath)
     }
@@ -746,9 +698,6 @@ export async function generateFileSuggestions(
   }
 }
 
-/**
- * Apply a file suggestion to the input
- */
 export function applyFileSuggestion(
   suggestion: string | SuggestionItem,
   input: string,
@@ -757,18 +706,15 @@ export function applyFileSuggestion(
   onInputChange: (value: string) => void,
   setCursorOffset: (offset: number) => void,
 ): void {
-  // Extract suggestion text from string or SuggestionItem
   const suggestionText =
     typeof suggestion === 'string' ? suggestion : suggestion.displayText
 
-  // Replace the partial path with the selected file path
   const newInput =
     input.substring(0, startPos) +
     suggestionText +
     input.substring(startPos + partialPath.length)
   onInputChange(newInput)
 
-  // Move cursor to end of the file path
   const newCursorPos = startPos + suggestionText.length
   setCursorOffset(newCursorPos)
 }

@@ -31,7 +31,6 @@ function applyFastMode(
   })
   if (enable) {
     setAppState(prev => {
-      // Only switch model if current model doesn't support fast mode
       const needsModelSwitch = !isFastModeSupportedByModel(prev.mainLoopModel)
       return {
         ...prev,

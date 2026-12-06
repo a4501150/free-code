@@ -86,7 +86,6 @@ export function validateWorktreeSlug(slug: string): void {
   }
 }
 
-// Helper function to create directories recursively
 async function mkdirRecursive(dirPath: string): Promise<void> {
   await mkdir(dirPath, { recursive: true })
 }
@@ -105,7 +104,6 @@ async function symlinkDirectories(
   dirsToSymlink: string[],
 ): Promise<void> {
   for (const dir of dirsToSymlink) {
-    // Validate directory doesn't escape repository boundaries
     if (containsPathTraversal(dir)) {
       logForDebugging(
         `Skipping symlink for "${dir}": path traversal detected`,
@@ -265,7 +263,6 @@ async function getOrCreateWorktree(
 
   const worktreePath = worktreePathFor(repoRoot, slug)
 
-  // New worktree: fetch base branch then add
   await mkdir(worktreesDir(repoRoot), { recursive: true })
 
   const fetchEnv = { ...process.env, ...GIT_NO_PROMPT_ENV }
@@ -535,9 +532,7 @@ async function performPostCreationSetup(
         await stat(candidatePath)
         sourceSettingsLocal = candidatePath
         break
-      } catch {
-        // Try the next project config directory.
-      }
+      } catch {}
     }
     if (sourceSettingsLocal) {
       const destSettingsLocal = getPreferredProjectConfigPath(
@@ -703,7 +698,6 @@ export async function createWorktreeForSession(
 
   const originalCwd = getCwd()
 
-  // Try hook-based worktree creation first (allows user-configured VCS)
   if (hasWorktreeCreateHook()) {
     const hookResult = await executeWorktreeCreateHook(slug)
     logForDebugging(
@@ -719,7 +713,6 @@ export async function createWorktreeForSession(
       hookBased: true,
     }
   } else {
-    // Fall back to git worktree
     const gitRoot = findGitRoot(getCwd())
     if (!gitRoot) {
       throw new Error(
@@ -760,7 +753,6 @@ export async function createWorktreeForSession(
     }
   }
 
-  // Save to project config for persistence
   saveCurrentProjectConfig(current => ({
     ...current,
     activeWorktreeSession: currentWorktreeSession ?? undefined,
@@ -777,13 +769,10 @@ export async function keepWorktree(): Promise<void> {
   try {
     const { worktreePath, originalCwd, worktreeBranch } = currentWorktreeSession
 
-    // Change back to original directory first
     process.chdir(originalCwd)
 
-    // Clear the session but keep the worktree intact
     currentWorktreeSession = null
 
-    // Update config
     saveCurrentProjectConfig(current => ({
       ...current,
       activeWorktreeSession: undefined,
@@ -811,7 +800,6 @@ export async function cleanupWorktree(): Promise<void> {
     const { worktreePath, originalCwd, worktreeBranch, hookBased } =
       currentWorktreeSession
 
-    // Change back to original directory first
     process.chdir(originalCwd)
 
     if (hookBased) {
@@ -846,16 +834,13 @@ export async function cleanupWorktree(): Promise<void> {
       }
     }
 
-    // Clear the session
     currentWorktreeSession = null
 
-    // Update config
     saveCurrentProjectConfig(current => ({
       ...current,
       activeWorktreeSession: undefined,
     }))
 
-    // Delete the temporary worktree branch (git-based only)
     if (!hookBased && worktreeBranch) {
       // Wait a bit to ensure git has released all locks
       await sleep(100)
@@ -900,7 +885,6 @@ export async function createAgentWorktree(slug: string): Promise<{
 }> {
   validateWorktreeSlug(slug)
 
-  // Try hook-based worktree creation first (allows user-configured VCS)
   if (hasWorktreeCreateHook()) {
     const hookResult = await executeWorktreeCreateHook(slug)
     logForDebugging(
@@ -910,7 +894,6 @@ export async function createAgentWorktree(slug: string): Promise<{
     return { worktreePath: hookResult.worktreePath, hookBased: true }
   }
 
-  // Fall back to git worktree
   // findCanonicalGitRoot (not findGitRoot) so agent worktrees always land in
   // the main repo's .freecode/worktrees/ even when spawned from inside a session
   // worktree — otherwise they nest at <worktree>/.freecode/worktrees/ and the
@@ -996,7 +979,6 @@ export async function removeAgentWorktree(
     return true
   }
 
-  // Delete the temporary worktree branch from the main repo
   const { code: deleteBranchCode, stderr: deleteBranchError } =
     await execFileNoThrowWithCwd(gitExe(), ['branch', '-D', worktreeBranch], {
       cwd: gitRoot,
@@ -1183,7 +1165,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     }
   }
 
-  // Check if tmux is available
   const tmuxCheck = spawnSync('tmux', ['-V'], { encoding: 'utf-8' })
   if (tmuxCheck.status !== 0) {
     const installHint =
@@ -1196,14 +1177,12 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     }
   }
 
-  // Parse worktree name and tmux mode from args
   let worktreeName: string | undefined
   let forceClassicTmux = false
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg) continue
     if (arg === '-w' || arg === '--worktree') {
-      // Check if next arg exists and isn't another flag
       const next = args[i + 1]
       if (next && !next.startsWith('-')) {
         worktreeName = next
@@ -1215,7 +1194,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     }
   }
 
-  // Check if worktree name is a PR reference
   let prNumber: number | null = null
   if (worktreeName) {
     prNumber = parsePRReference(worktreeName)
@@ -1224,7 +1202,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     }
   }
 
-  // Generate a slug if no name provided
   if (!worktreeName) {
     const adjectives = ['swift', 'bright', 'calm', 'keen', 'bold']
     const nouns = ['fox', 'owl', 'elm', 'oak', 'ray']
@@ -1248,7 +1225,7 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
 
   // Mirror createWorktreeForSession(): hook takes precedence over git so the
   // WorktreeCreate hook substitutes the VCS backend for this fast-path too
-  // (anthropics/claude-code#39281). Git path below runs only when no hook.
+  // Git path below runs only when no hook.
   let worktreeDir: string
   let repoName: string
   if (hasWorktreeCreateHook()) {
@@ -1277,7 +1254,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     repoName = basename(repoRoot)
     worktreeDir = worktreePathFor(repoRoot, worktreeName)
 
-    // Create or resume worktree
     try {
       const result = await getOrCreateWorktree(
         repoRoot,
@@ -1311,10 +1287,8 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     if (!arg) continue
     if (arg === '--tmux' || arg === '--tmux=classic') continue
     if (arg === '-w' || arg === '--worktree') {
-      // Skip the flag and its value if present
       const next = args[i + 1]
       if (next && !next.startsWith('-')) {
-        i++ // Skip the value too
       }
       continue
     }
@@ -1323,7 +1297,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
   }
 
   // Get tmux prefix for user guidance
-  let tmuxPrefix = 'C-b' // default
   const prefixResult = spawnSync('tmux', ['show-options', '-g', 'prefix'], {
     encoding: 'utf-8',
   })
@@ -1357,7 +1330,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     CLAUDE_CODE_TMUX_PREFIX_CONFLICTS: prefixConflicts ? '1' : '',
   }
 
-  // Check if session already exists
   const hasSessionResult = spawnSync(
     'tmux',
     ['has-session', '-t', tmuxSessionName],
@@ -1365,7 +1337,6 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
   )
   const sessionExists = hasSessionResult.status === 0
 
-  // Check if we're already inside a tmux session
   const isAlreadyInTmux = Boolean(process.env.TMUX)
 
   // Use tmux control mode (-CC) for native iTerm2 tab/pane integration
@@ -1387,22 +1358,18 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
     )
   }
 
-  // Standard behavior: create or attach
   if (isAlreadyInTmux) {
     // Already in tmux - create detached session, then switch to it (sibling)
     // Check if session already exists first
     if (sessionExists) {
-      // Just switch to existing session
       spawnSync('tmux', ['switch-client', '-t', tmuxSessionName], {
         stdio: 'inherit',
       })
     } else {
-      // Create new detached session
       spawnSync(
         'tmux',
         [
           'new-session',
-          '-d', // detached
           '-s',
           tmuxSessionName,
           '-c',
@@ -1414,22 +1381,18 @@ export async function execIntoTmuxWorktree(args: string[]): Promise<{
         { cwd: worktreeDir, env: tmuxEnv },
       )
 
-      // Switch to the new session
       spawnSync('tmux', ['switch-client', '-t', tmuxSessionName], {
         stdio: 'inherit',
       })
     }
   } else {
-    // Not in tmux - create and attach (original behavior)
     const tmuxArgs = [
       ...tmuxGlobalArgs,
       'new-session',
-      '-A', // Attach if exists, create if not
       '-s',
       tmuxSessionName,
       '-c',
       worktreeDir,
-      '--', // Separator before command
       process.execPath,
       ...newArgs,
     ]

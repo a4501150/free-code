@@ -32,7 +32,6 @@ import { isMarketplaceAutoUpdate, type PluginScope } from './schemas.js'
  */
 export type PluginAutoUpdateCallback = (updatedPlugins: string[]) => void
 
-// Store callback for plugin update notifications
 let pluginUpdateCallback: PluginAutoUpdateCallback | null = null
 
 // Store pending updates that occurred before callback was registered
@@ -51,7 +50,6 @@ export function onPluginsAutoUpdated(
 ): () => void {
   pluginUpdateCallback = callback
 
-  // If there are pending updates that happened before registration, deliver them now
   if (pendingNotification !== null && pendingNotification.length > 0) {
     callback(pendingNotification)
     pendingNotification = null
@@ -135,10 +133,7 @@ async function updatePlugin(
  * - updatePlugins() below — background autoupdate path (autoUpdate-enabled
  *   marketplaces only; third-party marketplaces default autoUpdate: false)
  * - ManageMarketplaces.tsx applyChanges() — user-initiated /plugin marketplace
- *   update. Before #29512 this path only called refreshMarketplace() (git
- *   pull on the marketplace clone), so the loader would create the new
- *   version cache dir but installed_plugins.json stayed on the old version,
- *   and the orphan GC stamped the NEW dir with .orphaned_at on next startup.
+ *   update.
  *
  * @param marketplaceNames - lowercase marketplace names to update plugins from
  * @returns plugin IDs that were actually updated (not already up-to-date)
@@ -217,7 +212,6 @@ export function autoUpdateMarketplacesAndPluginsInBackground(): void {
     }
 
     try {
-      // Get marketplaces with autoUpdate enabled
       const autoUpdateEnabledMarketplaces =
         await getAutoUpdateEnabledMarketplaces()
 
@@ -225,7 +219,6 @@ export function autoUpdateMarketplacesAndPluginsInBackground(): void {
         return
       }
 
-      // Refresh only marketplaces with autoUpdate enabled
       const refreshResults = await Promise.allSettled(
         Array.from(autoUpdateEnabledMarketplaces).map(async name => {
           try {
@@ -241,7 +234,6 @@ export function autoUpdateMarketplacesAndPluginsInBackground(): void {
         }),
       )
 
-      // Log any refresh failures
       const failures = refreshResults.filter(r => r.status === 'rejected')
       if (failures.length > 0) {
         logForDebugging(
@@ -255,10 +247,8 @@ export function autoUpdateMarketplacesAndPluginsInBackground(): void {
 
       if (updatedPlugins.length > 0) {
         if (pluginUpdateCallback) {
-          // Callback is already registered, invoke it immediately
           pluginUpdateCallback(updatedPlugins)
         } else {
-          // Callback not yet registered (REPL not mounted), store for later delivery
           pendingNotification = updatedPlugins
         }
       }

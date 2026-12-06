@@ -20,9 +20,6 @@ function hashFileContent(content: string): string {
 // Prevents memory exhaustion when hashing large files (e.g., base64-encoded images)
 const MAX_CONTENT_HASH_SIZE = 100 * 1024
 
-/**
- * Logs file operation analytics to Statsig
- */
 export function logFileOperation(params: {
   operation: 'read' | 'write' | 'edit'
   tool: 'FileReadTool' | 'FileWriteTool' | 'FileEditTool'
@@ -36,8 +33,6 @@ export function logFileOperation(params: {
     filePathHash: hashFilePath(params.filePath),
   }
 
-  // Only hash content if it's provided and below size limit
-  // This prevents memory exhaustion from hashing large files (e.g., base64-encoded images)
   if (
     params.content !== undefined &&
     params.content.length <= MAX_CONTENT_HASH_SIZE

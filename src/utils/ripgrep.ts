@@ -35,7 +35,6 @@ const getRipgrepConfig = memoize((): RipgrepConfig => {
     process.env.USE_BUILTIN_RIPGREP,
   )
 
-  // Try system ripgrep if user wants it (or if nothing is specified = default to system if available)
   if (userWantsSystemRipgrep || process.env.USE_BUILTIN_RIPGREP === undefined) {
     const { cmd: systemPath } = findExecutable('rg', [])
     if (systemPath !== 'rg') {
@@ -147,7 +146,6 @@ function ripGrepRaw(
 
   const { rgPath, rgArgs, argv0 } = ripgrepCommand()
 
-  // Use single-threaded mode only if explicitly requested for this call's retry
   const threadArgs = singleThread ? ['-j', '1'] : []
   const fullArgs = [...rgArgs, ...threadArgs, ...args, target]
   // Allow timeout via the globTimeoutSeconds setting (in seconds), otherwise use platform defaults
@@ -373,7 +371,6 @@ export async function ripGrep(
 ): Promise<string[]> {
   await codesignRipgrepIfNecessary()
 
-  // Test ripgrep on first use and cache the result (fire and forget)
   void testRipgrepOnFirstUse().catch(error => {
     logError(error)
   })
@@ -385,7 +382,6 @@ export async function ripGrep(
       stderr: string,
       isRetry: boolean,
     ): void => {
-      // Success case
       if (!error) {
         resolve(
           stdout
@@ -431,7 +427,6 @@ export async function ripGrep(
         return
       }
 
-      // For all other errors, try to return partial results if available
       const hasOutput = stdout && stdout.trim().length > 0
       const isTimeout =
         error.signal === 'SIGTERM' ||
@@ -509,27 +504,23 @@ export const countFilesRoundedRg = memoize(
     }
 
     try {
-      // Build ripgrep arguments:
       // --files: List files that would be searched (rather than searching them)
       // --count: Only print a count of matching lines for each file
       // --no-ignore-parent: Don't respect ignore files in parent directories
       // --hidden: Search hidden files and directories
       const args = ['--files', '--hidden']
 
-      // Add ignore patterns if provided
       ignorePatterns.forEach(pattern => {
         args.push('--glob', `!${pattern}`)
       })
 
       const count = await ripGrepFileCount(args, dirPath, abortSignal)
 
-      // Round to nearest power of 10 for privacy
       if (count === 0) return 0
 
       const magnitude = Math.floor(Math.log10(count))
       const power = Math.pow(10, magnitude)
 
-      // Round to nearest power of 10
       // e.g., 8 -> 10, 42 -> 100, 350 -> 100, 750 -> 1000
       return Math.round(count / power) * power
     } catch (error) {
@@ -544,7 +535,6 @@ export const countFilesRoundedRg = memoize(
     `${dirPath}|${ignorePatterns.join(',')}`,
 )
 
-// Singleton to store ripgrep availability status
 let ripgrepStatus: {
   working: boolean
   lastTested: number
@@ -568,11 +558,7 @@ export function getRipgrepStatus(): {
   }
 }
 
-/**
- * Test ripgrep availability on first use and cache the result
- */
 const testRipgrepOnFirstUse = memoize(async (): Promise<void> => {
-  // Already tested
   if (ripgrepStatus !== null) {
     return
   }
@@ -582,10 +568,8 @@ const testRipgrepOnFirstUse = memoize(async (): Promise<void> => {
   try {
     let test: { code: number; stdout: string }
 
-    // For embedded ripgrep, use Bun.spawn with argv0
     if (config.argv0) {
       // Only Bun embeds ripgrep.
-      // eslint-disable-next-line custom-rules/require-bun-typeof-guard
       const proc = Bun.spawn([config.command, '--version'], {
         argv0: config.argv0,
         stderr: 'ignore',
@@ -624,7 +608,6 @@ const testRipgrepOnFirstUse = memoize(async (): Promise<void> => {
       `Ripgrep first use test: ${working ? 'PASSED' : 'FAILED'} (mode=${config.mode}, path=${config.command})`,
     )
 
-    // Log telemetry for actual ripgrep availability
   } catch (error) {
     ripgrepStatus = {
       working: false,
@@ -650,7 +633,6 @@ async function codesignRipgrepIfNecessary() {
   }
   const builtinPath = config.command
 
-  // First, check to see if ripgrep is already signed
   const lines = (
     await execFileNoThrow('codesign', ['-vv', '-d', builtinPath], {
       preserveOutputOnError: false,

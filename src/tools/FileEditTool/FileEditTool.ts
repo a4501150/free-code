@@ -212,7 +212,6 @@ export const FileEditTool = buildTool({
       }
     }
 
-    // Check if path should be ignored based on permission settings
     const appState = toolUseContext.getAppState()
     const denyRule = matchingRuleForInput(
       fullFilePath,
@@ -351,12 +350,10 @@ export const FileEditTool = buildTool({
   ) {
     const { file_path } = input
 
-    // 1. Get current state
     const fs = getFsImplementation()
     const absoluteFilePath = expandPath(file_path)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
-    // Skip in simple mode - no skills available
     const cwd = getCwd()
     if (!isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
       const newSkillDirs = await discoverSkillDirsForPaths(
@@ -364,15 +361,12 @@ export const FileEditTool = buildTool({
         cwd,
       )
       if (newSkillDirs.length > 0) {
-        // Store discovered dirs for attachment display
         for (const dir of newSkillDirs) {
           dynamicSkillDirTriggers?.add(dir)
         }
-        // Don't await - let skill loading happen in the background
         addSkillDirectories(newSkillDirs).catch(() => {})
       }
 
-      // Activate conditional skills whose path patterns match this file
       activateConditionalSkillsForPaths([absoluteFilePath], cwd)
     }
 
@@ -460,10 +454,8 @@ export const FileEditTool = buildTool({
         newContent: convertLeadingTabsToSpaces(updatedFile),
       })
 
-      // 5. Write to disk
       writeTextContent(absoluteFilePath, updatedFile, encoding, endings)
 
-      // Notify VSCode about the file change for diff view
       notifyVscodeFileUpdated(
         absoluteFilePath,
         originalFileContents,
@@ -481,7 +473,6 @@ export const FileEditTool = buildTool({
         source: 'edit',
       })
 
-      // 7. Log events
       countLinesChanged(patch)
 
       logFileOperation({
@@ -490,7 +481,6 @@ export const FileEditTool = buildTool({
         filePath: absoluteFilePath,
       })
 
-      // 8. Build the result.
       return {
         filePath: file_path,
         originalFile: originalFileContents,
@@ -551,7 +541,6 @@ function readFileForEdit(absoluteFilePath: string): {
   lineEndings: LineEndingType
 } {
   try {
-    // eslint-disable-next-line custom-rules/no-sync-fs
     const meta = readFileSyncWithMetadata(absoluteFilePath)
     return {
       content: meta.content,

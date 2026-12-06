@@ -53,7 +53,6 @@ export async function call(
   const sessionId = getSessionId() as UUID
   const fullPath = getTranscriptPath()
 
-  // Always save the custom title (session name)
   await saveCustomTitle(sessionId, newName, fullPath)
 
   // Also persist as the session's agent name for prompt-bar display

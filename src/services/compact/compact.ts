@@ -114,7 +114,7 @@ import {
 export const POST_COMPACT_MAX_FILES_TO_RESTORE = 5
 export const POST_COMPACT_TOKEN_BUDGET = 50_000
 export const POST_COMPACT_MAX_TOKENS_PER_FILE = 5_000
-// Skills can be large (e.g. verify=18.7KB). Previously re-injected
+// Skills can be large (e.g. verify=18.7KB). Re-injected
 // unbounded on every compact → 5-10K tok/compact. Per-skill truncation beats
 // dropping — instructions at the top of a skill file are usually the critical
 // part. Budget sized to hold ~5 skills at the per-skill cap.
@@ -155,7 +155,6 @@ export function stripImagesFromMessages(messages: Message[]): Message[] {
         hasMediaBlock = true
         return [{ type: 'text' as const, text: '[document]' }]
       }
-      // Also strip images/documents nested inside tool_result content arrays
       if (block.type === 'tool_result' && Array.isArray(block.content)) {
         let toolHasMedia = false
         const newToolContent = block.content.map(item => {
@@ -206,12 +205,11 @@ const PTL_RETRY_MARKER = '[earlier conversation truncated for compaction retry]'
  * Vertex/Bedrock error formats). Returns null when nothing can be dropped
  * without leaving an empty summarize set.
  *
- * This is the last-resort escape hatch for CC-1180 — when the compact request
+ * This is the last-resort escape hatch — when the compact request
  * itself hits prompt-too-long, the user is otherwise stuck. Dropping the
  * oldest context is lossy but unblocks them. The reactive-compact path
  * (compactMessages.ts) has the proper retry loop that peels from the tail;
- * this helper is the dumb-but-safe fallback for the proactive/manual path
- * that wasn't migrated in bfdb472f's unification.
+ * this helper is the dumb-but-safe fallback for the proactive/manual path.
  */
 export function truncateHeadForPTLRetry(
   messages: Message[],
@@ -244,7 +242,6 @@ export function truncateHeadForPTLRetry(
     dropCount = Math.max(1, Math.floor(groups.length * 0.2))
   }
 
-  // Keep at least one group so there's something to summarize.
   dropCount = Math.min(dropCount, groups.length - 1)
   if (dropCount < 1) return null
 
@@ -413,10 +410,6 @@ async function pushReAnnounceAttachments(
   }
 }
 
-/**
- * Creates a compact version of a conversation by summarizing older messages
- * and preserving recent conversation history.
- */
 export async function compactConversation(
   messages: Message[],
   context: ToolUseContext,
@@ -440,7 +433,6 @@ export async function compactConversation(
       hookType: 'pre_compact',
     })
 
-    // Execute PreCompact hooks
     context.setSDKStatus?.('compacting')
     const hookResult = await executePreCompactHooks(
       {
@@ -455,7 +447,6 @@ export async function compactConversation(
     )
     const userDisplayMessage = hookResult.userDisplayMessage
 
-    // Show requesting mode with up arrow and custom message
     context.setStreamMode?.('requesting')
     context.setResponseLength?.(() => 0)
     context.onCompactProgress?.({ type: 'compact_start' })
@@ -482,7 +473,7 @@ export async function compactConversation(
       summary = getAssistantMessageText(summaryResponse)
       if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
 
-      // CC-1180: compact request itself hit prompt-too-long. Truncate the
+      // Compact request itself hit prompt-too-long. Truncate the
       // oldest API-round groups and retry rather than leaving the user stuck.
       ptlAttempts++
       const truncated =
@@ -513,17 +504,14 @@ export async function compactConversation(
       throw new Error(summary)
     }
 
-    // Store the current file state before clearing
     const preCompactReadFileState = cacheToObject(context.readFileState)
 
-    // Clear the cache
     context.readFileState.clear()
     context.loadedNestedMemoryPaths?.clear()
 
     // Keep full skill descriptions suppressed after compact; restore only the
     // names-only allowlist needed for valid Skill invocation below.
 
-    // Run async attachment generation in parallel
     const [fileAttachments, asyncAgentAttachments] = await Promise.all([
       createPostCompactFileAttachments(
         preCompactReadFileState,
@@ -549,7 +537,6 @@ export async function compactConversation(
       postCompactFileAttachments.push(planModeAttachment)
     }
 
-    // Add skill attachment if skills were invoked in this session
     const skillAttachment = createSkillAttachmentIfNeeded(context.agentId)
     if (skillAttachment) {
       postCompactFileAttachments.push(skillAttachment)
@@ -573,7 +560,6 @@ export async function compactConversation(
       type: 'hooks_start',
       hookType: 'session_start',
     })
-    // Execute SessionStart hooks after successful compaction
     const hookMessages = await processSessionStartHooks('compact', {
       model: context.options.mainLoopModel,
     })
@@ -598,9 +584,9 @@ export async function compactConversation(
       }),
     ]
 
-    // Previously "postCompactTokenCount" — renamed because this is the
+      // This is the
     // compact API call's total usage (input_tokens ≈ preCompactTokenCount),
-    // NOT the size of the resulting context. Kept for event-field continuity.
+      // NOT the size of the resulting context.
     const compactionCallTotalTokens = tokenCountFromLastAPIResponse([
       summaryResponse,
     ])
@@ -616,7 +602,6 @@ export async function compactConversation(
       ...hookMessages,
     ])
 
-    // Extract compaction API usage metrics
     const compactionUsage = getTokenUsage(summaryResponse)
 
     const querySourceForEvent =
@@ -744,7 +729,6 @@ export async function partialCompactConversation(
       context.abortController.signal,
     )
 
-    // Merge hook instructions with user feedback
     let customInstructions: string | undefined
     if (hookResult.newCustomInstructions && userFeedback) {
       customInstructions = `${hookResult.newCustomInstructions}\n\nUser context: ${userFeedback}`
@@ -770,7 +754,7 @@ export async function partialCompactConversation(
     }
 
     // 'up_to' prefix hits cache directly; 'from' sends all (tail wouldn't cache).
-    // PTL retry breaks the cache prefix but unblocks the user (CC-1180).
+      // PTL retry breaks the cache prefix but unblocks the user.
     let apiMessages = direction === 'up_to' ? messagesToSummarize : allMessages
     let retryCacheSafeParams =
       direction === 'up_to'
@@ -813,7 +797,6 @@ export async function partialCompactConversation(
       throw new Error(summary)
     }
 
-    // Store the current file state before clearing
     const preCompactReadFileState = cacheToObject(context.readFileState)
     context.readFileState.clear()
     context.loadedNestedMemoryPaths?.clear()
@@ -839,7 +822,6 @@ export async function partialCompactConversation(
       postCompactFileAttachments.push(planAttachment)
     }
 
-    // Add plan mode instructions if currently in plan mode
     const planModeAttachment = await createPlanModeAttachmentIfNeeded(context)
     if (planModeAttachment) {
       postCompactFileAttachments.push(planModeAttachment)
@@ -930,7 +912,6 @@ export async function partialCompactConversation(
       context.abortController.signal,
     )
 
-    // 'from': prefix-preserving → boundary; 'up_to': suffix → last summary
     const anchorUuid =
       direction === 'up_to'
         ? (summaryMessages.at(-1)?.uuid ?? boundaryMarker.uuid)
@@ -1103,7 +1084,6 @@ async function streamCompactSummary({
         : 1
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      // Reset state for retry
       let hasStartedStreaming = false
       let response: AssistantMessage | undefined
       context.setResponseLength?.(() => 0)
@@ -1261,10 +1241,6 @@ export async function createPostCompactFileAttachments(
   })
 }
 
-/**
- * Creates a plan file attachment if a plan file exists for the current session.
- * This ensures the plan is preserved after compaction.
- */
 export function createPlanAttachmentIfNeeded(
   agentId?: AgentId,
 ): AttachmentMessage | null {
@@ -1511,14 +1487,12 @@ function shouldExcludeFromPostCompactRestore(
   agentId?: AgentId,
 ): boolean {
   const normalizedFilename = expandPath(filename)
-  // Exclude plan files
   try {
     const planFilePath = expandPath(getPlanFilePath(agentId))
     if (normalizedFilename === planFilePath) {
       return true
     }
   } catch {
-    // If we can't get plan file path, continue with other checks
   }
 
   // Exclude all types of claude.md files, including child directory memory

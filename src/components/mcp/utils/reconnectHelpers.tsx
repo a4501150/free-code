@@ -10,9 +10,6 @@ export interface ReconnectResult {
   success: boolean
 }
 
-/**
- * Handles the result of a reconnect attempt and returns an appropriate user message
- */
 export function handleReconnectResult(
   result: {
     client: MCPServerConnection
@@ -49,9 +46,6 @@ export function handleReconnectResult(
   }
 }
 
-/**
- * Handles errors from reconnect attempts
- */
 export function handleReconnectError(
   error: unknown,
   serverName: string,

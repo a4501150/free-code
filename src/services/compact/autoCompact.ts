@@ -31,7 +31,6 @@ export { getConfiguredContextWindowSize }
 export type AutoCompactTrackingState = {
   compacted: boolean
   turnCounter: number
-  // Unique ID per turn
   turnId: string
   // Consecutive autocompact failures. Reset on success.
   // Used as a circuit breaker to stop retrying when the context is
@@ -209,21 +208,15 @@ export async function autoCompactIfNeeded(
       messages,
       toolUseContext,
       cacheSafeParams,
-      true, // Suppress user questions for autocompact
-      undefined, // No custom instructions for autocompact
-      true, // isAutoCompact
       recompactionInfo,
     )
 
-    // Reset lastSummarizedMessageId since legacy compaction replaces all messages
-    // and the old message UUID will no longer exist in the new messages array
     setLastSummarizedMessageId(undefined)
     runPostCompactCleanup(querySource)
 
     return {
       wasCompacted: true,
       compactionResult,
-      // Reset failure count on success
       consecutiveFailures: 0,
     }
   } catch (error) {

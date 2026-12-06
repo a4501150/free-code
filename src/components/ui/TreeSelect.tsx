@@ -22,49 +22,22 @@ type FlattenedNode<T> = {
 }
 
 export type TreeSelectProps<T> = {
-  /**
-   * Tree nodes to display.
-   */
   readonly nodes: TreeNode<T>[]
 
-  /**
-   * Callback when a node is selected.
-   */
   readonly onSelect: (node: TreeNode<T>) => void
 
-  /**
-   * Callback when cancel is pressed.
-   */
   readonly onCancel?: () => void
 
-  /**
-   * Callback when focused node changes.
-   */
   readonly onFocus?: (node: TreeNode<T>) => void
 
-  /**
-   * Node to focus by ID.
-   */
   readonly focusNodeId?: string | number
 
-  /**
-   * Number of visible options.
-   */
   readonly visibleOptionCount?: number
 
-  /**
-   * Layout of the options.
-   */
   readonly layout?: 'compact' | 'expanded' | 'compact-vertical'
 
-  /**
-   * When disabled, user input is ignored.
-   */
   readonly isDisabled?: boolean
 
-  /**
-   * When true, hides the numeric indexes next to each option.
-   */
   readonly hideIndexes?: boolean
 
   /**
@@ -73,14 +46,8 @@ export type TreeSelectProps<T> = {
    */
   readonly isNodeExpanded?: (nodeId: string | number) => boolean
 
-  /**
-   * Callback when a node is expanded.
-   */
   readonly onExpand?: (nodeId: string | number) => void
 
-  /**
-   * Callback when a node is collapsed.
-   */
   readonly onCollapse?: (nodeId: string | number) => void
 
   /**
@@ -126,7 +93,6 @@ export function TreeSelect<T>({
   getChildPrefix,
   onUpFromFirstItem,
 }: TreeSelectProps<T>): React.ReactNode {
-  // Track which nodes are expanded (internal state if not controlled externally)
   const [internalExpandedIds, setInternalExpandedIds] = React.useState<
     Set<string | number>
   >(new Set())
@@ -148,7 +114,6 @@ export function TreeSelect<T>({
     [isNodeExpanded, internalExpandedIds],
   )
 
-  // Flatten the tree into a linear list for the Select component
   const flattenedNodes = React.useMemo((): FlattenedNode<T>[] => {
     const result: FlattenedNode<T>[] = []
 
@@ -168,7 +133,6 @@ export function TreeSelect<T>({
         parentId,
       })
 
-      // Only traverse children if this node is expanded
       if (hasChildren && nodeIsExpanded && node.children) {
         for (const child of node.children) {
           traverse(child, depth + 1, node.id)
@@ -183,7 +147,6 @@ export function TreeSelect<T>({
     return result
   }, [nodes, isExpanded])
 
-  // Default prefix functions
   const defaultGetParentPrefix = React.useCallback(
     (isExpanded: boolean): string => (isExpanded ? '▼ ' : '▶ '),
     [],
@@ -196,16 +159,13 @@ export function TreeSelect<T>({
   const parentPrefixFn = getParentPrefix ?? defaultGetParentPrefix
   const childPrefixFn = getChildPrefix ?? defaultGetChildPrefix
 
-  // Build the label with appropriate prefixes based on tree position
   const buildLabel = React.useCallback(
     (flatNode: FlattenedNode<T>): string => {
       let prefix = ''
 
       if (flatNode.hasChildren) {
-        // Parent node with children
         prefix = parentPrefixFn(flatNode.isExpanded)
       } else if (flatNode.depth > 0) {
-        // Child node
         prefix = childPrefixFn(flatNode.depth)
       }
 
@@ -214,7 +174,6 @@ export function TreeSelect<T>({
     [parentPrefixFn, childPrefixFn],
   )
 
-  // Convert flattened nodes to Select options
   const options = React.useMemo((): OptionWithDescription<
     string | number
   >[] => {
@@ -226,14 +185,12 @@ export function TreeSelect<T>({
     }))
   }, [flattenedNodes, buildLabel])
 
-  // Map from node ID to the actual node for quick lookup
   const nodeMap = React.useMemo(() => {
     const map = new Map<string | number, TreeNode<T>>()
     flattenedNodes.forEach(fn => map.set(fn.node.id, fn.node))
     return map
   }, [flattenedNodes])
 
-  // Find the flattened node by ID
   const findFlattenedNode = React.useCallback(
     (nodeId: string | number): FlattenedNode<T> | undefined => {
       return flattenedNodes.find(fn => fn.node.id === nodeId)
@@ -241,7 +198,6 @@ export function TreeSelect<T>({
     [flattenedNodes],
   )
 
-  // Handle expand/collapse
   const toggleExpand = React.useCallback(
     (nodeId: string | number, shouldExpand: boolean) => {
       const flatNode = findFlattenedNode(nodeId)
@@ -268,7 +224,6 @@ export function TreeSelect<T>({
     [findFlattenedNode, onExpand, onCollapse],
   )
 
-  // Handle left/right arrow keys for expand/collapse
   const handleKeyDown = (e: KeyboardEvent) => {
     if (!focusNodeId || isDisabled) return
 
@@ -276,12 +231,10 @@ export function TreeSelect<T>({
     if (!flatNode) return
 
     if (e.key === 'right' && flatNode.hasChildren) {
-      // Expand the focused node (only if it has children)
       e.preventDefault()
       toggleExpand(focusNodeId, true)
     } else if (e.key === 'left') {
       if (flatNode.hasChildren && flatNode.isExpanded) {
-        // Collapse the focused parent node
         e.preventDefault()
         toggleExpand(focusNodeId, false)
       } else if (flatNode.parentId !== undefined) {
@@ -300,7 +253,6 @@ export function TreeSelect<T>({
     }
   }
 
-  // Handle selection
   const handleChange = React.useCallback(
     (nodeId: string | number) => {
       const node = nodeMap.get(nodeId)
@@ -312,16 +264,13 @@ export function TreeSelect<T>({
     [nodeMap, onSelect],
   )
 
-  // Handle focus changes
   const handleFocus = React.useCallback(
     (nodeId: string | number) => {
-      // Skip if this is a programmatic focus change
       if (isProgrammaticFocusRef.current) {
         isProgrammaticFocusRef.current = false
         return
       }
 
-      // Skip if same node already focused
       if (lastFocusedIdRef.current === nodeId) {
         return
       }

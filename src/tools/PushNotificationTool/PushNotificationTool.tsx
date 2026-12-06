@@ -86,7 +86,6 @@ export const PushNotificationTool = buildTool({
   },
 
   isEnabled() {
-    // Check the agent push notification setting
     return getInitialSettings().agentPushNotifEnabled === true
   },
 
@@ -115,9 +114,6 @@ export const PushNotificationTool = buildTool({
 
   async call(input) {
     try {
-      // sendNotification requires a TerminalNotification instance.
-      // For push notifications from the agent, we create a minimal shim
-      // that forwards to the system notification channel.
       const notifOpts = {
         title: input.title,
         message: input.body,

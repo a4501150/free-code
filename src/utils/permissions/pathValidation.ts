@@ -48,20 +48,14 @@ export function formatDirectoryList(directories: string[]): string {
   return `${firstDirs}, and ${dirCount - MAX_DIRS_TO_LIST} more`
 }
 
-/**
- * Extracts the base directory from a glob pattern for validation.
- * For example: "/path/to/*.txt" returns "/path/to"
- */
 export function getGlobBaseDirectory(path: string): string {
   const globMatch = path.match(GLOB_PATTERN_REGEX)
   if (!globMatch || globMatch.index === undefined) {
     return path
   }
 
-  // Get everything before the first glob character
   const beforeGlob = path.substring(0, globMatch.index)
 
-  // Find the last directory separator
   const lastSepIndex =
     getPlatform() === 'windows'
       ? Math.max(beforeGlob.lastIndexOf('/'), beforeGlob.lastIndexOf('\\'))
@@ -71,10 +65,6 @@ export function getGlobBaseDirectory(path: string): string {
   return beforeGlob.substring(0, lastSepIndex) || '/'
 }
 
-/**
- * Expands tilde (~) at the start of a path to the user's home directory.
- * Note: ~username expansion is not supported for security reasons.
- */
 export function expandTilde(path: string): string {
   if (
     path === '~' ||
@@ -103,7 +93,6 @@ export function isPathAllowed(
   operationType: FileOperationType,
   precomputedPathsToCheck?: readonly string[],
 ): PathCheckResult {
-  // Determine which permission type to check based on operation
   const permissionType = operationType === 'read' ? 'read' : 'edit'
 
   // 1. Check deny rules first (they take precedence)
@@ -154,7 +143,6 @@ export function isPathAllowed(
     }
   }
 
-  // 3. Check if path is in allowed working directory
   // For write/create operations, require acceptEdits mode to auto-allow
   // This is consistent with checkWritePermissionForTool in filesystem.ts
   const isInWorkingDir = pathInAllowedWorkingPath(
@@ -181,7 +169,6 @@ export function isPathAllowed(
     }
   }
 
-  // 4. Check allow rules for the operation type
   const allowRule = matchingRuleForInput(
     resolvedPath,
     context,
@@ -195,7 +182,6 @@ export function isPathAllowed(
     }
   }
 
-  // 5. Path is not allowed
   return { allowed: false }
 }
 
@@ -313,7 +299,6 @@ export function validatePath(
   toolPermissionContext: ToolPermissionContext,
   operationType: FileOperationType,
 ): ResolvedPathCheckResult {
-  // Remove surrounding quotes if present
   const cleanPath = expandTilde(path.replace(/^['"]|['"]$/g, ''))
 
   // SECURITY: Block UNC paths that could leak credentials
@@ -399,7 +384,6 @@ export function validatePath(
     )
   }
 
-  // Resolve path
   const absolutePath = isAbsolute(cleanPath)
     ? cleanPath
     : resolve(cwd, cleanPath)

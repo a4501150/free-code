@@ -27,9 +27,6 @@ type ToolCounts = {
   other: number
 }
 
-/**
- * Tool categories for summarization.
- */
 const SEARCH_TOOLS = [
   // Bundled agent-browser web tools (MCP replacement for built-in WebSearch)
   'mcp__agent-browser__web_search',
@@ -63,9 +60,6 @@ function createEmptyToolCounts(): ToolCounts {
   }
 }
 
-/**
- * Generate a summary text for tool counts.
- */
 function getToolSummaryText(counts: ToolCounts): string | undefined {
   const parts: string[] = []
 
@@ -99,9 +93,6 @@ function getToolSummaryText(counts: ToolCounts): string | undefined {
   return capitalize(parts.join(', '))
 }
 
-/**
- * Count tool uses in an assistant message and add to existing counts.
- */
 function accumulateToolUses(
   message: SDKAssistantMessage,
   counts: ToolCounts,
@@ -138,11 +129,9 @@ export function createStreamlinedTransformer(): (
           ? extractTextContent(content, '\n').trim()
           : ''
 
-        // Accumulate tool counts from this message
         accumulateToolUses(message, cumulativeCounts)
 
         if (text.length > 0) {
-          // Text message: emit text only, reset counts
           cumulativeCounts = createEmptyToolCounts()
           return {
             type: 'streamlined_text',
@@ -152,7 +141,6 @@ export function createStreamlinedTransformer(): (
           }
         }
 
-        // Tool-only message: emit cumulative tool summary
         const toolSummary = getToolSummaryText(cumulativeCounts)
         if (!toolSummary) {
           return null

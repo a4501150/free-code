@@ -28,7 +28,6 @@ type GenerateExplanationParams = {
 
 const SYSTEM_PROMPT = `Analyze shell commands and explain what they do, why you're running them, and potential risks.`
 
-// Tool definition for forced structured output (no beta required)
 const EXPLAIN_COMMAND_TOOL = {
   name: 'explain_command',
   description: 'Provide an explanation of a shell command',
@@ -59,7 +58,6 @@ const EXPLAIN_COMMAND_TOOL = {
   },
 }
 
-// Zod schema for parsing and validating the response
 const RiskAssessmentSchema = z.object({
   riskLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']),
   explanation: z.string(),
@@ -78,16 +76,10 @@ function formatToolInput(input: unknown): string {
   }
 }
 
-/**
- * Extract recent conversation context from messages for the explainer.
- * Returns a summary of recent assistant messages to provide context
- * for "why" this command is being run.
- */
 function extractConversationContext(
   messages: Message[],
   maxChars = 1000,
 ): string {
-  // Get recent assistant messages (they contain Claude's reasoning)
   const assistantMessages = messages
     .filter((m): m is AssistantMessage => m.type === 'assistant')
     .slice(-3) // Last 3 assistant messages
@@ -96,7 +88,6 @@ function extractConversationContext(
   let totalChars = 0
 
   for (const msg of assistantMessages.reverse()) {
-    // Extract text content from assistant message
     const textBlocks = msg.message.content
       .filter(c => c.type === 'text')
       .map(c => ('text' in c ? c.text : ''))
@@ -135,7 +126,6 @@ export async function generatePermissionExplanation({
   messages,
   signal,
 }: GenerateExplanationParams): Promise<PermissionExplanation | null> {
-  // Check if feature is enabled
   if (!isPermissionExplainerEnabled()) {
     return null
   }
@@ -158,7 +148,6 @@ Explain this command in context.`
 
     const model = getMainLoopModel()
 
-    // Use sideQuery with forced tool choice for guaranteed structured output
     const response = await sideQuery({
       model,
       system: SYSTEM_PROMPT,
@@ -174,7 +163,6 @@ Explain this command in context.`
       `Permission explainer: API returned in ${latencyMs}ms, stop_reason=${response.stop_reason}`,
     )
 
-    // Extract structured data from tool use block
     const toolUseBlock = response.content.find(c => c.type === 'tool_use')
     if (toolUseBlock && toolUseBlock.type === 'tool_use') {
       logForDebugging(
@@ -197,7 +185,6 @@ Explain this command in context.`
       }
     }
 
-    // No valid JSON in response
     logForDebugging(`Permission explainer: no parsed output in response`)
     return null
   } catch (error) {

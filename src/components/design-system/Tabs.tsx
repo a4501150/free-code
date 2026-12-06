@@ -99,13 +99,11 @@ export function Tabs({
     ? tabs.findIndex(tab => defaultTab === tab[0])
     : 0
 
-  // Support both controlled and uncontrolled modes
   const isControlled = controlledSelectedTab !== undefined
   const [internalSelectedTab, setInternalSelectedTab] = useState(
     defaultTabIndex !== -1 ? defaultTabIndex : 0,
   )
 
-  // In controlled mode, find the index of the controlled tab
   const controlledTabIndex = isControlled
     ? tabs.findIndex(tab => tab[0] === controlledSelectedTab)
     : -1
@@ -226,7 +224,7 @@ export function Tabs({
         // flexShrink=0 inside modal slot — the modal's absolute Box has no
         // explicit height (grows to fit, maxHeight cap), so flexGrow=1 here
         // resolves to 0 on re-render and the body blanks on Down arrow.
-        // See #23592. Outside modal, leave layout alone.
+        // Outside modal, leave layout alone.
         flexShrink={modalScrollRef ? 0 : undefined}
       >
         {!hidden && (

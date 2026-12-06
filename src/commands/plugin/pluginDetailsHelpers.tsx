@@ -14,9 +14,6 @@ import { pathExists } from '../../utils/file.js'
 import { loadKnownMarketplacesConfigSafe } from '../../utils/plugins/marketplaceManager.js'
 import type { PluginMarketplaceEntry } from '../../utils/plugins/schemas.js'
 
-/**
- * Represents a plugin available for installation from a marketplace
- */
 export type InstallablePlugin = {
   entry: PluginMarketplaceEntry
   marketplaceName: string
@@ -24,17 +21,11 @@ export type InstallablePlugin = {
   isInstalled: boolean
 }
 
-/**
- * Menu option for plugin details view
- */
 export type PluginDetailsMenuOption = {
   label: string
   action: string
 }
 
-/**
- * Extract GitHub repo info from a plugin's source
- */
 export function extractGitHubRepo(plugin: InstallablePlugin): string | null {
   const isGitHub =
     plugin.entry.source &&
@@ -53,9 +44,6 @@ export function extractGitHubRepo(plugin: InstallablePlugin): string | null {
   return null
 }
 
-/**
- * Build menu options for plugin details view with scoped installation options
- */
 export function buildPluginDetailsMenuOptions(
   hasHomepage: string | undefined,
   githubRepo: string | null,
@@ -81,9 +69,6 @@ export function buildPluginDetailsMenuOptions(
   return options
 }
 
-/**
- * Key hint component for plugin selection screens
- */
 export function PluginSelectionKeyHint({
   hasSelection,
 }: {

@@ -140,7 +140,6 @@ export type AppState = DeepImmutable<{
      * structure, context fields, and display format.
      */
     errors: PluginError[]
-    // Installation status for background plugin/marketplace installation
     installationStatus: {
       marketplaces: Array<{
         name: string
@@ -209,7 +208,6 @@ export type AppState = DeepImmutable<{
       clear: () => void
     }
   }
-  // Agent name/color set via /rename or /color
   standaloneAgentContext?: {
     name: string
     color?: AgentColorName
@@ -238,8 +236,6 @@ export type AppState = DeepImmutable<{
     clearContext?: boolean
     mode?: PermissionMode
   } | null
-  // Pending plan verification state (set when exiting plan mode)
-  // Used by VerifyPlanExecution tool to trigger background verification
   pendingPlanVerification?: {
     plan: string
     verificationStarted: boolean
@@ -249,17 +245,13 @@ export type AppState = DeepImmutable<{
   denialTracking?: DenialTrackingState
   // Active overlays (Select dialogs, etc.) for Escape key coordination
   activeOverlays: ReadonlySet<string>
-  // Fast mode
   fastMode?: boolean
   // Channel permission callbacks — permission prompts over Telegram/iMessage/etc.
   // Races against local UI + bridge + hooks + classifier via claim() in
   // interactiveHandler.ts. Constructed once in useManageMCPConnections.
   channelPermissionCallbacks?: ChannelPermissionCallbacks
-  // Remote session URL if connected to a remote SSH session.
   remoteSessionUrl?: string
-  // Remote connection status.
   remoteConnectionStatus?: string
-  // Count of background tasks in remote session.
   remoteBackgroundTaskCount?: number
   // Task suggestions from remote agent.
   remoteAgentTaskSuggestions?: unknown[]

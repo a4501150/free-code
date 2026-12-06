@@ -305,12 +305,12 @@ function scoreBonusAt(path: string, pos: number, first: boolean): number {
 function isBoundary(code: number): boolean {
   // / \ - _ . space
   return (
-    code === 47 || // /
-    code === 92 || // \
-    code === 45 || // -
-    code === 95 || // _
-    code === 46 || // .
-    code === 32 // space
+    code === 47 ||
+    code === 92 ||
+    code === 45 ||
+    code === 95 ||
+    code === 46 ||
+    code === 32
   )
 }
 
@@ -340,7 +340,6 @@ function computeTopLevelEntries(
   const topLevel = new Set<string>()
 
   for (const p of paths) {
-    // Split on first / or \ separator
     let end = p.length
     for (let i = 0; i < p.length; i++) {
       const c = p.charCodeAt(i)

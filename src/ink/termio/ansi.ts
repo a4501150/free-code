@@ -43,7 +43,6 @@ export const C0 = {
   DEL: 0x7f,
 } as const
 
-// String constants for output generation
 export const ESC = '\x1b'
 export const BEL = '\x07'
 export const SEP = ';'

@@ -37,11 +37,6 @@ export async function countTokensWithAPI(
 /**
  * Per-provider token counting, routed through the adapter registry.
  *
- * Prior to Step 2 of the provider-agnostic plan, this function branched on
- * `tokenCountingMethod` inline. Now every provider type has a
- * {@link ProviderAdapter.countTokens} implementation in
- * `src/services/api/adapters/`, and the lookup goes through
- * `getAdapterForModel(model)`.
  *
  * Returns `null` on any failure so callers can fall back to rough
  * estimation via {@link roughTokenCountEstimationForMessages}.

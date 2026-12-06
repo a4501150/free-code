@@ -82,9 +82,7 @@ function resolveAddon(): PtyAddon {
     addon = require(sidecar) as PtyAddon
     addonHelperPath = path.join(path.dirname(sidecar), 'spawn-helper')
     return addon
-  } catch {
-    // try the node_modules resolution next
-  }
+  } catch {}
 
   // Dev / uncompiled: the per-platform package from node_modules, resolved
   // relative to this module (NOT process.cwd()). Bun's require.resolve won't
@@ -238,9 +236,7 @@ export function spawnPtyChild(opts: PtySpawnOptions): PtyChildProcess {
     if (exitWatchdog !== undefined) clearTimeout(exitWatchdog)
     try {
       fs.closeSync(term.fd)
-    } catch {
-      // already closed
-    }
+    } catch {}
     bus.emit('exit', exitSignal > 0 ? 128 + exitSignal : exitCode)
     opts.onClosed(exitCode, exitSignal)
   }
@@ -298,7 +294,6 @@ export function spawnPtyChild(opts: PtySpawnOptions): PtyChildProcess {
           return
         }
         if (errno === 'EIO') {
-          // Child exited and the tail is drained.
           finish()
           return
         }
@@ -352,9 +347,7 @@ export function spawnPtyChild(opts: PtySpawnOptions): PtyChildProcess {
     kill: (sig: NodeJS.Signals = 'SIGHUP') => {
       try {
         process.kill(term.pid, sig)
-      } catch {
-        // already dead
-      }
+      } catch {}
     },
     once: bus.once.bind(bus),
     stdout: null,

@@ -211,10 +211,6 @@ const LARGE_MCP_TOOL_DESCRIPTION_LENGTH = 2048
  */
 const LARGE_MCP_INSTRUCTIONS_LENGTH = 8192
 
-/**
- * Gets the timeout for MCP tool calls in milliseconds.
- * Uses MCP_TOOL_TIMEOUT environment variable if set, otherwise defaults to ~27.8 hours.
- */
 function getMcpToolTimeoutMs(): number {
   return (
     parseInt(process.env.MCP_TOOL_TIMEOUT || '', 10) ||
@@ -278,7 +274,6 @@ function setMcpAuthCacheEntry(serverId: string): void {
       authCachePromise = null
     })
     .catch(() => {
-      // Best-effort cache write
     })
 }
 
@@ -291,7 +286,7 @@ export function clearMcpAuthCache(): void {
 
 /**
  * Spread-ready analytics field for the server's base URL. Calls
- * getLoggingSafeMcpBaseUrl once (not twice like the inline ternary it replaces).
+ * getLoggingSafeMcpBaseUrl once.
  * Typed as AnalyticsMetadata since the URL is query-stripped and safe to log.
  */
 function mcpBaseUrlAnalytics(serverRef: ScopedMcpServerConfig): {
@@ -345,7 +340,6 @@ export function createClaudeAiProxyFetch(innerFetch: FetchLike): FetchLike {
       if (!currentTokens) {
         throw new Error('No claude.ai OAuth token available')
       }
-      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const headers = new Headers(init?.headers)
       headers.set('Authorization', `Bearer ${currentTokens.accessToken}`)
       const response = await innerFetch(url, { ...init, headers })
@@ -464,7 +458,6 @@ export function wrapFetchWithTimeout(baseFetch: FetchLike): FetchLike {
     // Normalize headers and guarantee the Streamable-HTTP Accept value. new Headers()
     // accepts HeadersInit | undefined and copies from plain objects, tuple arrays,
     // and existing Headers instances — so whatever shape the SDK handed us, the
-    // Accept value survives the spread below as an own property of a concrete object.
     // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
     const headers = new Headers(init?.headers)
     if (!headers.has('accept')) {
@@ -534,12 +527,6 @@ function isIncludedMcpTool(tool: Tool): boolean {
   )
 }
 
-/**
- * Generates the cache key for a server connection
- * @param name Server name
- * @param serverRef Server configuration
- * @returns Cache key string
- */
 export function getServerCacheKey(
   name: string,
   serverRef: ScopedMcpServerConfig,
@@ -580,13 +567,10 @@ export const connectToServer = memoize(
       let transport
 
       if (serverRef.type === 'sse') {
-        // Create an auth provider for this server
         const authProvider = new ClaudeAuthProvider(name, serverRef)
 
-        // Get combined headers (static + dynamic)
         const combinedHeaders = await getMcpServerHeaders(name, serverRef)
 
-        // Use the auth provider with SSEClientTransport
         const transportOptions: SSEClientTransportOptions = {
           authProvider,
           // Use fresh timeout per request to avoid stale AbortSignal bug.
@@ -610,7 +594,6 @@ export const connectToServer = memoize(
         // the persistent SSE stream.
         transportOptions.eventSourceInit = {
           fetch: async (url: string | URL, init?: RequestInit) => {
-            // Get auth headers from the auth provider
             const authHeaders: Record<string, string> = {}
             const tokens = await authProvider.tokens()
             if (tokens) {
@@ -618,7 +601,6 @@ export const connectToServer = memoize(
             }
 
             const proxyOptions = getProxyFetchOptions()
-            // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
             return fetch(url, {
               ...init,
               ...proxyOptions,
@@ -651,7 +633,6 @@ export const connectToServer = memoize(
             ? {
                 eventSourceInit: {
                   fetch: async (url: string | URL, init?: RequestInit) => {
-                    // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
                     return fetch(url, {
                       ...init,
                       ...proxyOptions,
@@ -690,7 +671,6 @@ export const connectToServer = memoize(
         let wsClient: WsClientLike
         if (typeof Bun !== 'undefined') {
           // Bun's WebSocket supports headers/proxy/tls options but the DOM typings don't
-          // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
           wsClient = new globalThis.WebSocket(serverRef.url, {
             protocols: ['mcp'],
             headers: wsHeaders,
@@ -719,7 +699,6 @@ export const connectToServer = memoize(
           ...combinedHeaders,
         }
 
-        // Redact sensitive headers before logging
         const wsHeadersForLogging = mapValues(wsHeaders, (value, key) =>
           key.toLowerCase() === 'authorization' ? '[REDACTED]' : value,
         )
@@ -735,7 +714,6 @@ export const connectToServer = memoize(
         let wsClient: WsClientLike
         if (typeof Bun !== 'undefined') {
           // Bun's WebSocket supports headers/proxy/tls options but the DOM typings don't
-          // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
           wsClient = new globalThis.WebSocket(serverRef.url, {
             protocols: ['mcp'],
             headers: wsHeaders,
@@ -767,20 +745,17 @@ export const connectToServer = memoize(
           })}`,
         )
 
-        // Create an auth provider for this server
         const authProvider = new ClaudeAuthProvider(name, serverRef)
 
-        // Get combined headers (static + dynamic)
         const combinedHeaders = await getMcpServerHeaders(name, serverRef)
 
         // Check if this server has stored OAuth tokens. If so, the SDK's
         // authProvider will set Authorization — don't override with the
         // session ingress token (SDK merges requestInit AFTER authProvider).
         // CCR proxy URLs (ccr_shttp_mcp) have no stored OAuth, so they still
-        // get the ingress token. See PR #24454 discussion.
+  // get the ingress token.
         const hasOAuthTokens = !!(await authProvider.tokens())
 
-        // Use the auth provider with StreamableHTTPClientTransport
         const proxyOptions = getProxyFetchOptions()
         logMCPDebug(
           name,
@@ -804,7 +779,6 @@ export const connectToServer = memoize(
           },
         }
 
-        // Redact sensitive headers before logging
         const headersForLogging = transportOptions.requestInit?.headers
           ? mapValues(
               transportOptions.requestInit.headers as Record<string, string>,
@@ -846,12 +820,10 @@ export const connectToServer = memoize(
 
         logMCPDebug(name, `Using claude.ai proxy at ${proxyUrl}`)
 
-        // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
         const fetchWithAuth = createClaudeAiProxyFetch(globalThis.fetch)
 
         const proxyOptions = getProxyFetchOptions()
         const transportOptions: StreamableHTTPClientTransportOptions = {
-          // Wrap fetchWithAuth with fresh timeout per request
           fetch: wrapFetchWithTimeout(fetchWithAuth),
           requestInit: {
             ...proxyOptions,
@@ -927,7 +899,6 @@ export const connectToServer = memoize(
         },
       )
 
-      // Add debug logging for client events if available
       if (serverRef.type === 'http') {
         logMCPDebug(name, `Client created, setting up request handler`)
       }
@@ -949,7 +920,6 @@ export const connectToServer = memoize(
         `Starting connection with timeout of ${getConnectionTimeoutMs()}ms`,
       )
 
-      // For HTTP transport, try a basic connectivity test first
       if (serverRef.type === 'http') {
         logMCPDebug(name, `Testing basic HTTP connectivity to ${serverRef.url}`)
         try {
@@ -959,7 +929,6 @@ export const connectToServer = memoize(
             `Parsed URL: host=${testUrl.hostname}, port=${testUrl.port || 'default'}, protocol=${testUrl.protocol}`,
           )
 
-          // Log DNS resolution attempt
           if (
             testUrl.hostname === '127.0.0.1' ||
             testUrl.hostname === 'localhost'
@@ -991,7 +960,6 @@ export const connectToServer = memoize(
           )
         }, getConnectionTimeoutMs())
 
-        // Clean up timeout if connect resolves or rejects
         connectPromise.then(
           () => {
             clearTimeout(timeoutId)
@@ -1006,7 +974,7 @@ export const connectToServer = memoize(
         await Promise.race([connectPromise, timeoutPromise])
         if (stderrOutput) {
           logMCPError(name, `Server stderr: ${stderrOutput}`)
-          stderrOutput = '' // Release accumulated string to prevent memory growth
+          stderrOutput = ''
         }
         const elapsed = Date.now() - connectStartTime
         logMCPDebug(
@@ -1015,7 +983,6 @@ export const connectToServer = memoize(
         )
       } catch (error) {
         const elapsed = Date.now() - connectStartTime
-        // SSE-specific error logging
         if (serverRef.type === 'sse' && error instanceof Error) {
           logMCPDebug(
             name,
@@ -1087,7 +1054,6 @@ export const connectToServer = memoize(
         )
       }
 
-      // Log successful connection details
       logMCPDebug(
         name,
         `Connection established with capabilities: ${jsonStringify({
@@ -1125,11 +1091,9 @@ export const connectToServer = memoize(
         }
       }
 
-      // Enhanced connection drop detection and logging for all transport types
       const connectionStartTime = Date.now()
       let hasErrorOccurred = false
 
-      // Store original handlers
       const originalOnerror = client.onerror
       const originalOnclose = client.onclose
 
@@ -1174,19 +1138,16 @@ export const connectToServer = memoize(
         )
       }
 
-      // Enhanced error handler with detailed logging
       client.onerror = (error: Error) => {
         const uptime = Date.now() - connectionStartTime
         hasErrorOccurred = true
         const transportType = serverRef.type || 'stdio'
 
-        // Log the connection drop with context
         logMCPDebug(
           name,
           `${transportType.toUpperCase()} connection dropped after ${Math.floor(uptime / 1000)}s uptime`,
         )
 
-        // Log specific error details for debugging
         if (error.message) {
           if (error.message.includes('ECONNRESET')) {
             logMCPDebug(
@@ -1271,18 +1232,15 @@ export const connectToServer = memoize(
               closeTransportAndRejectPending('max consecutive terminal errors')
             }
           } else {
-            // Non-terminal error (e.g., transient issue), reset counter
             consecutiveConnectionErrors = 0
           }
         }
 
-        // Call original handler
         if (originalOnerror) {
           originalOnerror(error)
         }
       }
 
-      // Enhanced close handler with connection drop context
       client.onclose = () => {
         const uptime = Date.now() - connectionStartTime
         const transportType = serverRef.type ?? 'unknown'
@@ -1292,7 +1250,6 @@ export const connectToServer = memoize(
           `${transportType.toUpperCase()} connection closed after ${Math.floor(uptime / 1000)}s (${hasErrorOccurred ? 'with errors' : 'cleanly'})`,
         )
 
-        // Clear the memoization cache so next operation reconnects
         const key = getServerCacheKey(name, serverRef)
 
         // Also clear fetch caches (keyed by server name). Reconnection
@@ -1326,7 +1283,6 @@ export const connectToServer = memoize(
           return
         }
 
-        // Remove stderr event listener to prevent memory leaks
         if (stderrHandler && (serverRef.type === 'stdio' || !serverRef.type)) {
           const stdioTransport = transport as StdioClientTransport
           stdioTransport.stderr?.off('data', stderrHandler)
@@ -1355,13 +1311,11 @@ export const connectToServer = memoize(
               await new Promise<void>(async resolve => {
                 let resolved = false
 
-                // Set up a timer to check if process still exists
                 const checkInterval = setInterval(() => {
                   try {
                     // process.kill(pid, 0) checks if process exists without killing it
                     process.kill(childPid, 0)
                   } catch {
-                    // Process no longer exists
                     if (!resolved) {
                       resolved = true
                       clearInterval(checkInterval)
@@ -1372,7 +1326,6 @@ export const connectToServer = memoize(
                   }
                 }, 50)
 
-                // Absolute failsafe: clear interval after 600ms no matter what
                 const failsafeTimeout = setTimeout(() => {
                   if (!resolved) {
                     resolved = true
@@ -1390,10 +1343,8 @@ export const connectToServer = memoize(
                   await sleep(100)
 
                   if (!resolved) {
-                    // Check if process still exists
                     try {
                       process.kill(childPid, 0)
-                      // Process still exists, SIGINT failed, try SIGTERM
                       logMCPDebug(
                         name,
                         'SIGINT failed, sending SIGTERM to MCP server process',
@@ -1409,7 +1360,6 @@ export const connectToServer = memoize(
                         return
                       }
                     } catch {
-                      // Process already exited
                       resolved = true
                       clearInterval(checkInterval)
                       clearTimeout(failsafeTimeout)
@@ -1421,10 +1371,8 @@ export const connectToServer = memoize(
                     await sleep(400)
 
                     if (!resolved) {
-                      // Check if process still exists
                       try {
                         process.kill(childPid, 0)
-                        // Process still exists, SIGTERM failed, force kill with SIGKILL
                         logMCPDebug(
                           name,
                           'SIGTERM failed, sending SIGKILL to MCP server process',
@@ -1438,7 +1386,6 @@ export const connectToServer = memoize(
                           )
                         }
                       } catch {
-                        // Process already exited
                         resolved = true
                         clearInterval(checkInterval)
                         clearTimeout(failsafeTimeout)
@@ -1455,7 +1402,6 @@ export const connectToServer = memoize(
                     resolve()
                   }
                 } catch {
-                  // Handle any errors in the escalation sequence
                   if (!resolved) {
                     resolved = true
                     clearInterval(checkInterval)
@@ -1470,7 +1416,6 @@ export const connectToServer = memoize(
           }
         }
 
-        // Close the client connection (which also closes the transport)
         try {
           await client.close()
         } catch (error) {
@@ -1482,7 +1427,6 @@ export const connectToServer = memoize(
       // This ensures all MCP servers get properly terminated, not just stdio ones
       const cleanupUnregister = registerCleanup(cleanup)
 
-      // Create the wrapped cleanup that includes unregistering
       const wrappedCleanup = async () => {
         cleanupUnregister?.()
         await cleanup()
@@ -1521,11 +1465,6 @@ export const connectToServer = memoize(
   getServerCacheKey,
 )
 
-/**
- * Clears the memoize cache for a specific server
- * @param name Server name
- * @param serverRef Server configuration
- */
 export async function clearServerCache(
   name: string,
   serverRef: ScopedMcpServerConfig,
@@ -1571,7 +1510,6 @@ export async function clearServerCache(
 export async function ensureConnectedClient(
   client: ConnectedMCPServer,
 ): Promise<ConnectedMCPServer> {
-  // SDK MCP servers run in-process and are handled separately via setupSdkMcpClients
   if (client.config.type === 'sdk') {
     return client
   }
@@ -1594,7 +1532,6 @@ export function areMcpConfigsEqual(
   a: ScopedMcpServerConfig,
   b: ScopedMcpServerConfig,
 ): boolean {
-  // Quick type check first
   if (a.type !== b.type) return false
 
   // Compare by serializing - this handles all config variations
@@ -1636,10 +1573,8 @@ export const fetchToolsForClient = memoizeWithLRU(
         method: 'tools/list',
       })) as ListToolsResult
 
-      // Sanitize tool data from MCP server
       const allTools = recursivelySanitizeUnicode(result.tools)
 
-      // Filter tools by includeTools/excludeTools config
       const { includeTools, excludeTools } = client.config
       const toolsToProcess = allTools.filter(tool => {
         if (excludeTools?.includes(tool.name)) return false
@@ -1647,7 +1582,6 @@ export const fetchToolsForClient = memoizeWithLRU(
         return true
       })
 
-      // Check if we should skip the mcp__ prefix for SDK MCP servers
       const skipPrefix =
         client.config.type === 'sdk' &&
         isEnvTruthy(process.env.CLAUDE_AGENT_SDK_MCP_NO_PREFIX)
@@ -1664,7 +1598,6 @@ export const fetchToolsForClient = memoizeWithLRU(
         )
       }
 
-      // Convert MCP tools to our Tool format
       return toolsToProcess
         .map((tool): Tool => {
           const fullyQualifiedName = buildMcpToolName(client.name, tool.name)
@@ -1678,8 +1611,6 @@ export const fetchToolsForClient = memoizeWithLRU(
             async description() {
               return tool.description ?? ''
             },
-            // Identical to description() only since truncation was dropped.
-            // Both are placeholders on MCPTool, so neither override is spare.
             async prompt() {
               return tool.description ?? ''
             },
@@ -1733,7 +1664,6 @@ export const fetchToolsForClient = memoizeWithLRU(
                 ? { 'claudecode/toolUseId': toolUseId }
                 : {}
 
-              // Emit progress when tool starts
               if (onProgress && toolUseId) {
                 onProgress({
                   toolUseID: toolUseId,
@@ -1771,7 +1701,6 @@ export const fetchToolsForClient = memoizeWithLRU(
                     handleElicitation: context.handleElicitation,
                   })
 
-                  // Emit progress when tool completes successfully
                   if (onProgress && toolUseId) {
                     onProgress({
                       toolUseID: toolUseId,
@@ -1812,7 +1741,6 @@ export const fetchToolsForClient = memoizeWithLRU(
                     continue
                   }
 
-                  // Emit progress when tool fails
                   if (onProgress && toolUseId) {
                     onProgress({
                       toolUseID: toolUseId,
@@ -1861,7 +1789,6 @@ export const fetchToolsForClient = memoizeWithLRU(
               }
             },
             userFacingName() {
-              // Prefer title annotation if available, otherwise use tool name
               const displayName = tool.annotations?.title || tool.name
               return `${client.name} - ${displayName} (MCP)`
             },
@@ -1890,7 +1817,6 @@ export const fetchResourcesForClient = memoizeWithLRU(
 
       if (!result.resources) return []
 
-      // Add server name to each resource
       return result.resources.map(resource => ({
         ...resource,
         server: client.name,
@@ -1916,15 +1842,12 @@ export const fetchCommandsForClient = memoizeWithLRU(
         return []
       }
 
-      // Request prompts list from client
       const result = await client.client.request({ method: 'prompts/list' })
 
       if (!result.prompts) return []
 
-      // Sanitize prompt data from MCP server
       const promptsToProcess = recursivelySanitizeUnicode(result.prompts)
 
-      // Convert MCP prompts to our Command format
       return promptsToProcess.map(prompt => {
         const argNames = Object.values(prompt.arguments ?? {}).map(k => k.name)
         return {
@@ -1932,7 +1855,7 @@ export const fetchCommandsForClient = memoizeWithLRU(
           name: 'mcp__' + normalizeNameForMCP(client.name) + '__' + prompt.name,
           description: prompt.description ?? '',
           hasUserSpecifiedDescription: !!prompt.description,
-          contentLength: 0, // Dynamic MCP content
+          contentLength: 0,
           isEnabled: () => true,
           isHidden: false,
           isMcp: true,
@@ -1980,13 +1903,6 @@ export const fetchCommandsForClient = memoizeWithLRU(
   MCP_FETCH_CACHE_SIZE,
 )
 
-/**
- * Call an IDE tool directly as an RPC
- * @param toolName The name of the tool to call
- * @param args The arguments to pass to the tool
- * @param client The IDE client to use for the RPC call
- * @returns The result of the tool call
- */
 export async function callIdeRpc(
   toolName: string,
   args: Record<string, unknown>,
@@ -2004,9 +1920,6 @@ export async function callIdeRpc(
 /**
  * Note: This should not be called by UI components directly, they should use the reconnectMcpServer
  * function from useManageMcpConnections.
- * @param name Server name
- * @param config Server configuration
- * @returns Object containing the client connection and its resources
  */
 export async function reconnectMcpServerImpl(
   name: string,
@@ -2047,7 +1960,6 @@ export async function reconnectMcpServerImpl(
       supportsResources ? fetchResourcesForClient(client) : Promise.resolve([]),
     ])
 
-    // Check if we need to add resource tools
     const resourceTools: Tool[] = []
     if (supportsResources) {
       // Only add resource tools if no other server has them
@@ -2069,7 +1981,6 @@ export async function reconnectMcpServerImpl(
     // Handle errors gracefully - connection might have closed during fetch
     logMCPError(name, `Error during reconnection: ${errorMessage(error)}`)
 
-    // Return with failed status
     return {
       client: { name, type: 'failed' as const, config },
       tools: [],
@@ -2078,7 +1989,7 @@ export async function reconnectMcpServerImpl(
   }
 }
 
-// Replaced 2026-03: previous implementation ran fixed-size sequential batches
+// The previous implementation ran fixed-size sequential batches
 // (await batch 1 fully, then start batch 2). That meant one slow server in
 // batch N held up ALL servers in batch N+1, even if the other 19 slots were
 // idle. pMap frees each slot as soon as its server completes, so a single
@@ -2122,7 +2033,6 @@ export async function getMcpToolsCommandsAndResources(
     }
   }
 
-  // Calculate transport counts for logging
   const totalServers = configEntries.length
   const stdioCount = count(configEntries, ([_, c]) => c.type === 'stdio')
   const sseCount = count(configEntries, ([_, c]) => c.type === 'sse')
@@ -2153,7 +2063,6 @@ export async function getMcpToolsCommandsAndResources(
     ScopedMcpServerConfig,
   ]): Promise<void> => {
     try {
-      // Check if server is disabled - if so, just add it to state without connecting
       if (isMcpServerDisabled(name)) {
         onConnectionAttempt({
           client: {
@@ -2213,7 +2122,6 @@ export async function getMcpToolsCommandsAndResources(
       const [tools, commands, resources] = await Promise.all([
         fetchToolsForClient(client),
         fetchCommandsForClient(client),
-        // Fetch resources if supported
         supportsResources
           ? fetchResourcesForClient(client)
           : Promise.resolve([]),
@@ -2240,7 +2148,6 @@ export async function getMcpToolsCommandsAndResources(
         `Error fetching tools/commands/resources: ${errorMessage(error)}`,
       )
 
-      // Still update with the client but no tools/commands
       onConnectionAttempt({
         client: { name, type: 'failed' as const, config },
         tools: [],
@@ -2321,7 +2228,6 @@ export function prefetchAllMcpResources(
         'prefetchAllMcpResources',
         `Failed to get MCP resources: ${errorMessage(error)}`,
       )
-      // Still resolve with empty results
       void resolve({
         clients: [],
         tools: [],
@@ -2331,9 +2237,6 @@ export function prefetchAllMcpResources(
   })
 }
 
-/**
- * Transform result content from an MCP tool or MCP prompt into message blocks
- */
 export async function transformResultContent(
   resultContent: PromptMessage['content'],
   serverName: string,
@@ -2451,8 +2354,7 @@ export async function transformResultContent(
 
 /**
  * Decode base64 binary content, write it to disk with the proper extension,
- * and return a small text block with the file path. Replaces the old behavior
- * of dumping raw base64 into the context.
+ * and return a small text block with the file path.
  */
 async function persistBlobToTextBlock(
   bytes: Buffer,
@@ -2485,9 +2387,6 @@ async function persistBlobToTextBlock(
   ]
 }
 
-/**
- * Processes MCP tool result into a normalized format.
- */
 export type MCPResultType = 'toolResult' | 'structuredContent' | 'contentArray'
 
 export type TransformedMCPResult = {
@@ -2589,12 +2488,10 @@ export async function processMCPResult(
     return content
   }
 
-  // Check if content needs truncation (i.e., is too large)
   if (!(await mcpContentNeedsTruncation(content))) {
     return content
   }
 
-  // If large output files feature is disabled, fall back to truncation
   if (isEnvDefinedFalsy(process.env.ENABLE_MCP_LARGE_OUTPUT_FILES)) {
     return await truncateMcpContent(content)
   }
@@ -2611,7 +2508,6 @@ export async function processMCPResult(
     return await truncateMcpContent(content)
   }
 
-  // Generate a unique ID for the persisted file (server__tool-timestamp)
   const timestamp = Date.now()
   const persistId = `mcp-${normalizeNameForMCP(name)}-${normalizeNameForMCP(tool)}-${timestamp}`
   // Convert to string for persistence (persistToolResult expects string or specific block types)
@@ -2620,7 +2516,6 @@ export async function processMCPResult(
   const persistResult = await persistToolResult(contentStr, persistId)
 
   if (isPersistError(persistResult)) {
-    // If file save failed, fall back to returning truncated content info
     const contentLength = contentStr.length
     return `Error: result (${contentLength.toLocaleString()} characters) exceeds maximum allowed tokens. Failed to save output to file: ${persistResult.error}. If this MCP server provides pagination or filtering tools, use them to retrieve specific portions of the data.`
   }
@@ -2703,7 +2598,6 @@ export async function callMCPToolWithUrlElicitationRetry({
         throw error
       }
 
-      // Limit the number of URL elicitation retries
       if (attempt >= MAX_URL_ELICITATION_RETRIES) {
         throw error
       }
@@ -2717,7 +2611,6 @@ export async function callMCPToolWithUrlElicitationRetry({
           ? (errorData.elicitations as unknown[])
           : []
 
-      // Validate each element has the required fields for ElicitRequestURLParams
       const elicitations = rawElicitations.filter(
         (e): e is ElicitRequestURLParams => {
           if (e == null || typeof e !== 'object') return false
@@ -2755,7 +2648,6 @@ export async function callMCPToolWithUrlElicitationRetry({
       for (const elicitation of elicitations) {
         const { elicitationId } = elicitation
 
-        // Run elicitation hooks — they can resolve URL elicitations programmatically
         const hookResponse = await runElicitationHooks(
           serverName,
           elicitation,
@@ -2771,17 +2663,13 @@ export async function callMCPToolWithUrlElicitationRetry({
               content: `URL elicitation was ${hookResponse.action === 'decline' ? 'declined' : hookResponse.action + 'ed'} by a hook. The tool "${tool}" could not complete because it requires the user to open a URL.`,
             }
           }
-          // Hook accepted — skip the UI and proceed to retry
           continue
         }
 
-        // Resolve the URL elicitation via callback (print/SDK mode) or queue (REPL mode).
         let userResult: ElicitResult
         if (handleElicitation) {
-          // Print/SDK mode: delegate to structuredIO which sends a control request
           userResult = await handleElicitation(serverName, elicitation, signal)
         } else {
-          // REPL mode: queue for ElicitationDialog with two-phase consent/waiting flow
           const waitingState: ElicitationWaitingState = {
             actionLabel: 'Retry now',
             showCancel: true,
@@ -2808,11 +2696,9 @@ export async function callMCPToolWithUrlElicitationRetry({
                     signal,
                     waitingState,
                     respond: result => {
-                      // Phase 1 consent: accept is a no-op (doesn't resolve retry Promise)
                       if (result.action === 'accept') {
                         return
                       }
-                      // Decline or cancel: resolve the retry Promise
                       signal.removeEventListener('abort', onAbort)
                       void resolve(result)
                     },
@@ -2856,7 +2742,6 @@ export async function callMCPToolWithUrlElicitationRetry({
         )
       }
 
-      // Loop back to retry the tool call
     }
   }
 }
@@ -2886,7 +2771,6 @@ async function callMCPTool({
   try {
     logMCPDebug(name, `Calling MCP tool: ${tool}`)
 
-    // Set up progress logging for long-running tools (every 30 seconds)
     progressInterval = setInterval(
       (startTime, name, tool) => {
         const elapsed = Date.now() - startTime
@@ -2894,7 +2778,7 @@ async function callMCPTool({
         const duration = `${elapsedSeconds}s`
         logMCPDebug(name, `Tool '${tool}' still running (${duration} elapsed)`)
       },
-      30000, // Log every 30 seconds
+      30000,
       toolStartTime,
       name,
       tool,
@@ -2971,7 +2855,6 @@ async function callMCPTool({
           errorDetails = firstContent.text
         }
       } else if ('error' in result) {
-        // Fallback for legacy error format
         errorDetails = String(result.error)
       }
       logMCPError(name, errorDetails)
@@ -2991,7 +2874,6 @@ async function callMCPTool({
 
     logMCPDebug(name, `Tool '${tool}' completed successfully in ${duration}`)
 
-    // Log code indexing tool usage
     const codeIndexingTool = detectCodeIndexingFromMcpServerName(name)
 
     const content = await processMCPResult(result, tool, name)
@@ -3003,7 +2885,6 @@ async function callMCPTool({
         | undefined,
     }
   } catch (e) {
-    // Clear intervals on error
     if (progressInterval !== undefined) {
       clearInterval(progressInterval)
     }
@@ -3061,7 +2942,6 @@ async function callMCPTool({
     }
     return { content: undefined }
   } finally {
-    // Always clear intervals
     if (progressInterval !== undefined) {
       clearInterval(progressInterval)
     }
@@ -3075,14 +2955,6 @@ function extractToolUseId(message: AssistantMessage): string | undefined {
   return message.message.content[0].id
 }
 
-/**
- * Sets up SDK MCP clients by creating transports and connecting them.
- * This is used for SDK MCP servers that run in the same process as the SDK.
- *
- * @param sdkMcpConfigs - The SDK MCP server configurations
- * @param sendMcpMessage - Callback to send MCP messages through the control channel
- * @returns Connected clients, their tools, and transport map for message routing
- */
 export async function setupSdkMcpClients(
   sdkMcpConfigs: Record<string, McpSdkServerConfig>,
   sendMcpMessage: (
@@ -3096,7 +2968,6 @@ export async function setupSdkMcpClients(
   const clients: MCPServerConnection[] = []
   const tools: Tool[] = []
 
-  // Connect to all servers in parallel
   const results = await Promise.allSettled(
     Object.entries(sdkMcpConfigs).map(async ([name, config]) => {
       const transport = new StructuredControlClientTransport(
@@ -3118,13 +2989,10 @@ export async function setupSdkMcpClients(
       )
 
       try {
-        // Connect the client
         await client.connect(transport)
 
-        // Get capabilities from the server
         const capabilities = client.getServerCapabilities()
 
-        // Create the connected client object
         const connectedClient: MCPServerConnection = {
           type: 'connected',
           name,
@@ -3136,7 +3004,6 @@ export async function setupSdkMcpClients(
           },
         }
 
-        // Fetch tools if the server has them
         const serverTools: Tool[] = []
         if (capabilities?.tools) {
           const sdkTools = await fetchToolsForClient(connectedClient)
@@ -3148,7 +3015,6 @@ export async function setupSdkMcpClients(
           tools: serverTools,
         }
       } catch (error) {
-        // If connection fails, return failed server
         logMCPError(name, `Failed to connect SDK MCP server: ${error}`)
         return {
           client: {
@@ -3162,7 +3028,6 @@ export async function setupSdkMcpClients(
     }),
   )
 
-  // Process results and collect clients and tools
   for (const result of results) {
     if (result.status === 'fulfilled') {
       clients.push(result.value.client)

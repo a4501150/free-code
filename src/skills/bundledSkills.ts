@@ -40,7 +40,6 @@ export type BundledSkillDefinition = {
   ) => Promise<DomainUserContentBlock[]>
 }
 
-// Internal registry for bundled skills
 const bundledSkills: Command[] = []
 
 /**
@@ -107,9 +106,6 @@ export function getBundledSkills(): Command[] {
   return [...bundledSkills]
 }
 
-/**
- * Deterministic extraction directory for a bundled skill's reference files.
- */
 export function getBundledSkillExtractDir(skillName: string): string {
   return join(getBundledSkillsRoot(), skillName)
 }

@@ -40,7 +40,6 @@ export type SedEditInfo = {
 export function parseSedEditCommand(command: string): SedEditInfo | null {
   const trimmed = command.trim()
 
-  // Must start with sed
   const sedMatch = trimmed.match(/^\s*sed\s+/)
   if (!sedMatch) return null
 
@@ -49,7 +48,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
   if (!parseResult.success) return null
   const tokens = parseResult.tokens
 
-  // Extract string tokens only
   const args: string[] = []
   for (const token of tokens) {
     if (typeof token === 'string') {
@@ -65,7 +63,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
     }
   }
 
-  // Parse flags and arguments
   let hasInPlaceFlag = false
   let extendedRegex = false
   let expression: string | null = null
@@ -75,7 +72,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
   while (i < args.length) {
     const arg = args[i]!
 
-    // Handle -i flag (with or without backup suffix)
     if (arg === '-i' || arg === '--in-place') {
       hasInPlaceFlag = true
       i++
@@ -96,20 +92,17 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
       continue
     }
     if (arg.startsWith('-i')) {
-      // -i.bak or similar (inline suffix)
       hasInPlaceFlag = true
       i++
       continue
     }
 
-    // Handle extended regex flags
     if (arg === '-E' || arg === '-r' || arg === '--regexp-extended') {
       extendedRegex = true
       i++
       continue
     }
 
-    // Handle -e flag with expression
     if (arg === '-e' || arg === '--expression') {
       if (i + 1 < args.length && typeof args[i + 1] === 'string') {
         // Only support single expression
@@ -127,18 +120,14 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
       continue
     }
 
-    // Skip other flags we don't understand
     if (arg.startsWith('-')) {
       // Unknown flag - not safe to parse
       return null
     }
 
-    // Non-flag argument
     if (expression === null) {
-      // First non-flag arg is the expression
       expression = arg
     } else if (filePath === null) {
-      // Second non-flag arg is the file path
       filePath = arg
     } else {
       // More than one file - not supported for simple rendering
@@ -153,7 +142,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
     return null
   }
 
-  // Parse the substitution expression: s/pattern/replacement/flags
   // Only support / as delimiter for simplicity
   const substMatch = expression.match(/^s\//)
   if (!substMatch) {
@@ -162,7 +150,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
 
   const rest = expression.slice(2) // Skip 's/'
 
-  // Find pattern and replacement by tracking escaped characters
   let pattern = ''
   let replacement = ''
   let flags = ''
@@ -173,7 +160,6 @@ export function parseSedEditCommand(command: string): SedEditInfo | null {
     const char = rest[j]!
 
     if (char === '\\' && j + 1 < rest.length) {
-      // Escaped character
       if (state === 'pattern') {
         pattern += char + rest[j + 1]
       } else if (state === 'replacement') {
@@ -236,27 +222,21 @@ export function applySedSubstitution(
   content: string,
   sedInfo: SedEditInfo,
 ): string {
-  // Convert sed pattern to JavaScript regex
   let regexFlags = ''
 
-  // Handle global flag
   if (sedInfo.flags.includes('g')) {
     regexFlags += 'g'
   }
 
-  // Handle case-insensitive flag (i or I in sed)
   if (sedInfo.flags.includes('i') || sedInfo.flags.includes('I')) {
     regexFlags += 'i'
   }
 
-  // Handle multiline flag (m or M in sed)
   if (sedInfo.flags.includes('m') || sedInfo.flags.includes('M')) {
     regexFlags += 'm'
   }
 
-  // Convert sed pattern to JavaScript regex pattern
   let jsPattern = sedInfo.pattern
-    // Unescape \/ to /
     .replace(/\\\//g, '/')
 
   // In BRE mode (no -E flag), metacharacters have opposite escaping:
@@ -279,7 +259,6 @@ export function applySedSubstitution(
       .replace(/\|/g, '\\|')
       .replace(/\(/g, '\\(')
       .replace(/\)/g, '\\)')
-      // Step 4: Replace placeholders with their JS equivalents
       .replace(BACKSLASH_PLACEHOLDER_RE, '\\\\')
       .replace(PLUS_PLACEHOLDER_RE, '+')
       .replace(QUESTION_PLACEHOLDER_RE, '?')
@@ -294,20 +273,15 @@ export function applySedSubstitution(
   const salt = randomBytes(8).toString('hex')
   const ESCAPED_AMP_PLACEHOLDER = `___ESCAPED_AMPERSAND_${salt}___`
   const jsReplacement = sedInfo.replacement
-    // Unescape \/ to /
     .replace(/\\\//g, '/')
-    // First escape \& to a placeholder
     .replace(/\\&/g, ESCAPED_AMP_PLACEHOLDER)
-    // Convert & to $& (full match) - use $$& to get literal $& in output
     .replace(/&/g, '$$&')
-    // Convert placeholder back to literal &
     .replace(new RegExp(ESCAPED_AMP_PLACEHOLDER, 'g'), '&')
 
   try {
     const regex = new RegExp(jsPattern, regexFlags)
     return content.replace(regex, jsReplacement)
   } catch {
-    // If regex is invalid, return original content
     return content
   }
 }

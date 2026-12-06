@@ -23,7 +23,6 @@ export function isAwsCredentialsProviderError(err: unknown) {
   return (err as AwsError | undefined)?.name === 'CredentialsProviderError'
 }
 
-/** Typeguard to validate AWS STS assume-role output */
 export function isValidAwsStsOutput(obj: unknown): obj is AwsStsOutput {
   if (!obj || typeof obj !== 'object') {
     return false
@@ -31,7 +30,6 @@ export function isValidAwsStsOutput(obj: unknown): obj is AwsStsOutput {
 
   const output = obj as Record<string, unknown>
 
-  // Check if Credentials exists and has required fields
   if (!output.Credentials || typeof output.Credentials !== 'object') {
     return false
   }
@@ -64,7 +62,6 @@ export async function clearAwsIniCache(): Promise<void> {
     await iniProvider() // This updates the global file cache
     logForDebugging('AWS credential provider cache refreshed')
   } catch (_error) {
-    // Ignore errors - we're just clearing the cache
     logForDebugging(
       'Failed to clear AWS credential cache (this is expected if no credentials are configured)',
     )

@@ -188,7 +188,6 @@ export function MCPRemoteServerMenu({
     onComplete,
   ])
 
-  // Escape to cancel authentication flow
   useKeybinding(
     'confirm:no',
     () => {
@@ -203,7 +202,6 @@ export function MCPRemoteServerMenu({
     },
   )
 
-  // Escape to cancel Claude AI authentication
   useKeybinding(
     'confirm:no',
     () => {
@@ -216,7 +214,6 @@ export function MCPRemoteServerMenu({
     },
   )
 
-  // Escape to cancel Claude AI clear auth
   useKeybinding(
     'confirm:no',
     () => {
@@ -230,7 +227,6 @@ export function MCPRemoteServerMenu({
     },
   )
 
-  // Return key handling for authentication flows and 'c' to copy URL
   useInput((input, key) => {
     if (key.return && isClaudeAIAuthenticating) {
       void handleClaudeAIAuthComplete()
@@ -282,7 +278,6 @@ export function MCPRemoteServerMenu({
       server.config.type === 'claudeai-proxy' &&
       server.config.id
     ) {
-      // Use the direct auth URL with org and server IDs
       // Replace 'mcprs' prefix with 'mcpsrv' if present
       const serverId = server.config.id.startsWith('mcprs')
         ? 'mcpsrv' + server.config.id.slice(5)
@@ -292,7 +287,6 @@ export function MCPRemoteServerMenu({
       )
       authUrl = `${claudeAiBaseUrl}/api/organizations/${orgUuid}/mcp/start-auth/${serverId}?product_surface=${productSurface}`
     } else {
-      // Fall back to settings/connectors if we don't have the required IDs
       authUrl = `${claudeAiBaseUrl}/settings/connectors`
     }
 
@@ -311,7 +305,6 @@ export function MCPRemoteServerMenu({
     try {
       await onToggleEnabled(server.name)
 
-      // Return to the server list so user can continue managing other servers
       onCancel()
     } catch (err) {
       const action = wasEnabled ? 'disable' : 'enable'
@@ -371,7 +364,6 @@ export function MCPRemoteServerMenu({
             'Authentication successful, but server still requires authentication. You may need to manually restart Claude Code.',
           )
         } else {
-          // result.client.type === 'failed'
           logMCPDebug(server.name, `Reconnection failed after authentication`)
           onComplete?.(
             'Authentication successful, but server reconnection failed. You may need to manually restart Claude Code for the changes to take effect.',
@@ -379,7 +371,6 @@ export function MCPRemoteServerMenu({
         }
       }
     } catch (err) {
-      // Don't show error if it was a cancellation
       if (
         err instanceof Error &&
         !(err instanceof AuthenticationCancelledError)
@@ -405,10 +396,8 @@ export function MCPRemoteServerMenu({
     if (server.config.type === 'claudeai-proxy') return
 
     if (server.config) {
-      // First revoke the authentication tokens and clear all auth state
       await revokeServerTokens(server.name, server.config)
 
-      // Disconnect the client and clear the cache
       await clearServerCache(server.name, {
         ...server.config,
         scope: server.scope,
@@ -610,7 +599,6 @@ export function MCPRemoteServerMenu({
 
   const menuOptions = []
 
-  // If server is disabled, show Enable first as the primary action
   if (server.client.type === 'disabled') {
     menuOptions.push({
       label: 'Enable',

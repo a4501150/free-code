@@ -69,8 +69,6 @@ export function FallbackToolUseErrorMessage({
           )}
         </Text>
         {!verbose && plusLines > 0 && (
-          // The careful <Text> layout is a workaround for the dim-bold
-          // rendering bug
           <Box>
             <Text dimColor>
               … +{plusLines} {plusLines === 1 ? 'line' : 'lines'} (

@@ -21,7 +21,6 @@ const MAX_PROGRESS_MESSAGES_TO_SHOW = 3
 const INITIALIZING_TEXT = 'Initializing…'
 
 export function renderToolResultMessage(output: Output): React.ReactNode {
-  // Handle forked skill result
   if ('status' in output && output.status === 'forked') {
     return (
       <MessageResponse height={1}>
@@ -34,7 +33,6 @@ export function renderToolResultMessage(output: Output): React.ReactNode {
 
   const parts: string[] = ['Successfully loaded skill']
 
-  // Show tools count (only for inline skills)
   if (
     'allowedTools' in output &&
     output.allowedTools &&
@@ -44,7 +42,6 @@ export function renderToolResultMessage(output: Output): React.ReactNode {
     parts.push(`${count} ${plural(count, 'tool')} allowed`)
   }
 
-  // Show model if non-default (only for inline skills)
   if ('model' in output && output.model) {
     parts.push(output.model)
   }
@@ -65,7 +62,6 @@ export function renderToolUseMessage(
   if (!skill) {
     return null
   }
-  // Look up the command to check if it came from the legacy /commands folder
   const command = commands?.find(c => c.name === skill)
   const displayName =
     command?.loadedFrom === 'commands_DEPRECATED' ? `/${skill}` : skill
@@ -90,7 +86,6 @@ export function renderToolUseProgressMessage(
     )
   }
 
-  // Take only the last few messages for display in non-verbose mode
   const displayedMessages = verbose
     ? progressMessages
     : progressMessages.slice(-MAX_PROGRESS_MESSAGES_TO_SHOW)

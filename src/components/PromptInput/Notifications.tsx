@@ -90,19 +90,16 @@ export function Notifications({
     return () => setEnvHookNotifier(null)
   }, [addNotification])
 
-  // Check if we should show the IDE selection indicator
   const shouldShowIdeSelection =
     ideStatus === 'connected' &&
     (ideSelection?.filePath ||
       (ideSelection?.text && ideSelection.lineCount > 0))
 
-  // Check if we're in overage mode for UI indicators
   const isInOverageMode = claudeAiLimits.isUsingOverage
   const subscriptionType = getSubscriptionType()
   const isTeamOrEnterprise =
     subscriptionType === 'team' || subscriptionType === 'enterprise'
 
-  // Check if the external editor hint should be shown
   const editor = getExternalEditor()
   const shouldShowExternalEditorHint =
     isInputWrapped &&
@@ -111,7 +108,6 @@ export function Notifications({
     apiKeyStatus !== 'missing' &&
     editor !== undefined
 
-  // Show external editor hint as notification when input is wrapped
   useEffect(() => {
     if (shouldShowExternalEditorHint && editor) {
       addNotification({
@@ -210,7 +206,6 @@ function NotificationContent({
     return () => clearInterval(interval)
   }, [])
 
-  // Voice state
   const voiceState = useVoiceState(s => s.voiceState)
   const voiceEnabled = useVoiceEnabled()
   const voiceError = useVoiceState(s => s.voiceError)

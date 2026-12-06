@@ -2,9 +2,6 @@ import { API_IMAGE_MAX_BASE64_SIZE } from '../constants/apiLimits.js'
 
 import { formatFileSize } from './format.js'
 
-/**
- * Information about an oversized image.
- */
 export type OversizedImage = {
   index: number
   size: number
@@ -34,9 +31,6 @@ export class ImageSizeError extends Error {
   }
 }
 
-/**
- * Type guard to check if a block is a base64 image block
- */
 function isBase64ImageBlock(
   block: unknown,
 ): block is { type: 'image'; source: { type: 'base64'; data: string } } {
@@ -71,8 +65,6 @@ export function validateImagesForAPI(messages: unknown[]): void {
 
     const m = msg as Record<string, unknown>
 
-    // Handle wrapped message format { type: 'user', message: { role, content } }
-    // Only check user messages
     if (m.type !== 'user') continue
 
     const innerMessage = m.message as Record<string, unknown> | undefined

@@ -34,9 +34,6 @@ import type { UUID } from 'crypto'
 // types/message rather than types/messageQueueTypes).
 export type { QueueOperation, QueueOperationMessage, QueueStateMessage }
 
-// ---------------------------------------------------------------------------
-// Level + origin
-
 /** Severity of a SystemMessage — drives color/dim rendering. */
 export type SystemMessageLevel = 'info' | 'warning' | 'error'
 
@@ -53,9 +50,6 @@ export type MessageOrigin =
   | { kind: 'sdk' }
   | { kind: 'webui' }
   | { kind: 'agent-message'; from?: string }
-
-// ---------------------------------------------------------------------------
-// Compact metadata
 
 /** Which side of the timeline a partial compact covers. */
 export type PartialCompactDirection = 'from' | 'up_to'
@@ -81,9 +75,6 @@ export type StopHookInfo = {
   promptText?: string
   durationMs?: number
 }
-
-// ---------------------------------------------------------------------------
-// Core message variants
 
 /**
  * An assistant turn wrapping a provider-neutral `DomainAssistantContent`.
@@ -171,7 +162,6 @@ export type AttachmentMessage<A extends Attachment = Attachment> = {
 
 // ---------------------------------------------------------------------------
 // System-message variants. All share the same header shape and differ by
-// `subtype`. Construction sites live in src/utils/messages.ts.
 
 type SystemBase = {
   type: 'system'
@@ -326,9 +316,6 @@ export type SystemMessage =
   | SystemFileSnapshotMessage
   | SystemThinkingMessage
 
-// ---------------------------------------------------------------------------
-// Progress, tombstones, tool-use summaries, hook results
-
 /**
  * An intermediate progress event emitted while a tool is running.
  * Generic over the payload so each tool can narrow `data`.
@@ -370,9 +357,6 @@ export type HookResultMessage =
   | SystemMessage
   | UserMessage
 
-// ---------------------------------------------------------------------------
-// Streaming / request lifecycle events yielded by the query generator
-
 export type StreamEvent = {
   type: 'stream_event'
   event: DomainStreamEvent
@@ -384,11 +368,8 @@ export type RequestStartEvent = {
   type: 'stream_request_start'
 }
 
-// ---------------------------------------------------------------------------
-// Master Message union
 //
 // This is the REPL's canonical in-memory message representation — everything
-// the UI renders or the query loop produces is one of these.
 
 export type Message =
   | UserMessage
@@ -397,7 +378,6 @@ export type Message =
   | SystemMessage
   | ProgressMessage
 
-// ---------------------------------------------------------------------------
 // Normalized messages — user/assistant messages split so every message
 // carries exactly one content block. Other Message subtypes pass through
 // unchanged (see normalizeMessages in src/utils/messages.ts).
@@ -419,9 +399,6 @@ export type NormalizedMessage =
   | AttachmentMessage
   | SystemMessage
   | ProgressMessage
-
-// ---------------------------------------------------------------------------
-// Grouped / collapsed UI-only messages
 
 /**
  * Several consecutive tool uses of the same tool collapsed into one

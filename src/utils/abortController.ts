@@ -1,8 +1,5 @@
 import { setMaxListeners } from 'events'
 
-/**
- * Default max listeners for standard operations
- */
 const DEFAULT_MAX_LISTENERS = 50
 
 /**

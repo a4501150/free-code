@@ -18,8 +18,6 @@ export class ActivityManager {
 
   private isCLIActive: boolean = false
 
-  private readonly USER_ACTIVITY_TIMEOUT_MS = 5000 // 5 seconds
-
   private readonly getNow: () => number
   private readonly getActiveTimeCounter: typeof getActiveTimeCounterImpl
 
@@ -54,9 +52,6 @@ export class ActivityManager {
     return ActivityManager.instance
   }
 
-  /**
-   * Called when user interacts with the CLI (typing, commands, etc.)
-   */
   recordUserActivity(): void {
     // Don't record user time if CLI is active (CLI takes precedence)
     if (!this.isCLIActive && this.lastUserActivityTime !== 0) {
@@ -68,7 +63,6 @@ export class ActivityManager {
         if (activeTimeCounter) {
           const timeoutSeconds = this.USER_ACTIVITY_TIMEOUT_MS / 1000
 
-          // Only record time if within the timeout window
           if (timeSinceLastActivity < timeoutSeconds) {
             activeTimeCounter.add(timeSinceLastActivity, { type: 'user' })
           }
@@ -76,13 +70,9 @@ export class ActivityManager {
       }
     }
 
-    // Update the last user activity timestamp
     this.lastUserActivityTime = this.getNow()
   }
 
-  /**
-   * Starts tracking CLI activity (tool execution, AI response, etc.)
-   */
   startCLIActivity(operationId: string): void {
     // If operation already exists, it likely means the previous one didn't clean up
     // properly (e.g., component crashed/unmounted without calling end). Force cleanup
@@ -100,14 +90,10 @@ export class ActivityManager {
     }
   }
 
-  /**
-   * Stops tracking CLI activity
-   */
   endCLIActivity(operationId: string): void {
     this.activeOperations.delete(operationId)
 
     if (this.activeOperations.size === 0) {
-      // Last operation ended - CLI becoming inactive
       // Record the CLI time before switching to inactive
       const now = this.getNow()
       const timeSinceLastRecord = (now - this.lastCLIRecordedTime) / 1000
@@ -124,9 +110,6 @@ export class ActivityManager {
     }
   }
 
-  /**
-   * Convenience method to track an async operation automatically (mainly for testing/debugging)
-   */
   async trackOperation<T>(
     operationId: string,
     fn: () => Promise<T>,
@@ -139,9 +122,6 @@ export class ActivityManager {
     }
   }
 
-  /**
-   * Gets current activity states (mainly for testing/debugging)
-   */
   getActivityStates(): {
     isUserActive: boolean
     isCLIActive: boolean
@@ -160,5 +140,4 @@ export class ActivityManager {
   }
 }
 
-// Export singleton instance
 export const activityManager = ActivityManager.getInstance()

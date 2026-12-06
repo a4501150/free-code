@@ -116,7 +116,6 @@ function redactSensitiveUrlParams(url: string): string {
     }
     return parsedUrl.toString()
   } catch {
-    // Return as-is if not a valid URL
     return url
   }
 }
@@ -197,14 +196,11 @@ function createAuthFetch(): FetchLike {
     const timeoutSignal = AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS)
     const isPost = init?.method?.toUpperCase() === 'POST'
 
-    // No existing signal - just use timeout
     if (!init?.signal) {
-      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const response = await fetch(url, { ...init, signal: timeoutSignal })
       return isPost ? normalizeOAuthErrorBody(response) : response
     }
 
-    // Combine signals: abort when either fires
     const controller = new AbortController()
     const abort = () => controller.abort()
 
@@ -222,7 +218,6 @@ function createAuthFetch(): FetchLike {
     }
 
     try {
-      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const response = await fetch(url, { ...init, signal: controller.signal })
       cleanup()
       return isPost ? normalizeOAuthErrorBody(response) : response
@@ -473,7 +468,6 @@ export async function revokeServerTokens(
   const serverKey = getServerKey(serverName, serverConfig)
   const tokenData = existingData.mcpOAuth[serverKey]
 
-  // Attempt server-side revocation if there are tokens to revoke (best-effort)
   if (tokenData?.accessToken || tokenData?.refreshToken) {
     try {
       // For XAA (and any PRM-discovered auth), the AS is at a different host
@@ -531,7 +525,6 @@ export async function revokeServerTokens(
                 authMethod,
               })
             } catch (error: unknown) {
-              // Log but continue
               logMCPDebug(
                 serverName,
                 `Failed to revoke refresh token: ${errorMessage(error)}`,
@@ -562,7 +555,6 @@ export async function revokeServerTokens(
         }
       }
     } catch (error: unknown) {
-      // Log error but don't throw - revocation is best-effort
       logMCPDebug(serverName, `Failed to revoke tokens: ${errorMessage(error)}`)
     }
   } else {
@@ -597,7 +589,7 @@ export async function revokeServerTokens(
           ...(tokenData.discoveryState
             ? {
                 // Strip legacy bulky metadata fields here too so users with
-                // existing overflowed blobs recover on next re-auth (#30337).
+                // existing overflowed blobs recover on next re-auth.
                 discoveryState: {
                   authorizationServerUrl:
                     tokenData.discoveryState.authorizationServerUrl,
@@ -914,7 +906,6 @@ export async function performMCPOAuthFlow(
   let authorizationCodeObtained = false
 
   try {
-    // Use configured callback port for pre-configured OAuth, otherwise find an available port
     const configuredCallbackPort = serverConfig.oauth?.callbackPort
     const port = configuredCallbackPort ?? (await findAvailablePort())
     const redirectUri = buildRedirectUri(port)
@@ -932,7 +923,6 @@ export async function performMCPOAuthFlow(
       options?.skipBrowserOpen,
     )
 
-    // Fetch and store OAuth metadata for scope information
     try {
       const metadata = await fetchAuthServerMetadata(
         serverName,
@@ -942,7 +932,6 @@ export async function performMCPOAuthFlow(
         wwwAuthParams.resourceMetadataUrl,
       )
       if (metadata) {
-        // Store metadata in provider for scope information
         provider.setMetadata(metadata)
         logMCPDebug(
           serverName,
@@ -956,10 +945,8 @@ export async function performMCPOAuthFlow(
       )
     }
 
-    // Get the OAuth state from the provider for validation
     const oauthState = await provider.state()
 
-    // Store the server, timeout, and abort listener references for cleanup
     let server: Server | null = null
     let timeoutId: NodeJS.Timeout | null = null
     let abortHandler: (() => void) | null = null
@@ -983,7 +970,6 @@ export async function performMCPOAuthFlow(
       logMCPDebug(serverName, `MCP OAuth server cleaned up`)
     }
 
-    // Setup a server to receive the callback
     const authorizationCode = await new Promise<string>((resolve, reject) => {
       let resolved = false
       const resolveOnce = (code: string) => {
@@ -1131,7 +1117,6 @@ export async function performMCPOAuthFlow(
           logMCPDebug(serverName, `Starting SDK auth`)
           logMCPDebug(serverName, `Server URL: ${serverConfig.url}`)
 
-          // First call to start the auth flow - should redirect
           // Pass the scope and resource_metadata from WWW-Authenticate header if available
           const result = await sdkAuth(provider, {
             serverUrl: serverConfig.url,
@@ -1173,7 +1158,6 @@ export async function performMCPOAuthFlow(
 
     authorizationCodeObtained = true
 
-    // Now complete the auth flow with the received code
     logMCPDebug(serverName, `Completing auth flow with authorization code`)
     const result = await sdkAuth(provider, {
       serverUrl: serverConfig.url,
@@ -1184,7 +1168,6 @@ export async function performMCPOAuthFlow(
     logMCPDebug(serverName, `Auth result: ${result}`)
 
     if (result === 'AUTHORIZED') {
-      // Debug: Check if tokens were properly saved
       const savedTokens = await provider.tokens()
       logMCPDebug(
         serverName,
@@ -1274,7 +1257,7 @@ export async function performMCPOAuthFlow(
  * retry → 403 again → aborts with "Server returned 403 after trying upscoping",
  * never reaching redirectToAuthorization where step-up scope is persisted.
  * With this flag set, tokens() omits refresh_token so the SDK falls through
- * to the PKCE flow. See github.com/anthropics/claude-code/issues/28258.
+ * to the PKCE flow.
  */
 export function wrapFetchWithStepUpDetection(
   baseFetch: FetchLike,
@@ -1345,10 +1328,8 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       redirect_uris: [this.redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
-      token_endpoint_auth_method: 'none', // Public client
     }
 
-    // Include scope from metadata if available
     const metadataScope = getScopeFromMetadata(this._metadata)
     if (metadataScope) {
       metadata.scope = metadataScope
@@ -1396,7 +1377,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   }
 
   async state(): Promise<string> {
-    // Generate state if not already generated for this instance
     if (!this._state) {
       this._state = randomBytes(32).toString('base64url')
       logMCPDebug(this.serverName, 'Generated new OAuth state')
@@ -1409,7 +1389,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     const data = storage.read()
     const serverKey = getServerKey(this.serverName, this.serverConfig)
 
-    // Check session credentials first (from DCR or previous auth)
     const storedInfo = data?.mcpOAuth?.[serverKey]
     if (storedInfo?.clientId) {
       logMCPDebug(this.serverName, `Found client info`)
@@ -1419,7 +1398,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       }
     }
 
-    // Fallback: pre-configured client ID from server config
     const configClientId = this.serverConfig.oauth?.clientId
     if (configClientId) {
       const clientConfig = data?.mcpOAuthClientConfig?.[serverKey]
@@ -1430,7 +1408,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       }
     }
 
-    // If we don't have stored client info, return undefined to trigger registration
     logMCPDebug(this.serverName, `No client info found`)
     return undefined
   }
@@ -1452,7 +1429,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           serverUrl: this.serverConfig.url,
           clientId: clientInformation.client_id,
           clientSecret: clientInformation.client_secret,
-          // Provide default values for required fields if not present
           accessToken: existingData.mcpOAuth?.[serverKey]?.accessToken || '',
           expiresAt: existingData.mcpOAuth?.[serverKey]?.expiresAt || 0,
         },
@@ -1542,7 +1518,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       return undefined
     }
 
-    // Check if token is expired
     const expiresIn = ((tokenData.expiresAt ?? 0) - Date.now()) / 1000
 
     // Step-up check: if a 403 insufficient_scope was detected and the current
@@ -1785,10 +1760,8 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
   }
 
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
-    // Store the authorization URL
     this._authorizationUrl = authorizationUrl.toString()
 
-    // Extract and store scopes from the authorization URL for later use in token exchange
     const scopes = authorizationUrl.searchParams.get('scope')
     logMCPDebug(
       this.serverName,
@@ -1803,7 +1776,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
         `Captured scopes from authorization URL: ${scopes}`,
       )
     } else {
-      // If no scope in URL, try to get it from metadata
       const metadataScope = getScopeFromMetadata(this._metadata)
       if (metadataScope) {
         this._scopes = metadataScope
@@ -1945,7 +1917,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     // keychain write goes through `security -i` which has a 4096-byte stdin
     // line limit — with hex encoding that's ~2013 bytes of JSON total. Two
     // OAuth MCP servers persisting full metadata overflows it, corrupting
-    // the credential store (#30337). The SDK re-fetches missing metadata
+    // the credential store. The SDK re-fetches missing metadata
     // with one HTTP GET on the next auth — see node_modules/.../auth.js
     // `cachedState.authorizationServerMetadata ?? await discover...`.
     const updatedData: SecureStorageData = {
@@ -1991,7 +1963,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       }
     }
 
-    // Check config hint for direct metadata URL
     const metadataUrl = this.serverConfig.oauth?.authServerMetadataUrl
     if (metadataUrl) {
       logMCPDebug(
@@ -2185,7 +2156,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           emitRefreshEvent('failure', 'metadata_discovery_failed')
           return undefined
         }
-        // Cache for future refreshes
         this._metadata = metadata
 
         const clientInfo = await this.clientInformation()
@@ -2259,7 +2229,6 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           return undefined
         }
 
-        // Retry on timeouts or transient server errors
         const isTimeoutError =
           error instanceof Error &&
           /timeout|timed out|etimedout|econnreset/i.test(error.message)

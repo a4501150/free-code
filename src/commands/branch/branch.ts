@@ -71,10 +71,8 @@ async function createFork(customTitle?: string): Promise<{
   const forkSessionPath = getTranscriptPathForSession(forkSessionId)
   const currentTranscriptPath = getTranscriptPath()
 
-  // Ensure project directory exists
   await mkdir(projectDir, { recursive: true, mode: 0o700 })
 
-  // Read current transcript file
   let transcriptContent: Buffer
   try {
     transcriptContent = await readFile(currentTranscriptPath)
@@ -86,10 +84,8 @@ async function createFork(customTitle?: string): Promise<{
     throw new Error('No conversation to branch')
   }
 
-  // Parse all transcript entries (messages + metadata entries like content-replacement)
   const entries = parseJSONL<Entry>(transcriptContent)
 
-  // Filter to only main conversation messages (exclude sidechains and non-message entries)
   const mainConversationEntries = entries.filter(
     (entry): entry is TranscriptMessage =>
       isTranscriptMessage(entry) && !entry.isSidechain,
@@ -114,13 +110,11 @@ async function createFork(customTitle?: string): Promise<{
     throw new Error('No messages to branch')
   }
 
-  // Build forked entries with new sessionId and preserved metadata
   let parentUuid: UUID | null = null
   const lines: string[] = []
   const serializedMessages: SerializedMessage[] = []
 
   for (const entry of mainConversationEntries) {
-    // Create forked transcript entry preserving all original metadata
     const forkedEntry: TranscriptEntry = {
       ...entry,
       sessionId: forkSessionId,
@@ -132,7 +126,6 @@ async function createFork(customTitle?: string): Promise<{
       },
     }
 
-    // Build serialized message for LogOption
     const serialized: SerializedMessage = {
       ...entry,
       sessionId: forkSessionId,
@@ -157,7 +150,6 @@ async function createFork(customTitle?: string): Promise<{
     lines.push(jsonStringify(forkedReplacementEntry))
   }
 
-  // Write the fork session file
   await writeFile(forkSessionPath, lines.join('\n') + '\n', {
     encoding: 'utf8',
     mode: 0o600,
@@ -179,7 +171,6 @@ async function createFork(customTitle?: string): Promise<{
 async function getUniqueForkName(baseName: string): Promise<string> {
   const candidateName = `${baseName} (Branch)`
 
-  // Check if this exact name already exists
   const existingWithExactName = await searchSessionsByCustomTitle(
     candidateName,
     { exact: true },
@@ -189,11 +180,8 @@ async function getUniqueForkName(baseName: string): Promise<string> {
     return candidateName
   }
 
-  // Name collision - find a unique numbered suffix
-  // Search for all sessions that start with the base pattern
   const existingForks = await searchSessionsByCustomTitle(`${baseName} (Branch`)
 
-  // Extract existing fork numbers to find the next available
   const usedNumbers = new Set<number>([1]) // Consider " (Branch)" as number 1
   const forkNumberPattern = new RegExp(
     `^${escapeRegExp(baseName)} \\(Branch(?: (\\d+))?\\)$`,
@@ -210,7 +198,6 @@ async function getUniqueForkName(baseName: string): Promise<string> {
     }
   }
 
-  // Find the next available number
   let nextNumber = 2
   while (usedNumbers.has(nextNumber)) {
     nextNumber++
@@ -243,10 +230,7 @@ export async function call(
       serializedMessages.find(m => m.type === 'user'),
     )
 
-    // Save custom title - use provided title or firstPrompt as default
     // This ensures /status and /resume show the same session name
-    // Always add " (Branch)" suffix to make it clear this is a branched session
-    // Handle collisions by adding a number suffix (e.g., " (Branch 2)", " (Branch 3)")
     const baseName = title ?? firstPrompt
     const effectiveTitle = await getUniqueForkName(baseName)
     await saveCustomTitle(sessionId, effectiveTitle, forkPath)
@@ -266,7 +250,6 @@ export async function call(
       contentReplacements: contentReplacementRecords,
     }
 
-    // Resume into the fork
     const titleInfo = title ? ` "${title}"` : ''
     const resumeHint = `\nTo resume the original: claude -r ${originalSessionId}`
     const successMessage = `Branched conversation${titleInfo}. You are now in the branch.${resumeHint}`
@@ -275,7 +258,6 @@ export async function call(
       await context.resume(sessionId, forkLog, 'fork')
       onDone(successMessage, { display: 'system' })
     } else {
-      // Fallback if resume not available
       onDone(
         `Branched conversation${titleInfo}. Resume with: /resume ${sessionId}`,
       )

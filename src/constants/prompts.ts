@@ -46,7 +46,6 @@ export function prependBullets(items: Array<string | string[]>): string[] {
  * bytes match the former per-section assembly.
  */
 function buildStaticSystemPrompt(): string {
-  // eslint-disable-next-line custom-rules/prompt-spacing
   return `
 You are an interactive agent that helps users.
 

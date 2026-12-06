@@ -89,19 +89,14 @@ export type WebTranscriptItem = {
    * within the block, `${message.uuid}:${blockIndex}:${partIndex}`.
    */
   images?: Array<{ id: string; mediaType: string; bytes: number }>
-  /** assistant */
   model?: string
   /** Provider message ID, shared by sibling tool calls from one response. */
   messageId?: string
-  /** tool_use */
   toolName?: string
   toolUseId?: string
   toolInput?: unknown
-  /** tool_result */
   isError?: boolean
-  /** system */
   subtype?: string
-  /** system */
   level?: string
   /** notification — the parsed <task-notification> block */
   notification?: WebTaskNotification

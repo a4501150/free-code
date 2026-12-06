@@ -9,8 +9,7 @@ const TITLE_ANIMATION_INTERVAL_MS = 960
  * Sets the terminal tab title, with an animated prefix glyph while a query
  * is running. Isolated from REPL so the 960ms animation tick re-renders only
  * this leaf component (which returns null — pure side-effect) instead of the
- * entire REPL tree. Before extraction, the tick was ~1 REPL render/sec for
- * the duration of every turn, dragging PromptInput and friends along.
+ * entire REPL tree.
  */
 export function AnimatedTerminalTitle({
   isAnimating,

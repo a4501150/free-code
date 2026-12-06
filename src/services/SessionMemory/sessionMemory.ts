@@ -118,7 +118,6 @@ function countToolCallsSince(
 }
 
 export function shouldExtractMemory(messages: Message[]): boolean {
-  // Check if we've met the initialization threshold
   // Uses total context window tokens (same as autocompact) for consistent behavior
   const currentTokenCount = tokenCountWithEstimation(messages)
   if (!isSessionMemoryInitialized()) {
@@ -128,11 +127,9 @@ export function shouldExtractMemory(messages: Message[]): boolean {
     markSessionMemoryInitialized()
   }
 
-  // Check if we've met the minimum tokens between updates threshold
   // Uses context window growth since last extraction (same metric as init threshold)
   const hasMetTokenThreshold = hasMetUpdateThreshold(currentTokenCount)
 
-  // Check if we've met the tool calls threshold
   const toolCallsSinceLastUpdate = countToolCallsSince(
     messages,
     lastMemoryMessageUuid,
@@ -171,7 +168,6 @@ async function setupSessionMemoryFile(
 ): Promise<{ memoryPath: string; currentMemory: string }> {
   const fs = getFsImplementation()
 
-  // Set up directory and file
   const sessionMemoryDir = getSessionMemoryDir()
   await fs.mkdir(sessionMemoryDir, { mode: 0o700 })
 
@@ -184,7 +180,6 @@ async function setupSessionMemoryFile(
       mode: 0o600,
       flag: 'wx',
     })
-    // Only load template if file was just created
     const template = await loadSessionMemoryTemplate()
     await writeFile(memoryPath, template, {
       encoding: 'utf-8',
@@ -220,7 +215,6 @@ async function setupSessionMemoryFile(
  * Uses cached config values - non-blocking.
  */
 const initSessionMemoryConfigIfNeeded = memoize((): void => {
-  // Load config from cache (non-blocking, may be stale)
   const remoteConfig = getSessionMemoryRemoteConfig()
 
   // Only use remote values if they are explicitly set (non-zero positive numbers)
@@ -245,26 +239,19 @@ const initSessionMemoryConfigIfNeeded = memoize((): void => {
   setSessionMemoryConfig(config)
 })
 
-/**
- * Session memory post-sampling hook that extracts and updates session notes
- */
 const extractSessionMemory = sequential(async function (
   context: REPLHookContext,
 ): Promise<void> {
   const { messages, toolUseContext, querySource } = context
 
-  // Only run session memory on main REPL thread
   if (querySource !== 'repl_main_thread') {
-    // Don't log this - it's expected for subagents, etc.
     return
   }
 
-  // Check gate lazily when hook runs (cached, non-blocking)
   if (!isSessionMemoryGateEnabled()) {
     return
   }
 
-  // Initialize config from remote (lazy, only once)
   initSessionMemoryConfigIfNeeded()
 
   if (!shouldExtractMemory(messages)) {
@@ -276,11 +263,9 @@ const extractSessionMemory = sequential(async function (
   // Create isolated context for setup to avoid polluting parent's cache
   const setupContext = createSubagentContext(toolUseContext)
 
-  // Set up file system and read current state with isolated context
   const { memoryPath, currentMemory } =
     await setupSessionMemoryFile(setupContext)
 
-  // Create extraction message
   const userPrompt = await buildSessionMemoryUpdatePrompt(
     currentMemory,
     memoryPath,
@@ -298,16 +283,12 @@ const extractSessionMemory = sequential(async function (
     overrides: { readFileState: setupContext.readFileState },
   })
 
-  // Log extraction event for tracking frequency
-  // Use the token usage from the last message in the conversation
   const lastMessage = messages[messages.length - 1]
   const usage = lastMessage ? getTokenUsage(lastMessage) : undefined
   const config = getSessionMemoryConfig()
 
-  // Record the context size at extraction for tracking minimumTokensBetweenUpdate
   recordExtractionTokenCount(tokenCountWithEstimation(messages))
 
-  // Update lastSummarizedMessageId after successful completion
   updateLastSummarizedMessageIdIfSafe(messages)
 
   markExtractionCompleted()

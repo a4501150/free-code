@@ -22,11 +22,9 @@ export function DiffFileList({ files, selectedIndex }: Props): React.ReactNode {
       return { startIndex: 0, endIndex: files.length }
     }
 
-    // Keep selected item roughly in the middle
     let start = Math.max(0, selectedIndex - Math.floor(MAX_VISIBLE_FILES / 2))
     let end = start + MAX_VISIBLE_FILES
 
-    // Adjust if we're at the end
     if (end > files.length) {
       end = files.length
       start = Math.max(0, end - MAX_VISIBLE_FILES)
@@ -133,7 +131,6 @@ function FileStats({
       </Text>
     )
   }
-  // Normal or truncated file - show line counts
   return (
     <Text>
       {file.linesAdded > 0 && (

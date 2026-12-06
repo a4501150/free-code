@@ -133,10 +133,6 @@ export async function exitWithMessage(
   process.exit(exitCode)
 }
 
-/**
- * Show a setup dialog wrapped in AppStateProvider + KeybindingSetup.
- * Reduces boilerplate in showSetupScreens() where every dialog needs these wrappers.
- */
 export function showSetupDialog<T = void>(
   root: Root,
   renderer: (done: (result: T) => void) => React.ReactNode,
@@ -149,10 +145,6 @@ export function showSetupDialog<T = void>(
   ))
 }
 
-/**
- * Render the main UI into the root and wait for it to exit.
- * Handles the common epilogue: start deferred prefetches, wait for exit, graceful shutdown.
- */
 export async function renderAndRun(
   root: Root,
   element: React.ReactNode,
@@ -256,7 +248,6 @@ export async function showSetupScreens(
   // and checks CLAUDE.md external includes. bypassPermissions mode
   // only affects tool execution permissions, not workspace trust.
   // Note: non-interactive sessions (CI/CD with -p) never reach showSetupScreens at all.
-  // Skip permission checks in claubbit
   if (!isEnvTruthy(process.env.CLAUBBIT)) {
     // Fast-path: skip TrustDialog import+render when CWD is already trusted.
     // If it returns true, the TrustDialog would auto-resolve regardless of
@@ -267,19 +258,16 @@ export async function showSetupScreens(
       ))
     }
 
-    // Signal that trust has been verified for this session.
     setSessionTrustAccepted(true)
 
     // Now that trust is established, prefetch system context if it wasn't already
     void getSystemContext()
 
-    // If settings are valid, check for any mcp.json servers that need approval
     const { errors: allErrors } = getSettingsWithAllErrors()
     if (allErrors.length === 0) {
       await handleMcpjsonServerApprovals(root)
     }
 
-    // Check for claude.md includes that need approval
     if (await shouldShowClaudeMdExternalIncludesWarning()) {
       const externalIncludes = getExternalClaudeMdIncludes(
         await getMemoryFiles(true),
@@ -317,7 +305,7 @@ export async function showSetupScreens(
   // gateChannelServer and ChannelsNotice read tengu_harbor after this
   // function returns. A cold disk cache (fresh install, or first run after
   // the flag was added server-side) defaults to false and silently drops
-  // channel notifications for the whole session — gh#37026.
+      // channel notifications for the whole session.
   // checkGate_CACHED_OR_BLOCKING returns immediately if disk already says
   // true; only blocks on a cold/stale-false cache (awaits the same memoized
   // gate check promise fired earlier).
@@ -364,8 +352,6 @@ export function getRenderContext(exitOnCtrlC: boolean): {
 } {
   let lastFlickerTime = 0
   const baseOptions = getBaseRenderOptions(exitOnCtrlC)
-
-  // Log analytics event when stdin override is active
 
   const fpsTracker = new FpsTracker()
   const stats = createStatsStore()

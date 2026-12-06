@@ -65,8 +65,6 @@ type CronSchedulerOptions = {
    * scheduler without waiting for setScheduledTasksEnabled(). The
    * auto-enable is the load-bearing part — assistant mode has tasks in
    * scheduled_tasks.json at install time and shouldn't wait on a loader
-   * skill to flip the flag. The isLoading bypass is minor post-#20425
-   * (assistant mode now idles between turns like a normal REPL).
    */
   assistantMode?: boolean
   /**

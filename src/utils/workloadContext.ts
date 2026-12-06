@@ -37,7 +37,7 @@ export function getWorkload(): string | undefined {
  * Wrap `fn` in a workload ALS context. ALWAYS establishes a new context
  * boundary, even when `workload` is undefined.
  *
- * The previous implementation short-circuited on `undefined` with
+ * Short-circuited on `undefined` with
  * `return fn()` — but that's a pass-through, not a boundary. If the caller
  * is already inside a leaked cron context (REPL: queryGuard.end() →
  * _notify() → React subscriber → scheduled re-render captures ALS at

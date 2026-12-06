@@ -38,10 +38,6 @@ const NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES = new Set(['knowledge-work-plugins'])
  * it's an official Anthropic marketplace (true) or not (false).
  * Official marketplaces in NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES are excluded
  * from the auto-update default.
- *
- * @param marketplaceName - The name of the marketplace
- * @param entry - The marketplace entry (may have autoUpdate set)
- * @returns Whether auto-update is enabled for this marketplace
  */
 export function isMarketplaceAutoUpdate(
   marketplaceName: string,
@@ -78,23 +74,16 @@ const NON_ASCII_PATTERN = /[^\u0020-\u007E]/
 
 /**
  * Check if a marketplace name impersonates an official Anthropic/Claude marketplace.
- *
- * @param name - The marketplace name to check
- * @returns true if the name is blocked (impersonates official), false if allowed
  */
 export function isBlockedOfficialName(name: string): boolean {
-  // If it's in the allowed list, it's not blocked
   if (ALLOWED_OFFICIAL_MARKETPLACE_NAMES.has(name.toLowerCase())) {
     return false
   }
 
-  // Block names with non-ASCII characters to prevent homograph attacks
-  // (e.g., using Cyrillic 'а' to impersonate 'anthropic')
   if (NON_ASCII_PATTERN.test(name)) {
     return true
   }
 
-  // Check if it matches the blocked pattern
   return BLOCKED_OFFICIAL_NAME_PATTERN.test(name)
 }
 
@@ -109,10 +98,6 @@ export const OFFICIAL_GITHUB_ORG = 'anthropics'
  *
  * Reserved names (in ALLOWED_OFFICIAL_MARKETPLACE_NAMES) can only be used by
  * marketplaces from the official Anthropic GitHub organization.
- *
- * @param name - The marketplace name
- * @param source - The marketplace source configuration
- * @returns An error message if validation fails, or null if valid
  */
 export function validateOfficialNameSource(
   name: string,
@@ -120,37 +105,30 @@ export function validateOfficialNameSource(
 ): string | null {
   const normalizedName = name.toLowerCase()
 
-  // Only validate reserved names
   if (!ALLOWED_OFFICIAL_MARKETPLACE_NAMES.has(normalizedName)) {
-    return null // Not a reserved name, no source validation needed
+    return null
   }
 
-  // Check for GitHub source type
   if (source.source === 'github') {
-    // Verify the repo is from the official org
     const repo = source.repo || ''
     if (!repo.toLowerCase().startsWith(`${OFFICIAL_GITHUB_ORG}/`)) {
       return `The name '${name}' is reserved for official Anthropic marketplaces. Only repositories from 'github.com/${OFFICIAL_GITHUB_ORG}/' can use this name.`
     }
-    return null // Valid: reserved name from official GitHub source
+    return null
   }
 
-  // Check for git URL source type
   if (source.source === 'git' && source.url) {
     const url = source.url.toLowerCase()
-    // Check for HTTPS URL format: https://github.com/anthropics/...
-    // or SSH format: git@github.com:anthropics/...
     const isHttpsAnthropics = url.includes('github.com/anthropics/')
     const isSshAnthropics = url.includes('git@github.com:anthropics/')
 
     if (isHttpsAnthropics || isSshAnthropics) {
-      return null // Valid: reserved name from official git URL
+      return null
     }
 
     return `The name '${name}' is reserved for official Anthropic marketplaces. Only repositories from 'github.com/${OFFICIAL_GITHUB_ORG}/' can use this name.`
   }
 
-  // Reserved names must come from GitHub (either 'github' or 'git' source)
   return `The name '${name}' is reserved for official Anthropic marketplaces and can only be used with GitHub sources from the '${OFFICIAL_GITHUB_ORG}' organization.`
 }
 
@@ -159,9 +137,6 @@ export function validateOfficialNameSource(
  */
 const RelativePath = z.string().startsWith('./')
 
-/**
- * Schema for relative paths to JSON files
- */
 const RelativeJSONPath = RelativePath.endsWith('.json')
 
 /**
@@ -181,18 +156,12 @@ const McpbPath = z.union([
     .describe('URL to MCPB file'),
 ])
 
-/**
- * Schema for relative paths to Markdown files
- */
 const RelativeMarkdownPath = RelativePath.endsWith('.md')
 
 /**
  * Schema for relative paths to command sources (markdown files or directories containing SKILL.md)
  */
-const RelativeCommandPath = z.union([
-  RelativeMarkdownPath,
-  RelativePath, // Allow any relative path, including directories
-])
+const RelativeCommandPath = z.union([RelativeMarkdownPath, RelativePath])
 
 /**
  * Shared marketplace-name validation. Used by both PluginMarketplaceSchema
@@ -270,7 +239,7 @@ const DEP_REF_REGEX =
  *
  * The latter two are permitted-but-ignored so future clients adding version
  * constraints don't cause old clients to fail schema validation and reject
- * the whole plugin. See CC-993 for the eventual version-range design.
+ * the whole plugin.
  */
 export const DependencyRefSchema = z.union([
   z
@@ -696,7 +665,6 @@ const NpmPackageNameSchema = z
     'Package name cannot contain path traversal patterns',
   )
   .refine(name => {
-    // Allow scoped packages (@org/package) and regular packages
     const scopedPackageRegex = /^@[a-z0-9][a-z0-9-._]*\/[a-z0-9][a-z0-9-._]*$/
     const regularPackageRegex = /^[a-z0-9][a-z0-9-._]*$/
     return scopedPackageRegex.test(name) || regularPackageRegex.test(name)
@@ -802,7 +770,6 @@ export const PluginSourceSchema = z.union([
   z.object({
     source: z.literal('url'),
     // See note on MarketplaceSourceSchema source:'git' re: .endsWith('.git')
-    // — dropped to support Azure DevOps / CodeCommit URLs (gh-31256).
     url: z.string().describe('Full git repository URL (https:// or git@)'),
     ref: z
       .string()
@@ -965,7 +932,7 @@ export const MarketplaceSourceSchema = z.discriminatedUnion('source', [
     // appending .git makes ADO look for a repo literally named {repo}.git
     // (TF401019). AWS CodeCommit also omits the suffix. If the user
     // explicitly wrote source:'git', they know it's a git repo; a typo'd
-    // URL fails at `git clone` with a clearer error anyway. (gh-31256)
+    // URL fails at `git clone` with a clearer error anyway.
     url: z.string().describe('Full git repository URL'),
     ref: z
       .string()
@@ -1257,7 +1224,6 @@ export const PluginInstallationEntrySchema = z.object({
   installPath: z
     .string()
     .describe('Absolute path to the versioned plugin directory'),
-  // Preserved from V1:
   version: z.string().optional().describe('Currently installed version'),
   installedAt: z
     .string()
@@ -1346,7 +1312,6 @@ export const KnownMarketplacesFileSchema = z.record(
   KnownMarketplaceSchema,
 )
 
-// Inferred types from schemas
 /**
  * Metadata for plugin command definitions.
  *

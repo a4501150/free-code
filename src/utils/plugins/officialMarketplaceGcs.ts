@@ -1,8 +1,8 @@
 /**
- * inc-5046: fetch the official marketplace from a GCS mirror instead of
+ * Fetch the official marketplace from a GCS mirror instead of
  * git-cloning GitHub on every startup.
  *
- * Backend (anthropic#317037) publishes a marketplace-only zip alongside the
+ * The backend publishes a marketplace-only zip alongside the
  * titanium squashfs, keyed by base repo SHA. This module fetches the `latest`
  * pointer, compares against a local sentinel, and downloads+extracts the zip
  * when there's a new SHA. Callers decide fallback behavior on failure.
@@ -122,7 +122,7 @@ export async function fetchOfficialMarketplaceFromGcs(
     for (const [arcPath, data] of Object.entries(files)) {
       if (!arcPath.startsWith(ARC_PREFIX)) continue
       const rel = arcPath.slice(ARC_PREFIX.length)
-      if (!rel || rel.endsWith('/')) continue // prefix dir entry or subdir entry
+      if (!rel || rel.endsWith('/')) continue
       const dest = join(staging, rel)
       await mkdir(dirname(dest), { recursive: true })
       await writeFile(dest, data)
@@ -130,7 +130,7 @@ export async function fetchOfficialMarketplaceFromGcs(
       if (mode && mode & 0o111) {
         // Only chmod when an exec bit is set — skip plain files to save syscalls.
         // Swallow EPERM/ENOTSUP (NFS root_squash, some FUSE mounts) — losing +x
-        // is the pre-PR behavior and better than aborting mid-extraction.
+        // is acceptable and better than aborting mid-extraction.
         await chmod(dest, mode & 0o777).catch(() => {})
       }
     }
@@ -153,7 +153,7 @@ export async function fetchOfficialMarketplaceFromGcs(
     return null
   } finally {
     // tengu_plugin_remote_fetch schema shared with the telemetry PR
-    // (.daisy/inc-5046/index.md) — adds source:'marketplace_gcs'. All string
+    // adds source:'marketplace_gcs'. All string
     // values below are static enums or a git SHA — not code/filepaths/PII.
   }
 }

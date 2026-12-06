@@ -191,9 +191,6 @@ function findPluginInSettings(plugin: string): {
   return null
 }
 
-/**
- * Helper function to find a plugin from loaded plugins
- */
 function findPluginByIdentifier(
   plugin: string,
   plugins: LoadedPlugin[],
@@ -201,10 +198,8 @@ function findPluginByIdentifier(
   const { name, marketplace } = parsePluginIdentifier(plugin)
 
   return plugins.find(p => {
-    // Check exact name match
     if (p.name === plugin || p.name === name) return true
 
-    // If marketplace specified, check if it matches the source
     if (marketplace && p.source) {
       return p.name === name && p.source.includes(`@${marketplace}`)
     }
@@ -224,7 +219,6 @@ function resolveDelistedPluginId(
   const { name } = parsePluginIdentifier(plugin)
   const installedData = loadInstalledPluginsV2()
 
-  // Try exact match first, then search by name
   if (installedData.plugins[plugin]?.length) {
     return { pluginId: plugin, pluginName: name }
   }
@@ -410,13 +404,11 @@ export async function uninstallPluginOp(
   scope: InstallableScope = 'user',
   deleteDataDir = true,
 ): Promise<PluginOperationResult> {
-  // Validate scope at runtime for early error detection
   assertInstallableScope(scope)
 
   const { enabled, disabled } = await loadAllPlugins()
   const allPlugins = [...enabled, ...disabled]
 
-  // Find the plugin
   const foundPlugin = findPluginByIdentifier(plugin, allPlugins)
 
   const settingSource = scopeToSettingSource(scope)
@@ -451,7 +443,6 @@ export async function uninstallPluginOp(
     pluginName = resolved.pluginName
   }
 
-  // Check if the plugin is installed in this scope (in V2 file)
   const projectPath = getProjectPathForScope(scope)
   const installedData = loadInstalledPluginsV2()
   const installations = installedData.plugins[pluginId]
@@ -460,7 +451,6 @@ export async function uninstallPluginOp(
   )
 
   if (!scopeInstallation) {
-    // Try to find where the plugin is actually installed to provide a helpful error
     const { scope: actualScope } = getPluginInstallationFromV2(pluginId)
     if (actualScope !== scope && installations && installations.length > 0) {
       // Project scope is special: .freecode/freecode.json is shared with the team.
@@ -496,7 +486,6 @@ export async function uninstallPluginOp(
 
   clearAllCaches()
 
-  // Remove from installed_plugins_v2.json for this scope
   removePluginInstallation(pluginId, scope, projectPath)
 
   const updatedData = loadInstalledPluginsV2()
@@ -508,9 +497,7 @@ export async function uninstallPluginOp(
   }
   // Separate from the `&& installPath` guard above — deletePluginOptions only
   // needs pluginId, not installPath. Last scope removed → wipe stored options
-  // and secrets. Before this, uninstalling left orphaned entries in
-  // settings.pluginConfigs (including the legacy ungated mcpServers sub-key
-  // from the MCPB Configure flow) and keychain pluginSecrets forever. No
+  // and secrets. No
   // feature gate: deletePluginOptions no-ops when nothing is stored, and
   // pluginConfigs.mcpServers is written ungated so its cleanup must run
   // ungated too.
@@ -719,10 +706,6 @@ export async function setPluginEnabledOp(
 
 /**
  * Enable a plugin
- *
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Optional scope. If not provided, finds the most specific scope for the current project.
- * @returns Result indicating success/failure
  */
 export async function enablePluginOp(
   plugin: string,
@@ -733,10 +716,6 @@ export async function enablePluginOp(
 
 /**
  * Disable a plugin
- *
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Optional scope. If not provided, finds the most specific scope for the current project.
- * @returns Result indicating success/failure
  */
 export async function disablePluginOp(
   plugin: string,
@@ -747,8 +726,6 @@ export async function disablePluginOp(
 
 /**
  * Disable all enabled plugins
- *
- * @returns Result indicating success/failure with count of disabled plugins
  */
 export async function disableAllPluginsOp(): Promise<PluginOperationResult> {
   const enabledPlugins = getPluginEditableScopes()
@@ -792,21 +769,15 @@ export async function disableAllPluginsOp(): Promise<PluginOperationResult> {
  * 4. If version differs from currently installed, copies to new versioned cache directory
  * 5. Updates installation in V2 file (memory stays unchanged until restart)
  * 6. Cleans up old version if no longer referenced by any installation
- *
- * @param plugin Plugin name or plugin@marketplace identifier
- * @param scope Scope to update
- * @returns Result indicating success/failure with version info
  */
 export async function updatePluginOp(
   plugin: string,
   scope: PluginScope,
 ): Promise<PluginUpdateResult> {
-  // Parse the plugin identifier to get the full plugin ID
   const { name: pluginName, marketplace: marketplaceName } =
     parsePluginIdentifier(plugin)
   const pluginId = marketplaceName ? `${pluginName}@${marketplaceName}` : plugin
 
-  // Get plugin info from marketplace
   const pluginInfo = await getPluginById(plugin)
   if (!pluginInfo) {
     return {
@@ -819,7 +790,6 @@ export async function updatePluginOp(
 
   const { entry, marketplaceInstallLocation } = pluginInfo
 
-  // Get installations from disk
   const diskData = loadInstalledPluginsFromDisk()
   const installations = diskData.plugins[pluginId]
 
@@ -832,10 +802,8 @@ export async function updatePluginOp(
     }
   }
 
-  // Determine projectPath based on scope
   const projectPath = getProjectPathForScope(scope)
 
-  // Find the installation for this scope
   const installation = installations.find(
     inst => inst.scope === scope && inst.projectPath === projectPath,
   )
@@ -889,9 +857,7 @@ async function performPluginUpdate({
   let shouldCleanupSource = false
   let gitCommitSha: string | undefined
 
-  // Handle remote vs local plugins
   if (typeof entry.source !== 'string') {
-    // Remote plugin: download to temp directory first
     const cacheResult = await cachePlugin(entry.source, {
       manifest: { name: entry.name },
     })
@@ -912,7 +878,6 @@ async function performPluginUpdate({
       cacheResult.gitCommitSha,
     )
   } else {
-    // Local plugin: use path from marketplace
     // Stat directly — handle ENOENT inline rather than pre-checking existence
     let marketplaceStats
     try {
@@ -955,7 +920,6 @@ async function performPluginUpdate({
       throw e
     }
 
-    // Try to load manifest from plugin directory (for version info)
     let pluginManifest: PluginManifest | undefined
     const manifestPath = join(sourcePath, '.claude-plugin', 'plugin.json')
     try {
@@ -964,11 +928,8 @@ async function performPluginUpdate({
         entry.name,
         entry.source,
       )
-    } catch {
-      // Failed to load - will use other version sources
-    }
+    } catch {}
 
-    // Calculate version from plugin source path
     newVersion = await calculatePluginVersion(
       pluginId,
       entry.source,
@@ -978,12 +939,9 @@ async function performPluginUpdate({
     )
   }
 
-  // Use try/finally to ensure temp directory cleanup on any error
   try {
-    // Check if this version already exists in cache
     let versionedPath = getVersionedCachePath(pluginId, newVersion)
 
-    // Check if installation is already at the new version
     const zipPath = getVersionedZipCachePath(pluginId, newVersion)
     const isUpToDate =
       installation.version === newVersion ||
@@ -1009,7 +967,6 @@ async function performPluginUpdate({
       entry,
     )
 
-    // Store old version path for potential cleanup
     const oldVersionPath = installation.installPath
 
     // Update disk JSON file for this installation
@@ -1048,7 +1005,6 @@ async function performPluginUpdate({
       scope,
     }
   } finally {
-    // Clean up temp source if it was a remote download
     if (
       shouldCleanupSource &&
       sourcePath !== getVersionedCachePath(pluginId, newVersion)

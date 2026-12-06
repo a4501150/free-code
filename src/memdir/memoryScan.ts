@@ -1,7 +1,7 @@
 /**
  * Memory-directory scanning primitives. Split out of findRelevantMemories.ts
  * so extractMemories can import the scan without pulling in sideQuery and
- * the API-client chain (which closed a cycle through memdir.ts — #25372).
+ * the API-client chain (which closed a cycle through memdir.ts).
  */
 
 import { readdir } from 'fs/promises'

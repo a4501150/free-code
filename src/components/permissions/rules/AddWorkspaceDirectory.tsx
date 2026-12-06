@@ -26,7 +26,6 @@ type Props = {
   onAddDirectory: (path: string, remember?: boolean) => void
   onCancel: () => void
   permissionContext: ToolPermissionContext
-  directoryPath?: string // When directoryPath is provided, show selection options instead of input
 }
 
 type RememberDirectoryOption = 'yes-session' | 'yes-remember' | 'no'
@@ -122,7 +121,6 @@ export function AddWorkspaceDirectory({
   const [selectedSuggestion, setSelectedSuggestion] = useState(0)
   const options = useMemo(() => REMEMBER_DIRECTORY_OPTIONS, [])
 
-  // Fetch directory completions
   const fetchSuggestions = useCallback(async (path: string) => {
     if (!path) {
       setSuggestions([])
@@ -144,10 +142,8 @@ export function AddWorkspaceDirectory({
     const newPath = suggestion.id + '/'
     setDirectoryInput(newPath)
     setError(null)
-    // Suggestions will update via the useEffect
   }, [])
 
-  // Handle directory submission from input
   const handleSubmit = useCallback(
     async (newPath: string) => {
       const result = await validateDirectoryForWorkspace(
@@ -171,7 +167,6 @@ export function AddWorkspaceDirectory({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (suggestions.length > 0) {
-        // Tab: accept selected suggestion and continue (for drilling into subdirs)
         if (e.key === 'tab') {
           e.preventDefault()
           const suggestion = suggestions[selectedSuggestion]
@@ -181,7 +176,6 @@ export function AddWorkspaceDirectory({
           return
         }
 
-        // Enter: apply selected suggestion and submit
         if (e.key === 'return') {
           e.preventDefault()
           const suggestion = suggestions[selectedSuggestion]

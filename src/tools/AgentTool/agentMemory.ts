@@ -63,18 +63,15 @@ export function getAgentMemoryDir(
   }
 }
 
-// Check if file is within an agent memory directory (any scope).
 export function isAgentMemoryPath(absolutePath: string): boolean {
   // SECURITY: Normalize to prevent path traversal bypasses via .. segments
   const normalizedPath = normalize(absolutePath)
   const memoryBase = getMemoryBaseDir()
 
-  // User scope: check memory base (may be custom dir or config home)
   if (normalizedPath.startsWith(join(memoryBase, 'agent-memory') + sep)) {
     return true
   }
 
-  // Project scope: always cwd-based (not redirected)
   if (
     getProjectConfigPaths(getCwd(), 'agent-memory').some(projectMemoryDir =>
       normalizedPath.startsWith(projectMemoryDir + sep),
@@ -83,7 +80,6 @@ export function isAgentMemoryPath(absolutePath: string): boolean {
     return true
   }
 
-  // Local scope: cwd-based
   if (
     getProjectConfigPaths(getCwd(), 'agent-memory-local').some(localMemoryDir =>
       normalizedPath.startsWith(localMemoryDir + sep),

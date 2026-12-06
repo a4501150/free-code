@@ -974,7 +974,6 @@ export function setCostStateForRestore({
   S().totalLinesAdded = totalLinesAdded
   S().totalLinesRemoved = totalLinesRemoved
 
-  // Restore per-model usage breakdown
   if (modelUsage) {
     S().modelUsage = modelUsage
   }
@@ -1020,7 +1019,6 @@ export function setMeter(
 ): void {
   STATE.meter = meter
 
-  // Initialize all counters using the provided factory
   STATE.sessionCounter = createCounter('claude_code.session.count', {
     description: 'Count of CLI sessions started',
   })
@@ -1256,7 +1254,6 @@ export function addToInMemoryErrorLog(errorInfo: {
 }): void {
   const MAX_IN_MEMORY_ERRORS = 100
   if (S().inMemoryErrorLog.length >= MAX_IN_MEMORY_ERRORS) {
-    S().inMemoryErrorLog.shift() // Remove oldest error
   }
   S().inMemoryErrorLog.push(errorInfo)
 }
@@ -1380,7 +1377,6 @@ export function handlePlanModeTransition(
     S().needsPlanModeExitAttachment = false
   }
 
-  // If switching out of plan mode, trigger the plan_mode_exit attachment
   if (fromMode === 'plan' && toMode !== 'plan') {
     S().needsPlanModeExitAttachment = true
   }
@@ -1416,7 +1412,6 @@ export function handleAutoModeTransition(
     S().needsAutoModeExitAttachment = false
   }
 
-  // If switching out of auto mode, trigger the auto_mode_exit attachment
   if (fromIsAuto && !toIsAuto) {
     S().needsAutoModeExitAttachment = true
   }
