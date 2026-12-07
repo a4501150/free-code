@@ -19,9 +19,10 @@ const editFields = {
     ),
   new_string: z
     .string()
+    .nullable()
     .optional()
     .describe(
-      'Must differ from old_string. An empty string deletes the matched text.',
+      'Must differ from old_string. null, an empty string, or omission all delete the matched text.',
     ),
   replace_all: semanticBoolean(z.boolean().optional()),
 }

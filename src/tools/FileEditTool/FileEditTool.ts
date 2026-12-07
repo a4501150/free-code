@@ -122,9 +122,7 @@ export const FileEditTool = buildTool({
       ...(parsedInput.old_string !== undefined && {
         old_string: parsedInput.old_string,
       }),
-      ...(parsedInput.new_string !== undefined && {
-        new_string: parsedInput.new_string,
-      }),
+      new_string: parsedInput.new_string ?? '',
       ...(parsedInput.replace_all !== undefined && {
         replace_all: parsedInput.replace_all,
       }),
@@ -180,8 +178,8 @@ export const FileEditTool = buildTool({
     // where "/" vs "\" can cause readFileState lookup mismatches)
     const fullFilePath = expandPath(input.file_path)
 
-    // Reject missing old_string/new_string up front; the mapped request
-    // carries everything the checks below need.
+    // Reject missing old_string up front; the mapped request carries
+    // everything the checks below need.
     const mapped = editRequestFromInput(input)
     if ('invalid' in mapped) {
       return {
@@ -415,8 +413,8 @@ export const FileEditTool = buildTool({
         if (input.old_string !== '') {
           throw new Error(fileDoesNotExistError(absoluteFilePath).message)
         }
-        if (input.new_string === undefined) {
-          // Unreachable: validateInput rejects missing fields.
+        if (input.new_string === undefined || input.new_string === null) {
+          // Unreachable: normalizeInput coerces null/omitted to "".
           throw new Error(fileDoesNotExistError(absoluteFilePath).message)
         }
         updatedFile = input.new_string

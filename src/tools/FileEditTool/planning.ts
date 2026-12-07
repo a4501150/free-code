@@ -19,20 +19,21 @@ export type EditRequestOrInvalid =
 /**
  * Maps a parsed Edit input into its planner request. Creation mode
  * (old_string === '' against a missing file) is a caller concern; this
- * returns it as a request like any other.
+ * returns it as a request like any other. Null/omitted new_string means
+ * delete like the empty string — providers may strip empty-string arguments.
  */
 export function editRequestFromInput(
   input: FileEditInput,
 ): EditRequestOrInvalid {
-  if (input.old_string === undefined || input.new_string === undefined) {
+  if (input.old_string === undefined) {
     return {
-      invalid: 'old_string and new_string are required.',
+      invalid: 'old_string is required (pass "" to create a new file).',
     }
   }
   return {
     request: {
       oldString: input.old_string,
-      newString: input.new_string,
+      newString: input.new_string ?? '',
       replaceAll: input.replace_all ?? false,
     },
   }
