@@ -32,6 +32,11 @@ export const LOGIN_METHODS: Array<{
     label: 'OpenAI (ChatGPT)',
     description: 'ChatGPT subscription via Codex',
   },
+  {
+    kind: 'antigravity',
+    label: 'Google (Antigravity)',
+    description: 'Gemini subscription via Antigravity (Code Assist)',
+  },
 ]
 
 /**

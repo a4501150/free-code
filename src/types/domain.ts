@@ -62,12 +62,18 @@ export type GeminiProviderState = {
   thoughtSignature?: string
 }
 
+export type AntigravityProviderState = {
+  /** Opaque thought signature minted by the cloudcode-pa backend. */
+  thoughtSignature?: string
+}
+
 export type ProviderState = {
   anthropic?: AnthropicProviderState
   openaiResponses?: OpenAIResponsesProviderState
   openaiChatCompletions?: OpenAIChatCompletionsProviderState
   bedrockConverse?: BedrockConverseProviderState
   gemini?: GeminiProviderState
+  antigravity?: AntigravityProviderState
 }
 
 // ── Cache Control ─────────────────────────────────────────────────

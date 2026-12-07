@@ -9,7 +9,7 @@
  */
 
 /** Which OAuth system backs a login. One entry per supported provider family. */
-export type LoginKind = 'claude-ai' | 'codex'
+export type LoginKind = 'claude-ai' | 'codex' | 'antigravity'
 
 /**
  * The `auth.oauth` block of a provider config (modelSettings.json), used

@@ -1,0 +1,1511 @@
+/**
+ * Antigravity (Google Gemini Code Assist / cloudcode-pa) adapter.
+ *
+ * Speaks the Antigravity wire format: a Gemini generateContent payload wrapped
+ * in the v1internal envelope `{project, requestId, request, model, userAgent,
+ * requestType}`, with SSE `data:` frames whose payloads are envelope-wrapped
+ * Gemini responses (`{response: {...}}`) and server-side continuation legs.
+ *
+ * Works in two modes with the same code (transport pluggable via
+ * `config.baseUrl`, following the codex adapter's `isProxied` convention):
+ * - Direct: no baseUrl → cloudcode-pa hosts, own OAuth tokens.
+ * - Proxied: baseUrl (e.g. llm-proxy's /antigravity mount) → sibling mounts
+ *   `${baseUrl}/daily` and `${baseUrl}/aicode`; the proxy injects Google-side
+ *   auth and the Antigravity user-agent.
+ */
+import type {
+  ProviderAdapter,
+  ResolvedProviderTarget,
+  TokenBreakdown,
+  TokenCountMessageParam,
+  TokenCountToolParam,
+} from '../adapter.js'
+import type {
+  ProviderConfig,
+  ProviderType,
+} from '../../../utils/settings/types.js'
+import {
+  fromHttpStatus,
+  type NormalizedApiError,
+} from '../../../utils/normalizedError.js'
+import { logError } from '../../../utils/log.js'
+import {
+  getProviderRegistry,
+  type ResolvedProvider,
+} from '../../../utils/model/providerRegistry.js'
+import {
+  requireAntigravityAccessToken,
+} from './antigravityAuth.js'
+import {
+  ANTIGRAVITY_AICODE_HOST,
+  ANTIGRAVITY_API_VERSION,
+  ANTIGRAVITY_DAILY_HOST,
+  ANTIGRAVITY_MAIN_HOST,
+  antigravityUserAgent,
+} from '../../../constants/antigravity-oauth.js'
+import type {
+  DomainMessageRequest,
+  DomainMessageResponse,
+  DomainStreamingResponse,
+  DomainMessageParam,
+  DomainToolDefinition,
+} from '../domain-transport.js'
+import type {
+  DomainAssistantContent,
+  DomainContentBlock,
+  ProviderState,
+  DomainStreamEvent,
+  DomainStopReason,
+} from '../../../types/domain.js'
+import {
+  DomainTransportError,
+  DomainConnectionError,
+  DomainUserAbortError,
+} from '../domain-errors.js'
+import {
+  assertOkResponse,
+} from './native-fetch-helpers.js'
+import { randomUUID } from 'crypto'
+
+// ── Wire types ───────────────────────────────────────────────────────────────
+
+interface AntigravityPart {
+  text?: string
+  functionCall?: { name: string; args: Record<string, unknown> }
+  functionResponse?: {
+    name: string
+    response: Record<string, unknown>
+  }
+  inlineData?: { mimeType: string; data: string }
+  thought?: boolean
+  /** Opaque signature over the model's reasoning; must be echoed back verbatim. */
+  thoughtSignature?: string
+}
+
+interface AntigravityContent {
+  role: string
+  parts: AntigravityPart[]
+}
+
+/**
+ * Documented bypass sentinel (Google): applied to the first functionCall of a
+ * synthetic model turn whose signature was not minted by a prior antigravity
+ * response. Real signatures replay through providerState.
+ */
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR = 'skip_thought_signature_validator'
+
+// ── Tool schema translation (same OpenAPI subset as the Gemini adapter) ─────
+
+const GEMINI_SCHEMA_KEYS = new Set([
+  'type',
+  'format',
+  'description',
+  'nullable',
+  'enum',
+  'default',
+  'minimum',
+  'maximum',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'minItems',
+  'maxItems',
+  'properties',
+  'required',
+  'items',
+  'propertyOrdering',
+  'anyOf',
+])
+
+function toGeminiSchema(schema: unknown): Record<string, unknown> {
+  if (!schema || typeof schema !== 'object') return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(
+    schema as Record<string, unknown>,
+  )) {
+    if (!GEMINI_SCHEMA_KEYS.has(key)) continue
+    if (key === 'properties' && value && typeof value === 'object') {
+      out[key] = Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([name, sub]) => [
+          name,
+          toGeminiSchema(sub),
+        ]),
+      )
+    } else if (key === 'items') {
+      out[key] = toGeminiSchema(value)
+    } else if (key === 'anyOf' && Array.isArray(value)) {
+      out[key] = value.map(toGeminiSchema)
+    } else if (key === 'type' && Array.isArray(value)) {
+      const types = value.filter(t => t !== 'null')
+      out.type = types[0] ?? 'string'
+      if (value.includes('null')) out.nullable = true
+    } else {
+      out[key] = value
+    }
+  }
+  return out
+}
+
+function domainToolsToGemini(
+  tools: DomainToolDefinition[],
+): Record<string, unknown> {
+  return {
+    functionDeclarations: tools.map(tool => ({
+      name: tool.name,
+      ...(tool.description ? { description: tool.description } : {}),
+      parameters: tool.input_schema
+        ? toGeminiSchema(tool.input_schema)
+        : { type: 'object', properties: {} },
+    })),
+  }
+}
+
+function domainToolChoiceToGemini(
+  toolChoice: DomainMessageRequest['toolChoice'],
+): Record<string, unknown> | undefined {
+  if (!toolChoice) return undefined
+  const modeMap: Record<string, string> = {
+    auto: 'AUTO',
+    any: 'ANY',
+    none: 'NONE',
+  }
+  const mode = modeMap[toolChoice.type]
+  if (!mode) return undefined
+  return { functionCallingConfig: { mode } }
+}
+
+// ── Message translation ──────────────────────────────────────────────────────
+
+function domainMessagesToAntigravity(messages: DomainMessageParam[]): {
+  contents: AntigravityContent[]
+  toolIdToName: Map<string, string>
+} {
+  const toolIdToName = new Map<string, string>()
+  for (const msg of messages) {
+    if (msg.role === 'assistant') {
+      for (const block of msg.content) {
+        if (block.type === 'tool_use' && block.id && block.name) {
+          toolIdToName.set(block.id, block.name)
+        }
+      }
+    }
+  }
+
+  const contents: AntigravityContent[] = []
+  for (const msg of messages) {
+    const role = msg.role === 'assistant' ? 'model' : 'user'
+    const parts: AntigravityPart[] = []
+    // Only the first functionCall of a synthetic model turn carries the
+    // bypass sentinel; later parallel calls and text/thought parts keep
+    // their native unsigned shape (CLIProxyAPI's replay policy).
+    let appliedSentinelThisTurn = false
+
+    for (const block of msg.content) {
+      const signature = (block as { providerState?: ProviderState })
+        .providerState?.antigravity?.thoughtSignature
+      const withSignature = <T extends AntigravityPart>(part: T): T =>
+        signature ? { ...part, thoughtSignature: signature } : part
+
+      if (block.type === 'reasoning') {
+        // Replaying the summary text as a thought part keeps the signature
+        // attached to the part it was minted for.
+        parts.push(
+          withSignature({
+            text: (block as { text: string }).text || '',
+            thought: true,
+          }),
+        )
+      } else if (block.type === 'text') {
+        parts.push(withSignature({ text: (block as { text: string }).text }))
+      } else if (block.type === 'tool_use') {
+        const tb = block as { name: string; input: unknown }
+        const base: AntigravityPart = {
+          functionCall: {
+            name: tb.name || '',
+            args: (tb.input as Record<string, unknown>) || {},
+          },
+        }
+        if (signature) {
+          parts.push({ ...base, thoughtSignature: signature })
+        } else if (role === 'model' && !appliedSentinelThisTurn) {
+          // Synthetic/migrated history has no real signature to preserve.
+          parts.push({
+            ...base,
+            thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+          })
+          appliedSentinelThisTurn = true
+        } else {
+          parts.push(base)
+        }
+      } else if (block.type === 'tool_result') {
+        const tr = block as {
+          tool_use_id: string
+          content?: string | Array<{ type: string; text?: string }>
+        }
+        const toolName = toolIdToName.get(tr.tool_use_id || '') || 'unknown'
+        let resultContent: unknown
+        if (typeof tr.content === 'string') {
+          resultContent = tr.content
+        } else if (Array.isArray(tr.content)) {
+          resultContent = tr.content
+            .map(c => {
+              if (c.type === 'text') return (c as { text?: string }).text ?? ''
+              if (c.type === 'image') return '[Image data]'
+              return ''
+            })
+            .join('\n')
+        } else {
+          resultContent = ''
+        }
+        parts.push({
+          functionResponse: {
+            name: toolName,
+            response: { content: resultContent },
+          },
+        })
+      } else if (block.type === 'image') {
+        const src = (
+          block as {
+            source: { type: string; media_type: string; data: string }
+          }
+        ).source
+        if (src?.type === 'base64') {
+          parts.push({
+            inlineData: {
+              mimeType: src.media_type,
+              data: src.data,
+            },
+          })
+        }
+      }
+    }
+
+    if (parts.length > 0) {
+      contents.push({ role, parts })
+    }
+  }
+
+  return { contents, toolIdToName }
+}
+
+// ── Thinking config ──────────────────────────────────────────────────────────
+
+const ANTIGRAVITY_THINKING_LEVELS: Record<string, string> = {
+  none: 'minimal',
+  minimal: 'minimal',
+  low: 'low',
+  medium: 'medium',
+  high: 'high',
+  xhigh: 'high',
+  max: 'high',
+}
+
+function domainThinkingToAntigravity(
+  request: DomainMessageRequest,
+): Record<string, unknown> | undefined {
+  const thinking = request.thinking
+  if (!thinking) return undefined
+
+  if (thinking.type === 'disabled') {
+    return { thinkingBudget: 0, includeThoughts: false }
+  }
+
+  if (thinking.type === 'adaptive') {
+    const effort = (request.outputConfig as { effort?: string } | undefined)
+      ?.effort
+    const level = effort ? ANTIGRAVITY_THINKING_LEVELS[effort] : undefined
+    return {
+      includeThoughts: true,
+      ...(level && { thinkingLevel: level }),
+    }
+  }
+
+  const budget = thinking.budgetTokens
+  let level: string
+  if (budget <= 4096) level = 'low'
+  else if (budget <= 16384) level = 'medium'
+  else if (budget <= 32768) level = 'high'
+  else level = 'high'
+  return {
+    includeThoughts: true,
+    thinkingLevel: level,
+  }
+}
+
+// ── Payload building + normalization ─────────────────────────────────────────
+
+/**
+ * cloudcode-pa rejects requests without safety settings on some model
+ * families; the Antigravity IDE sends these defaults (4 categories OFF plus
+ * CIVIC_INTEGRITY BLOCK_NONE).
+ */
+const DEFAULT_SAFETY_SETTINGS = [
+  { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'OFF' },
+  { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'OFF' },
+  { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'OFF' },
+  { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'OFF' },
+  { category: 'HARM_CATEGORY_CIVIC_INTEGRITY', threshold: 'BLOCK_NONE' },
+]
+
+/**
+ * Antigravity rejects a single-key `{"result": "<string>"}` functionResponse
+ * shape; the documented Antigravity-native form is `{"output": ...}`. The
+ * single-key `{"content": "<string>"}` shape (what a Gemini-SDK-style client
+ * synthesizes) is normalized the same way so tool results always reach
+ * cloudcode-pa in the output form.
+ */
+function normalizeFunctionResponseShapes(contents: AntigravityContent[]): void {
+  for (const content of contents) {
+    for (const part of content.parts) {
+      const response = part.functionResponse?.response
+      if (!response || typeof response !== 'object') continue
+      const keys = Object.keys(response)
+      if (
+        keys.length === 1 &&
+        (keys[0] === 'result' || keys[0] === 'content') &&
+        typeof response[keys[0]] === 'string'
+      ) {
+        part.functionResponse!.response = { output: response[keys[0]] }
+      }
+    }
+  }
+}
+
+/** cloudcode-pa 400s when history does not start with a user turn / end on a model turn. */
+function enforceUserTurnBoundaries(contents: AntigravityContent[]): void {
+  if (contents.length === 0) return
+  if (contents[0]!.role !== 'user') {
+    contents.unshift({ role: 'user', parts: [{ text: '' }] })
+  }
+  if (contents[contents.length - 1]!.role === 'model') {
+    contents.push({ role: 'user', parts: [{ text: '' }] })
+  }
+}
+
+function domainRequestToAntigravityPayload(
+  request: DomainMessageRequest,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {}
+
+  if (request.system && request.system.length > 0) {
+    const systemText = request.system
+      .filter(b => b.type === 'text' && typeof b.text === 'string')
+      .map(b => b.text)
+      .join('\n')
+    if (systemText) {
+      body.systemInstruction = { parts: [{ text: systemText }] }
+    }
+  }
+
+  const { contents } = domainMessagesToAntigravity(request.messages)
+  normalizeFunctionResponseShapes(contents)
+  enforceUserTurnBoundaries(contents)
+  body.contents = contents
+
+  if (request.tools && request.tools.length > 0) {
+    body.tools = [domainToolsToGemini(request.tools)]
+    const toolConfig = domainToolChoiceToGemini(request.toolChoice)
+    if (toolConfig) {
+      body.toolConfig = toolConfig
+    }
+  }
+
+  const generationConfig: Record<string, unknown> = {}
+  if (request.maxTokens) generationConfig.maxOutputTokens = request.maxTokens
+  if (request.temperature !== undefined)
+    generationConfig.temperature = request.temperature
+  if (request.stopSequences)
+    generationConfig.stopSequences = request.stopSequences
+
+  const thinkingConfig = domainThinkingToAntigravity(request)
+  if (thinkingConfig) {
+    generationConfig.thinkingConfig = thinkingConfig
+  }
+
+  if (Object.keys(generationConfig).length > 0) {
+    body.generationConfig = generationConfig
+  }
+
+  if (!body.safetySettings) {
+    body.safetySettings = DEFAULT_SAFETY_SETTINGS
+  }
+
+  return body
+}
+
+// ── Envelope builder ─────────────────────────────────────────────────────────
+
+/** FNV-1a 64-bit hash formatted as a signed int64 decimal string, matching
+ * the Antigravity Hub's request.sessionId format (~50% negative). */
+function fnv1a64SignedDecimal(input: string): string {
+  let hash = 0xcbf29ce484222325n
+  const prime = 0x100000001b3n
+  const mask = 0xffffffffffffffffn
+  const bytes = Buffer.from(input, 'utf8')
+  for (const byte of bytes) {
+    hash ^= BigInt(byte)
+    hash = (hash * prime) & mask
+  }
+  return BigInt.asIntN(64, hash).toString()
+}
+
+export interface AntigravityEnvelope {
+  project: string
+  requestId: string
+  request: Record<string, unknown>
+  model: string
+  userAgent: string
+  requestType: string
+}
+
+interface ConversationIds {
+  sessionIdSource: string
+  cascadeId: string
+  rootCascadeId: string
+  trajectoryId: string
+}
+
+function makeConversationIds(): ConversationIds {
+  const cascadeId = randomUUID()
+  return {
+    sessionIdSource: randomUUID(),
+    cascadeId,
+    rootCascadeId: cascadeId,
+    trajectoryId: randomUUID(),
+  }
+}
+
+/** Antigravity request labels (used for the IDE's cascade bookkeeping). */
+function buildLabels(ids: ConversationIds): Record<string, string> {
+  return {
+    cascade_id: ids.cascadeId,
+    root_cascade_id: ids.rootCascadeId,
+    trajectory_id: ids.trajectoryId,
+    prompt_id: randomUUID(),
+  }
+}
+
+function buildEnvelope(opts: {
+  projectId: string
+  model: string
+  payload: Record<string, unknown>
+  ids: ConversationIds
+  step: number
+}): AntigravityEnvelope {
+  return {
+    project: opts.projectId,
+    requestId: `agent/${randomUUID()}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`,
+    request: {
+      ...opts.payload,
+      sessionId: fnv1a64SignedDecimal(opts.ids.sessionIdSource),
+      labels: buildLabels(opts.ids),
+    },
+    model: opts.model,
+    userAgent: 'antigravity',
+    requestType: 'agent',
+  }
+}
+
+/**
+ * Continuation leg: the server cut the response with a continuationToken.
+ * The retry envelope keeps ONLY the continuation bookkeeping in `request`
+ * (contents/tools/systemInstruction/generationConfig/safetySettings dropped).
+ */
+function buildContinuationEnvelope(opts: {
+  previous: AntigravityEnvelope
+  continuationToken: string
+  ids: ConversationIds
+  step: number
+}): AntigravityEnvelope {
+  return {
+    project: opts.previous.project,
+    requestId: `agent/${randomUUID()}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`,
+    request: {
+      continuationToken: opts.continuationToken,
+      sessionId: fnv1a64SignedDecimal(opts.ids.sessionIdSource),
+      labels: buildLabels(opts.ids),
+    },
+    model: opts.previous.model,
+    userAgent: 'antigravity',
+    requestType: 'agent',
+  }
+}
+
+// ── Endpoints ────────────────────────────────────────────────────────────────
+
+interface AntigravityEndpoints {
+  main: string
+  daily: string
+  aicode: string
+  isProxied: boolean
+}
+
+function resolveEndpoints(config: ProviderConfig): AntigravityEndpoints {
+  if (config.baseUrl) {
+    const base = config.baseUrl.replace(/\/$/, '')
+    return {
+      main: base,
+      daily: `${base}/daily`,
+      aicode: `${base}/aicode`,
+      isProxied: true,
+    }
+  }
+  return {
+    main: ANTIGRAVITY_MAIN_HOST,
+    daily: ANTIGRAVITY_DAILY_HOST,
+    aicode: ANTIGRAVITY_AICODE_HOST,
+    isProxied: false,
+  }
+}
+
+function antigravityHeaders(
+  token: string,
+  endpoints: AntigravityEndpoints,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  }
+  // Direct mode must present the Antigravity Hub fingerprint itself; in
+  // proxied mode llm-proxy injects it.
+  if (!endpoints.isProxied) {
+    headers['User-Agent'] = antigravityUserAgent()
+  }
+  return headers
+}
+
+// ── Project resolution ───────────────────────────────────────────────────────
+
+// Per-process cache keyed by provider slot name — cloudaicompanionProject
+// ids are stable per account.
+const projectCache = new Map<string, string>()
+
+/** Test hook: drop the per-provider project cache. */
+export function clearAntigravityProjectCache(): void {
+  projectCache.clear()
+}
+
+async function resolveProjectId(
+  provider: ResolvedProviderTarget,
+  endpoints: AntigravityEndpoints,
+  token: string,
+  fetchImpl: typeof globalThis.fetch,
+): Promise<string> {
+  const cached = projectCache.get(provider.providerName)
+  if (cached) return cached
+
+  const response = await fetchImpl(`${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:loadCodeAssist`, {
+    method: 'POST',
+    headers: antigravityHeaders(token, endpoints),
+    body: JSON.stringify({
+      metadata: { ideType: 'ANTIGRAVITY' },
+      mode: 'FULL_ELIGIBILITY_CHECK',
+    }),
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new DomainConnectionError({
+      normalized: {
+        kind: 'auth',
+        message: `Antigravity project discovery failed: loadCodeAssist returned status ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`,
+        providerType: 'antigravity',
+        raw: null,
+      },
+      cause: null,
+    })
+  }
+
+  const data = (await response.json()) as {
+    cloudaicompanionProject?: { id?: string } | string
+  }
+  const project =
+    typeof data.cloudaicompanionProject === 'string'
+      ? data.cloudaicompanionProject
+      : data.cloudaicompanionProject?.id
+
+  if (!project) {
+    throw new DomainConnectionError({
+      normalized: {
+        kind: 'auth',
+        message:
+          'This Google account has no Antigravity/Code Assist project yet. Onboard via POST ' +
+          `${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:onboardUser ({"tierId":...,"metadata":{"ideType":"ANTIGRAVITY"}}, then poll the returned LRO), then retry.`,
+        providerType: 'antigravity',
+        raw: null,
+      },
+      cause: null,
+    })
+  }
+
+  projectCache.set(provider.providerName, project)
+  return project
+}
+
+// ── Stream frame assembly ────────────────────────────────────────────────────
+
+interface AntigravityFrame {
+  response?: Record<string, unknown>
+  error?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+/**
+ * Assemble SSE `data:` events. A JSON payload may span multiple `data:` lines
+ * (joined per the SSE spec with '\n'); a blank line terminates the event.
+ * Frames carrying an in-band Google RPC error at HTTP 200 surface as
+ * `{error}` / `{response.error}` keys.
+ */
+async function* assembleAntigravitySseFrames(
+  response: Response,
+): AsyncGenerator<Record<string, unknown>> {
+  const reader = response.body?.getReader()
+  if (!reader) {
+    throw new Error('No response body')
+  }
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let dataLines: string[] = []
+
+  const flushEvent = (): Record<string, unknown> | null => {
+    if (dataLines.length === 0) return null
+    const joined = dataLines.join('\n')
+    dataLines = []
+    if (joined === '[DONE]' || joined.trim() === '') return null
+    try {
+      return JSON.parse(joined) as Record<string, unknown>
+    } catch {
+      // Frames split without newlines sometimes need direct concatenation.
+      try {
+        return JSON.parse(joined.replace(/\n/g, '')) as Record<string, unknown>
+      } catch {
+        return null
+      }
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        if (line.trim() === '') {
+          const frame = flushEvent()
+          if (frame) yield frame
+          continue
+        }
+        const trimmed = line.trim()
+        if (trimmed.startsWith('data:')) {
+          dataLines.push(trimmed.slice(5).trimStart())
+        }
+        // Non-data lines (comments, event names) are ignored — cloudcode-pa
+        // uses bare data framing.
+      }
+    }
+  } finally {
+    reader.cancel().catch(() => {})
+  }
+
+  const tail = flushEvent()
+  if (tail) yield tail
+}
+
+/** Unwrap the envelope `{response: <gemini response>}` and surface in-band errors. */
+function unwrapAntigravityFrame(
+  frame: Record<string, unknown>,
+  normalizeError: (raw: unknown, pt: ProviderType) => NormalizedApiError,
+  providerType: ProviderType,
+): Record<string, unknown> {
+  if (frame.error && typeof frame.error === 'object') {
+    const normalized = normalizeError(
+      { body: JSON.stringify({ error: frame.error }), mid_stream: true },
+      providerType,
+    )
+    throw new DomainTransportError({ normalized, raw: frame.error })
+  }
+  const response = frame.response as Record<string, unknown> | undefined
+  if (response && response.error && typeof response.error === 'object') {
+    const normalized = normalizeError(
+      { body: JSON.stringify({ error: response.error }), mid_stream: true },
+      providerType,
+    )
+    throw new DomainTransportError({
+      normalized,
+      raw: response.error,
+    })
+  }
+  if (response) return response
+  // Unwrapped shape (defensive) or an empty keepalive frame.
+  return frame
+}
+
+// ── Stream event generation (continuation-aware) ─────────────────────────────
+
+const MAX_CONTINUATION_LEGS = 8
+
+interface LegUsage {
+  inputTokens: number
+  outputTokens: number
+  cacheReadInputTokens: number
+}
+
+function extractUsage(
+  usageMetadata: Record<string, number> | undefined,
+  usage: LegUsage,
+): void {
+  if (!usageMetadata) return
+  if (usageMetadata.candidatesTokenCount !== undefined) {
+    usage.outputTokens = usageMetadata.candidatesTokenCount
+  }
+  if (usageMetadata.promptTokenCount !== undefined) {
+    const cached = usageMetadata.cachedContentTokenCount ?? usage.cacheReadInputTokens
+    usage.cacheReadInputTokens = cached
+    usage.inputTokens = Math.max(0, usageMetadata.promptTokenCount - cached)
+  }
+}
+
+function extractContinuation(
+  candidate: Record<string, unknown> | undefined,
+): { finishReason?: string; continuationToken?: string } {
+  const finishReason = candidate?.finishReason as string | undefined
+  const continuationToken = candidate?.continuationToken as string | undefined
+  return { finishReason, continuationToken }
+}
+
+/** The server cut the response and supplied a continuation token (or a bare
+ * CONTINUATION finish reason that expects one on the next chunk). */
+function continuationRequested(leg: {
+  finishReason?: string
+  continuationToken?: string
+}): string | null {
+  if (leg.continuationToken) return leg.continuationToken
+  if (leg.finishReason === 'CONTINUATION') return ''
+  return null
+}
+
+async function* parseAntigravityStream(
+  modelId: string,
+  endpoints: AntigravityEndpoints,
+  auth: { token: string },
+  provider: ResolvedProviderTarget,
+  request: DomainMessageRequest,
+  signal: AbortSignal,
+  fetchImpl: typeof globalThis.fetch,
+  normalizeError: (raw: unknown, pt: ProviderType) => NormalizedApiError,
+  providerType: ProviderType = 'antigravity',
+): AsyncGenerator<DomainStreamEvent> {
+  const messageId = `msg_antigravity_${Date.now()}`
+
+  yield {
+    type: 'message_start',
+    message: {
+      id: messageId,
+      type: 'message',
+      role: 'assistant',
+      content: [],
+      model: modelId,
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 0, output_tokens: 0 },
+    },
+  }
+
+  let contentBlockIndex = 0
+  let openBlockKind: 'text' | 'reasoning' | null = null
+  let pendingSignature: string | undefined
+  let hadToolCalls = false
+  let lastFinishReason: string | undefined
+  const usage: LegUsage = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0 }
+
+  function closeCurrentTextBlock(): DomainStreamEvent | null {
+    if (!openBlockKind) return null
+    openBlockKind = null
+    const signature = pendingSignature
+    pendingSignature = undefined
+    const event: DomainStreamEvent = {
+      type: 'content_block_stop',
+      index: contentBlockIndex,
+      ...(signature && {
+        providerState: { antigravity: { thoughtSignature: signature } },
+      }),
+    }
+    contentBlockIndex++
+    return event
+  }
+
+  try {
+    const projectId = await resolveProjectId(provider, endpoints, auth.token, fetchImpl)
+    const ids = makeConversationIds()
+    const payload = domainRequestToAntigravityPayload(request)
+    let envelope = buildEnvelope({
+      projectId,
+      model: request.model,
+      payload,
+      ids,
+      step: 1,
+    })
+    let step = 1
+    let moreLegs = true
+
+    while (moreLegs) {
+      const url = `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:streamGenerateContent?alt=sse`
+      let legResponse: Response
+      try {
+        legResponse = await fetchImpl(url, {
+          method: 'POST',
+          headers: antigravityHeaders(auth.token, endpoints),
+          body: JSON.stringify(envelope),
+          signal,
+        })
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          (error.name === 'AbortError' || signal.aborted)
+        ) {
+          throw new DomainUserAbortError()
+        }
+        const normalized = normalizeError(
+          { cause: error, mid_stream: false },
+          providerType,
+        )
+        throw new DomainConnectionError({
+          normalized: { ...normalized, kind: 'transport' },
+          cause: error,
+        })
+      }
+      await assertOkResponse(legResponse, providerType, normalizeError)
+
+      let legContinuation: string | null = null
+
+      for await (const frame of assembleAntigravitySseFrames(legResponse)) {
+        const unwrapped = unwrapAntigravityFrame(frame, normalizeError, providerType)
+        extractUsage(
+          unwrapped.usageMetadata as Record<string, number> | undefined,
+          usage,
+        )
+
+        const candidates = unwrapped.candidates as
+          | Array<Record<string, unknown>>
+          | undefined
+        if (!candidates || candidates.length === 0) continue
+        const candidate = candidates[0]
+        const content = candidate.content as
+          | { role?: string; parts?: AntigravityPart[] }
+          | undefined
+
+        if (content?.parts) {
+          for (const part of content.parts) {
+            if (part.text !== undefined) {
+              if (part.text || part.thoughtSignature) {
+                const kind = part.thought ? 'reasoning' : 'text'
+                if (openBlockKind !== kind) {
+                  const closeEvent = closeCurrentTextBlock()
+                  if (closeEvent) yield closeEvent
+                  yield {
+                    type: 'content_block_start',
+                    index: contentBlockIndex,
+                    content_block:
+                      kind === 'reasoning'
+                        ? { type: 'reasoning', text: '' }
+                        : { type: 'text', text: '' },
+                  }
+                  openBlockKind = kind
+                }
+                if (part.text) {
+                  yield {
+                    type: 'content_block_delta',
+                    index: contentBlockIndex,
+                    delta:
+                      kind === 'reasoning'
+                        ? { type: 'thinking_delta', thinking: part.text }
+                        : { type: 'text_delta', text: part.text },
+                  }
+                }
+                if (part.thoughtSignature) {
+                  pendingSignature = part.thoughtSignature
+                }
+              }
+            }
+
+            if (part.functionCall) {
+              const closeEvent = closeCurrentTextBlock()
+              if (closeEvent) yield closeEvent
+
+              hadToolCalls = true
+              const toolUseId = `toolu_antigravity_${Date.now()}_${contentBlockIndex}`
+
+              yield {
+                type: 'content_block_start',
+                index: contentBlockIndex,
+                content_block: {
+                  type: 'tool_use',
+                  id: toolUseId,
+                  name: part.functionCall.name,
+                  input: {},
+                },
+              }
+              yield {
+                type: 'content_block_delta',
+                index: contentBlockIndex,
+                delta: {
+                  type: 'input_json_delta',
+                  partial_json: JSON.stringify(part.functionCall.args || {}),
+                },
+              }
+              yield {
+                type: 'content_block_stop',
+                index: contentBlockIndex,
+                ...(part.thoughtSignature && {
+                  providerState: {
+                    antigravity: { thoughtSignature: part.thoughtSignature },
+                  },
+                }),
+              }
+              contentBlockIndex++
+            }
+          }
+        }
+
+        const leg = extractContinuation(candidate)
+        if (leg.finishReason) {
+          lastFinishReason = leg.finishReason
+          const closeEvent = closeCurrentTextBlock()
+          if (closeEvent) yield closeEvent
+
+          if (leg.finishReason === 'SAFETY' || leg.finishReason === 'RECITATION') {
+            const normalized = normalizeError({ finishReason: leg.finishReason }, providerType)
+            throw new DomainTransportError({
+              normalized: { ...normalized, kind: 'content_filter' },
+              raw: { finishReason: leg.finishReason },
+            })
+          }
+        }
+
+        const token = continuationRequested(leg)
+        if (token !== null) {
+          legContinuation = token
+        }
+      }
+
+      if (legContinuation && step < MAX_CONTINUATION_LEGS) {
+        step++
+        envelope = buildContinuationEnvelope({
+          previous: envelope,
+          continuationToken: legContinuation,
+          ids,
+          step,
+        })
+        // Continuation responses often do not re-state a finishReason; keep
+        // the prior one so a terminal leg decides the stop reason.
+        moreLegs = true
+        continue
+      }
+      moreLegs = false
+    }
+  } catch (error) {
+    const closeEvent = closeCurrentTextBlock()
+    if (closeEvent) yield closeEvent
+
+    if (error instanceof DomainTransportError) throw error
+    if (error instanceof DomainUserAbortError) throw error
+
+    const normalized = normalizeError(
+      { mid_stream: true, cause: error },
+      providerType,
+    )
+    throw new DomainTransportError({ normalized, raw: error })
+  }
+
+  const closeEvent = closeCurrentTextBlock()
+  if (closeEvent) yield closeEvent
+
+  // A stream that ended with content but no finishReason still terminates.
+  const effectiveFinishReason = lastFinishReason ?? 'STOP'
+  yield {
+    type: 'message_delta',
+    delta: {
+      stop_reason: antigravityFinishReasonToStopReason(
+        effectiveFinishReason,
+        hadToolCalls,
+      ),
+      stop_sequence: null,
+    },
+    usage: {
+      input_tokens: usage.inputTokens,
+      output_tokens: usage.outputTokens,
+      cache_read_input_tokens: usage.cacheReadInputTokens,
+      cache_creation_input_tokens: null,
+    },
+  }
+
+  yield { type: 'message_stop' }
+}
+
+function antigravityFinishReasonToStopReason(
+  reason: string | undefined,
+  hadToolCalls: boolean,
+): DomainStopReason | null {
+  if (hadToolCalls) return 'tool_use'
+  if (!reason) return 'end_turn'
+  if (reason === 'SAFETY' || reason === 'RECITATION') return null
+  if (reason === 'MAX_TOKENS') return 'max_tokens'
+  return 'end_turn'
+}
+
+// ── Non-streaming parsing (continuation-aware) ───────────────────────────────
+
+function parseAntigravityParts(parts: AntigravityPart[]): {
+  content: DomainContentBlock[]
+  hadToolCalls: boolean
+} {
+  const content: DomainContentBlock[] = []
+  let hadToolCalls = false
+  for (const part of parts) {
+    const providerState = part.thoughtSignature
+      ? { antigravity: { thoughtSignature: part.thoughtSignature } }
+      : undefined
+
+    if (part.text !== undefined) {
+      if (part.thought) {
+        content.push({
+          type: 'reasoning',
+          text: part.text,
+          ...(providerState && { providerState }),
+        })
+      } else if (part.text || providerState) {
+        content.push({
+          type: 'text',
+          text: part.text,
+          ...(providerState && { providerState }),
+        })
+      }
+    }
+    if (part.functionCall) {
+      hadToolCalls = true
+      content.push({
+        type: 'tool_use',
+        id: `toolu_antigravity_${Date.now()}_${content.length}`,
+        name: part.functionCall.name,
+        input: part.functionCall.args || {},
+        ...(providerState && { providerState }),
+      })
+    }
+  }
+  return { content, hadToolCalls }
+}
+
+// ── Model catalog helper ─────────────────────────────────────────────────────
+
+/**
+ * Fetch the account's model catalog. Direct mode calls
+ * `v1internal:fetchAvailableModels`; proxied mode uses the llm-proxy
+ * convenience endpoint `GET <baseUrl>/models`.
+ */
+export async function fetchAntigravityModels(
+  config: ProviderConfig,
+  opts?: { fetchOverride?: typeof globalThis.fetch },
+): Promise<unknown> {
+  const endpoints = resolveEndpoints(config)
+  const fetch = opts?.fetchOverride ?? globalThis.fetch
+  const auth = await requireAntigravityAccessToken(config)
+
+  if (endpoints.isProxied) {
+    const response = await fetch(`${endpoints.main}/models`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    })
+    if (!response.ok) {
+      throw new Error(`fetchAvailableModels returned status ${response.status}`)
+    }
+    return response.json()
+  }
+
+  const response = await fetch(`${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`, {
+    method: 'POST',
+    headers: antigravityHeaders(auth.token, endpoints),
+    body: JSON.stringify({ project: '' }),
+  })
+  if (!response.ok) {
+    throw new Error(`fetchAvailableModels returned status ${response.status}`)
+  }
+  return response.json()
+}
+
+// ── Adapter ──────────────────────────────────────────────────────────────────
+
+// Antigravity reports prompt-size overflow via INVALID_ARGUMENT like Gemini.
+const ANTIGRAVITY_CONTEXT_OVERFLOW_RE =
+  /\binput token count\b.*exceeds the maximum number of tokens|\btoken count\b.*exceeds.*maximum/i
+
+export const antigravityAdapter: ProviderAdapter = {
+  providerType: 'antigravity',
+
+  async createStream(
+    provider: ResolvedProviderTarget,
+    request: DomainMessageRequest,
+    signal: AbortSignal,
+    fetchOverride?: typeof globalThis.fetch,
+  ): Promise<DomainStreamingResponse> {
+    const { config } = provider
+    const fetchImpl = fetchOverride ?? globalThis.fetch
+    const endpoints = resolveEndpoints(config)
+    const auth = await requireAntigravityAccessToken(config)
+
+    const stream = parseAntigravityStream(
+      request.model,
+      endpoints,
+      auth,
+      provider,
+      request,
+      signal,
+      fetchImpl,
+      this.normalizeError,
+    )
+
+    // The generator owns its per-leg responses; there is no single upstream
+    // Response to release, so the streaming wrapper is manual.
+    return {
+      stream,
+      abort() {},
+      release() {},
+    }
+  },
+
+  async createMessage(
+    provider: ResolvedProviderTarget,
+    request: DomainMessageRequest,
+    signal: AbortSignal,
+    fetchOverride?: typeof globalThis.fetch,
+  ): Promise<DomainMessageResponse> {
+    const { config } = provider
+    const fetchImpl = fetchOverride ?? globalThis.fetch
+    const endpoints = resolveEndpoints(config)
+    const providerType = this.providerType
+    const auth = await requireAntigravityAccessToken(config)
+
+    try {
+      const projectId = await resolveProjectId(provider, endpoints, auth.token, fetchImpl)
+      const ids = makeConversationIds()
+      const payload = domainRequestToAntigravityPayload(request)
+      let envelope = buildEnvelope({
+        projectId,
+        model: request.model,
+        payload,
+        ids,
+        step: 1,
+      })
+      let step = 1
+      const allParts: AntigravityPart[] = []
+      const usage: LegUsage = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0 }
+      let lastFinishReason: string | undefined
+
+      while (true) {
+        let legResponse: Response
+        try {
+          legResponse = await fetchImpl(
+            `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:generateContent`,
+            {
+              method: 'POST',
+              headers: antigravityHeaders(auth.token, endpoints),
+              body: JSON.stringify(envelope),
+              signal,
+            },
+          )
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            (error.name === 'AbortError' || signal.aborted)
+          ) {
+            throw new DomainUserAbortError()
+          }
+          const normalized = this.normalizeError(
+            { cause: error, mid_stream: false },
+            providerType,
+          )
+          throw new DomainConnectionError({
+            normalized: { ...normalized, kind: 'transport' },
+            cause: error,
+          })
+        }
+
+        if (!legResponse.ok) {
+          const errorText = await legResponse.text()
+          const normalized = this.normalizeError(
+            {
+              status: legResponse.status,
+              body: errorText,
+              headers: legResponse.headers,
+            },
+            providerType,
+          )
+          throw new DomainTransportError({
+            normalized,
+            status: legResponse.status,
+            headers: Object.fromEntries(legResponse.headers.entries()),
+            raw: { status: legResponse.status, body: errorText },
+          })
+        }
+
+        const body = (await legResponse.json()) as Record<string, unknown>
+        const unwrapped = unwrapAntigravityFrame(body, this.normalizeError, providerType)
+        extractUsage(
+          unwrapped.usageMetadata as Record<string, number> | undefined,
+          usage,
+        )
+        const candidates = unwrapped.candidates as
+          | Array<Record<string, unknown>>
+          | undefined
+        const candidate = candidates?.[0]
+        const candidateContent = candidate?.content as
+          | { parts?: AntigravityPart[] }
+          | undefined
+        if (candidateContent?.parts) {
+          allParts.push(...candidateContent.parts)
+        }
+        const leg = extractContinuation(candidate)
+        if (leg.finishReason) lastFinishReason = leg.finishReason
+        const legContinuation = continuationRequested(leg)
+        if (legContinuation && step < MAX_CONTINUATION_LEGS) {
+          step++
+          envelope = buildContinuationEnvelope({
+            previous: envelope,
+            continuationToken: legContinuation,
+            ids,
+            step,
+          })
+          continue
+        }
+        break
+      }
+
+      const { content, hadToolCalls } = parseAntigravityParts(allParts)
+      if (
+        lastFinishReason === 'SAFETY' ||
+        lastFinishReason === 'RECITATION'
+      ) {
+        const normalized = this.normalizeError(
+          { finishReason: lastFinishReason },
+          providerType,
+        )
+        throw new DomainTransportError({
+          normalized: { ...normalized, kind: 'content_filter' },
+          raw: { finishReason: lastFinishReason },
+        })
+      }
+
+      const message: DomainAssistantContent = {
+        id: `msg_antigravity_${Date.now()}`,
+        type: 'message',
+        role: 'assistant',
+        content,
+        model: request.model,
+        stop_reason: hadToolCalls ? 'tool_use' : antigravityFinishReasonToStopReason(lastFinishReason, false) ?? 'end_turn',
+        stop_sequence: null,
+        usage: {
+          input_tokens: usage.inputTokens,
+          output_tokens: usage.outputTokens,
+          cache_read_input_tokens: usage.cacheReadInputTokens,
+          cache_creation_input_tokens: null,
+        },
+      }
+      return { message }
+    } catch (error) {
+      if (
+        error instanceof DomainTransportError ||
+        error instanceof DomainUserAbortError
+      ) {
+        throw error
+      }
+      const normalized = this.normalizeError(
+        { cause: error, mid_stream: false },
+        providerType,
+      )
+      throw new DomainConnectionError({
+        normalized: { ...normalized, kind: 'transport' },
+        cause: error,
+      })
+    }
+  },
+
+  async countTokens(
+    messages: TokenCountMessageParam[],
+    _tools: TokenCountToolParam[],
+    model: string,
+    options?: { system?: string; betas?: string[] },
+  ): Promise<TokenBreakdown | null> {
+    try {
+      const resolved = getProviderRegistry().getProviderForModel(
+        model,
+      ) as ResolvedProvider | null
+      if (!resolved || resolved.config.type !== 'antigravity') return null
+
+      const endpoints = resolveEndpoints(resolved.config)
+      const access = await requireAntigravityAccessToken(resolved.config)
+
+      const contents: Array<{ role: string; parts: Array<{ text: string }> }> = []
+      for (const m of messages) {
+        const role = m.role === 'assistant' ? 'model' : 'user'
+        const parts: Array<{ text: string }> = []
+        if (typeof m.content === 'string') {
+          parts.push({ text: m.content })
+        } else if (Array.isArray(m.content)) {
+          for (const block of m.content) {
+            if (block.type === 'text') {
+              parts.push({ text: String(block.text ?? '') })
+            } else if (block.type === 'tool_use') {
+              parts.push({
+                text: `${String(block.name ?? '')}(${JSON.stringify(block.input ?? {})})`,
+              })
+            } else if (block.type === 'tool_result') {
+              const content = block.content
+              if (typeof content === 'string') parts.push({ text: content })
+              else if (Array.isArray(content)) {
+                for (const c of content) {
+                  if (c && typeof c === 'object' && 'text' in c) {
+                    parts.push({ text: String(c.text ?? '') })
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (parts.length > 0) contents.push({ role, parts })
+      }
+
+      const request: Record<string, unknown> = { contents }
+      if (options?.system) {
+        request.systemInstruction = { parts: [{ text: options.system }] }
+      }
+
+      const projectId = await resolveProjectId(
+        { providerName: model.split(':')[0] ?? 'antigravity', config: resolved.config },
+        endpoints,
+        access.token,
+        globalThis.fetch,
+      )
+
+      const envelope = {
+        project: projectId,
+        request,
+        model,
+        userAgent: 'antigravity',
+        requestType: 'agent',
+      }
+
+      const response = await globalThis.fetch(
+        `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:countTokens`,
+        {
+          method: 'POST',
+          headers: antigravityHeaders(access.token, endpoints),
+          body: JSON.stringify(envelope),
+        },
+      )
+
+      if (!response.ok) return null
+      const json = (await response.json()) as {
+        response?: { totalTokens?: number }
+        totalTokens?: number
+      }
+      const totalTokens = json.response?.totalTokens ?? json.totalTokens
+      if (typeof totalTokens !== 'number') return null
+      return { inputTokens: totalTokens, outputTokens: 0 }
+    } catch (err) {
+      logError(err)
+      return null
+    }
+  },
+
+  normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {
+    const r = (raw ?? {}) as {
+      status?: number
+      body?: unknown
+      headers?: Headers | Record<string, string>
+      mid_stream?: boolean
+      cause?: unknown
+      finishReason?: string
+    }
+    if (r.finishReason === 'SAFETY' || r.finishReason === 'RECITATION') {
+      return {
+        kind: 'content_filter',
+        message: `Google ${r.finishReason}`,
+        providerType,
+        raw,
+      }
+    }
+
+    let googleStatus: string | undefined
+    let errMessage: string | undefined
+    if (r.body) {
+      try {
+        const parsed =
+          typeof r.body === 'string'
+            ? (JSON.parse(r.body) as {
+                error?: { code?: number; status?: string; message?: string }
+              })
+            : (r.body as {
+                error?: { code?: number; status?: string; message?: string }
+              })
+        googleStatus = parsed?.error?.status
+        errMessage = parsed?.error?.message
+      } catch {
+        // body is not JSON.
+      }
+    }
+
+    const reclassifyByGoogleStatus = (
+      base: NormalizedApiError,
+    ): NormalizedApiError => {
+      if (
+        (googleStatus === 'INVALID_ARGUMENT' ||
+          base.kind === 'invalid_request') &&
+        errMessage &&
+        ANTIGRAVITY_CONTEXT_OVERFLOW_RE.test(errMessage)
+      ) {
+        return { ...base, kind: 'context_overflow' }
+      }
+      if (!googleStatus) return base
+      if (googleStatus === 'RESOURCE_EXHAUSTED') {
+        return { ...base, kind: 'rate_limit' }
+      }
+      if (
+        googleStatus === 'PERMISSION_DENIED' ||
+        googleStatus === 'UNAUTHENTICATED'
+      ) {
+        return { ...base, kind: 'auth' }
+      }
+      if (googleStatus === 'INVALID_ARGUMENT' || googleStatus === 'NOT_FOUND') {
+        return { ...base, kind: 'invalid_request' }
+      }
+      if (googleStatus === 'UNAVAILABLE' || googleStatus === 'INTERNAL') {
+        return { ...base, kind: 'server' }
+      }
+      return base
+    }
+
+    if (typeof r.status === 'number') {
+      const base = fromHttpStatus(
+        r.status,
+        errMessage ??
+          (typeof r.body === 'string' ? r.body : `HTTP ${r.status}`),
+        providerType,
+        r.headers,
+        raw,
+      )
+      return reclassifyByGoogleStatus(base)
+    }
+
+    const causeMsg =
+      r.cause instanceof Error
+        ? r.cause.message
+        : String(r.cause ?? 'stream error')
+    const base: NormalizedApiError = {
+      kind: 'transport',
+      message: errMessage ?? causeMsg,
+      providerType,
+      raw,
+    }
+    return reclassifyByGoogleStatus(base)
+  },
+}

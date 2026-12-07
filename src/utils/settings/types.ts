@@ -184,6 +184,7 @@ export const PROVIDER_TYPES = [
   'vertex',
   'foundry',
   'gemini',
+  'antigravity',
 ] as const
 
 export type ProviderType = (typeof PROVIDER_TYPES)[number]

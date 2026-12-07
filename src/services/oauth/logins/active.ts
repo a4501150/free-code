@@ -18,6 +18,11 @@ import {
   refreshCodexLoginTokens,
   isCodexProviderType,
 } from './codex.js'
+import {
+  antigravityBlockLoggedIn,
+  refreshAntigravityLoginTokens,
+  isAntigravityProviderType,
+} from './antigravity.js'
 import type { LoginKind } from './types.js'
 
 export type { LoginKind } from './types.js'
@@ -50,6 +55,7 @@ export function getActiveProviderConfig(): ProviderConfig | null {
 export function loginKindForProvider(config: ProviderConfig): LoginKind | null {
   if (config.type === 'anthropic') return 'claude-ai'
   if (isCodexProviderType(config.type)) return 'codex'
+  if (isAntigravityProviderType(config.type)) return 'antigravity'
   return null
 }
 
@@ -69,6 +75,13 @@ export function getActiveLoginState(): ActiveLoginState {
         mode: 'login',
         kind,
         loggedIn: codexBlockLoggedIn(config.auth?.oauth),
+      }
+    }
+    if (kind === 'antigravity') {
+      return {
+        mode: 'login',
+        kind,
+        loggedIn: antigravityBlockLoggedIn(config.auth?.oauth),
       }
     }
     // claude.ai: secure storage is the store of record; the config block is
@@ -92,12 +105,13 @@ export function getActiveLoginState(): ActiveLoginState {
 
 /**
  * Force-refresh the active login's tokens (401 recovery path). Only the
- * codex login refreshes here — the claude.ai login has its own
- * lockfile-guarded machinery (handleOAuth401Error).
+ * codex and antigravity logins refresh here — the claude.ai login has its
+ * own lockfile-guarded machinery (handleOAuth401Error).
  */
 export async function refreshActiveLoginTokens(): Promise<boolean> {
   const state = getActiveLoginState()
-  if (state.mode !== 'login' || state.kind !== 'codex') return false
+  if (state.mode !== 'login') return false
+  if (state.kind !== 'codex' && state.kind !== 'antigravity') return false
 
   const registry = getProviderRegistry()
   const config = getActiveProviderConfig()
@@ -109,6 +123,14 @@ export async function refreshActiveLoginTokens(): Promise<boolean> {
 
   const block = config.auth?.oauth
   if (!block?.refreshToken) return false
+  if (state.kind === 'antigravity') {
+    const refreshed = await refreshAntigravityLoginTokens(slot, {
+      accessToken: block.accessToken,
+      refreshToken: block.refreshToken,
+      expiresAt: block.expiresAt,
+    })
+    return refreshed !== null
+  }
   const refreshed = await refreshCodexLoginTokens(slot, {
     accessToken: block.accessToken,
     refreshToken: block.refreshToken,

@@ -20,6 +20,7 @@ import { bedrockAdapter } from './bedrock-adapter-impl.js'
 import { openaiChatCompletionsAdapter } from './openai-chat-completions-adapter-impl.js'
 import { codexAdapter } from './codex-adapter-impl.js'
 import { geminiAdapter } from './gemini-adapter-impl.js'
+import { antigravityAdapter } from './antigravity-adapter-impl.js'
 
 export { UnresolvedModelError, resolveProviderForModel } from './resolve.js'
 
@@ -41,6 +42,8 @@ export function getAdapterForProviderType(
       return codexAdapter
     case 'gemini':
       return geminiAdapter
+    case 'antigravity':
+      return antigravityAdapter
   }
 }
 

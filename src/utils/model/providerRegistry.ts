@@ -48,6 +48,7 @@ const DEFAULT_CACHE_TYPE_BY_PROVIDER: Record<ProviderType, ProviderCacheType> =
     'openai-chat-completions': 'automatic-prefix',
     'openai-responses': 'automatic-prefix',
     gemini: 'automatic-prefix',
+    antigravity: 'automatic-prefix',
   }
 
 const PROVIDER_CAPABILITY_DEFAULTS: Record<
@@ -133,6 +134,16 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     credentialRefresh: 'gcp' as const,
     // Gemini 3 rejects multi-step function calling when a thought signature
     // is missing, so signatures must be replayed on the parts that carry them.
+    preservesReasoningAcrossTurns: true,
+  },
+  antigravity: {
+    ...ALL_FALSE_CAPABILITIES,
+    authManagedExternally: true,
+    credentialRefresh: 'none' as const,
+    // cloudcode-pa rejects multi-step function calling when a thought
+    // signature is missing (synthetic history carries the documented bypass
+    // sentinel instead), so signatures must be replayed on the parts that
+    // carry them.
     preservesReasoningAcrossTurns: true,
   },
 }

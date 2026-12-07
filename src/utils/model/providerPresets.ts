@@ -438,3 +438,61 @@ export const DEFAULT_CODEX_MODELS: ProviderModelConfig[] = [
     ...OPENAI_CAPS,
   },
 ]
+
+// ── Default Antigravity models ───────────────────────────────────────
+
+// Antigravity capability preset (cloudcode-pa wire). Thinking-level based,
+// like Gemini — no server context management / structured outputs betas.
+export const ANTIGRAVITY_CAPS = {
+  thinking: true,
+  adaptiveThinking: true,
+  interleavedThinking: false,
+  serverContextManagement: false,
+  structuredOutputs: false,
+} as const
+
+// Starter catalog from the Antigravity Hub's static model list; the account's
+// real entitlements come from v1internal:fetchAvailableModels (direct mode)
+// or llm-proxy's GET /antigravity/models (proxied mode).
+export const DEFAULT_ANTIGRAVITY_MODELS: ProviderModelConfig[] = [
+  {
+    id: 'gemini-3-flash',
+    label: 'Gemini 3 Flash',
+    description: 'Fast Gemini model via the Antigravity channel',
+    contextWindow: 1_000_000,
+    maxOutputTokens: 64_000,
+    ...ANTIGRAVITY_CAPS,
+  },
+  {
+    id: 'gemini-3.8-flash-high',
+    label: 'Gemini 3.8 Flash (high)',
+    description: 'Long-horizon software engineering Flash model',
+    contextWindow: 1_000_000,
+    maxOutputTokens: 64_000,
+    ...ANTIGRAVITY_CAPS,
+  },
+  {
+    id: 'gemini-4-argon-high',
+    label: 'Gemini 4 Argon (high)',
+    description: 'Antigravity flagship Gemini model',
+    contextWindow: 1_000_000,
+    maxOutputTokens: 64_000,
+    ...ANTIGRAVITY_CAPS,
+  },
+  {
+    id: 'claude-sonnet-5-5-high',
+    label: 'Claude Sonnet 5.5 (high)',
+    description: 'Claude model served through the Antigravity subscription',
+    contextWindow: 200_000,
+    maxOutputTokens: 64_000,
+    ...ANTIGRAVITY_CAPS,
+  },
+  {
+    id: 'claude-opus-5-5-high',
+    label: 'Claude Opus 5.5 (high)',
+    description: 'Claude model served through the Antigravity subscription',
+    contextWindow: 200_000,
+    maxOutputTokens: 64_000,
+    ...ANTIGRAVITY_CAPS,
+  },
+]

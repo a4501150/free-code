@@ -8,6 +8,7 @@ import { LOGIN_METHODS } from '../services/oauth/logins/index.js'
 import { Box, Text } from '../ink.js'
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js'
 import { CodexOAuthFlow } from './CodexOAuthFlow.js'
+import { AntigravityOAuthFlow } from './AntigravityOAuthFlow.js'
 import { Select } from './CustomSelect/select.js'
 
 type Props = {
@@ -20,7 +21,9 @@ export function LoginChooser({
   onDone,
   startingMessage,
 }: Props): React.ReactNode {
-  const [flow, setFlow] = useState<'select' | 'claude' | 'codex'>('select')
+  const [flow, setFlow] = useState<
+    'select' | 'claude' | 'codex' | 'antigravity'
+  >('select')
 
   if (flow === 'claude') {
     return (
@@ -29,6 +32,11 @@ export function LoginChooser({
   }
   if (flow === 'codex') {
     return <CodexOAuthFlow onDone={onDone} startingMessage={startingMessage} />
+  }
+  if (flow === 'antigravity') {
+    return (
+      <AntigravityOAuthFlow onDone={onDone} startingMessage={startingMessage} />
+    )
   }
 
   return (
@@ -50,7 +58,9 @@ export function LoginChooser({
             ),
             value: method.kind,
           }))}
-          onChange={value => setFlow(value === 'codex' ? 'codex' : 'claude')}
+          onChange={value =>
+            setFlow(value === 'codex' || value === 'antigravity' ? value : 'claude')
+          }
         />
       </Box>
     </Box>
