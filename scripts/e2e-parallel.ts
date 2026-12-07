@@ -55,7 +55,7 @@ async function main(): Promise<number> {
   ])
   if (cliMtime < srcMtime) {
     console.warn(
-      'WARNING: cli-dev is older than the newest src/ mtime — if you changed src, run `bun run build:dev:full` first or you are testing stale code.',
+      'WARNING: cli-dev is older than the newest src/ mtime — if you changed src, run `bun run build` first or you are testing stale code.',
     )
   }
 

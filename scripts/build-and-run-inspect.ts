@@ -1,6 +1,7 @@
 /**
- * Bundle scripts/inspect-strict-schema.ts with the same feature flags as the
- * default build, then run it. Mirrors build-and-run-dump.ts.
+ * Bundle scripts/inspect-strict-schema.ts with the same defines as the
+ * default build, then run it. Mirrors build-and-run-dump.ts (no opt-in
+ * feature flag is enabled).
  *
  * Usage:
  *   bun run scripts/build-and-run-inspect.ts [model] [toolName]
@@ -9,18 +10,6 @@ import { existsSync, mkdirSync } from 'fs'
 import { dirname, resolve } from 'path'
 
 const [, , model, toolName] = process.argv
-
-const defaultFeatures = [
-  'DAEMON',
-  'HARD_FAIL',
-  'STREAMLINED_OUTPUT',
-  'UNATTENDED_RETRY',
-  'COORDINATOR_MODE',
-  'KAIROS',
-  'NEW_INIT',
-  'ULTRATHINK',
-  'VOICE_MODE',
-]
 
 const bundleOut = resolve(process.cwd(), 'dist', 'inspect-strict-schema.mjs')
 if (!existsSync(dirname(bundleOut))) {
@@ -54,9 +43,6 @@ const buildCmd = [
   'bun',
 ]
 
-for (const f of defaultFeatures) {
-  buildCmd.push(`--feature=${f}`)
-}
 for (const [k, v] of Object.entries(defines)) {
   buildCmd.push('--define', `${k}=${v}`)
 }

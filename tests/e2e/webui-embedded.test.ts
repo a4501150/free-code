@@ -5,7 +5,7 @@ import { join } from 'path'
 setDefaultTimeout(120_000)
 
 const ROOT = join(import.meta.dir, '..', '..')
-const DEV_FULL_BINARY = join(ROOT, 'cli-dev')
+const CLI_DEV_BINARY = join(ROOT, 'cli-dev')
 
 /**
  * Strings that only a WebUI build can contain. The WebUI is compiled into
@@ -32,11 +32,11 @@ function binaryContains(path: string, needle: string): boolean {
 
 describe('WebUI embedding', () => {
   test('the compiled binary carries the WebUI', () => {
-    if (!existsSync(DEV_FULL_BINARY)) {
-      throw new Error('cli-dev is missing. Run: bun run build:dev:full')
+    if (!existsSync(CLI_DEV_BINARY)) {
+      throw new Error('cli-dev is missing. Run: bun run build')
     }
     for (const marker of MARKERS) {
-      expect(binaryContains(DEV_FULL_BINARY, marker)).toBe(true)
+      expect(binaryContains(CLI_DEV_BINARY, marker)).toBe(true)
     }
   })
 })

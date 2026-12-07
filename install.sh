@@ -120,9 +120,9 @@ install_deps() {
 }
 
 build_binary() {
-  info "Building free-code (all experimental features enabled)..."
+  info "Building free-code..."
   cd "$INSTALL_DIR"
-  bun run build:dev:full
+  bun run build
   ok "Binary built: $INSTALL_DIR/cli-dev"
 }
 

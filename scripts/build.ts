@@ -12,12 +12,11 @@ const pkg = (await Bun.file(
 }
 
 const args = process.argv.slice(2)
-const compile = args.includes('--compile')
 const dev = args.includes('--dev')
 const useReactCompiler = args.includes('--react-compiler')
 
 // The remaining feature flags are opt-in only: VERIFY_PLAN — enable with
-// --feature=NAME. `--feature-set[=]` is accepted but inert.
+// --feature=NAME. There are no feature sets: everything else is compiled in.
 
 function runCommand(cmd: string[]): string | null {
   const proc = Bun.spawnSync({
@@ -60,20 +59,12 @@ function getGitHubRepo(): string {
   return ''
 }
 
-const KNOWN_FLAGS = new Set(['--compile', '--dev', '--react-compiler'])
+const KNOWN_FLAGS = new Set(['--dev', '--react-compiler'])
 const KNOWN_FEATURES = new Set(['VERIFY_PLAN'])
 
 const featureSet = new Set<string>()
 for (let i = 0; i < args.length; i += 1) {
   const arg = args[i]
-  if (arg === '--feature-set' && args[i + 1]) {
-    // Accepted for compatibility; every former feature set is now compiled in.
-    i += 1
-    continue
-  }
-  if (arg.startsWith('--feature-set=')) {
-    continue
-  }
   if (arg === '--feature' && args[i + 1]) {
     featureSet.add(args[i + 1]!)
     i += 1
@@ -88,8 +79,7 @@ for (let i = 0; i < args.length; i += 1) {
   }
   console.error(
     `Unknown build argument '${arg}'. Flags: ${[...KNOWN_FLAGS].join(', ')}, ` +
-      `--feature[=] with one of: ${[...KNOWN_FEATURES].join(', ')} ` +
-      '(--feature-set[=] is accepted but inert).',
+      `--feature[=] with one of: ${[...KNOWN_FEATURES].join(', ')}.`,
   )
   process.exit(1)
 }
@@ -103,13 +93,7 @@ for (const feature of featureSet) {
 }
 const features = [...featureSet]
 
-const outfile = compile
-  ? dev
-    ? './dist/cli-dev'
-    : './dist/cli'
-  : dev
-    ? './cli-dev'
-    : './cli'
+const outfile = dev ? './cli-dev' : './cli'
 const buildTime = new Date().toISOString()
 const version = dev ? getDevVersion(pkg.version) : pkg.version
 

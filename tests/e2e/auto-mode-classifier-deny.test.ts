@@ -48,7 +48,7 @@ describe('Auto Mode Classifier Deny E2E', () => {
     const cliDevBinary = join(PROJECT_ROOT, 'cli-dev')
     if (!existsSync(cliDevBinary)) {
       throw new Error(
-        `cli-dev binary not found at ${cliDevBinary}. Run 'bun run build:dev:full' first.`,
+        `cli-dev binary not found at ${cliDevBinary}. Run 'bun run build' first.`,
       )
     }
   })

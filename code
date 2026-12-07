@@ -43,7 +43,7 @@ fi
 
 if [[ "$REBUILD_FLAG" -eq 1 ]]; then
     echo "[code] Source changes detected, rebuilding cli-dev..." >&2
-    (cd "$SCRIPT_DIR" && bun run build:dev:full) >&2
+    (cd "$SCRIPT_DIR" && bun run build) >&2
     if [[ $? -ne 0 ]]; then
         echo "[code] Build failed!" >&2
         exit 1

@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/paoloanzn/free-code/main/install.sh
 ```
 
 The script checks your system, installs Bun if it is missing, clones the repo,
-runs `bun run build:dev:full`, and links `free-code` onto your PATH. Then run
+runs `bun run build`, and links `free-code` onto your PATH. Then run
 `free-code` and use `/login` to authenticate with your provider.
 
 ## What is this
@@ -41,14 +41,15 @@ and an API key or OAuth login for your provider.
 
 ```bash
 bun install
-bun run build            # ./cli
+bun run build            # ./cli-dev (dev build — this is what e2e runs)
+bun run build:prod       # ./cli (minified, release version stamp)
 bun run dev              # run src/ straight, no compile step
 bun run typecheck && bun run test:unit
 bun run test:e2e         # needs a fresh ./cli-dev and tmux on PATH
 bun run format           # prettier
 ```
 
-`bun run build` and `bun run build:dev:full` are feature-equivalent; the latter
+`bun run build` and `bun run build:prod` are feature-equivalent; the former
 only stamps a dev version and skips minification. The executable is not
 self-contained: `vendor/ripgrep/`, `vendor/search-tools/` and
 `vendor/agent-browser/` sidecars are copied beside it and must move with it.
@@ -178,7 +179,7 @@ is taken down, the code lives on.
 1. Read [CLAUDE.md](CLAUDE.md). It records the constraints that code alone does
    not state and that cause bugs when ignored.
 2. Run `bun run typecheck` and `bun run test:unit`; run `bun run test:e2e` after
-   `bun run build:dev:full`, because the e2e suite runs the compiled binary.
+   `bun run build`, because the e2e suite runs the compiled binary.
 3. Run `bun run format`.
 4. Open a pull request.
 
