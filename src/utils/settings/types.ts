@@ -311,6 +311,12 @@ export const ProviderModelSchema = z.object({
     .describe(
       'Whether this model supports fast mode (the speed: "fast" high-speed serving configuration). Defaults to false.',
     ),
+  fastModeEnabled: z
+    .boolean()
+    .optional()
+    .describe(
+      'User toggle for fast mode on this model, persisted by /fast and the model picker. Has no effect unless the model also declares supportsFastMode. Absent or false means fast mode is off.',
+    ),
 })
 
 export const ProviderCacheSchema = z.object({
@@ -934,12 +940,6 @@ const _settingsSchemaValue = z
       .number()
       .optional()
       .describe('Default retry count for API requests'),
-    fastModeEnabled: z
-      .boolean()
-      .optional()
-      .describe(
-        'Allow fast mode (default: true). When false, the fast-mode toggle and wire feature are disabled',
-      ),
     fastModeSkipNetworkErrors: z
       .boolean()
       .optional()
@@ -1408,18 +1408,6 @@ const _settingsSchemaValue = z
       .describe(
         'When false, thinking is disabled. When absent or true, thinking is ' +
           'enabled automatically for supported models.',
-      ),
-    fastMode: z
-      .boolean()
-      .optional()
-      .describe(
-        'When true, fast mode is enabled. When absent or false, fast mode is off.',
-      ),
-    fastModePerSessionOptIn: z
-      .boolean()
-      .optional()
-      .describe(
-        'When true, fast mode does not persist across sessions. Each session starts with fast mode off.',
       ),
     promptSuggestionEnabled: z
       .boolean()

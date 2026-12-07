@@ -10,39 +10,31 @@ import type { AppState } from '../../state/AppStateStore.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
 import {
   clearFastModeCooldown,
-  FAST_MODE_MODEL_DISPLAY,
-  getFastModeModel,
   getFastModeUnavailableReason,
-  isFastModeEnabled,
   isFastModeSupportedByModel,
   prefetchFastModeStatus,
+  setUserFastModeSetting,
 } from '../../utils/fastMode.js'
 import { getModelPricingString } from '../../utils/modelCost.js'
-import { getMainLoopModel } from '../../utils/model/model.js'
-import { updateSettingsForSource } from '../../utils/settings/settings.js'
+import { getMainLoopModel, type ModelSetting } from '../../utils/model/model.js'
 
+/**
+ * Persists the current model's fast-mode toggle and updates the session flag.
+ * Returns an error string when fast mode is enabled on a model that does not
+ * declare `supportsFastMode` — no implicit model switch happens.
+ */
 function applyFastMode(
   enable: boolean,
+  model: ModelSetting,
   setAppState: (f: (prev: AppState) => AppState) => void,
-): void {
+): string | null {
   clearFastModeCooldown()
-  updateSettingsForSource('userSettings', {
-    fastMode: enable ? true : undefined,
-  })
-  if (enable) {
-    setAppState(prev => {
-      const needsModelSwitch = !isFastModeSupportedByModel(prev.mainLoopModel)
-      return {
-        ...prev,
-        ...(needsModelSwitch
-          ? { mainLoopModel: getFastModeModel(), mainLoopModelForSession: null }
-          : {}),
-        fastMode: true,
-      }
-    })
-  } else {
-    setAppState(prev => ({ ...prev, fastMode: false }))
+  if (enable && !isFastModeSupportedByModel(model)) {
+    return 'Current model does not support fast mode'
   }
+  setUserFastModeSetting(model, enable)
+  setAppState(prev => ({ ...prev, fastMode: enable }))
+  return null
 }
 
 /**
@@ -69,7 +61,9 @@ export function FastModePicker({
       unavailableReason={unavailableReason}
       model={model}
       initialFastMode={initialFastMode}
-      onApplyFastMode={(enable: boolean) => applyFastMode(enable, setAppState)}
+      onApplyFastMode={(enable: boolean) =>
+        applyFastMode(enable, model, setAppState)
+      }
       onSetFastModeOff={() =>
         setAppState(prev => ({ ...prev, fastMode: false }))
       }
@@ -88,16 +82,16 @@ async function handleFastModeShortcut(
   }
 
   const { mainLoopModel } = getAppState()
-  applyFastMode(enable, setAppState)
+  const error = applyFastMode(enable, mainLoopModel, setAppState)
+  if (error) {
+    return error
+  }
 
   if (enable) {
     const fastIcon = getFastIconString(true)
-    const modelUpdated = !isFastModeSupportedByModel(mainLoopModel)
-      ? ` · model set to ${FAST_MODE_MODEL_DISPLAY}`
-      : ''
     const pricing =
       getModelPricingString(getMainLoopModel()) ?? 'pricing unavailable'
-    return `${fastIcon} Fast mode ON${modelUpdated} · ${pricing}`
+    return `${fastIcon} Fast mode ON · ${pricing}`
   } else {
     return `Fast mode OFF`
   }
@@ -108,10 +102,6 @@ export async function call(
   context: LocalJSXCommandContext,
   args?: string,
 ): Promise<React.ReactNode | null> {
-  if (!isFastModeEnabled()) {
-    return null
-  }
-
   // Fetch org fast mode status before showing the picker. We must know
   // whether the org has disabled fast mode before allowing any toggle.
   // If a startup prefetch is already in flight, this awaits it.

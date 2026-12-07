@@ -5,7 +5,10 @@
  * nothing, not even `anthropic`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { isFastModeSupportedByModel } from '../../src/utils/fastMode.js'
+import {
+  isFastModeSupportedByModel,
+  isFastModeUserEnabledForModel,
+} from '../../src/utils/fastMode.js'
 import {
   initProviderRegistry,
   resetProviderRegistry,
@@ -62,5 +65,27 @@ describe('fast mode per-model capability', () => {
     })
     expect(isFastModeSupportedByModel('a:plain-model')).toBe(false)
     expect(isFastModeSupportedByModel('a:missing-model')).toBe(false)
+  })
+
+  test('the per-model fastModeEnabled user toggle is the only on-switch', () => {
+    loadProviders({
+      a: {
+        type: 'anthropic',
+        baseUrl: 'http://127.0.0.1:1',
+        auth: AUTH,
+        models: [
+          { id: 'opted-in', supportsFastMode: true, fastModeEnabled: true },
+          { id: 'capable-off', supportsFastMode: true },
+          { id: 'toggle-without-capability', fastModeEnabled: true },
+        ],
+      },
+    })
+    expect(isFastModeUserEnabledForModel('a:opted-in')).toBe(true)
+    expect(isFastModeUserEnabledForModel('a:capable-off')).toBe(false)
+    // The user flag alone never enables fast mode — the capability must
+    // co-occur for getInitialFastModeSetting to report on.
+    expect(isFastModeSupportedByModel('a:toggle-without-capability')).toBe(
+      false,
+    )
   })
 })

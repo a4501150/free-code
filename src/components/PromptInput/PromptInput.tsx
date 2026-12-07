@@ -108,9 +108,9 @@ import { errorMessage } from '../../utils/errors.js'
 import { isBilledAsExtraUsage } from '../../utils/extraUsage.js'
 import {
   getFastModeUnavailableReason,
+  getInitialFastModeSetting,
   isFastModeAvailable,
   isFastModeCooldown,
-  isFastModeEnabled,
   isFastModeSupportedByModel,
 } from '../../utils/fastMode.js'
 import {
@@ -377,9 +377,7 @@ function PromptInput({
   const mainLoopModel_ = useAppState(s => s.mainLoopModel)
   const mainLoopModelForSession = useAppState(s => s.mainLoopModelForSession)
   const thinkingEnabled = useAppState(s => s.thinkingEnabled)
-  const isFastMode = useAppState(s =>
-    isFastModeEnabled() ? s.fastMode : false,
-  )
+  const isFastMode = useAppState(s => s.fastMode)
   // Viewing a background agent: show @name on the prompt in the agent's color.
   const viewedLocalAgent = viewingAgentTaskId
     ? (() => {
@@ -1565,8 +1563,7 @@ function PromptInput({
 
   useKeybinding('chat:fastMode', handleFastModePicker, {
     context: 'Chat',
-    isActive:
-      !isModalOverlayActive && isFastModeEnabled() && isFastModeAvailable(),
+    isActive: !isModalOverlayActive && isFastModeAvailable(),
   })
 
   // Handle help:dismiss keybinding (ESC closes help menu)
@@ -1844,10 +1841,8 @@ function PromptInput({
 
   const agentBanner = useAgentBanner()
 
-  const fastModeCooldown = isFastModeEnabled() ? isFastModeCooldown() : false
-  const showFastIcon = isFastModeEnabled()
-    ? isFastMode && (isFastModeAvailable() || fastModeCooldown)
-    : false
+  const fastModeCooldown = isFastModeCooldown()
+  const showFastIcon = isFastMode && (isFastModeAvailable() || fastModeCooldown)
 
   const showFastIconHint = useShowFastIconHint(showFastIcon ?? false)
 
@@ -1923,22 +1918,21 @@ function PromptInput({
   // from visually "jumping" when notifications arrive.
   const handleModelSelect = useCallback(
     (model: string | null, _effort: EffortLevel | undefined) => {
+      // Fast mode follows the model: re-init from the new model entry's
+      // per-model toggle (off unless that model supports it and opts in).
+      const nextFastMode = getInitialFastModeSetting(model)
       let wasFastModeDisabled = false
       setAppState(prev => {
-        wasFastModeDisabled =
-          isFastModeEnabled() &&
-          !isFastModeSupportedByModel(model) &&
-          !!prev.fastMode
+        wasFastModeDisabled = !!prev.fastMode && !nextFastMode
         return {
           ...prev,
           mainLoopModel: model,
           mainLoopModelForSession: null,
-          // Turn off fast mode if switching to a model that doesn't support it
-          ...(wasFastModeDisabled && { fastMode: false }),
+          fastMode: nextFastMode,
         }
       })
       setShowModelPicker(false)
-      const effectiveFastMode = (isFastMode ?? false) && !wasFastModeDisabled
+      const effectiveFastMode = nextFastMode
       let message = `Model set to ${modelDisplayString(model)}`
       if (isBilledAsExtraUsage(model, effectiveFastMode)) {
         message += ' · Billed as extra usage'
@@ -1973,7 +1967,6 @@ function PromptInput({
           onCancel={handleModelCancel}
           isStandaloneCommand
           showFastModeNotice={
-            isFastModeEnabled() &&
             isFastMode &&
             isFastModeSupportedByModel(mainLoopModel_) &&
             isFastModeAvailable()

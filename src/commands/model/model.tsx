@@ -13,8 +13,8 @@ import {
 import { isBilledAsExtraUsage } from '../../utils/extraUsage.js'
 import {
   clearFastModeCooldown,
+  getInitialFastModeSetting,
   isFastModeAvailable,
-  isFastModeEnabled,
   isFastModeSupportedByModel,
 } from '../../utils/fastMode.js'
 import {
@@ -48,10 +48,14 @@ function ModelPickerWrapper({
     model: string | null,
     effort: EffortLevel | undefined,
   ): void {
+    // Fast mode follows the model: re-init from the new model's entry.
+    clearFastModeCooldown()
+    const nextFastMode = getInitialFastModeSetting(model)
     setAppState(prev => ({
       ...prev,
       mainLoopModel: model,
       mainLoopModelForSession: null,
+      fastMode: nextFastMode,
     }))
 
     let message = `Set model to ${chalk.bold(renderModelLabel(model))}`
@@ -59,25 +63,12 @@ function ModelPickerWrapper({
       message += ` with ${chalk.bold(effort)} effort`
     }
 
-    // Turn off fast mode if switching to unsupported model
     let wasFastModeToggledOn = undefined
-    if (isFastModeEnabled()) {
-      clearFastModeCooldown()
-      if (!isFastModeSupportedByModel(model) && isFastMode) {
-        setAppState(prev => ({
-          ...prev,
-          fastMode: false,
-        }))
-        wasFastModeToggledOn = false
-        // Do not update fast mode in settings since this is an automatic downgrade
-      } else if (
-        isFastModeSupportedByModel(model) &&
-        isFastModeAvailable() &&
-        isFastMode
-      ) {
-        message += ` · Fast mode ON`
-        wasFastModeToggledOn = true
-      }
+    if (nextFastMode) {
+      message += ` · Fast mode ON`
+      wasFastModeToggledOn = true
+    } else if (isFastMode) {
+      wasFastModeToggledOn = false
     }
 
     if (isBilledAsExtraUsage(model, wasFastModeToggledOn === true)) {
@@ -100,7 +91,6 @@ function ModelPickerWrapper({
       onCancel={handleCancel}
       isStandaloneCommand
       showFastModeNotice={
-        isFastModeEnabled() &&
         isFastMode &&
         isFastModeSupportedByModel(mainLoopModel) &&
         isFastModeAvailable()
@@ -151,27 +141,23 @@ function SetModelAndClose({
     }
 
     function setModel(modelValue: string | null): void {
+      // Fast mode follows the model: re-init from the new model's entry.
+      clearFastModeCooldown()
+      const nextFastMode = getInitialFastModeSetting(modelValue)
       setAppState(prev => ({
         ...prev,
         mainLoopModel: modelValue,
         mainLoopModelForSession: null,
+        fastMode: nextFastMode,
       }))
       let message = `Set model to ${chalk.bold(renderModelLabel(modelValue))}`
 
       let wasFastModeToggledOn = undefined
-      if (isFastModeEnabled()) {
-        clearFastModeCooldown()
-        if (!isFastModeSupportedByModel(modelValue) && isFastMode) {
-          setAppState(prev => ({
-            ...prev,
-            fastMode: false,
-          }))
-          wasFastModeToggledOn = false
-          // Do not update fast mode in settings since this is an automatic downgrade
-        } else if (isFastModeSupportedByModel(modelValue) && isFastMode) {
-          message += ` · Fast mode ON`
-          wasFastModeToggledOn = true
-        }
+      if (nextFastMode) {
+        message += ` · Fast mode ON`
+        wasFastModeToggledOn = true
+      } else if (isFastMode) {
+        wasFastModeToggledOn = false
       }
 
       if (isBilledAsExtraUsage(modelValue, wasFastModeToggledOn === true)) {

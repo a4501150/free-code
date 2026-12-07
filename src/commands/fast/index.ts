@@ -1,21 +1,13 @@
 import type { Command } from '../../commands.js'
-import {
-  FAST_MODE_MODEL_DISPLAY,
-  isFastModeEnabled,
-} from '../../utils/fastMode.js'
+import { isFastModeAvailable } from '../../utils/fastMode.js'
 import { shouldInferenceConfigCommandBeImmediate } from '../../utils/immediateCommand.js'
 
 const fast = {
   type: 'local-jsx',
   name: 'fast',
-  get description() {
-    return `Toggle fast mode (${FAST_MODE_MODEL_DISPLAY} only)`
-  },
+  description: 'Toggle fast mode (supported models only)',
   availability: ['claude-ai', 'console'],
-  isEnabled: () => isFastModeEnabled(),
-  get isHidden() {
-    return !isFastModeEnabled()
-  },
+  isEnabled: () => isFastModeAvailable(),
   argumentHint: '[on|off]',
   get immediate() {
     return shouldInferenceConfigCommandBeImmediate()

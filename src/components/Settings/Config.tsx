@@ -23,7 +23,6 @@ import {
   useAppStateStore,
   useSetAppState,
 } from '../../state/AppState.js'
-import { getFastModeModel, isFastModeEnabled } from '../../utils/fastMode.js'
 import { transitionPlanAutoMode } from '../../utils/permissions/permissionSetup.js'
 import {
   Config as ConfigPanel,
@@ -51,9 +50,7 @@ export function Config({
   const mainLoopModel = useAppState(s => s.mainLoopModel)
   const verbose = useAppState(s => s.verbose)
   const thinkingEnabled = useAppState(s => s.thinkingEnabled)
-  const isFastMode = useAppState(s =>
-    isFastModeEnabled() ? s.fastMode : false,
-  )
+  const fastMode = useAppState(s => s.fastMode ?? false)
   const promptSuggestionEnabled = useAppState(s => s.promptSuggestionEnabled)
   const mcp = useAppState(s => s.mcp)
   const agentDefinitions = useAppState(s => s.agentDefinitions)
@@ -72,7 +69,6 @@ export function Config({
       mainLoopModelForSession: s.mainLoopModelForSession,
       verbose: s.verbose,
       thinkingEnabled: s.thinkingEnabled,
-      fastMode: s.fastMode,
       promptSuggestionEnabled: s.promptSuggestionEnabled,
       isBriefOnly: s.isBriefOnly,
       settings: s.settings,
@@ -129,25 +125,6 @@ export function Config({
     [setAppState],
   )
 
-  const onFastModeChange = useCallback(
-    (enabled: boolean): void => {
-      if (enabled) {
-        setAppState(prev => ({
-          ...prev,
-          mainLoopModel: getFastModeModel(),
-          mainLoopModelForSession: null,
-          fastMode: true,
-        }))
-      } else {
-        setAppState(prev => ({
-          ...prev,
-          fastMode: false,
-        }))
-      }
-    },
-    [setAppState],
-  )
-
   const onPromptSuggestionChange = useCallback(
     (enabled: boolean): void => {
       setAppState(prev => ({
@@ -189,7 +166,6 @@ export function Config({
       mainLoopModelForSession: ia.mainLoopModelForSession,
       verbose: ia.verbose,
       thinkingEnabled: ia.thinkingEnabled,
-      fastMode: ia.fastMode,
       promptSuggestionEnabled: ia.promptSuggestionEnabled,
       isBriefOnly: ia.isBriefOnly,
       settings: ia.settings,
@@ -209,7 +185,7 @@ export function Config({
       mainLoopModel={mainLoopModel}
       verbose={verbose}
       thinkingEnabled={thinkingEnabled}
-      isFastMode={isFastMode}
+      fastMode={fastMode}
       promptSuggestionEnabled={promptSuggestionEnabled}
       mcpClients={mcp.clients}
       syntaxHighlightingDisabled={syntaxHighlightingDisabled}
@@ -224,7 +200,6 @@ export function Config({
       onVerboseChange={onVerboseChange}
       onAppStateSettingsPatch={onAppStateSettingsPatch}
       onThinkingEnabledChange={onThinkingEnabledChange}
-      onFastModeChange={onFastModeChange}
       onPromptSuggestionChange={onPromptSuggestionChange}
       onBriefOnlyChange={onBriefOnlyChange}
       onReconcilePlanAutoMode={onReconcilePlanAutoMode}

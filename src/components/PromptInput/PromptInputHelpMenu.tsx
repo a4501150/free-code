@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Box, Text } from 'src/ink.js'
 import { getPlatform } from 'src/utils/platform.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
-import { isFastModeAvailable, isFastModeEnabled } from '../../utils/fastMode.js'
+import { isFastModeAvailable } from '../../utils/fastMode.js'
 import { getNewlineInstructions } from './utils.js'
 
 /** Format a shortcut for display in the help menu (e.g., "ctrl+o" → "ctrl + o") */
@@ -99,7 +99,7 @@ export function PromptInputHelpMenu(props: Props): React.ReactNode {
         <Box>
           <Text dimColor={dimColor}>{modelPickerShortcut} to switch model</Text>
         </Box>
-        {isFastModeEnabled() && isFastModeAvailable() && (
+        {isFastModeAvailable() && (
           <Box>
             <Text dimColor={dimColor}>
               {fastModeShortcut} to toggle fast mode

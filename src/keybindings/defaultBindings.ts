@@ -286,6 +286,7 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
     bindings: {
       left: 'modelPicker:decreaseEffort',
       right: 'modelPicker:increaseEffort',
+      f: 'modelPicker:toggleFastMode',
     },
   },
   {

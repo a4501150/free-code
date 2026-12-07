@@ -3,10 +3,10 @@ import * as React from 'react'
 import { useCallback, useMemo, useState } from 'react'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
 import {
-  FAST_MODE_MODEL_DISPLAY,
   isFastModeAvailable,
   isFastModeCooldown,
-  isFastModeEnabled,
+  isFastModeSupportedByModel,
+  isFastModeUserEnabledForModel,
 } from 'src/utils/fastMode.js'
 import { Box, Text } from '../../../ink.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
@@ -58,10 +58,7 @@ export type Props = {
    * install.ts) and should not leak to the user's global ~/.freecode/freecode.json.
    */
   skipSettingsWrite?: boolean
-  /**
-   * Whether fast mode is currently ON. The host reads its own store
-   * (already gated on `isFastModeEnabled()`) and passes the result in.
-   */
+  /** Whether fast mode is currently ON (the host's AppState.fastMode). */
   isFastMode: boolean
 }
 
@@ -93,6 +90,10 @@ export function ModelPicker({
   const [hasToggledEffort, setHasToggledEffort] = useState(false)
   const [effort, setEffort] = useState<EffortLevel | undefined>(() =>
     getDefaultEffortLevelForOption(initialValue),
+  )
+  const [hasToggledFastMode, setHasToggledFastMode] = useState(false)
+  const [fastModeOn, setFastModeOn] = useState(() =>
+    getFastModePrefForOption(initialValue),
   )
 
   const groups = useMemo(() => getGroupedModelOptions(isFastMode), [isFastMode])
@@ -172,6 +173,9 @@ export function ModelPicker({
     ? getModelEffortLevels(focusedModel)
     : ['low', 'medium', 'high']
   const focusedDefaultEffort = getDefaultEffortLevelForOption(focusedValue)
+  const focusedSupportsFastMode = focusedModel
+    ? isFastModeSupportedByModel(focusedModel)
+    : false
   // Clamp display when effort is not in the focused model's supported levels
   const displayEffort =
     effort && !focusedEffortLevels.includes(effort)
@@ -184,9 +188,18 @@ export function ModelPicker({
       if (!hasToggledEffort) {
         setEffort(getDefaultEffortLevelForOption(value))
       }
+      if (!hasToggledFastMode) {
+        setFastModeOn(getFastModePrefForOption(value))
+      }
     },
-    [hasToggledEffort],
+    [hasToggledEffort, hasToggledFastMode],
   )
+
+  const handleToggleFastMode = useCallback(() => {
+    if (!focusedSupportsFastMode) return
+    setFastModeOn(prev => !prev)
+    setHasToggledFastMode(true)
+  }, [focusedSupportsFastMode])
 
   const handleCycleEffort = useCallback(
     (direction: 'left' | 'right') => {
@@ -208,6 +221,7 @@ export function ModelPicker({
     {
       'modelPicker:decreaseEffort': () => handleCycleEffort('left'),
       'modelPicker:increaseEffort': () => handleCycleEffort('right'),
+      'modelPicker:toggleFastMode': handleToggleFastMode,
     },
     { context: 'ModelPicker' },
   )
@@ -226,6 +240,24 @@ export function ModelPicker({
         const effortToWrite = toPersistableEffort(effort)
         updateProviderModelConfig(parsed.provider, parsed.modelId, {
           selectedEffort: effortToWrite,
+        })
+        resetProviderRegistry()
+      }
+    }
+
+    // Persist the per-model fast-mode toggle when the user flipped it in the
+    // picker. Written before onSelect so the host re-reads the fresh entry.
+    if (!skipSettingsWrite && hasToggledFastMode && value !== NO_PREFERENCE) {
+      const toggledModel = resolveOptionModel(value)
+      if (toggledModel && isFastModeSupportedByModel(toggledModel)) {
+        const registry = getProviderRegistry()
+        const parsed = parseModelString(
+          value,
+          registry.getProviderNames(),
+          registry.getDefaultProviderName() ?? '',
+        )
+        updateProviderModelConfig(parsed.provider, parsed.modelId, {
+          fastModeEnabled: fastModeOn ? true : undefined,
         })
         resetProviderRegistry()
       }
@@ -254,10 +286,13 @@ export function ModelPicker({
           if (!hasToggledEffort) {
             setEffort(getDefaultEffortLevelForOption(firstOpt.value))
           }
+          if (!hasToggledFastMode) {
+            setFastModeOn(getFastModePrefForOption(firstOpt.value))
+          }
         }
       }
     },
-    [groups, groupSelectOptions, hasToggledEffort],
+    [groups, groupSelectOptions, hasToggledEffort, hasToggledFastMode],
   )
 
   const effortIndicator = (
@@ -278,23 +313,39 @@ export function ModelPicker({
     </Box>
   )
 
-  const fastModeNotice = isFastModeEnabled() ? (
-    showFastModeNotice ? (
-      <Box marginBottom={1}>
+  const fastModeIndicator = (
+    <Box marginBottom={1}>
+      {focusedSupportsFastMode ? (
         <Text dimColor>
-          Fast mode is <Text bold>ON</Text> and available with{' '}
-          {FAST_MODE_MODEL_DISPLAY} only (/fast). Switching to other models turn
-          off fast mode.
+          Fast mode{' '}
+          <Text color={fastModeOn ? 'fastMode' : undefined} bold={fastModeOn}>
+            {fastModeOn ? 'ON' : 'OFF'}
+          </Text>{' '}
+          <Text color="subtle">f to toggle</Text>
         </Text>
-      </Box>
-    ) : isFastModeAvailable() && !isFastModeCooldown() ? (
-      <Box marginBottom={1}>
-        <Text dimColor>
-          Use <Text bold>/fast</Text> to turn on Fast mode (
-          {FAST_MODE_MODEL_DISPLAY} only).
+      ) : (
+        <Text color="subtle">
+          Fast mode not supported
+          {focusedModelName ? ` for ${focusedModelName}` : ''}
         </Text>
-      </Box>
-    ) : null
+      )}
+    </Box>
+  )
+
+  const fastModeNotice = showFastModeNotice ? (
+    <Box marginBottom={1}>
+      <Text dimColor>
+        Fast mode is <Text bold>ON</Text> and available with supported models
+        only (/fast). Fast mode follows each model&apos;s own setting.
+      </Text>
+    </Box>
+  ) : isFastModeAvailable() && !isFastModeCooldown() ? (
+    <Box marginBottom={1}>
+      <Text dimColor>
+        Use <Text bold>/fast</Text> to turn on Fast mode (supported models
+        only).
+      </Text>
+    </Box>
   ) : null
 
   const footer = isStandaloneCommand ? (
@@ -357,6 +408,7 @@ export function ModelPicker({
         )}
 
         {effortIndicator}
+        {fastModeIndicator}
         {fastModeNotice}
       </Box>
 
@@ -548,6 +600,11 @@ function cycleEffortLevel(
       (currentIndex - 1 + levels.length) % levels.length
     ]! as EffortLevel
   }
+}
+
+function getFastModePrefForOption(value?: string): boolean {
+  const resolved = resolveOptionModel(value)
+  return resolved ? isFastModeUserEnabledForModel(resolved) : false
 }
 
 function getDefaultEffortLevelForOption(value?: string): EffortLevel {

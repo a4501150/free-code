@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { isFastModeEnabled } from 'src/utils/fastMode.js'
 import { useAppState } from '../state/AppState.js'
 import {
   ModelPicker as ModelPickerPanel,
@@ -14,9 +13,7 @@ export type Props = Omit<PanelProps, 'isFastMode'>
  * /model flow lives in src/commands/model/model.tsx (ModelPickerWrapper).
  */
 export function ModelPicker(props: Props): React.ReactNode {
-  const isFastMode = useAppState(s =>
-    isFastModeEnabled() ? (s.fastMode ?? false) : false,
-  )
+  const isFastMode = useAppState(s => s.fastMode ?? false)
 
   return <ModelPickerPanel {...props} isFastMode={isFastMode} />
 }

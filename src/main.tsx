@@ -52,7 +52,6 @@ import {
 import { seedEarlyInput, stopCapturingEarlyInput } from './utils/earlyInput.js'
 import {
   getInitialFastModeSetting,
-  isFastModeEnabled,
   prefetchFastModeStatus,
   resolveFastModeStatusFromCache,
 } from './utils/fastMode.js'
@@ -2498,9 +2497,7 @@ async function run(): Promise<CommanderCommand> {
             tools: mcpTools,
           },
           toolPermissionContext,
-          ...(isFastModeEnabled() && {
-            fastMode: getInitialFastModeSetting(effectiveModel ?? null),
-          }),
+          fastMode: getInitialFastModeSetting(effectiveModel ?? null),
           // assistantEnabled gates the async fire-and-forget path in
           // executeForkedSlashCommand (processSlashCommand.tsx) and
           // AgentTool's shouldRunAsync. REPL initialState sets this;

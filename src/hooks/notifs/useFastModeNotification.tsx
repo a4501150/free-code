@@ -3,7 +3,6 @@ import { useNotifications } from 'src/context/notifications.js'
 import { useAppState, useSetAppState } from 'src/state/AppState.js'
 import {
   type CooldownReason,
-  isFastModeEnabled,
   onCooldownExpired,
   onCooldownTriggered,
   onFastModeOverageRejection,
@@ -22,10 +21,6 @@ export function useFastModeNotification(): void {
   const setAppState = useSetAppState()
 
   useEffect(() => {
-    if (!isFastModeEnabled()) {
-      return
-    }
-
     return onOrgFastModeChanged(orgEnabled => {
       if (orgEnabled) {
         addNotification({
@@ -48,8 +43,6 @@ export function useFastModeNotification(): void {
   }, [addNotification, isFastMode, setAppState])
 
   useEffect(() => {
-    if (!isFastModeEnabled()) return
-
     return onFastModeOverageRejection(message => {
       setAppState(prev => ({ ...prev, fastMode: false }))
       addNotification({

@@ -14,7 +14,6 @@ import {
   handleFastModeOverageRejection,
   handleFastModeRejectedByAPI,
   isFastModeCooldown,
-  isFastModeEnabled,
   triggerFastModeCooldown,
 } from '../../utils/fastMode.js'
 import { disableKeepAlive } from '../../utils/proxy.js'
@@ -142,7 +141,7 @@ export async function* withRetry<T>(
   const retryContext: RetryContext = {
     model: options.model,
     thinkingConfig: options.thinkingConfig,
-    ...(isFastModeEnabled() && { fastMode: options.fastMode }),
+    fastMode: options.fastMode,
   }
   let consecutive529Errors = options.initialConsecutive529Errors ?? 0
   let lastError: unknown
@@ -154,9 +153,7 @@ export async function* withRetry<T>(
 
     // Capture whether fast mode is active before this attempt
     // (fallback may change the state mid-loop)
-    const wasFastModeActive = isFastModeEnabled()
-      ? retryContext.fastMode && !isFastModeCooldown()
-      : false
+    const wasFastModeActive = !!retryContext.fastMode && !isFastModeCooldown()
 
     try {
       if (isStaleConnectionError(lastError)) {
@@ -200,7 +197,7 @@ export async function* withRetry<T>(
               ]
             : undefined
         if (overageReason !== null && overageReason !== undefined) {
-          handleFastModeOverageRejection(overageReason)
+          handleFastModeOverageRejection(overageReason, retryContext.model)
           retryContext.fastMode = false
           continue
         }
@@ -218,9 +215,7 @@ export async function* withRetry<T>(
           ? 'overloaded'
           : 'rate_limit'
         triggerFastModeCooldown(Date.now() + cooldownMs, cooldownReason)
-        if (isFastModeEnabled()) {
-          retryContext.fastMode = false
-        }
+        retryContext.fastMode = false
         continue
       }
 
@@ -228,7 +223,7 @@ export async function* withRetry<T>(
       // (e.g., org doesn't have fast mode enabled), permanently disable fast
       // mode and retry at standard speed.
       if (wasFastModeActive && isFastModeNotEnabledError(error)) {
-        handleFastModeRejectedByAPI()
+        handleFastModeRejectedByAPI(retryContext.model)
         retryContext.fastMode = false
         continue
       }

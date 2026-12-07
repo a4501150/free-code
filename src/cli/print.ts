@@ -147,8 +147,8 @@ import {
 import { settingsChangeDetector } from 'src/utils/settings/changeDetector.js'
 import { applySettingsChange } from 'src/utils/settings/applySettingsChange.js'
 import {
+  getInitialFastModeSetting,
   isFastModeAvailable,
-  isFastModeEnabled,
   isFastModeSupportedByModel,
   getFastModeState,
 } from 'src/utils/fastMode.js'
@@ -167,7 +167,10 @@ import {
 } from 'src/services/PromptSuggestion/promptSuggestion.js'
 import { getLastCacheSafeParams } from 'src/utils/forkedAgent.js'
 import { getAccountInformation } from 'src/utils/auth.js'
-import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
+import {
+  getProviderRegistry,
+  resetProviderRegistry,
+} from 'src/utils/model/providerRegistry.js'
 import type { HookCallbackMatcher } from 'src/types/hooks.js'
 import { AwsAuthStatusManager } from 'src/utils/awsAuthStatusManager.js'
 import type { HookEvent } from 'src/structuredProtocol/index.js'
@@ -425,15 +428,13 @@ export async function runHeadless(
   settingsChangeDetector.subscribe(source => {
     applySettingsChange(source, setAppState)
 
-    // In headless mode, also sync the denormalized fastMode field from
-    // settings. The TUI manages fastMode via the UI so it skips this.
-    if (isFastModeEnabled()) {
-      setAppState(prev => {
-        const s = prev.settings as Record<string, unknown>
-        const fastMode = s.fastMode === true && !s.fastModePerSessionOptIn
-        return { ...prev, fastMode }
-      })
-    }
+    // Fast mode rides on the model entry in modelSettings.json: rebuild the
+    // registry view and re-derive the denormalized field for the active model.
+    resetProviderRegistry()
+    setAppState(prev => ({
+      ...prev,
+      fastMode: getInitialFastModeSetting(prev.mainLoopModel),
+    }))
   })
 
   if (typeof Bun !== 'undefined') {
@@ -3705,7 +3706,7 @@ async function handleInitializeRequest(
     pid: process.pid,
   }
 
-  if (isFastModeEnabled() && isFastModeAvailable()) {
+  if (isFastModeAvailable()) {
     const appState = getAppState()
     initResponse.fast_mode_state = getFastModeState(
       options.userSpecifiedModel ?? null,

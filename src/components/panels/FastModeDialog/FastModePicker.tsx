@@ -5,11 +5,7 @@ import { Dialog } from '../../design-system/Dialog.js'
 import { FastIcon, getFastIconString } from '../../FastIcon.js'
 import { Box, Link, Text } from '../../../ink.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
-import {
-  FAST_MODE_MODEL_DISPLAY,
-  getFastModeRuntimeState,
-  isFastModeSupportedByModel,
-} from '../../../utils/fastMode.js'
+import { getFastModeRuntimeState } from '../../../utils/fastMode.js'
 import { formatDuration } from '../../../utils/format.js'
 import { getModelPricingString } from '../../../utils/modelCost.js'
 import {
@@ -27,9 +23,10 @@ export type Props = {
   initialFastMode: boolean | undefined
   /**
    * Applies a fast mode choice host-side (clears cooldown, persists the
-   * setting, flips the flag, and switches the model when needed).
+   * model entry's toggle, flips the flag). Returns an error string when the
+   * model does not support fast mode.
    */
-  onApplyFastMode: (enable: boolean) => void
+  onApplyFastMode: (enable: boolean) => string | null
   onSetFastModeOff: () => void
 }
 
@@ -42,6 +39,7 @@ export function FastModePicker({
   onSetFastModeOff,
 }: Props): React.ReactNode {
   const [enableFastMode, setEnableFastMode] = useState(initialFastMode ?? false)
+  const [applyError, setApplyError] = useState<string | null>(null)
   const runtimeState = getFastModeRuntimeState()
   const isCooldown = runtimeState.status === 'cooldown'
   const isUnavailable = unavailableReason !== null
@@ -50,13 +48,15 @@ export function FastModePicker({
 
   function handleConfirm(): void {
     if (isUnavailable) return
-    onApplyFastMode(enableFastMode)
+    const error = onApplyFastMode(enableFastMode)
+    if (error) {
+      setApplyError(error)
+      return
+    }
+    setApplyError(null)
     if (enableFastMode) {
       const fastIcon = getFastIconString(enableFastMode)
-      const modelUpdated = !isFastModeSupportedByModel(model)
-        ? ` · model set to ${FAST_MODE_MODEL_DISPLAY}`
-        : ''
-      onDone(`${fastIcon} Fast mode ON${modelUpdated} · ${pricing}`)
+      onDone(`${fastIcon} Fast mode ON · ${pricing}`)
     } else {
       onSetFastModeOff()
       onDone(`Fast mode OFF`)
@@ -104,7 +104,7 @@ export function FastModePicker({
   return (
     <Dialog
       title={title}
-      subtitle={`High-speed mode for ${FAST_MODE_MODEL_DISPLAY}. Billed as extra usage at a premium rate. Separate rate limits apply.`}
+      subtitle="High-speed mode for supported models. Billed as extra usage at a premium rate. Separate rate limits apply."
       onCancel={handleCancel}
       color="fastMode"
       inputGuide={exitState =>
@@ -117,9 +117,9 @@ export function FastModePicker({
         )
       }
     >
-      {unavailableReason ? (
+      {unavailableReason || applyError ? (
         <Box marginLeft={2}>
-          <Text color="error">{unavailableReason}</Text>
+          <Text color="error">{unavailableReason ?? applyError}</Text>
         </Box>
       ) : (
         <>

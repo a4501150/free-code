@@ -92,11 +92,7 @@ import type {
 import { useSearchInput } from '../../../hooks/useSearchInput.js'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import {
-  clearFastModeCooldown,
-  FAST_MODE_MODEL_DISPLAY,
   isFastModeAvailable,
-  isFastModeEnabled,
-  getFastModeModel,
   isFastModeSupportedByModel,
 } from '../../../utils/fastMode.js'
 import {
@@ -130,8 +126,8 @@ export type Props = {
   mainLoopModel: ModelSetting
   verbose: boolean
   thinkingEnabled: boolean | undefined
-  /** The store's fastMode value with the isFastModeEnabled() gate applied. */
-  isFastMode: boolean | undefined
+  /** AppState.fastMode — the session's fast-mode flag. */
+  fastMode: boolean
   promptSuggestionEnabled: boolean
   mcpClients: MCPServerConnection[]
   /** AppState.settings.syntaxHighlightingDisabled ?? false (ThemePicker submenu). */
@@ -152,11 +148,6 @@ export type Props = {
   onVerboseChange: (value: boolean) => void
   onAppStateSettingsPatch: (patch: AppStateSettingsPatch) => void
   onThinkingEnabledChange: (enabled: boolean) => void
-  /**
-   * Fast mode toggle: enabling also switches to the fast-mode model and
-   * clears mainLoopModelForSession.
-   */
-  onFastModeChange: (enabled: boolean) => void
   onPromptSuggestionChange: (enabled: boolean) => void
   /** No-op when isBriefOnly already equals the argument. */
   onBriefOnlyChange: (isBriefOnly: boolean) => void
@@ -188,7 +179,7 @@ export function Config({
   mainLoopModel,
   verbose,
   thinkingEnabled,
-  isFastMode,
+  fastMode,
   promptSuggestionEnabled,
   mcpClients,
   syntaxHighlightingDisabled,
@@ -203,7 +194,6 @@ export function Config({
   onVerboseChange,
   onAppStateSettingsPatch,
   onThinkingEnabledChange,
-  onFastModeChange,
   onPromptSuggestionChange,
   onBriefOnlyChange,
   onReconcilePlanAutoMode,
@@ -512,38 +502,8 @@ export function Config({
       type: 'managedEnum' as const,
       onChange() {},
     },
-    // Fast mode toggle (ant-only, eliminated from external builds)
-    ...(isFastModeEnabled() && isFastModeAvailable()
-      ? [
-          {
-            id: 'fastMode',
-            category: 'modelReasoning' as const,
-            label: `Fast mode (${FAST_MODE_MODEL_DISPLAY} only)`,
-            value: !!isFastMode,
-            type: 'boolean' as const,
-            onChange(enabled: boolean) {
-              clearFastModeCooldown()
-              updateSettingsForSource('userSettings', {
-                fastMode: enabled,
-              })
-              if (enabled) {
-                onFastModeChange(true)
-                setChanges(prev => ({
-                  ...prev,
-                  model: `Set model to ${chalk.bold(modelDisplayString(getFastModeModel()))}`,
-                  fastMode: 'Enabled fast mode',
-                }))
-              } else {
-                onFastModeChange(false)
-                setChanges(prev => ({
-                  ...prev,
-                  fastMode: 'Disabled fast mode',
-                }))
-              }
-            },
-          },
-        ]
-      : []),
+    // Fast mode has no global row here: it's a per-model toggle in
+    // modelSettings.json, offered by /fast and the model picker.
     ...[
       {
         id: 'promptSuggestionEnabled',
@@ -1498,9 +1458,6 @@ export function Config({
     settingsData?.showStatusInTerminalTab,
     settingsData?.showTurnDuration,
     settingsData?.showInjectedContext,
-    isFastModeEnabled()
-      ? (settingsData as Record<string, unknown> | undefined)?.fastMode
-      : undefined,
     onClose,
   ])
 
@@ -1553,7 +1510,6 @@ export function Config({
       autoCompactEnabled: iu?.autoCompactEnabled,
       autoCompactPercentage: iu?.autoCompactPercentage,
       autoCompactBuffer: iu?.autoCompactBuffer,
-      fastMode: iu?.fastMode,
       promptSuggestionEnabled: iu?.promptSuggestionEnabled,
       autoUpdatesChannel: iu?.autoUpdatesChannel,
       minimumVersion: iu?.minimumVersion,
@@ -1894,7 +1850,7 @@ export function Config({
         <>
           <ModelPickerPanel
             initial={mainLoopModel}
-            isFastMode={isFastMode ?? false}
+            isFastMode={fastMode}
             onSelect={(model, _effort) => {
               isDirty.current = true
               onChangeMainModelConfig(model)
@@ -1906,11 +1862,9 @@ export function Config({
               setTabsHidden(false)
             }}
             showFastModeNotice={
-              isFastModeEnabled()
-                ? isFastMode &&
-                  isFastModeSupportedByModel(mainLoopModel) &&
-                  isFastModeAvailable()
-                : false
+              fastMode &&
+              isFastModeSupportedByModel(mainLoopModel) &&
+              isFastModeAvailable()
             }
           />
           <Text dimColor>

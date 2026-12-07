@@ -24,7 +24,6 @@ import {
 import {
   isFastModeAvailable,
   isFastModeCooldown,
-  isFastModeEnabled,
   isFastModeSupportedByModel,
 } from 'src/utils/fastMode.js'
 import { modelSupportsEffort } from 'src/utils/effort.js'
@@ -56,7 +55,6 @@ export function effectiveFastMode(
   userRequested: boolean,
 ): boolean {
   return (
-    isFastModeEnabled() &&
     isFastModeAvailable() &&
     !isFastModeCooldown() &&
     isFastModeSupportedByModel(model) &&

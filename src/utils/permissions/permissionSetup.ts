@@ -782,9 +782,9 @@ export function getAutoModeUnavailableNotification(
 export async function verifyAutoModeGateAccess(
   currentContext: ToolPermissionContext,
   // Runtime AppState.fastMode — passed from callers with AppState access so
-  // the disableFastMode circuit breaker reads current state, not stale
-  // settings.fastMode (which is intentionally sticky across /model auto-
-  // downgrades). Optional for callers without AppState (e.g. SDK init paths).
+  // the disableFastMode circuit breaker reads current state, not the
+  // per-model modelSettings entry (which is intentionally sticky across
+  // /model auto-downgrades). Optional for callers without AppState.
   fastMode?: boolean,
 ): Promise<AutoModeGateCheckResult> {
   const disabledBySettings = isAutoModeDisabledBySettings()

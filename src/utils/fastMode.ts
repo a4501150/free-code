@@ -1,11 +1,6 @@
 import axios from 'axios'
 import { getOauthConfig, OAUTH_BETA_HEADER } from 'src/constants/oauth.js'
 import {
-  getIsNonInteractiveSession,
-  getAssistantActive,
-  preferThirdPartyAuthentication,
-} from '../bootstrap/state.js'
-import {
   getAnthropicApiKey,
   getClaudeAIOAuthTokens,
   handleOAuth401Error,
@@ -17,22 +12,15 @@ import {
   type ModelSetting,
   parseUserSpecifiedModel,
 } from './model/model.js'
-import { getProviderRegistry } from './model/providerRegistry.js'
 import {
-  getInitialSettings,
-  getSettingsForSource,
-  updateSettingsForSource,
-} from './settings/settings.js'
+  getProviderRegistry,
+  resetProviderRegistry,
+} from './model/providerRegistry.js'
+import { updateProviderModelConfig } from './settings/modelSettings.js'
+import { getInitialSettings } from './settings/settings.js'
 import { createSignal } from './signal.js'
 
-export function isFastModeEnabled(): boolean {
-  return getInitialSettings().fastModeEnabled !== false
-}
-
 export function isFastModeAvailable(): boolean {
-  if (!isFastModeEnabled()) {
-    return false
-  }
   return getFastModeUnavailableReason() === null
 }
 
@@ -60,38 +48,10 @@ function getDisabledReasonMessage(
 }
 
 export function getFastModeUnavailableReason(): string | null {
-  if (!isFastModeEnabled()) {
-    return 'Fast mode is not available'
-  }
-
   const disabledReason = getInitialSettings()?.fastModeDisabledReason ?? null
   if (disabledReason !== null) {
     logForDebugging(`Fast mode unavailable: ${disabledReason}`)
     return disabledReason
-  }
-
-  // Not available in generic headless sessions unless explicitly opted in via
-  // --settings. Assistant daemon mode is exempt — it's first-party
-  // orchestration, and assistantActive is set before this check runs.
-  if (
-    getIsNonInteractiveSession() &&
-    preferThirdPartyAuthentication() &&
-    !getAssistantActive()
-  ) {
-    const flagFastMode = getSettingsForSource('flagSettings')?.fastMode
-    if (!flagFastMode) {
-      const reason = 'Fast mode is not available in generic headless sessions'
-      logForDebugging(`Fast mode unavailable: ${reason}`)
-      return reason
-    }
-  }
-
-  // Fast mode is a per-model capability: only model entries declaring
-  // supportsFastMode have it (Bedrock/Vertex/Foundry models never do).
-  if (!isFastModeSupportedByModel(null)) {
-    const reason = 'Fast mode is not available for this model'
-    logForDebugging(`Fast mode unavailable: ${reason}`)
-    return reason
   }
 
   if (orgStatus.status === 'disabled') {
@@ -117,48 +77,65 @@ export function getFastModeUnavailableReason(): string | null {
   return null
 }
 
-// @[MODEL LAUNCH]: Update supported Fast Mode models.
-export const FAST_MODE_MODEL_DISPLAY = 'Opus 4.6'
-
-export function getFastModeModel(): string {
-  return 'opus'
-}
-
 export function getInitialFastModeSetting(model: ModelSetting): boolean {
-  if (!isFastModeEnabled()) {
-    return false
-  }
-  if (!isFastModeAvailable()) {
-    return false
-  }
-  if (!isFastModeSupportedByModel(model)) {
-    return false
-  }
-  const settings = getInitialSettings()
-  // If per-session opt-in is required, fast mode starts off each session
-  if (settings.fastModePerSessionOptIn) {
-    return false
-  }
-  return settings.fastMode === true
+  return (
+    isFastModeSupportedByModel(model) &&
+    isFastModeUserEnabledForModel(model) &&
+    isFastModeAvailable()
+  )
 }
 
 export function isFastModeSupportedByModel(
   modelSetting: ModelSetting,
 ): boolean {
-  if (!isFastModeEnabled()) {
-    return false
-  }
+  return isFastModeModelFlag(modelSetting, 'supportsFastMode')
+}
+
+/** The user's per-model fast-mode toggle (modelSettings.json `fastModeEnabled`). */
+export function isFastModeUserEnabledForModel(
+  modelSetting: ModelSetting,
+): boolean {
+  return isFastModeModelFlag(modelSetting, 'fastModeEnabled')
+}
+
+function isFastModeModelFlag(
+  modelSetting: ModelSetting,
+  flag: 'supportsFastMode' | 'fastModeEnabled',
+): boolean {
   const model = modelSetting ?? getDefaultMainLoopModelSetting()
-  const parsedModel = parseUserSpecifiedModel(model)
   return (
-    getProviderRegistry().getModelFlag(parsedModel, 'supportsFastMode') ?? false
+    getProviderRegistry().getModelFlag(parseUserSpecifiedModel(model), flag) ??
+    false
   )
 }
 
+/**
+ * Persists the per-model user toggle in modelSettings.json (null model = the
+ * default main-loop model). `false` deletes the key, keeping entries clean.
+ */
+export function setUserFastModeSetting(
+  modelSetting: ModelSetting,
+  enabled: boolean,
+): void {
+  const resolved = getProviderRegistry().getProviderForModel(
+    parseUserSpecifiedModel(modelSetting ?? getDefaultMainLoopModelSetting()),
+  )
+  if (!resolved) return
+  updateProviderModelConfig(resolved.providerName, resolved.model.id, {
+    fastModeEnabled: enabled ? true : undefined,
+  })
+  resetProviderRegistry()
+}
+
+/** Clears the model entry's user toggle (org/API-side disable). */
+export function clearUserFastModeSetting(modelSetting: ModelSetting): void {
+  setUserFastModeSetting(modelSetting, false)
+}
+
 // --- Fast mode runtime state ---
-// Separate from user preference (settings.fastMode). This tracks the actual
-// operational state: whether we're actively sending fast speed or in cooldown
-// after a rate limit.
+// Separate from user preference (the model entry's fastModeEnabled). This
+// tracks the actual operational state: whether we're actively sending fast
+// speed or in cooldown after a rate limit.
 
 export type FastModeRuntimeState =
   | { status: 'active' }
@@ -180,7 +157,7 @@ export function getFastModeRuntimeState(): FastModeRuntimeState {
     runtimeState.status === 'cooldown' &&
     Date.now() >= runtimeState.resetAt
   ) {
-    if (isFastModeEnabled() && !hasLoggedCooldownExpiry) {
+    if (!hasLoggedCooldownExpiry) {
       logForDebugging('Fast mode cooldown expired, re-enabling fast mode')
       hasLoggedCooldownExpiry = true
       cooldownExpired.emit()
@@ -194,9 +171,6 @@ export function triggerFastModeCooldown(
   resetTimestamp: number,
   reason: CooldownReason,
 ): void {
-  if (!isFastModeEnabled()) {
-    return
-  }
   runtimeState = { status: 'cooldown', resetAt: resetTimestamp, reason }
   hasLoggedCooldownExpiry = false
   const cooldownDurationMs = resetTimestamp - Date.now()
@@ -215,12 +189,12 @@ export function clearFastModeCooldown(): void {
  * not enabled for your organization"). Permanently disables fast mode using
  * the same flow as when the prefetch discovers the org has it disabled.
  */
-export function handleFastModeRejectedByAPI(): void {
+export function handleFastModeRejectedByAPI(model: ModelSetting): void {
   if (orgStatus.status === 'disabled') {
     return
   }
   orgStatus = { status: 'disabled', reason: 'preference' }
-  updateSettingsForSource('userSettings', { fastMode: undefined })
+  clearUserFastModeSetting(model)
   orgFastModeChange.emit(false)
 }
 
@@ -262,13 +236,16 @@ function isOutOfCreditsReason(reason: string | null): boolean {
  * is not available. Permanently disables fast mode (unless the user has
  * ran out of credits) and notifies with a reason-specific message.
  */
-export function handleFastModeOverageRejection(reason: string | null): void {
+export function handleFastModeOverageRejection(
+  reason: string | null,
+  model: ModelSetting,
+): void {
   const message = getOverageDisabledMessage(reason)
   logForDebugging(
     `Fast mode overage rejection: ${reason ?? 'unknown'} — ${message}`,
   )
   if (!isOutOfCreditsReason(reason)) {
-    updateSettingsForSource('userSettings', { fastMode: undefined })
+    clearUserFastModeSetting(model)
   }
   overageRejection.emit(message)
 }
@@ -282,7 +259,6 @@ export function getFastModeState(
   fastModeUserEnabled: boolean | undefined,
 ): 'off' | 'cooldown' | 'on' {
   const enabled =
-    isFastModeEnabled() &&
     isFastModeAvailable() &&
     !!fastModeUserEnabled &&
     isFastModeSupportedByModel(model)
@@ -353,10 +329,6 @@ export function resolveFastModeStatusFromCache(): void {
 }
 
 export async function prefetchFastModeStatus(): Promise<void> {
-  if (!isFastModeEnabled()) {
-    return
-  }
-
   if (inflightPrefetch) {
     logForDebugging(
       'Fast mode prefetch in progress, returning in-flight promise',
@@ -433,7 +405,7 @@ export async function prefetchFastModeStatus(): Promise<void> {
       if (previousEnabled !== undefined && previousEnabled !== status.enabled) {
         // When org disables fast mode, permanently turn off the user's fast mode setting
         if (!status.enabled) {
-          updateSettingsForSource('userSettings', { fastMode: undefined })
+          clearUserFastModeSetting(null)
         }
         orgFastModeChange.emit(status.enabled)
       }

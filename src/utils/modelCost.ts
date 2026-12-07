@@ -1,7 +1,6 @@
 import type { DomainUsage as Usage } from '../types/domain.js'
 
 import { setHasUnknownModelCost } from '../bootstrap/state.js'
-import { isFastModeEnabled } from './fastMode.js'
 import { getProviderRegistry } from './model/providerRegistry.js'
 
 export type ModelCosts = {
@@ -55,7 +54,7 @@ export function getModelCosts(model: string, usage: Usage): ModelCosts {
     }
 
     const isFastMode = usage.speed === 'fast'
-    if (isFastModeEnabled() && isFastMode) {
+    if (isFastMode) {
       return {
         inputTokens: base.inputTokens * FAST_MODE_MULTIPLIER,
         outputTokens: base.outputTokens * FAST_MODE_MULTIPLIER,

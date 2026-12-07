@@ -84,7 +84,6 @@ import {
 } from '../claudeAiLimits.js'
 import { getAPIContextManagement } from '../compact/apiMicrocompact.js'
 import { isAutoModeActive } from '../../utils/permissions/autoModeState.js'
-import { isFastModeEnabled } from 'src/utils/fastMode.js'
 
 import {
   DomainTransportError,
@@ -816,7 +815,7 @@ export async function* executeNonStreamingRequest(
     {
       model: retryOptions.model,
       thinkingConfig: retryOptions.thinkingConfig,
-      ...(isFastModeEnabled() && { fastMode: retryOptions.fastMode }),
+      fastMode: retryOptions.fastMode,
       signal: retryOptions.signal,
       initialConsecutive529Errors: retryOptions.initialConsecutive529Errors,
       querySource: retryOptions.querySource,
@@ -1364,7 +1363,7 @@ async function* queryModel(
         {
           model: options.model,
           thinkingConfig,
-          ...(isFastModeEnabled() ? { fastMode: isFastMode } : false),
+          fastMode: isFastMode,
           signal,
           querySource: options.querySource,
           prepareRetry,
@@ -1937,7 +1936,7 @@ async function* queryModel(
           {
             model: options.model,
             thinkingConfig,
-            ...(isFastModeEnabled() && { fastMode: isFastMode }),
+            fastMode: isFastMode,
             signal,
           },
           domainParamsFromContext,

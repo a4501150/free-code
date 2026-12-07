@@ -12,6 +12,7 @@ import { join } from 'path'
 
 import {
   readModelSettingsFile,
+  updateProviderModelConfig,
   writeModelSettingsFile,
 } from '../../src/utils/settings/modelSettings.js'
 
@@ -112,6 +113,42 @@ describe('modelSettings.json JSONC round-trip', () => {
     expect(content).toContain('"claude-ai"')
     expect(content).toContain('"anthropic:claude-haiku-4-5"')
     expect(content).not.toContain('"anthropic:claude-opus-4-6"')
+  })
+
+  test('updateProviderModelConfig writes a per-model key, sibling comments survive', () => {
+    const path = join(tmpDir, 'modelSettings.json')
+    writeFileSync(
+      path,
+      `{
+  // user-authored top comment
+  "providers": {
+    // keep anthropic untouched
+    "anthropic": {
+      "type": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "models": [{ "id": "claude-opus-5-5" }]
+    }
+  }
+}
+`,
+    )
+
+    updateProviderModelConfig('anthropic', 'claude-opus-5-5', {
+      fastModeEnabled: true,
+    })
+
+    const content = readFileSync(path, 'utf8')
+    expect(content).toContain('// user-authored top comment')
+    expect(content).toContain('"baseUrl": "https://api.anthropic.com"')
+    const reparsed = readModelSettingsFile()
+    const providers = reparsed?.providers as Record<
+      string,
+      { models: Array<Record<string, unknown>> }
+    >
+    expect(providers.anthropic.models[0]).toMatchObject({
+      id: 'claude-opus-5-5',
+      fastModeEnabled: true,
+    })
   })
 
   test('writeModelSettingsFile creates a new file when none exists', () => {
