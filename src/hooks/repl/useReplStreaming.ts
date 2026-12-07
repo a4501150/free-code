@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import * as webuiAttachModule from '../../server/hostSingleton.js'
 import { count } from '../../utils/array.js'
 import { truncateToWidth } from '../../utils/format.js'
 import { hasCursorUpViewportYankBug } from '../../ink/terminal.js'
@@ -43,11 +44,48 @@ export function useReplStreaming({
   const streamModeRef = useRef(streamMode)
   streamModeRef.current = streamMode
 
-  const [streamingToolUses, setStreamingToolUses] = useState<
+  const [streamingToolUses, setStreamingToolUsesState] = useState<
     StreamingToolUse[]
   >([])
-  const [streamingThinking, setStreamingThinking] =
+  const streamingToolUsesRef = useRef<StreamingToolUse[]>([])
+  // Every setter call also folds the resolved array into the attach host's
+  // streaming preview (a no-op unless a viewer is attached), so the wire
+  // draft mirrors what the classic REPL paints.
+  const setStreamingToolUses = useCallback(
+    (value: React.SetStateAction<StreamingToolUse[]>) => {
+      const next =
+        typeof value === 'function'
+          ? value(streamingToolUsesRef.current)
+          : value
+      streamingToolUsesRef.current = next
+      setStreamingToolUsesState(next)
+      webuiAttachModule.publishAttachStream({
+        tools: next.map(use => ({
+          toolName: use.contentBlock.name,
+          toolUseId: use.contentBlock.id,
+          partialJson: use.unparsedToolInput,
+        })),
+      })
+    },
+    [],
+  )
+  const [streamingThinking, setStreamingThinkingState] =
     useState<StreamingThinking | null>(null)
+  const streamingThinkingRef = useRef<StreamingThinking | null>(null)
+  const setStreamingThinking = useCallback(
+    (value: React.SetStateAction<StreamingThinking | null>) => {
+      const next =
+        typeof value === 'function'
+          ? value(streamingThinkingRef.current)
+          : value
+      streamingThinkingRef.current = next
+      setStreamingThinkingState(next)
+      webuiAttachModule.publishAttachStream({
+        thinking: next?.thinking ?? null,
+      })
+    },
+    [],
+  )
 
   // Auto-hide streaming thinking after 30 seconds of being completed
   useEffect(() => {
@@ -67,7 +105,16 @@ export function useReplStreaming({
     }
   }, [streamingThinking])
 
-  const [streamingText, setStreamingTextState] = useState<string | null>(null)
+  const [streamingText, setStreamingTextStateRaw] = useState<string | null>(
+    null,
+  )
+  // The publish point for text previews: both the direct setter and the
+  // coalesced flush funnel here, so the wire draft never lags the painted
+  // text.
+  const setStreamingTextState = useCallback((text: string | null) => {
+    setStreamingTextStateRaw(text)
+    webuiAttachModule.publishAttachStream({ text })
+  }, [])
   const showStreamingText = !reducedMotion && !hasCursorUpViewportYankBug()
 
   // Text deltas arrive per token; each state set re-renders the streaming
@@ -210,6 +257,7 @@ export function useReplStreaming({
   const resetStreamingState = useCallback(() => {
     setStreamingToolUses([])
     setStreamingText(null)
+    webuiAttachModule.publishAttachStream({ reset: true })
     responseLengthRef.current = 0
     setSpinnerMessage(null)
     setSpinnerColor(null)

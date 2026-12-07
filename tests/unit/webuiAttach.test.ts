@@ -1390,3 +1390,245 @@ describe('synthetic assistant sentinels', () => {
     expect(snapshot.items[0]!.text).toBe('here is the answer')
   })
 })
+
+describe('stream draft fold', () => {
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+  /** Host + authenticated, subscribed client capturing raw frames. */
+  async function streamSession(): Promise<{
+    events: Array<{ seq: number; event: AttachEventBody }>
+    update: (patch: Parameters<AttachHost['updateStreamDraft']>[0]) => void
+    addMessage: () => void
+    publishTranscript: () => void
+    close: () => void
+  }> {
+    const host = startAttachHost({
+      sessionId: randomUUID(),
+      cwd: process.cwd(),
+    })
+    await host!.ready
+
+    const messages: Message[] = []
+    host!.registerRuntime({
+      getMessages: () => messages,
+      getState: () => 'idle',
+      getActivity: () => undefined,
+      getModel: () => 'm',
+      getPermissionMode: () => 'default',
+      getTodos: () => [],
+      getCommands: () => [],
+      getPendingCommands: () => [],
+      getIsCompacting: () => false,
+      getInProgressToolUseIds: () => new Set(),
+      getTasks: () => [],
+      getTaskTranscript: async () => null,
+      killTask: async () => {},
+      submit: () => {},
+      interrupt: () => {},
+      setPermissionMode: () => {},
+      setModel: () => {},
+    })
+
+    const events: Array<{ seq: number; event: AttachEventBody }> = []
+    const pending = new Map<string, (value: never) => void>()
+    const client = createConnection(host!.descriptor.socketPath)
+    readNdjsonSocket(client, {
+      onLine: line => {
+        const message = JSON.parse(line) as {
+          type?: string
+          seq?: number
+          event?: AttachEventBody
+          requestId?: string
+        }
+        if (message.type === 'event' && message.event) {
+          events.push({ seq: message.seq ?? 0, event: message.event })
+          return
+        }
+        const settle = message.requestId && pending.get(message.requestId)
+        if (settle) settle(message as never)
+      },
+      onError: () => {},
+      onClose: () => {},
+    })
+
+    let id = 0
+    const ask = (request: unknown): Promise<never> =>
+      new Promise(resolve => {
+        id += 1
+        pending.set(String(id), resolve)
+        writeNdjson(client, { type: 'request', requestId: String(id), request })
+      })
+
+    await ask({
+      kind: 'hello',
+      token: host!.descriptor.attachToken,
+      protocolVersion: ATTACH_PROTOCOL_VERSION,
+    })
+    await ask({ kind: 'subscribe' })
+
+    return {
+      events,
+      update: patch => host!.updateStreamDraft(patch),
+      addMessage: () => {
+        messages.push({
+          type: 'user',
+          uuid: randomUUID() as UUID,
+          timestamp: new Date().toISOString(),
+          message: { role: 'user', content: 'committed row' },
+        } as unknown as Message)
+      },
+      publishTranscript: () => host!.publishTranscript(),
+      close: () => {
+        client.destroy()
+        host!.stop()
+      },
+    }
+  }
+
+  function streamFrames(
+    events: Array<{ seq: number; event: AttachEventBody }>,
+  ): Array<{ kind: 'stream'; draft: unknown }> {
+    return events
+      .map(e => e.event)
+      .filter(
+        (e): e is Extract<AttachEventBody, { kind: 'stream' }> =>
+          e.kind === 'stream',
+      )
+  }
+
+  test('emits a throttled frame and coalesces a burst to last-one-wins', async () => {
+    const session = await streamSession()
+    try {
+      // The first delta flushes immediately (no prior emit); the next two
+      // land inside one throttle window and collapse to the last.
+      session.update({ text: 'a' })
+      session.update({ text: 'b' })
+      session.update({ text: 'c' })
+      await sleep(120)
+      expect(streamFrames(session.events).map(f => f.draft)).toEqual([
+        { text: 'a', tools: [] },
+        { text: 'c', tools: [] },
+      ])
+    } finally {
+      session.close()
+    }
+  })
+
+  test('flushes the pending draft before the transcript patch that retires it', async () => {
+    const session = await streamSession()
+    try {
+      // Frame 1 out; a short sleep primes (not expires) the throttle window,
+      // so the next delta goes in as a pending trailing frame.
+      session.update({ text: 'first' })
+      await sleep(10)
+
+      // The draft must hit the wire before the patch that replaces it, or
+      // the viewer blanks its preview for a row that has not landed yet.
+      session.update({ text: 'second' })
+      session.addMessage()
+      session.publishTranscript()
+      await sleep(120)
+
+      const kinds = session.events.map(e => e.event.kind)
+      const pendingIndex = kinds.indexOf('stream', 1)
+      const transcriptIndex = kinds.indexOf('transcript')
+      expect(transcriptIndex).toBeGreaterThan(-1)
+      expect(pendingIndex).toBeGreaterThan(-1)
+      expect(pendingIndex).toBeLessThan(transcriptIndex)
+      expect(streamFrames(session.events).at(-1)).toEqual({
+        kind: 'stream',
+        draft: { text: 'second', tools: [] },
+      })
+    } finally {
+      session.close()
+    }
+  })
+
+  test('reset ends the preview with one null draft', async () => {
+    const session = await streamSession()
+    try {
+      session.update({ text: 'a' })
+      await sleep(120)
+      session.update({ reset: true })
+      await sleep(120)
+      session.update({ reset: true })
+      await sleep(120)
+      expect(streamFrames(session.events).map(f => f.draft)).toEqual([
+        { text: 'a', tools: [] },
+        null,
+      ])
+    } finally {
+      session.close()
+    }
+  })
+
+  test('no subscribers, no frames: deltas fold silently', async () => {
+    const host = startAttachHost({
+      sessionId: randomUUID(),
+      cwd: process.cwd(),
+    })
+    await host!.ready
+    host!.registerRuntime({
+      getMessages: () => [],
+      getState: () => 'idle',
+      getActivity: () => undefined,
+      getModel: () => 'm',
+      getPermissionMode: () => 'default',
+      getTodos: () => [],
+      getCommands: () => [],
+      getPendingCommands: () => [],
+      getIsCompacting: () => false,
+      getInProgressToolUseIds: () => new Set(),
+      getTasks: () => [],
+      getTaskTranscript: async () => null,
+      killTask: async () => {},
+      submit: () => {},
+      interrupt: () => {},
+      setPermissionMode: () => {},
+      setModel: () => {},
+    })
+    host!.updateStreamDraft({ text: 'unseen' })
+    await sleep(120)
+
+    const events: Array<{ seq: number; event: AttachEventBody }> = []
+    const pending = new Map<string, (value: never) => void>()
+    const client = createConnection(host!.descriptor.socketPath)
+    readNdjsonSocket(client, {
+      onLine: line => {
+        const message = JSON.parse(line) as {
+          type?: string
+          seq?: number
+          event?: AttachEventBody
+          requestId?: string
+        }
+        if (message.type === 'event' && message.event) {
+          events.push({ seq: message.seq ?? 0, event: message.event })
+          return
+        }
+        const settle = message.requestId && pending.get(message.requestId)
+        if (settle) settle(message as never)
+      },
+      onError: () => {},
+      onClose: () => {},
+    })
+    let id = 0
+    const ask = (request: unknown): Promise<never> =>
+      new Promise(resolve => {
+        id += 1
+        pending.set(String(id), resolve)
+        writeNdjson(client, { type: 'request', requestId: String(id), request })
+      })
+    await ask({
+      kind: 'hello',
+      token: host!.descriptor.attachToken,
+      protocolVersion: ATTACH_PROTOCOL_VERSION,
+    })
+    await ask({ kind: 'subscribe' })
+    await sleep(50)
+
+    expect(events.find(e => e.event.kind === 'stream')).toBeUndefined()
+    expect(events.find(e => e.event.kind === 'snapshot')).toBeDefined()
+    client.destroy()
+    host!.stop()
+  })
+})

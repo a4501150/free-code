@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { UUID } from 'crypto'
 import type { CanUseToolFn, ToolUseContext } from '../Tool.ts'
 import type { AppState } from '../state/AppStateStore.ts'
+import type { CommandBase } from '../types/command.ts'
 import type { Message } from '../types/message.ts'
 import type { Task } from '../utils/taskSchemas.ts'
 import {
@@ -50,6 +51,8 @@ export type ReplAttachBridgeParams = {
   getInProgressToolUseIds: () => ReadonlySet<string>
   todos: Task[] | undefined
   commandSummaries: WebSlashCommand[]
+  /** The raw registry, for the wire catalog's aliases/arg hints/Enter rule. */
+  catalogCommands: CommandBase[]
   /** The live AppState: source for task summaries, transcripts and kills. */
   getAppState: () => AppState
   setAppState: (f: (prev: AppState) => AppState) => void
@@ -87,6 +90,7 @@ export function useReplAttachBridge(params: ReplAttachBridgeParams): void {
           activeForm: task.activeForm,
         })),
       getCommands: () => latest.current.commandSummaries,
+      getCatalogCommands: () => latest.current.catalogCommands,
       getPendingCommands: () => {
         const snapshot = getCommandQueueSnapshot()
         const commands: WebPendingCommand[] = []

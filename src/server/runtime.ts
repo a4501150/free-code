@@ -1,4 +1,5 @@
 import type { DomainUserContentBlock } from '../types/domain.ts'
+import type { CommandBase } from '../types/command.ts'
 import type { Message } from '../types/message.ts'
 import type {
   WebPendingCommand,
@@ -30,6 +31,13 @@ export type AttachRuntime = {
   getPermissionMode(): string | undefined
   getTodos(): WebTodo[]
   getCommands(): WebSlashCommand[]
+  /**
+   * The raw command registry, for the wire catalog a viewer's palette
+   * renders (aliases, arg hints, Enter-runs-in-place). Optional: the
+   * headless loop has no registry and the snapshot falls back to the
+   * flat `commands` list.
+   */
+  getCatalogCommands?(): CommandBase[]
   getPendingCommands(): WebPendingCommand[]
   getInProgressToolUseIds(): ReadonlySet<string>
 

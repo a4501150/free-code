@@ -1628,6 +1628,7 @@ export function REPL({
     getInProgressToolUseIds: () => inProgressToolUseIDs,
     todos: tasksV2,
     commandSummaries,
+    catalogCommands: commands,
     getAppState: () => store.getState(),
     setAppState,
     // A main-thread context and the permission gate, for auto-resuming a

@@ -6,7 +6,11 @@ import {
   onSessionSwitch,
 } from '../bootstrap/state.ts'
 import { registerCleanup } from '../utils/cleanupRegistry.ts'
-import { startAttachHost, type AttachHost } from './attachHost.ts'
+import {
+  startAttachHost,
+  type AttachHost,
+  type AttachStreamDraftPatch,
+} from './attachHost.ts'
 import type { AttachRuntime } from './runtime.ts'
 
 let host: AttachHost | null = null
@@ -50,6 +54,10 @@ export function publishAttachPendingCommands(): void {
 
 export function publishAttachTasks(): void {
   host?.publishTasks()
+}
+
+export function publishAttachStream(patch: AttachStreamDraftPatch): void {
+  host?.updateStreamDraft(patch)
 }
 
 /**

@@ -47,6 +47,8 @@ import {
   type WebPermissionCallbacks,
 } from './permissionBroker.ts'
 import type { AttachRuntime } from './runtime.ts'
+import { buildWireCatalog } from './catalog.ts'
+import type { WireStreamDraft } from '../session/wire.ts'
 import {
   ATTACH_FILE_MODE,
   ensureAttachDir,
@@ -79,8 +81,29 @@ export type AttachHost = {
   publishPendingCommands(): void
   /** Diff the background-task list and push it. No-op with no subscribers. */
   publishTasks(): void
+  /**
+   * Fold one streaming delta into the in-flight preview and emit a throttled
+   * `stream` frame. `reset` ends the preview with an explicit null draft.
+   */
+  updateStreamDraft(patch: AttachStreamDraftPatch): void
   setSessionId(sessionId: string): void
   stop(): void
+}
+
+/**
+ * One streaming delta from the owning REPL, in wire-draft field terms. The
+ * fold lives in the host so frames are whole snapshots and never outpace the
+ * transcript they preview; the REPL just forwards its own streaming setters.
+ */
+export type AttachStreamDraftPatch = {
+  /** Cumulative text of the block in flight; null clears it. */
+  text?: string | null
+  /** Cumulative thinking text of the block in flight; null clears it. */
+  thinking?: string | null
+  /** Tool-call inputs still streaming, in block order. */
+  tools?: WireStreamDraft['tools']
+  /** End the preview: discard the fold and emit a null draft. */
+  reset?: boolean
 }
 
 export type StartAttachHostOptions = {
@@ -258,6 +281,9 @@ export function startAttachHost(
 
   function publishTranscript(): void {
     if (!hasSubscribers() || !runtime) return
+    // The draft previews rows that are about to commit; flush it first so
+    // the preview never survives past the patch that replaces it.
+    flushStream()
     const next = toWireSnapshot(runtime.getMessages())
     const patch = diffSnapshots(lastTranscript, next)
     lastTranscript = next
@@ -296,6 +322,82 @@ export function startAttachHost(
     if (json === lastTasksJson) return
     lastTasksJson = json
     emit({ kind: 'tasks', tasks })
+  }
+
+  // Streaming preview. Deltas ride the REPL's own streaming setters; the
+  // fold + throttle lives here so frames are whole snapshots (never deltas)
+  // and the pending frame is always flushed before a transcript patch, so
+  // the preview never goes backwards past the committed rows.
+  const STREAM_THROTTLE_MS = 50
+  let streamDraft: WireStreamDraft | null = null
+  let streamDirty = false
+  let streamTimer: ReturnType<typeof setTimeout> | null = null
+  let lastStreamEmit = 0
+
+  function discardStream(): void {
+    if (streamTimer) {
+      clearTimeout(streamTimer)
+      streamTimer = null
+    }
+    streamDraft = null
+    streamDirty = false
+  }
+
+  function flushStream(): void {
+    if (streamTimer) {
+      clearTimeout(streamTimer)
+      streamTimer = null
+    }
+    if (!streamDirty || !hasSubscribers()) {
+      streamDirty = false
+      return
+    }
+    streamDirty = false
+    lastStreamEmit = Date.now()
+    emit({ kind: 'stream', draft: streamDraft })
+  }
+
+  function updateStreamDraft(patch: AttachStreamDraftPatch): void {
+    if (patch.reset) {
+      const hadDraft = streamDraft !== null
+      discardStream()
+      if (hadDraft && hasSubscribers()) {
+        lastStreamEmit = Date.now()
+        emit({ kind: 'stream', draft: null })
+      }
+      return
+    }
+    const next: WireStreamDraft = { ...(streamDraft ?? { tools: [] }) }
+    let changed = false
+    if (patch.text !== undefined) {
+      next.text = patch.text ?? undefined
+      changed = true
+    }
+    if (patch.thinking !== undefined) {
+      next.thinking = patch.thinking ?? undefined
+      changed = true
+    }
+    if (patch.tools !== undefined) {
+      next.tools = patch.tools
+      changed = true
+    }
+    if (!changed) return
+    streamDraft = next
+    streamDirty = true
+    if (!hasSubscribers()) return
+    const wait = STREAM_THROTTLE_MS - (Date.now() - lastStreamEmit)
+    if (wait <= 0) {
+      flushStream()
+      return
+    }
+    // Last-one-wins: one trailing timer for the window, never one per delta.
+    if (!streamTimer) {
+      streamTimer = setTimeout(() => {
+        streamTimer = null
+        flushStream()
+      }, wait)
+      streamTimer.unref?.()
+    }
   }
 
   /**
@@ -539,6 +641,7 @@ export function startAttachHost(
         models: listModels(),
         commands: runtime?.getCommands() ?? [],
         tasks,
+        catalog: buildWireCatalog(runtime?.getCatalogCommands?.() ?? []),
       },
     }
     lastTasksJson = JSON.stringify(tasks)
@@ -947,6 +1050,7 @@ export function startAttachHost(
   function stop(): void {
     if (stopped) return
     stopped = true
+    discardStream()
     clearTaskSubscriptions()
     for (const connection of connections) {
       connection.socket.destroy()
@@ -973,6 +1077,7 @@ export function startAttachHost(
     publishTodos,
     publishPendingCommands,
     publishTasks,
+    updateStreamDraft,
     setSessionId(sessionId: string) {
       if (sessionId === descriptor.sessionId) return
       // The socket path stays put. Only the identity on it moves, and the epoch
