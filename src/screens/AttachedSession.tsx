@@ -13,10 +13,10 @@ import ScrollBox, { type ScrollBoxHandle } from '../ink/components/ScrollBox.js'
 import { ScrollKeybindingHandler } from '../components/ScrollKeybindingHandler.js'
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
 import {
-  connectAttachSurface,
-  type AttachSurfaceClient,
+  connectSurfaceClient,
+  type SurfaceClient,
   type SurfaceCommandPath,
-} from './attached/attachSurface.js'
+} from '../webui/gateway/surfaceClient.js'
 import type {
   WireImage,
   WirePendingCommand,
@@ -29,7 +29,7 @@ import {
   setViewStoreDebugLog,
   type SessionView,
   type ViewStore,
-} from '../session/wireViewStore.js'
+} from '../session/viewStore.js'
 import { toWireItems } from '../session/toWire.js'
 import { draftView } from './attached/itemViews.js'
 import type { LocalDialog, LocalDialogStore } from '../session/localDialogs.js'
@@ -135,7 +135,7 @@ const EMPTY_AGENTS: AgentDefinition[] = []
 
 type ConnectionState =
   | { status: 'connecting' }
-  | { status: 'connected'; client: AttachSurfaceClient }
+  | { status: 'connected'; client: SurfaceClient }
   | { status: 'disconnected'; reason: string }
   | { status: 'error'; message: string }
 
@@ -189,10 +189,10 @@ const NO_DIALOG_SUBSCRIBE =
   () => {}
 const NO_DIALOG_SNAPSHOT = (): LocalDialog | null => null
 
-// The transcript projection is the viewer's wire store
-// (`src/session/wireViewStore.ts`) — the branch reducer over the wire
-// protocol, fed through the attach-protocol adapter. `useSyncExternalStore`
-// adapts it to this tree; transcript churn re-renders only what subscribes.
+// The transcript projection is the shared view store
+// (`src/session/viewStore.ts`) — the same reducer the browser client runs,
+// so one projection serves both UIs. `useSyncExternalStore` adapts it to
+// this tree; transcript churn re-renders only what subscribes.
 
 function useWireStore(store: ViewStore): SessionView {
   return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
@@ -223,7 +223,7 @@ export function AttachedSession({
   const [connection, setConnection] = useState<ConnectionState>({
     status: 'connecting',
   })
-  const clientRef = useRef<AttachSurfaceClient | null>(null)
+  const clientRef = useRef<SurfaceClient | null>(null)
   const scrollRef = useRef<ScrollBoxHandle>(null)
   // Click-to-expand grows the transcript mid-list; without this the sticky
   // bottom-follow scrolls the view by the growth (the classic holds too —
@@ -410,14 +410,14 @@ export function AttachedSession({
 
   useEffect(() => {
     let cancelled = false
-    let client: AttachSurfaceClient | null = null
+    let client: SurfaceClient | null = null
 
     async function connect(): Promise<void> {
       try {
-        // connectAttachSurface reads and verifies the descriptor and the
+        // connectSurfaceClient reads and verifies the descriptor and the
         // surface delivers a full snapshot as the stream's first event, so
         // there is nothing to send after the handshake resolves.
-        client = await connectAttachSurface(
+        client = await connectSurfaceClient(
           pid,
           {
             onEvent(seq, event) {

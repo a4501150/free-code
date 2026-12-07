@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { WebTaskSummary } from '../../protocol/attachSchemas.js'
+import type { WireTask } from '../../../session/wire.js'
 import type { ShellOutputState } from './TaskOutputView.js'
 
 /**
@@ -74,7 +74,7 @@ export function TerminalView({
   onKillTask,
 }: {
   taskId: string
-  task: WebTaskSummary | undefined
+  task: WireTask | undefined
   /** Accumulated raw PTY bytes: the subscribe-from-zero replay plus appends. */
   state: ShellOutputState
   /** Bytes typed into the browser terminal; never persisted. */

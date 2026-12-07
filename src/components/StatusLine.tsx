@@ -38,11 +38,12 @@ type Props = {
   lastAssistantMessageId: string | null
   vimMode?: VimMode
   /**
-   * Render-only mode: the attached-session viewer feeds empty host messages
-   * (its transcript lives in another process), so every pipeline write path
-   * is disabled and this component only paints the store-driven panel.
-   * Without it the footer's empty host messages would recompute the line
-   * from a transcript that isn't there.
+   * Render-only mode: the host owns `statusLineText` (the hosted viewer's
+   * sessiond/hostedStatusLine.ts driver runs the same command session-side),
+   * so every pipeline write path is disabled and this component only paints
+   * the store-driven panel. Without it the footer's empty host messages
+   * would recompute the line from a transcript that isn't there and stomp
+   * the driver's output.
    */
   passive?: boolean
 }
@@ -123,9 +124,9 @@ function StatusLineInner({
 
   // Stable update function — reads latest values from refs
   const doUpdate = useCallback(async () => {
-    // Passive mode: the attached viewer has no transcript to derive the
-    // line from; every trigger path funnels here, so one guard disables
-    // the whole pipeline while the panel keeps rendering.
+    // Passive mode: the session-side driver is the only writer of
+    // statusLineText; every trigger path funnels here, so one guard
+    // disables the whole pipeline while the panel keeps rendering.
     if (passive) return
     // Cancel any in-flight requests
     abortControllerRef.current?.abort()

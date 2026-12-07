@@ -26,10 +26,7 @@ describe('terminal lazy-load wiring', () => {
   })
 
   test('the gateway CSP allows the pinned CDN for scripts and styles', () => {
-    const gateway = readFileSync(
-      join(ROOT, 'src/webui/gateway/gatewayServer.ts'),
-      'utf8',
-    )
+    const gateway = readFileSync(join(ROOT, 'src/sessiond/serve.ts'), 'utf8')
     expect(gateway).toContain(`"script-src 'self' https://cdn.jsdelivr.net"`)
     // xterm.css loads from the same origin the mermaid SVG <style> and the
     // KaTeX stylesheet already use.

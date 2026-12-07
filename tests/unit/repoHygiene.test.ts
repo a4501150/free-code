@@ -26,9 +26,12 @@ describe('repo layout', () => {
     // Root instructions carry every session's context window. The budget is
     // the post-audit size plus a small growth margin: to add a line here,
     // first argue why no check can catch the failure it prevents — or write
-    // the check and link it from the header note.
+    // the check and link it from the header note. Raised from 11_000 for the
+    // session core + wire subsystem (its silent-failure facts have no
+    // equivalent check); the branch's duplicated bullets were folded back
+    // into the governing files' comments instead.
     const size = statSync(join(repoRoot, 'AGENTS.md')).size
-    expect(size).toBeLessThan(11_000)
+    expect(size).toBeLessThan(13_000)
   })
 
   test('webui generated assets stay git-ignored', () => {

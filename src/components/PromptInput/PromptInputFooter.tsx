@@ -49,8 +49,8 @@ type Props = {
    * scroll-repin gotcha in CLAUDE.md for the matching ScrollBox path.
    */
   conversationId: string
-  /** Attached viewer: render the statusline panel only — no local
-   *  transcript to derive `statusLineText` from. Forwarded to `StatusLine`. */
+  /** Hosted viewer: render the statusline panel only — the session-side
+   *  driver owns `statusLineText`. Forwarded to `StatusLine`. */
   statuslinePassive?: boolean
 }
 

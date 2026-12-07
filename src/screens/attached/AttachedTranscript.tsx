@@ -24,7 +24,7 @@ import {
   normalizeMessages,
 } from '../../utils/messages.js'
 import type { WireItem } from '../../session/wire.js'
-import type { SessionView } from '../../session/wireViewStore.js'
+import type { SessionView } from '../../session/viewStore.js'
 import { bridgeTranscript, type BridgedTranscript } from './transcriptBridge.js'
 import { attachmentGutter, compactDividerText, foldText } from './itemViews.js'
 import { attachmentView, progressView } from '../../webui/client/itemViews.js'
