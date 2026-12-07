@@ -2,20 +2,15 @@
  * Antigravity (Google Gemini Code Assist / cloudcode-pa) OAuth constants.
  *
  * Shared by the antigravity auth adapter (direct mode) and the /login flow.
- * The Antigravity IDE's publicly published client constants — same convention
- * as the codex-oauth constants above. Keep in sync with llm-proxy's
+ * The Antigravity IDE's publicly published client constants — approved in
+ * GitHub secret scanning. Keep in sync with llm-proxy's
  * app/src/shared/oauth/providers/antigravity.ts, which uses the same pair.
  */
 
-export const ANTIGRAVITY_CLIENT_ID = [
-  '1071006060591-tmhssin2h21lcre235vtolojh4g403ep',
-  '.apps.googleusercontent.com',
-].join('')
+export const ANTIGRAVITY_CLIENT_ID =
+  '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com'
 
-export const ANTIGRAVITY_CLIENT_SECRET = [
-  'GOCSPX-K58FWR486LdLJ1mLB8sXC4',
-  'z6qDAf',
-].join('')
+export const ANTIGRAVITY_CLIENT_SECRET = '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'
 
 export const ANTIGRAVITY_AUTHORIZE_URL =
   'https://accounts.google.com/o/oauth2/v2/auth'
