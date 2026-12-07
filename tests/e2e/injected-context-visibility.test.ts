@@ -7,10 +7,12 @@
  * 1. The rows are collapsed and expand on a real mouse click. Click-to-expand
  *    only exists in the alternate screen (src/ink/ink.tsx:1455), so this can't
  *    be covered by a unit render.
- * 2. Turning the setting on must not change a single byte of the request. The
- *    user-context block stays request-only (prependUserContext) precisely
- *    because the attribution fingerprint is derived from the first API user
- *    message; the transcript row is rebuilt for display instead.
+ * 2. Turning the setting on must not change a single byte of the request:
+ *    the transcript row renders the persisted user_context_snapshot
+ *    attachment as-is, and the request materializes its bytes separately
+ *    (insertUserContextFromSnapshot), so the display setting can never shift
+ *    the cached prefix or the attribution fingerprint over the first user
+ *    message.
  */
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
@@ -100,7 +102,7 @@ describe('Injected context visibility', () => {
     })
   })
 
-  test('the request-only user context is its own labelled row', async () => {
+  test('the session-context snapshot is a labelled reminder row', async () => {
     server.reset([textResponse('Hi.')])
 
     const cwd = mkdtempSync(join(tmpdir(), 'injected-context-cwd-'))
@@ -112,18 +114,18 @@ describe('Injected context visibility', () => {
     session = await startSession({
       cwd,
       additionalEnv: {
-        // prependUserContext returns early under NODE_ENV=test, and the
-        // harness disables CLAUDE.md by default; the row exists to show what
-        // those would send, so both have to be on for this test.
+        // The request-path builders return early under NODE_ENV=test, and
+        // the harness disables CLAUDE.md by default; the row exists to show
+        // what those would send, so both have to be on for this test.
         NODE_ENV: 'development',
       },
       settings: { claudeMdEnabled: true },
     })
+    await session.submitAndWaitForResponse('hello')
 
-    // Labelled apart from ordinary reminders: it is the session's own context,
-    // not a mid-conversation nudge, and it opens the transcript.
+    // Labelled by its carrier type like every other reminder row.
     const pane = await session.waitForScreen(
-      s => s.includes('Session context'),
+      s => s.includes('user_context_snapshot'),
       {
         timeoutMs: 20_000,
         intervalMs: 250,
@@ -133,7 +135,7 @@ describe('Injected context visibility', () => {
     )
     expect(pane).not.toContain('DISTINCTIVE_CLAUDE_MD_MARKER')
 
-    const cell = findTextCell(pane, 'Session context')
+    const cell = findTextCell(pane, 'user_context_snapshot')
     expect(cell).not.toBeNull()
     await session.sendMouseClick(cell!.col, cell!.row)
 
@@ -208,16 +210,18 @@ describe('Injected context visibility', () => {
     }
 
     // A session opens with several reminders. They read as one block: no
-    // blank lines inside the run. Above the run sits the Session context
-    // row — the context group renders directly after it, ahead of the user
-    // message — or a blank line when no context row is present.
+    // blank lines inside the run. The session-context snapshot is announced
+    // with the first request, so its row sits below the user message, out of
+    // the opening run — the same position the model reads it in.
     const reminderIdxs = lines
       .map((l, i) => (l.includes('\u25b8 System reminder') ? i : -1))
       .filter(i => i !== -1)
     expect(reminderIdxs.length).toBeGreaterThanOrEqual(2)
     expect(reminderIdxs[1]).toBe(reminderIdxs[0]! + 1)
-    const above = lines[reminderIdxs[0]! - 1]!.trim()
-    expect(above === '' || above.includes('Session context')).toBe(true)
+    const snapshotIdx = lines.findIndex(l =>
+      l.includes('user_context_snapshot'),
+    )
+    expect(snapshotIdx).toBeGreaterThan(promptIdx)
   })
 
   test('toggling the setting does not change the request body', async () => {

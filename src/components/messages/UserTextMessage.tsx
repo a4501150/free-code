@@ -44,8 +44,6 @@ type Props = {
   isMeta?: boolean
   /** Frozen final VT frame of an interactive `!` run (see UserBashInputMessage). */
   bashScreen?: { cols: number; lines: string[] }
-  /** Heading for an injected-context row. Defaults to 'System reminder'. */
-  injectedContextLabel?: string
 }
 
 export function UserTextMessage({
@@ -57,7 +55,6 @@ export function UserTextMessage({
   timestamp,
   showInjectedContext,
   isMeta,
-  injectedContextLabel,
   bashScreen,
 }: Props): React.ReactNode {
   if (param.text.trim() === NO_CONTENT_MESSAGE) {
@@ -190,7 +187,7 @@ export function UserTextMessage({
       return (
         <InjectedContextMessage
           addMargin={addMargin}
-          label={injectedContextLabel ?? 'System reminder'}
+          label="System reminder"
           content={body}
           verbose={verbose}
         />

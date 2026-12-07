@@ -25,13 +25,11 @@ import type {
 import { collapseBackgroundBashNotifications } from '../utils/collapseBackgroundBashNotifications.js'
 import { collapseHookSummaries } from '../utils/collapseHookSummaries.js'
 import { collapseReadSearchGroups } from '../utils/collapseReadSearch.js'
-import { USER_CONTEXT_ROW_UUID } from '../constants/messages.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
 import { applyGrouping } from '../utils/groupToolUses.js'
 import {
   buildMessageLookups,
   createAssistantMessage,
-  createUserMessage,
   deriveUUID,
   attachmentHasSystemReminder,
   getToolUseID,
@@ -65,8 +63,6 @@ import {
   shouldHideAttachmentInUI,
 } from './messages/attachmentVisibility.js'
 import { useShowInjectedContext } from '../hooks/useShowInjectedContext.js'
-import { getUserContext } from '../context.js'
-import { formatUserContextMessageContent } from '../utils/contextInjection.js'
 import { OffscreenFreeze } from './OffscreenFreeze.js'
 import type { ToolUseConfirm } from './permissions/PermissionRequest.js'
 import { StatusNotices } from './StatusNotices.js'
@@ -299,11 +295,6 @@ type Props = {
    *  (start === 0); later chunks are mid-stream continuations.
    *  Measured Mar 2026: 538-msg session, 20 slices → −55% plateau RSS. */
   renderRange?: readonly [start: number, end: number]
-  /** Render the request-only user-context block (CLAUDE.md, git status, date)
-   *  as a display-only row at the top of the transcript. Off by default so
-   *  session previews and headless export never inject the CURRENT directory's
-   *  context into an old session's transcript. */
-  showRequestOnlyUserContext?: boolean
 }
 
 const MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE = 30
@@ -408,7 +399,6 @@ const MessagesImpl = ({
   setCursor,
   cursorNavRef,
   renderRange,
-  showRequestOnlyUserContext = false,
 }: Props): React.ReactNode => {
   const { columns } = useTerminalSize()
   const showInjectedContext = useShowInjectedContext()
@@ -602,45 +592,9 @@ const MessagesImpl = ({
       showInjectedContext,
     ])
 
-  // The user-context block (CLAUDE.md, git status, date) is built per-request
-  // by prependUserContext and never stored, so it is reconstructed here for
-  // display only. It must NOT enter `messages`: normalizeMessagesForAPI would
-  // drop an isVirtual copy, but transformMessagesForExternalTranscript promotes
-  // isVirtual back to real on persist, and on --resume that would change the
-  // first API user message and break attribution + the cached prefix.
-  const [userContextText, setUserContextText] = useState<string | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    void getUserContext().then(context => {
-      if (!cancelled) {
-        setUserContextText(formatUserContextMessageContent(context))
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-    // conversationId changes on clear/compact/resume/rewind — re-resolve then.
-  }, [conversationId])
-
-  const showUserContextRow =
-    showRequestOnlyUserContext &&
-    showInjectedContext &&
-    userContextText !== null
-
-  const userContextRow = useMemo((): RenderableMessage | null => {
-    // Gated synchronously, not by clearing the state above: an effect clears
-    // one render too late, and for that render UserTextMessage would see the
-    // row with the setting already off and print its raw tags as a prompt.
-    if (!showUserContextRow) return null
-    const msg = createUserMessage({ content: userContextText!, isMeta: true })
-    msg.uuid = USER_CONTEXT_ROW_UUID as UUID
-    return normalizeMessages([msg])[0] ?? null
-  }, [showUserContextRow, userContextText])
-
-  const displayCollapsed = useMemo(
-    () => (userContextRow ? [userContextRow, ...collapsed] : collapsed),
-    [userContextRow, collapsed],
-  )
+  // The session-context block (CLAUDE.md, git status, date) renders through
+  // its persisted user_context_snapshot attachment — a reminder row at the
+  // position it was announced, like every other injected-context carrier.
 
   // Cheap slice — only runs when scroll range or slice config changes.
   const renderableMessages = useMemo(() => {
@@ -652,14 +606,14 @@ const MessagesImpl = ({
     // renderRange is first: the chunked export path slices the
     // post-grouping array so each chunk gets correct tool-call grouping.
     const sliceStart = !virtualScrollRuntimeGate
-      ? computeSliceStart(displayCollapsed, sliceAnchorRef)
+      ? computeSliceStart(collapsed, sliceAnchorRef)
       : 0
     return renderRange
-      ? displayCollapsed.slice(renderRange[0], renderRange[1])
+      ? collapsed.slice(renderRange[0], renderRange[1])
       : sliceStart > 0
-        ? displayCollapsed.slice(sliceStart)
-        : displayCollapsed
-  }, [displayCollapsed, renderRange, virtualScrollRuntimeGate])
+        ? collapsed.slice(sliceStart)
+        : collapsed
+  }, [collapsed, renderRange, virtualScrollRuntimeGate])
 
   const streamingToolUseIDs = useMemo(
     () => new Set(streamingToolUses.map(_ => _.contentBlock.id)),

@@ -2916,6 +2916,16 @@ export function attachmentHasSystemReminder(attachment: Attachment): boolean {
 export function getAttachmentSystemReminderBodies(
   attachment: Attachment,
 ): string[] {
+  // The snapshot's wire bytes are materialized by insertUserContextFromSnapshot,
+  // so normalizeAttachmentForAPI yields nothing for it. The persisted
+  // attachment IS what the model received (renderedContent is already
+  // envelope-wrapped) — display it as the row for this attachment.
+  if (attachment.type === 'user_context_snapshot') {
+    return [
+      extractSystemReminderBody(attachment.renderedContent) ??
+        attachment.renderedContent,
+    ]
+  }
   // This runs while rendering, and over the whole history on every new
   // message. normalizeAttachmentForAPI was written for the request path, where
   // a throw surfaces as a turn error; here an attachment persisted by another

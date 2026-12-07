@@ -1755,7 +1755,6 @@ export function REPL({
         onSearchMatchesChange={onSearchMatchesChange}
         scanElement={scanElement}
         setPositions={setPositions}
-        showRequestOnlyUserContext={true}
       />
     )
     const transcriptToolJSX = toolJSX && (
@@ -2026,7 +2025,6 @@ export function REPL({
                 cursor={cursor}
                 setCursor={setCursor}
                 cursorNavRef={cursorNavRef}
-                showRequestOnlyUserContext={!viewedAgentTask}
               />
               <AwsAuthStatusBox />
               {!disabled && placeholderText && !centeredModal && (

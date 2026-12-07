@@ -22,7 +22,6 @@ import {
 } from '../../src/components/messages/attachmentVisibility.js'
 import type { Attachment } from '../../src/utils/attachments.js'
 import type { Message, NormalizedMessage } from '../../src/types/message.js'
-import { USER_CONTEXT_ROW_UUID } from '../../src/constants/messages.js'
 
 function normalizedUser(
   content: string,
@@ -278,9 +277,9 @@ describe('request-only user context', () => {
     currentDate: "Today's date is 2026-08-05.",
   }
 
-  // The display row is built from this formatter while requests keep going
-  // through prependUserContext. If the two ever diverge, the transcript would
-  // be showing something other than what was sent.
+  // The persisted snapshot's renderedContent and the request message both
+  // come from this formatter; the transcript row renders the snapshot, so a
+  // divergence would make it show something other than what was sent.
   test('the display text is byte-identical to what the request sends', () => {
     withRequestPathEnv(() => {
       const sent = prependUserContext([], context)
@@ -358,10 +357,21 @@ describe('request-only user context', () => {
     })
   })
 
-  test('the row is identifiable so it can be labelled apart from reminders', () => {
-    // Message.tsx labels this row "Session context"; every other injected row
-    // falls back to "System reminder". The shared UUID is the only signal.
-    expect(USER_CONTEXT_ROW_UUID).toBe('00000000-0000-4000-8000-000000000001')
+  test('a persisted snapshot renders as a reminder row of its own', () => {
+    // The attachment is the display row: labelled
+    // 'System reminder · user_context_snapshot' by AttachmentMessage, shown
+    // only with injected context on.
+    const snapshot = attachmentMessage({
+      type: 'user_context_snapshot',
+      domain: 'memories',
+      renderedContent: formatUserContextMessageContent(context),
+      entries: [],
+    } as unknown as Attachment)
+    expect(getAttachmentSystemReminderBodies(snapshot.attachment)).toEqual([
+      extractSystemReminderBody(formatUserContextMessageContent(context)!),
+    ])
+    expect(shouldHideAttachmentInUI(snapshot, true)).toBe(false)
+    expect(shouldHideAttachmentInUI(snapshot, false)).toBe(true)
   })
 
   test('the formatter output is a system reminder, so it renders as one', () => {

@@ -38,7 +38,6 @@ import { GroupedToolUseContent } from './messages/GroupedToolUseContent.js'
 import { SystemTextMessage } from './messages/SystemTextMessage.js'
 import { UserImageMessage } from './messages/UserImageMessage.js'
 import { UserTextMessage } from './messages/UserTextMessage.js'
-import { USER_CONTEXT_ROW_UUID } from '../constants/messages.js'
 import { UserToolResultMessage } from './messages/UserToolResultMessage/UserToolResultMessage.js'
 import { OffscreenFreeze } from './OffscreenFreeze.js'
 import { ExpandShellOutputProvider } from './shell/ExpandShellOutputContext.js'
@@ -331,11 +330,6 @@ function UserMessage({
           showInjectedContext={showInjectedContext}
           isMeta={message.isMeta}
           bashScreen={message.bashScreen}
-          injectedContextLabel={
-            message.uuid === USER_CONTEXT_ROW_UUID
-              ? 'Session context'
-              : undefined
-          }
         />
       )
     case 'image':
