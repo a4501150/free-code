@@ -280,6 +280,39 @@ describe('Resume session ownership', () => {
     await session.stop()
   })
 
+  test('--continue can join the live holder and drive it from the joined viewer', async () => {
+    const held = await primeSession()
+
+    // A real holder: a live CLI process claiming the session, whose attach
+    // descriptor is what makes the join option appear at all.
+    const holder = await startSession({
+      cwd: cwd!,
+      reuseConfigDir: configDir!,
+      reuseHomeDir: homeDir!,
+      additionalArgs: ['--continue'],
+      readyText: 'for shortcuts',
+    })
+
+    server.reset([textTurn('Joined response')])
+    const session = await startConflicting(['--continue'])
+
+    const dialog = await session.waitForText(DIALOG_TEXT, 20_000)
+    expect(dialog).toContain('Join this session')
+
+    // "Join this session" is the first option when the holder is attachable.
+    await session.sendKeys('Enter')
+
+    // The joined viewer renders the holder's transcript through the attach
+    // protocol, then drives the holder's session: the prompt submitted here
+    // comes back as a transcript patch in this pane.
+    await session.waitForText('First response', 30_000)
+    await session.sendLine('Prompt from the joiner')
+    await session.waitForText('Joined response', 30_000)
+
+    await session.stop()
+    await holder.stop()
+  })
+
   test('the picker shows the same dialog before adopting a held session', async () => {
     const held = await primeSession()
     await fakeHolder(held)

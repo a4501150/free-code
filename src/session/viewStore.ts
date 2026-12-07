@@ -1,4 +1,9 @@
 /**
+ * The browser's session view: attach-protocol events in, renderable state
+ * out. NOT the joined-session TUI's reducer — that is
+ * `src/session/wireViewStore.ts` over the wire protocol; editing the wrong
+ * one changes nothing on the other surface.
+ *
  * The client follows sessions across processes: exclude known-dead process
  * keys despite the polling lag, and call gateway `detach()` rather than
  * clearing React state, or reconnect strands the view on an empty dead
@@ -102,6 +107,12 @@ export function applyEvent(
     case 'meta':
       next.meta = event.meta
       return next
+
+    case 'stream':
+      // In-flight streaming preview. The browser transcript renders from
+      // committed patches; the preview has no consumer on this surface yet,
+      // so the frame is ignored (the TUI viewer's reducer consumes it).
+      return view
 
     case 'permission_opened':
       next.permissions = [

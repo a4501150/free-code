@@ -252,8 +252,9 @@ type Props = {
    * bumps the conversation ID.
    */
   conversationId: string
-  /** Hosted viewer: the statusline renders read-only off the store — the
-   *  session-side driver owns `statusLineText`. Forwarded to the footer. */
+  /** Attached viewer: the statusline renders read-only off the store — no
+   *  local transcript to derive `statusLineText` from. Forwarded to the
+   *  footer. */
   statuslinePassive?: boolean
 }
 

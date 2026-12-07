@@ -3,6 +3,7 @@ import type {
   TranscriptPatch,
   WebTranscriptSnapshot,
 } from './transcriptWire.js'
+import type { WireCatalog, WireStreamDraft } from '../../session/wire.js'
 
 export const ATTACH_PROTOCOL_VERSION = 1
 
@@ -362,9 +363,22 @@ export type AttachEventBody =
       models: WebModelOption[]
       commands: WebSlashCommand[]
       tasks?: WebTaskSummary[]
+      /**
+       * The choices a viewer's palette and model picker render (models,
+       * slash commands with aliases/arg hints/Enter-runs-in-place, permission
+       * modes). Built by the host from the live command registry; absent
+       * means the client falls back to `models`/`commands` alone.
+       */
+      catalog?: WireCatalog
     }
   | { kind: 'transcript'; patch: TranscriptPatch }
   | { kind: 'meta'; meta: WebSessionMeta }
+  /**
+   * In-flight preview for the running turn: the cumulative text/thinking and
+   * tool-call inputs still streaming, whole snapshots (never deltas). Cleared
+   * client-side by the next `transcript` patch; a null draft ends the preview.
+   */
+  | { kind: 'stream'; draft: WireStreamDraft | null }
   | { kind: 'tasks'; tasks: WebTaskSummary[] }
   /**
    * Transcript deltas for one background task, for connections that sent
