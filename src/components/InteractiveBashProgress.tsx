@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Box } from '../ink.js'
 import type { KeyboardEvent } from '../ink/events/keyboard-event.js'
 import { RawAnsi } from '../ink/components/RawAnsi.js'
-import { stringWidth } from '../ink/stringWidth.js'
-import { truncateToWidthNoEllipsis as truncateToWidth } from '../utils/truncate.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { getSinglePtyHandle } from '../utils/shell/ptyShell.js'
 import {
@@ -14,28 +12,13 @@ import {
   resizePtyScreen,
   subscribePtyScreen,
 } from '../utils/shell/ptyScreen.js'
+import { ptyPanelFrame } from './shell/ptyPanelFrame.js'
 import type { ShellProgress } from '../types/tools.js'
-
-const DIM = '\x1b[2m'
-const RESET = '\x1b[0m'
 
 type Props = {
   input: string
   progress: ShellProgress | null
   verbose: boolean
-}
-
-/** `╭─ label ───╮` / `╰─ label ───╯` — border row with an embedded label. */
-function labeledBorder(
-  left: string,
-  label: string,
-  right: string,
-  width: number,
-): string {
-  const innerWidth = width - 2
-  const lab = truncateToWidth(label, Math.max(1, innerWidth - 3))
-  const dashes = Math.max(1, innerWidth - 3 - stringWidth(lab))
-  return `${DIM}${left}─ ${lab} ${'─'.repeat(dashes)}${right}${RESET}`
 }
 
 /**
@@ -96,28 +79,18 @@ export function InteractiveBashProgress({ input }: Props): React.ReactNode {
   }, [cols, panelRows, snapshot.cols, snapshot.rows])
 
   const lines = useMemo(() => {
-    const panelWidth = cols + 2
     const grid =
       snapshot.lines.length > 0
         ? snapshot.lines
         : Array.from({ length: panelRows }, () => '')
-    return [
-      labeledBorder('╭', `! ${input}`, '╮', panelWidth),
-      ...grid.map(line => {
-        // Rows are serialized trimmed; pad to full width so the right
-        // border stays aligned.
-        const pad = Math.max(0, cols - stringWidth(line))
-        return `${DIM}│${RESET}${line}${' '.repeat(pad)}${DIM}│${RESET}`
-      }),
-      labeledBorder(
-        '╰',
-        focused
-          ? 'interactive · Esc kill · Ctrl+B background'
-          : 'unfocused · click to interact · Esc kill · Ctrl+B background',
-        '╯',
-        panelWidth,
-      ),
-    ]
+    return ptyPanelFrame({
+      cols,
+      lines: grid,
+      topLabel: `! ${input}`,
+      bottomLabel: focused
+        ? 'interactive · Esc kill · Ctrl+B background'
+        : 'unfocused · click to interact · Esc kill · Ctrl+B background',
+    })
   }, [snapshot, input, cols, panelRows, focused])
 
   return (

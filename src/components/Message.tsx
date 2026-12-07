@@ -330,6 +330,7 @@ function UserMessage({
           timestamp={message.timestamp}
           showInjectedContext={showInjectedContext}
           isMeta={message.isMeta}
+          bashScreen={message.bashScreen}
           injectedContextLabel={
             message.uuid === USER_CONTEXT_ROW_UUID
               ? 'Session context'

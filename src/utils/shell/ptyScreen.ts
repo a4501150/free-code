@@ -256,6 +256,25 @@ export function disarmPtyScreen(): void {
   scanCarry = ''
 }
 
+/**
+ * Freeze the final frame for the run's caller to persist alongside the
+ * transcript message. Force-serializes rather than reading the lazy cache:
+ * the coalesced paint tick can lag a delta by NOTIFY_COALESCE_MS and the
+ * lazy path cannot see uncommitted bytes (version bumps on commit only),
+ * and the empty write flushes xterm's parse queue so the run's last chunk
+ * is in the frame. After disarm the last frozen snapshot is returned
+ * instead — a backgrounded run disarms inside the tool before this is
+ * reached, freezing whatever the last committed paint was.
+ */
+export async function capturePtyScreen(): Promise<PtyScreenSnapshot | null> {
+  const t = term
+  if (!t) return cached?.snapshot ?? null
+  await new Promise<void>(resolve => t.write('', resolve))
+  const lines = serializeViewport(t)
+  commitSnapshot(lines)
+  return cached!.snapshot
+}
+
 export function subscribePtyScreen(listener: () => void): () => void {
   subscribers.add(listener)
   return () => subscribers.delete(listener)

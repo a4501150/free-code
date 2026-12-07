@@ -143,6 +143,13 @@ export type UserMessage = {
     structuredContent?: Record<string, unknown>
   }
   imagePasteIds?: number[]
+  /**
+   * Final VT frame of an interactive (`!`) PTY run, stamped by
+   * processBashCommand at run end and persisted with the message so the
+   * boxed panel survives resume as a read-only snapshot. Renderer-only,
+   * never sent to the API.
+   */
+  bashScreen?: { cols: number; lines: string[] }
   sourceToolUseID?: string
   sourceToolAssistantUUID?: UUID
   permissionMode?: PermissionMode

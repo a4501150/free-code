@@ -22,6 +22,7 @@ import {
 import { isPtySupported, normalizePtyOutput } from '../shell/ptyShell.js'
 import {
   armPtyScreen,
+  capturePtyScreen,
   disarmPtyScreen,
   ptyPanelColsFor,
   ptyPanelRowsFor,
@@ -227,6 +228,15 @@ export async function processBashCommand(
       shouldQuery: false,
     }
   } finally {
+    // Freeze the final frame onto the shared userMessage (referenced by
+    // every return path's message list) BEFORE disarming, so the transcript
+    // renders the boxed panel read-only instead of the bare command bar.
+    if (interactive) {
+      const frozen = await capturePtyScreen()
+      if (frozen) {
+        userMessage.bashScreen = { cols: frozen.cols, lines: frozen.lines }
+      }
+    }
     setToolJSX(null)
     disarmPtyScreen()
   }

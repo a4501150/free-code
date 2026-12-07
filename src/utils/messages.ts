@@ -428,6 +428,7 @@ export function createUserMessage({
   uuid,
   timestamp,
   imagePasteIds,
+  bashScreen,
   sourceToolAssistantUUID,
   permissionMode,
   origin,
@@ -451,6 +452,8 @@ export function createUserMessage({
   uuid?: UUID | string
   timestamp?: string
   imagePasteIds?: number[]
+  /** Frozen final VT frame of an interactive `!` run; see UserMessage.bashScreen. */
+  bashScreen?: { cols: number; lines: string[] }
   // For tool_result messages: the UUID of the assistant message containing the matching tool_use
   sourceToolAssistantUUID?: UUID
   // Permission mode when message was sent (for rewind restoration)
@@ -483,6 +486,7 @@ export function createUserMessage({
     toolUseResult,
     mcpMeta,
     imagePasteIds,
+    bashScreen,
     sourceToolAssistantUUID,
     permissionMode,
     origin,
@@ -754,6 +758,7 @@ export function normalizeMessages(messages: Message[]): NormalizedMessage[] {
               timestamp: message.timestamp,
               imagePasteIds: imageId !== undefined ? [imageId] : undefined,
               origin: message.origin,
+              bashScreen: message.bashScreen,
             }),
             uuid: isNewChain ? deriveUUID(message.uuid, index) : message.uuid,
           } as NormalizedMessage

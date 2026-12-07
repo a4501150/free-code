@@ -42,6 +42,8 @@ type Props = {
   timestamp?: string
   showInjectedContext: boolean
   isMeta?: boolean
+  /** Frozen final VT frame of an interactive `!` run (see UserBashInputMessage). */
+  bashScreen?: { cols: number; lines: string[] }
   /** Heading for an injected-context row. Defaults to 'System reminder'. */
   injectedContextLabel?: string
 }
@@ -56,6 +58,7 @@ export function UserTextMessage({
   showInjectedContext,
   isMeta,
   injectedContextLabel,
+  bashScreen,
 }: Props): React.ReactNode {
   if (param.text.trim() === NO_CONTENT_MESSAGE) {
     return null
@@ -110,7 +113,13 @@ export function UserTextMessage({
   // mcp-polling-update kept as `.includes()` because their constructors aren't
   // visible in src/ — too risky to assume their text-prefix shape.
   if (param.text.startsWith('<bash-input>')) {
-    return <UserBashInputMessage addMargin={addMargin} param={param} />
+    return (
+      <UserBashInputMessage
+        addMargin={addMargin}
+        param={param}
+        screen={bashScreen}
+      />
+    )
   }
 
   // Slash commands/

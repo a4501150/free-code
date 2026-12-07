@@ -103,6 +103,17 @@ describe('Bash interactive PTY', () => {
     expect(transcript).toContain('<bash-input>')
     expect(transcript).toContain('got hunter2')
     expect(transcript).not.toContain('got hunter2\r')
+    // The final VT frame rides the bash-input message so the box survives
+    // resume.
+    expect(transcript).toContain('"bashScreen"')
+
+    // The boxed panel survives the run as a frozen read-only box (the
+    // live 'Esc kill' hint is gone, the frame is not).
+    await session.waitForScreen(
+      screen => screen.includes('╭') && screen.includes('read-only'),
+      { description: 'panel frozen read-only after exit', timeoutMs: 30_000 },
+    )
+    expect(await session.capturePane()).not.toContain('Esc kill')
   })
 
   test('Escape tree-kills a stuck interactive run', async () => {
@@ -221,9 +232,16 @@ describe('Bash interactive PTY', () => {
       currentPaneOnly: true,
     })
     // The backgrounded run's completion notification legitimately carries
-    // its output tail into the transcript — the assertion is that no
-    // POLLUTE line rendered INSIDE the new panel (panel rows start with '│').
-    expect(screen).not.toMatch(/│ *POLLUTE/)
+    // its output tail into the transcript, and its frozen read-only box
+    // legitimately shows POLLUTE rows — the assertion is that no POLLUTE
+    // line rendered INSIDE the new panel. Scope to the CURRENT pane (the
+    // waitForScreen value is the raw repaint stream, which legitimately
+    // carries the frozen box's POLLUTE rows) from its top border down;
+    // panel rows start with '│'.
+    const pane = await session.capturePane()
+    const newPanel = pane.slice(pane.lastIndexOf('╭'))
+    expect(newPanel).not.toMatch(/│ *POLLUTE/)
+    expect(screen).toContain('SECOND')
 
     await session.sendSpecialKey('Escape')
     await session.waitForScreen(s => s.includes('for bash mode'), {

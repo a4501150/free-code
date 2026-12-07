@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/headless'
 import {
   appendPtyScreenDelta,
   armPtyScreen,
+  capturePtyScreen,
   disarmPtyScreen,
   getPtyScreenSnapshot,
   isPtyScreenCursorVisible,
@@ -169,5 +170,17 @@ describe('pty screen store', () => {
     appendPtyScreenDelta('\x1b[31m')
     await settle()
     expect(getPtyScreenSnapshot()).toBe(first)
+  })
+
+  test('capturePtyScreen freezes the final frame without a paint tick', async () => {
+    appendPtyScreenDelta('tail')
+    // The run's caller reaches this the moment the child exits — before
+    // the coalesced tick — and the flush must cover the still-queued chunk.
+    const frozen = await capturePtyScreen()
+    expect(frozen!.lines[0]).toContain('tail')
+    disarmPtyScreen()
+    // Post-disarm (e.g. a Ctrl+B-backgrounded run) the frozen snapshot is
+    // what the caller persists.
+    expect(await capturePtyScreen()).toBe(frozen)
   })
 })
