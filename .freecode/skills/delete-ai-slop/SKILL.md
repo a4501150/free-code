@@ -1,6 +1,6 @@
 ---
 name: delete-ai-slop
-description: Audit every code comment and agent-facing doc in the repo (or a given scope), delete tautological/stale/excuse text, keep trimmed decision records, and shrink the comment ratchet baseline.
+description: Audit every code comment and agent-facing doc in the repo (or a given scope), delete tautological/stale/excuse text, and keep trimmed decision records.
 when_to_use: Periodically, or before a release, to keep comment and doc noise from creeping back in. Pass a directory scope to audit a subset.
 ---
 
@@ -18,7 +18,7 @@ Classify every comment and every doc claim, then act:
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tautology            | Restates what the code visibly shows — narration, branch labels, JSDoc `@param`/`@returns` that mirror the signature, `{/* Menu */}` labels, doc sentences a glance at the code already tells | DELETE                                                                                                                                                                  |
 | Stale                | References renamed/moved/removed code or old behavior; change-log/ticket citations ("previously", "as of PR #", `gh-123`); commented-out dead code                                            | DELETE                                                                                                                                                                  |
-| Excuse               | Papers over a hack instead of fixing it ("workaround because X is broken", "TODO: refactor", "temporary fix", "not sure if this is still used")                                               | FIX the hack now; if deferral is explicitly approved, replace the comment with a `//TODO:` marker (the ratchet counts these) and append a row to `docs/excuses.md`      |
+| Excuse               | Papers over a hack instead of fixing it ("workaround because X is broken", "TODO: refactor", "temporary fix", "not sure if this is still used")                                               | FIX the hack now; if deferral is explicitly approved, replace the comment with a `//TODO:` marker and append a row to `docs/excuses.md`      |
 | Enforceable          | A rule prose asks a human/agent to obey that a linter, type, or test could check                                                                                                              | WRITE the check first, prove it fails without the rule, then delete the prose                                                                                           |
 | Pass-through wrapper | A function whose body is only `return original(args)` — the indirection adds no behavior, validation, or used seam (the code analogue of a tautology comment)                                 | DELETE and point call sites at the original; keep only when the wrapper is a used seam (test mock target, import cycle-breaker, type narrowing) and say so in a comment |
 | Decision Record      | Non-obvious constraint, invariant, external-system quirk (OS/terminal/HTTP/provider/lib), or reasoned choice the code cannot show                                                             | KEEP in place, trimmed to the bare constraint                                                                                                                           |
@@ -34,8 +34,7 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
    Exclude generated files: headers matching `DO NOT EDIT` or `@generated`,
    and git-ignored bundles.
    Docs: `AGENTS.md`, `README.md`, package-local READMEs, and skill
-   `SKILL.md` files. Record the pre-count with the counter from
-   `tests/unit/commentRatchet.test.ts`.
+   `SKILL.md` files.
 2. Chunk the file list into ~150-file manifests in a scratch dir. Launch one
    general-purpose subagent per chunk, 5 per wave. Agent contract (put it in
    every prompt verbatim): comment-only edits, never touch code/strings/JSX,
@@ -67,18 +66,10 @@ them — no ADR extraction. When unsure between DELETE and KEEP, KEEP.
    prevents, or write the check. Skill files are lazy-loaded on invocation,
    so their budget is per-use: keep descriptions terse and delete anything
    the tool schemas already say.
-7. Reset the ratchet: `UPDATE_COMMENT_BASELINE=1 bun test
-tests/unit/commentRatchet.test.ts`. The test pins the exact counts, so a
-   shrink requires an explicit baseline update — the ratchet only tightens.
 8. Commit as `chore(comments): <summary>` (plus `chore(docs): ...` for the
-   prose half); report lines shed from `git diff --numstat` and the
-   remaining baseline.
+   prose half); report lines shed from `git diff --numstat`.
 
 ## Notes
 
-- The ratchet counts FULL-LINE comments only (`//`, `/*`, `*`, `{/*` at line
-  start) and pins the `//TODO:` marker count; trailing comments are audited
-  but not counted.
 - Multi-line block-comment trims count as rewrites in numstat, not deletions;
-  report both diff-deletions and baseline-delta so the numbers reconcile.
-- Subagent reports are approximate; the baseline delta is the ground truth.
+  report diff-deletions so the numbers reconcile.

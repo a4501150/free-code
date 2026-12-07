@@ -2,8 +2,7 @@
 
 Comments that papered over a hack were deleted by the comment audit
 (`/delete-ai-slop`) instead of left to fossilize. Each deferred hack now
-carries a `//TODO:` marker at the site (pinned by
-`tests/unit/commentRatchet.test.ts`) and a row here. Resolve an entry by
+carries a `//TODO:` marker at the site and a row here. Resolve an entry by
 landing the fix, deleting the marker, and deleting its row.
 
 | Location (at audit)                             | Hack the comment excused                                                         | Suggested fix                                                           |
