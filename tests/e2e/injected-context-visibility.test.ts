@@ -211,8 +211,8 @@ describe('Injected context visibility', () => {
 
     // A session opens with several reminders. They read as one block: no
     // blank lines inside the run. The session-context snapshot is announced
-    // with the first request, so its row sits below the user message, out of
-    // the opening run — the same position the model reads it in.
+    // with the first request and its row sits above the user message — the
+    // same position the model reads it in.
     const reminderIdxs = lines
       .map((l, i) => (l.includes('\u25b8 System reminder') ? i : -1))
       .filter(i => i !== -1)
@@ -221,7 +221,7 @@ describe('Injected context visibility', () => {
     const snapshotIdx = lines.findIndex(l =>
       l.includes('user_context_snapshot'),
     )
-    expect(snapshotIdx).toBeGreaterThan(promptIdx)
+    expect(snapshotIdx).toBeLessThan(promptIdx)
   })
 
   test('toggling the setting does not change the request body', async () => {

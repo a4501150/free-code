@@ -32,6 +32,7 @@ import {
 import { loadMemoryPrompt } from './memdir/memdir.js'
 import { hasAutoMemPathOverride } from './memdir/paths.js'
 import { query } from './query.js'
+import { mergeUserContextRowAtAnchor } from './utils/contextInjection.js'
 import { categorizeRetryableAPIError } from './services/api/errors.js'
 import type { MCPServerConnection } from './services/mcp/types.js'
 import type { AppState } from './state/AppStateStore.js'
@@ -791,7 +792,23 @@ export class QueryEngine {
 
           break
         case 'attachment':
-          this.mutableMessages.push(message)
+          if (message.attachment.type === 'user_context_snapshot') {
+            // Session-context facts belong above the first user message —
+            // that is where the request-side insert materializes them, and the
+            // transcript order must mirror the wire order. Splice in place:
+            // callers hold mutableMessages by reference.
+            const merged = mergeUserContextRowAtAnchor(
+              this.mutableMessages,
+              message,
+            )
+            this.mutableMessages.splice(
+              0,
+              this.mutableMessages.length,
+              ...merged,
+            )
+          } else {
+            this.mutableMessages.push(message)
+          }
           // Record inline (same reason as progress above).
           if (persistSession) {
             messages.push(message)

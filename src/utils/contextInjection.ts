@@ -44,6 +44,36 @@ export function prependUserContext(
 }
 
 /**
+ * Where a fresh session-context row belongs in a transcript array: the index
+ * of the first real user message, or the array's end when there is none (the
+ * display-side caller keeps its append fallback; the request-side fallback is
+ * the front, see insertUserContextFromSnapshot). Shared so every carrier of
+ * the session context — the wire message and the persisted snapshot rows —
+ * resolves the same position and the UI mirrors the wire.
+ */
+export function findUserContextAnchor(messages: readonly Message[]): number {
+  const first = messages.findIndex(
+    m => isHumanTurn(m) && m.isUserContext !== true,
+  )
+  return first === -1 ? messages.length : first
+}
+
+/**
+ * Places a freshly yielded snapshot attachment row at the anchor instead of
+ * appending it, so the display order matches the request-side insert.
+ */
+export function mergeUserContextRowAtAnchor(
+  messages: readonly Message[],
+  row: Message,
+): Message[] {
+  const anchor = findUserContextAnchor(messages)
+  if (anchor === messages.length) {
+    return [...messages, row]
+  }
+  return [...messages.slice(0, anchor), row, ...messages.slice(anchor)]
+}
+
+/**
  * Inserts the session-context message ahead of the first real user message —
  * after the session-context attachment group (session guidance, git
  * instructions, catalog pointers, listings), not at index 0: the group frames
@@ -53,7 +83,9 @@ export function prependUserContext(
  * the head rows are immutable between compactions, so the anchor resolves to
  * the same index on every request. reorderAttachmentsForAPI bubbles the group
  * above the isUserContext stop either way, so the request reads: group,
- * context facts, user message.
+ * context facts, user message. The persisted snapshot rows are placed at this
+ * same anchor by mergeUserContextRowAtAnchor, so the UI shows the facts where
+ * the model reads them — above the first user message.
  */
 export function insertUserContextFromSnapshot(
   messages: Message[],
@@ -68,15 +100,15 @@ export function insertUserContextFromSnapshot(
     isMeta: true,
     isUserContext: true,
   })
-  const firstRealUser = messages.findIndex(
+  const anchor = messages.findIndex(
     m => isHumanTurn(m) && m.isUserContext !== true,
   )
-  if (firstRealUser === -1) {
+  if (anchor === -1) {
     return [contextMessage, ...messages]
   }
   return [
-    ...messages.slice(0, firstRealUser),
+    ...messages.slice(0, anchor),
     contextMessage,
-    ...messages.slice(firstRealUser),
+    ...messages.slice(anchor),
   ]
 }

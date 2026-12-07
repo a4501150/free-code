@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   formatUserContextMessageContent,
   insertUserContextFromSnapshot,
+  mergeUserContextRowAtAnchor,
   prependUserContext,
 } from '../../src/utils/contextInjection.js'
 import {
@@ -355,6 +356,73 @@ describe('request-only user context', () => {
       expect(isContextRow(sent[0])).toBe(true)
       expect(sent[1]).toBe(groupRow)
     })
+  })
+
+  // The persisted snapshot rows must land at the same anchor the request-side
+  // insert uses, so the transcript shows the facts where the model reads them.
+  test('a fresh snapshot row merges above the first user message', () => {
+    const groupRow = attachmentMessage({
+      type: 'session_guidance',
+      text: 'g',
+    })
+    const userMsg = createUserMessage({ content: 'hi' })
+    const snapshotRow = attachmentMessage({
+      type: 'user_context_snapshot',
+      domain: 'memories',
+      renderedContent: formatUserContextMessageContent(context),
+      entries: [],
+    } as unknown as Attachment)
+    const merged = mergeUserContextRowAtAnchor(
+      [groupRow, userMsg] as Message[],
+      snapshotRow as unknown as Message,
+    )
+    expect(merged[0]).toBe(groupRow)
+    expect(merged[1]).toBe(snapshotRow)
+    expect(merged[2]).toBe(userMsg)
+  })
+
+  test('snapshot rows stack in domain order, still above the user message', () => {
+    const userMsg = createUserMessage({ content: 'hi' })
+    const first = attachmentMessage({
+      type: 'user_context_snapshot',
+      domain: 'memories',
+      renderedContent: 'a',
+      entries: [],
+    } as unknown as Attachment)
+    const second = attachmentMessage({
+      type: 'user_context_snapshot',
+      domain: 'system',
+      renderedContent: 'b',
+      entries: [],
+    } as unknown as Attachment)
+    const once = mergeUserContextRowAtAnchor(
+      [userMsg] as Message[],
+      first as unknown as Message,
+    )
+    const twice = mergeUserContextRowAtAnchor(
+      once,
+      second as unknown as Message,
+    )
+    expect(twice.slice(0, 3)).toEqual([first, second, userMsg])
+  })
+
+  test('with no user message yet the merge falls back to appending', () => {
+    const groupRow = attachmentMessage({
+      type: 'session_guidance',
+      text: 'g',
+    })
+    const snapshotRow = attachmentMessage({
+      type: 'user_context_snapshot',
+      domain: 'env',
+      renderedContent: 'e',
+      entries: [],
+    } as unknown as Attachment)
+    const merged = mergeUserContextRowAtAnchor(
+      [groupRow] as Message[],
+      snapshotRow as unknown as Message,
+    )
+    expect(merged[0]).toBe(groupRow)
+    expect(merged[1]).toBe(snapshotRow)
   })
 
   test('a persisted snapshot renders as a reminder row of its own', () => {

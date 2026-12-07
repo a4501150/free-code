@@ -14,6 +14,7 @@ import {
   resetTurnClassifierDuration,
 } from '../../bootstrap/state.js'
 import { query } from '../../query.js'
+import { mergeUserContextRowAtAnchor } from '../../utils/contextInjection.js'
 import { mergeClients } from '../useMergedClients.js'
 import { getQuerySourceForREPL } from '../../utils/promptCategory.js'
 import {
@@ -214,6 +215,16 @@ export function useReplQueryExecution({
               }
               return [...oldMessages, newMessage]
             })
+          } else if (
+            newMessage.type === 'attachment' &&
+            newMessage.attachment.type === 'user_context_snapshot'
+          ) {
+            // Session-context facts belong above the first user message —
+            // that is where the request-side insert materializes them, and the
+            // transcript order must mirror the wire order.
+            setMessages(oldMessages =>
+              mergeUserContextRowAtAnchor(oldMessages, newMessage),
+            )
           } else {
             setMessages(oldMessages => [...oldMessages, newMessage])
           }

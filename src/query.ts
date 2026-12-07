@@ -42,6 +42,7 @@ import { generateToolUseSummary } from './services/toolUseSummary/toolUseSummary
 import {
   formatUserContextMessageContent,
   insertUserContextFromSnapshot,
+  mergeUserContextRowAtAnchor,
 } from './utils/contextInjection.js'
 import { getEnvContext } from './context.js'
 import {
@@ -412,7 +413,9 @@ async function* queryLoop(
     // Environment facts (cwd, model, platform, git status, scratchpad) ride in
     // the user-context message — inserted ahead of the first real user
     // message, after the session-context attachment group — rather than the
-    // system prompt. Keeping
+    // system prompt. The yielded snapshot attachment rows are placed at that
+    // same anchor (see mergeUserContextRowAtAnchor) so the transcript position
+    // matches the wire position. Keeping
     // the system prompt free of session-scoped bytes is what lets it stay
     // byte-identical across sessions and projects, so a new session reads the
     // cached prefix instead of writing it. See the caching notes in CLAUDE.md.
@@ -472,7 +475,10 @@ async function* queryLoop(
           entries: freshEntries,
         }
         const snapshotMsg = createAttachmentMessage(snapshotAttachment)
-        messagesForQuery = [...messagesForQuery, snapshotMsg]
+        messagesForQuery = mergeUserContextRowAtAnchor(
+          messagesForQuery,
+          snapshotMsg,
+        )
         yield snapshotMsg
         prependBlocks.push(rendered)
       }
