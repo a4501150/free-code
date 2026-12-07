@@ -86,14 +86,10 @@ export function getFastModeUnavailableReason(): string | null {
     }
   }
 
-  // Only available for 1P (not Bedrock/Vertex/Foundry)
-  if (
-    !getProviderRegistry().resolveFirstPartyCapability(
-      undefined,
-      'supportsFastMode',
-    )
-  ) {
-    const reason = 'Fast mode is not available on Bedrock, Vertex, or Foundry'
+  // Fast mode is a per-model capability: only model entries declaring
+  // supportsFastMode have it (Bedrock/Vertex/Foundry models never do).
+  if (!isFastModeSupportedByModel(null)) {
+    const reason = 'Fast mode is not available for this model'
     logForDebugging(`Fast mode unavailable: ${reason}`)
     return reason
   }
@@ -154,9 +150,8 @@ export function isFastModeSupportedByModel(
   }
   const model = modelSetting ?? getDefaultMainLoopModelSetting()
   const parsedModel = parseUserSpecifiedModel(model)
-  return getProviderRegistry().resolveFirstPartyCapability(
-    parsedModel,
-    'supportsFastMode',
+  return (
+    getProviderRegistry().getModelFlag(parsedModel, 'supportsFastMode') ?? false
   )
 }
 

@@ -17,7 +17,6 @@ export type QueryConfig = {
   gates: {
     streamingToolExecution: boolean
     emitToolUseSummaries: boolean
-    isAnt: boolean
     fastModeEnabled: boolean
   }
 }
@@ -29,7 +28,6 @@ export function buildQueryConfig(): QueryConfig {
       streamingToolExecution:
         getInitialSettings()?.streamingToolExecution ?? true,
       emitToolUseSummaries: getInitialSettings()?.emitToolUseSummaries ?? false,
-      isAnt: false,
       // Inlined from fastMode.ts to avoid pulling its heavy module graph
       // (axios, settings, auth, model, oauth, config) into test shards that
       // didn't previously load it — changes init order and breaks unrelated tests.

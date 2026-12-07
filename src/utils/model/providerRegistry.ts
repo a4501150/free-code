@@ -27,7 +27,6 @@ const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   enrichModelIdErrors: false,
   webSearch: false,
   customSyspromptPrefix: true,
-  supportsFastMode: false,
   supportsOAuthProfile: false,
   supportsPolicyLimits: false,
   supportsSettingsSync: false,
@@ -68,7 +67,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     enrichModelIdErrors: false,
     webSearch: true,
     customSyspromptPrefix: true,
-    supportsFastMode: true,
     supportsOAuthProfile: true,
     supportsPolicyLimits: true,
     supportsSettingsSync: true,
@@ -460,7 +458,6 @@ export class ProviderRegistry {
   resolveFirstPartyCapability(
     model: string | undefined,
     cap:
-      | 'supportsFastMode'
       | 'supportsOAuthProfile'
       | 'supportsPolicyLimits'
       | 'supportsSettingsSync'

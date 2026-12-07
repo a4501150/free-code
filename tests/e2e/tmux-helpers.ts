@@ -54,8 +54,9 @@ export interface TmuxSessionOptions {
   /** Extra CLI args to append */
   additionalArgs?: string[]
   /**
-   * Override the CLI binary path. Defaults to ./cli-dev (the dev-full build).
-   * Use ./cli for tests that need the production feature set.
+   * Override the CLI binary path. Defaults to ./cli-dev (`bun run build`).
+   * Use ./cli (`build:prod`) for tests that need the release build
+   * (minified, release version stamp; the feature set is identical).
    */
   cliBinary?: string
   /** Settings to seed (model keys go to modelSettings.json, rest to freecode.json) */
@@ -211,7 +212,12 @@ export class TmuxSession {
           type: 'anthropic',
           baseUrl: this._serverUrl,
           auth: { active: 'apiKey', apiKey: { key: API_KEY } },
-          models: [{ id: 'claude-sonnet-4-20250514' }],
+          models: [
+            {
+              id: 'claude-sonnet-4-20250514',
+              supportsFastMode: true,
+            },
+          ],
         },
       }
       if (!effectiveSettings.defaultModel) {

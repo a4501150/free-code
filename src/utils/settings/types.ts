@@ -305,6 +305,12 @@ export const ProviderModelSchema = z.object({
     .describe(
       'Whether this model supports structured/constrained JSON output (Anthropic structured-outputs beta).',
     ),
+  supportsFastMode: z
+    .boolean()
+    .optional()
+    .describe(
+      'Whether this model supports fast mode (the speed: "fast" high-speed serving configuration). Defaults to false.',
+    ),
 })
 
 export const ProviderCacheSchema = z.object({
@@ -390,10 +396,6 @@ export const ProviderCapabilitiesSchema = z.object({
   // ── Granular flags decomposed from firstPartyFeatures ──────────────
   // Each is optional; call sites should use the pattern
   //   caps.supportsXxx ?? caps.firstPartyFeatures ?? false
-  supportsFastMode: z
-    .boolean()
-    .optional()
-    .describe('Provider supports fast mode (opus:fast) and related betas'),
   supportsOAuthProfile: z
     .boolean()
     .optional()
