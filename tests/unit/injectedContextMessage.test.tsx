@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { InjectedContextMessage } from '../../src/components/messages/InjectedContextMessage.js'
+import { getSystemReminderRowLabel } from '../../src/components/messages/AttachmentMessage.js'
 import { renderToAnsiString } from '../../src/utils/staticRender.js'
+import type { Attachment } from '../../src/utils/attachments.js'
 
 const BODY = `Plan mode is active. You cannot make any edits.
 Present your plan with ExitPlanMode.
@@ -69,5 +71,36 @@ describe('InjectedContextMessage', () => {
     )
 
     expect(rendered.trim()).toBe('')
+  })
+})
+
+describe('getSystemReminderRowLabel', () => {
+  test('domain-tagged user_context_snapshot carriers differ per domain', () => {
+    const label = (domain: string) =>
+      getSystemReminderRowLabel({
+        type: 'user_context_snapshot',
+        domain,
+        renderedContent: 'x',
+        entries: [],
+      } as unknown as Attachment)
+    expect(label('memories')).toBe(
+      'System reminder · user_context_snapshot (memories)',
+    )
+    expect(label('system')).toBe(
+      'System reminder · user_context_snapshot (system)',
+    )
+    expect(label('env')).toBe('System reminder · user_context_snapshot (env)')
+    // Pre-domain legacy snapshot (old transcript): bare type.
+    expect(
+      getSystemReminderRowLabel({
+        type: 'user_context_snapshot',
+        renderedContent: 'x',
+        entries: [],
+      } as unknown as Attachment),
+    ).toBe('System reminder · user_context_snapshot')
+    // Other carriers keep the plain label.
+    expect(
+      getSystemReminderRowLabel({ type: 'session_guidance', text: 'g' }),
+    ).toBe('System reminder · session_guidance')
   })
 })

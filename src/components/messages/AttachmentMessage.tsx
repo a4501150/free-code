@@ -34,6 +34,19 @@ type Props = {
   showInjectedContext: boolean
 }
 
+/**
+ * The collapsed injected-context row label. One user_context_snapshot carrier
+ * exists per domain (memories/system/env); the domain is the only thing
+ * telling the three rows apart, so it rides the label. Pre-domain legacy
+ * snapshots (old transcripts) have no domain and render with the bare type.
+ */
+export function getSystemReminderRowLabel(attachment: Attachment): string {
+  if (attachment.type === 'user_context_snapshot' && attachment.domain) {
+    return `System reminder · ${attachment.type} (${attachment.domain})`
+  }
+  return `System reminder · ${attachment.type}`
+}
+
 export function AttachmentMessage(props: Props): React.ReactNode {
   const { attachment, addMargin, verbose, showInjectedContext } = props
   const content = <AttachmentMessageContent {...props} />
@@ -46,6 +59,8 @@ export function AttachmentMessage(props: Props): React.ReactNode {
     return content
   }
 
+  const label = getSystemReminderRowLabel(attachment)
+
   // An attachment that renders no summary line has no line of its own, so the
   // reminder row owns the leading margin; otherwise it sits under one.
   const isOnlyRow = rendersNoSummaryLine(attachment)
@@ -55,7 +70,7 @@ export function AttachmentMessage(props: Props): React.ReactNode {
       {content}
       <InjectedContextMessage
         addMargin={addMargin && isOnlyRow}
-        label={`System reminder · ${attachment.type}`}
+        label={label}
         content={reminders.join('\n\n')}
         verbose={verbose}
       />

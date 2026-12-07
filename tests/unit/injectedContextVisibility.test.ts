@@ -359,8 +359,8 @@ describe('request-only user context', () => {
 
   test('a persisted snapshot renders as a reminder row of its own', () => {
     // The attachment is the display row: labelled
-    // 'System reminder · user_context_snapshot' by AttachmentMessage, shown
-    // only with injected context on.
+    // 'System reminder · user_context_snapshot (memories)' by
+    // AttachmentMessage, shown only with injected context on.
     const snapshot = attachmentMessage({
       type: 'user_context_snapshot',
       domain: 'memories',
