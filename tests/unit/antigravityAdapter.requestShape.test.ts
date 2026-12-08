@@ -11,6 +11,7 @@ import {
   clearAntigravityProjectCache,
   clearAntigravityModelEnumCache,
 } from '../../src/services/api/adapters/antigravity-adapter-impl.js'
+import { ANTIGRAVITY_OFFICIAL_IDENTITY } from '../../src/constants/antigravity-oauth.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import type { DomainMessageRequest } from '../../src/services/api/domain-transport.js'
 
@@ -373,5 +374,32 @@ describe('Antigravity adapter: request shape', () => {
     // Second request: only the chat POST — discovery was cached
     expect(captured).toHaveLength(1)
     expect(captured[0]!.body.project).toBe('proj-abc')
+  })
+
+  test('prefixes systemInstruction with the official identity sentence', async () => {
+    const request = makeRequest({
+      system: [{ type: 'text', text: 'You are a coding harness.' }],
+    })
+    const captured = await captureStreamRequests(proxiedConfig(), request)
+    const si = (captured[2]!.body.request as Record<string, unknown>)
+      .systemInstruction as { role: string; parts: Array<{ text: string }> }
+    expect(si.role).toBe('user')
+    expect(si.parts[0]!.text).toBe(
+      `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\nYou are a coding harness.`,
+    )
+  })
+
+  test('does not double the identity prefix when already present', async () => {
+    const request = makeRequest({
+      system: [
+        { type: 'text', text: `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\nextra` },
+      ],
+    })
+    const captured = await captureStreamRequests(proxiedConfig(), request)
+    const si = (captured[2]!.body.request as Record<string, unknown>)
+      .systemInstruction as { parts: Array<{ text: string }> }
+    expect(si.parts[0]!.text).toBe(
+      `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\nextra`,
+    )
   })
 })

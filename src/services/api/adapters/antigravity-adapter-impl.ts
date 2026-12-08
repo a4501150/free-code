@@ -47,6 +47,7 @@ import {
   ANTIGRAVITY_API_VERSION,
   ANTIGRAVITY_DAILY_HOST,
   ANTIGRAVITY_MAIN_HOST,
+  ANTIGRAVITY_OFFICIAL_IDENTITY,
   antigravityUserAgent,
 } from '../../../constants/antigravity-oauth.js'
 import type {
@@ -396,6 +397,16 @@ function enforceUserTurnBoundaries(contents: AntigravityContent[]): void {
   }
 }
 
+/**
+ * The official client's systemInstruction always opens with the official
+ * identity sentence (see ANTIGRAVITY_OFFICIAL_IDENTITY). Supply it when
+ * missing — never double it when the caller's prompt already carries it.
+ */
+function withOfficialIdentity(systemText: string): string {
+  if (systemText.startsWith(ANTIGRAVITY_OFFICIAL_IDENTITY)) return systemText
+  return `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\n${systemText}`
+}
+
 function domainRequestToAntigravityPayload(
   request: DomainMessageRequest,
 ): Record<string, unknown> {
@@ -407,8 +418,12 @@ function domainRequestToAntigravityPayload(
       .map(b => b.text)
       .join('\n')
     if (systemText) {
-      // Official shape: systemInstruction carries role "user"
-      body.systemInstruction = { role: 'user', parts: [{ text: systemText }] }
+      // Official shape: systemInstruction carries role "user" and opens
+      // with the official identity sentence.
+      body.systemInstruction = {
+        role: 'user',
+        parts: [{ text: withOfficialIdentity(systemText) }],
+      }
     }
   }
 
@@ -1647,7 +1662,10 @@ export const antigravityAdapter: ProviderAdapter = {
 
       const request: Record<string, unknown> = { contents }
       if (options?.system) {
-        request.systemInstruction = { parts: [{ text: options.system }] }
+        request.systemInstruction = {
+          role: 'user',
+          parts: [{ text: withOfficialIdentity(options.system) }],
+        }
       }
 
       const tlsFetch = await getAntigravityTlsFetch()
@@ -1712,18 +1730,39 @@ export const antigravityAdapter: ProviderAdapter = {
 
     let googleStatus: string | undefined
     let errMessage: string | undefined
+    let errorInfoReason: string | undefined
+    let appealUrl: string | undefined
     if (r.body) {
       try {
         const parsed =
           typeof r.body === 'string'
             ? (JSON.parse(r.body) as {
-                error?: { code?: number; status?: string; message?: string }
+                error?: {
+                  code?: number
+                  status?: string
+                  message?: string
+                  details?: Array<{
+                    reason?: string
+                    metadata?: { appeal_url?: string }
+                  }>
+                }
               })
             : (r.body as {
-                error?: { code?: number; status?: string; message?: string }
+                error?: {
+                  code?: number
+                  status?: string
+                  message?: string
+                  details?: Array<{
+                    reason?: string
+                    metadata?: { appeal_url?: string }
+                  }>
+                }
               })
         googleStatus = parsed?.error?.status
         errMessage = parsed?.error?.message
+        const info = parsed?.error?.details?.find(d => d.reason)
+        errorInfoReason = info?.reason
+        appealUrl = info?.metadata?.appeal_url
       } catch {
         // body is not JSON.
       }
@@ -1732,6 +1771,31 @@ export const antigravityAdapter: ProviderAdapter = {
     const reclassifyByGoogleStatus = (
       base: NormalizedApiError,
     ): NormalizedApiError => {
+      if (errorInfoReason === 'TOS_VIOLATION') {
+        // Account-level ban (distinct from VALIDATION_REQUIRED below):
+        // only generateContent 403s — control-plane endpoints keep
+        // returning 200, so discovery/token refresh can look healthy
+        // while every generation is dead.
+        return {
+          ...base,
+          kind: 'auth',
+          message:
+            `Antigravity account banned for ToS violation (cloudcode-pa).` +
+            (appealUrl ? ` Appeal: ${appealUrl}` : ''),
+        }
+      }
+      if (errorInfoReason === 'VALIDATION_REQUIRED') {
+        // Re-verification state, NOT a ban — re-login or verify the
+        // account in the official client to recover.
+        return {
+          ...base,
+          kind: 'auth',
+          message:
+            `Antigravity account requires re-verification ` +
+            `(VALIDATION_REQUIRED) — re-run the OAuth login or verify the ` +
+            `account in the official Antigravity client.`,
+        }
+      }
       if (
         (googleStatus === 'INVALID_ARGUMENT' ||
           base.kind === 'invalid_request') &&

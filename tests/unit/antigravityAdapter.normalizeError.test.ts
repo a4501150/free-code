@@ -42,6 +42,59 @@ describe('Antigravity adapter: normalizeError', () => {
     }
   })
 
+  test('surfaces TOS_VIOLATION as an account ban with the appeal URL', () => {
+    const normalized = antigravityAdapter.normalizeError(
+      {
+        status: 403,
+        body: JSON.stringify({
+          error: {
+            code: 403,
+            message:
+              'This service has been disabled in this account for violation of Terms of Service.',
+            status: 'PERMISSION_DENIED',
+            details: [
+              {
+                '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                reason: 'TOS_VIOLATION',
+                domain: 'cloudcode-pa.googleapis.com',
+                metadata: {
+                  uiMessage: 'true',
+                  appeal_url: 'https://forms.gle/hGzM9MEUv2azZsrb9',
+                },
+              },
+            ],
+          },
+        }),
+      },
+      'antigravity',
+    )
+    expect(normalized.kind).toBe('auth')
+    expect(normalized.message).toContain('banned')
+    expect(normalized.message).toContain(
+      'https://forms.gle/hGzM9MEUv2azZsrb9',
+    )
+  })
+
+  test('recognizes VALIDATION_REQUIRED as re-verification, not a ban', () => {
+    const normalized = antigravityAdapter.normalizeError(
+      {
+        status: 403,
+        body: JSON.stringify({
+          error: {
+            code: 403,
+            status: 'PERMISSION_DENIED',
+            message: 'verification required',
+            details: [{ reason: 'VALIDATION_REQUIRED' }],
+          },
+        }),
+      },
+      'antigravity',
+    )
+    expect(normalized.kind).toBe('auth')
+    expect(normalized.message).toContain('re-verification')
+    expect(normalized.message).not.toContain('banned')
+  })
+
   test('reclassifies INVALID_ARGUMENT token-count overflow as context_overflow', () => {
     const normalized = antigravityAdapter.normalizeError(
       {

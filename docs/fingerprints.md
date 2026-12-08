@@ -26,6 +26,28 @@ changes. Fingerprint facts that affect code live here, not in AGENTS.md.
   thought-signature sentinel goes on the wire Base64-encoded
   (`c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=`, decoded
   `skip_thought_signature_validator`).
+- **systemInstruction identity prefix**: the official client's SI always
+  opens with the official identity sentence
+  (`ANTIGRAVITY_OFFICIAL_IDENTITY`, byte-exact first line of the leaked
+  official prompt) before its long pair-programming body. The adapter
+  prefixes it supply-when-missing. Wire evidence: the official IDE's full
+  22.4KB system prompt rides in `systemInstruction` itself (linux.do
+  topic 1190263 packet capture, 2025-11); the FIRST USER MESSAGE carries
+  `<USER_REQUEST>`/`<ADDITIONAL_METADATA>` containers instead — so a
+  user-turn system-prompt "sideload" is Antigravity-Manager's invention,
+  NOT the official shape, and Manager's exact wrapper signature
+  (`<system-instruction priority="critical" role="developer">`) is
+  grep-able back to their public repo — never copy it; if a container is
+  ever needed, use free-code's own `<system-reminder>` style. Ban-basis
+  evidence (issue #3990 + cross-checks, 2026-12): proven batch bans were
+  UA/CL miscalibration + flat envelope bodies (Manager PR #3959) — both
+  already covered here; SI-content inspection is a plausible soft signal
+  only (CLIProxyAPI does no sideload and has no attributed SI bans).
+- **Ban states**: 403 `details[].reason: TOS_VIOLATION` is the account ban
+  (surface `metadata.appeal_url`); `VALIDATION_REQUIRED` is a distinct
+  re-verification state, not a ban. Control-plane endpoints (loadCodeAssist/
+  fetchAvailableModels/quota) return 200 while banned — only generateContent
+  403s.
 - **Enterprise branch**: non-@gmail accounts use the `jetski`/`JETSKI`
   identity instead of `antigravity`/`ANTIGRAVITY`.
 

@@ -85,3 +85,16 @@ function hubArch(): string {
 export function antigravityUserAgent(): string {
   return `antigravity/hub/${ANTIGRAVITY_HUB_VERSION} (aidev_client; os_type=${hubOsType()}; arch=${hubArch()}; cl=${ANTIGRAVITY_HUB_CL})`
 }
+
+/**
+ * First sentence of the official Antigravity IDE system prompt (byte-exact).
+ * The official client's systemInstruction starts with this sentence before
+ * its pair-programming body, and community evidence (Antigravity-Manager's
+ * "whitelist identity declaration") suggests upstream risk control keys on
+ * its presence in systemInstruction. The adapter prefixes it onto whatever
+ * system prompt we send (supply-when-missing; never double it). Re-derive
+ * from the leaked prompt trackers or a fresh official capture if it changes.
+ * Keep in sync with llm-proxy's app/src/shared/antigravity/constants.ts.
+ */
+export const ANTIGRAVITY_OFFICIAL_IDENTITY =
+  'You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.'
