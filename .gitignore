@@ -6,6 +6,8 @@ openclaw/
 .compiled-src/
 scratchpad/
 vendor/search-tools/
+vendor/antigravity-tls/
+vendor/golang/
 src/webui/generated/assets.ts
 .DS_Store
 vendor/agent-browser/

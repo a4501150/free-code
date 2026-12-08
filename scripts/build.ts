@@ -2,6 +2,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, rmSync } from 'fs'
 import { dirname, resolve } from 'path'
 
 import { ensureCurrentAgentBrowser } from './agentBrowser.js'
+import { ensureCurrentAgTls } from './agTls.js'
 import { ensureCurrentSearchTools } from './searchTools.js'
 
 const pkg = (await Bun.file(
@@ -229,8 +230,15 @@ if (existsSync(outfile)) {
 
 await ensureCurrentSearchTools()
 await ensureCurrentAgentBrowser()
+await ensureCurrentAgTls()
 
-const vendorDirs = ['ripgrep', 'search-tools', 'agent-browser', 'node-pty']
+const vendorDirs = [
+  'ripgrep',
+  'search-tools',
+  'agent-browser',
+  'node-pty',
+  'antigravity-tls',
+]
 for (const vendorDir of vendorDirs) {
   const vendorSrc = resolve(process.cwd(), 'vendor', vendorDir)
   const vendorDst = resolve(dirname(outfile), 'vendor', vendorDir)
