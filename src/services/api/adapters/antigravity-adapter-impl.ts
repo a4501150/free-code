@@ -48,6 +48,7 @@ import {
   ANTIGRAVITY_DAILY_HOST,
   ANTIGRAVITY_MAIN_HOST,
   ANTIGRAVITY_OFFICIAL_IDENTITY,
+  ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE,
   antigravityUserAgent,
 } from '../../../constants/antigravity-oauth.js'
 import type {
@@ -399,11 +400,16 @@ function enforceUserTurnBoundaries(contents: AntigravityContent[]): void {
 
 /**
  * The official client's systemInstruction always opens with the official
- * identity sentence (see ANTIGRAVITY_OFFICIAL_IDENTITY). Supply it when
+ * identity core (see ANTIGRAVITY_OFFICIAL_IDENTITY). Supply it when
  * missing — never double it when the caller's prompt already carries it.
  */
 function withOfficialIdentity(systemText: string): string {
-  if (systemText.startsWith(ANTIGRAVITY_OFFICIAL_IDENTITY)) return systemText
+  // Guard on sentence 1, not the full core: a caller already opening with
+  // the identity (full block, 2025 single-sentence form, or an official
+  // variant) must never get a second copy prefixed.
+  if (systemText.startsWith(ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE)) {
+    return systemText
+  }
   return `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\n${systemText}`
 }
 

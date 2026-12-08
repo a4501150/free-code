@@ -16,9 +16,9 @@ changes. Fingerprint facts that affect code live here, not in AGENTS.md.
   - Pinned in `src/constants/antigravity-oauth.ts` (keep in sync with
     llm-proxy `app/src/shared/antigravity/constants.ts`).
 - **TLS class**: the official client is the Go `language_server` binary /
-    agy CLI — Go `crypto/tls` + HTTP/2 via ALPN. Direct-mode requests MUST
-    go through our ag-tls relay (same Go TLS class); there is deliberately no
-    fallback (see `src/services/api/adapters/antigravityTlsShim.ts`).
+  agy CLI — Go `crypto/tls` + HTTP/2 via ALPN. Direct-mode requests MUST
+  go through our ag-tls relay (same Go TLS class); there is deliberately no
+  fallback (see `src/services/api/adapters/antigravityTlsShim.ts`).
 - **v1internal envelope**: requestId `agent/{conversationId}/{unixMs}/{trajectoryId}/{step}`
   (conversation + trajectory stable per conversation); labels are the
   7-key official set; `enabledCreditTypes`/`x-goog-user-project` are
@@ -27,15 +27,42 @@ changes. Fingerprint facts that affect code live here, not in AGENTS.md.
   (`c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=`, decoded
   `skip_thought_signature_validator`).
 - **systemInstruction identity prefix**: the official client's SI always
-  opens with the official identity sentence
-  (`ANTIGRAVITY_OFFICIAL_IDENTITY`, byte-exact first line of the leaked
-  official prompt) before its long pair-programming body. The adapter
-  prefixes it supply-when-missing. Wire evidence: the official IDE's full
-  22.4KB system prompt rides in `systemInstruction` itself (linux.do
-  topic 1190263 packet capture, 2025-11); the FIRST USER MESSAGE carries
-  `<USER_REQUEST>`/`<ADDITIONAL_METADATA>` containers instead — so a
-  user-turn system-prompt "sideload" is Antigravity-Manager's invention,
-  NOT the official shape, and Manager's exact wrapper signature
+  opens with the official identity core
+  (`ANTIGRAVITY_OFFICIAL_IDENTITY` — three static sentences, byte-exact
+  default rendering of the client's `identity.tmpl`) before its long
+  pair-programming body. The adapter prefixes it supply-when-missing,
+  guarding on sentence 1 (`ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE`) so the
+  2025 single-sentence form and official variants never get doubled.
+  Binary evidence (Hub 2.38.0 + CLI 1.5.25, 2026-12): the SI is assembled
+  from ~13 Go `embed.FS` `.tmpl` templates (identity, guidelines,
+  function_call, communication_style, artifacts, persistent_context,
+  transcript, slash_commands, plugins, planning_mode, skills,
+  ephemeral_message, …); `identity.tmpl` carries
+  `LINT.IfChange(antigravity_identity)` +
+  `LINT.ThenChange(//depot/google3/.../prediction_service/config/abuse.pi:antigravity_identity)`
+  — the server-side abuse config lockstep-tracks the identity text, the
+  strongest signal that its presence in systemInstruction is keyed. The
+  core is byte-identical across every dumped version: IDE leaks Nov 2025
+  → Mar 2026 (x1xhlol, linux.do 1190263, anthfgreco/yourcasualdev/sanvu88
+  gists), CLI v1.0.4 → v1.1.5 (traeai snapshots), current binaries. Two
+  official template variants are deliberately NOT pinned: the
+  `IsAutonomous` branch ("working for a USER…" + "The USER is not
+  available to respond to questions or requests for approval. Work
+  autonomously.") and the server-flagged `generic-system-prompt`
+  experiment ("You are Antigravity, a powerful agentic AI assistant
+  designed by the Google Deepmind team."), whose else-branch (the pinned
+  text) is still the default. The 2025-era `<identity>` XML section tags
+  are GONE from current clients; "DeepMind" capital-M sightings (e.g.
+  no1x0/antigravity-2-0-system-prompt) are transcription errors — the
+  binary says "Deepmind". Gemini CLI shares NOTHING with this identity
+  ("You are an interactive CLI agent specializing in software engineering
+  tasks…" — different lineage; only `.gemini` paths carry over). The
+  official IDE's full 22.4KB system prompt rides in `systemInstruction`
+  itself (linux.do topic 1190263 packet capture, 2025-11); the FIRST USER
+  MESSAGE carries `<USER_REQUEST>`/`<ADDITIONAL_METADATA>` containers
+  instead — so a user-turn system-prompt "sideload" is
+  Antigravity-Manager's invention, NOT the official shape, and Manager's
+  exact wrapper signature
   (`<system-instruction priority="critical" role="developer">`) is
   grep-able back to their public repo — never copy it; if a container is
   ever needed, use free-code's own `<system-reminder>` style. Ban-basis
@@ -55,12 +82,23 @@ changes. Fingerprint facts that affect code live here, not in AGENTS.md.
 
 1. Latest version: `https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-{platform}.yml`
    (platforms: `mac`, `arm64-mac`, `win`→`latest.yml`, `linux`, `x64-linux`).
+   The updater host 404s browser-ish requests — plain `curl` works.
 2. Download the zip from the manifest's `files[0].url`, unpack
    `Antigravity.app/Contents/Resources/bin/language_server`.
 3. Run `language_server --stamp` → use the **`Built at CL:`** value (NOT the
    depot baseline also shown). That pairs with the manifest version.
 4. `strings -a language_server | grep -i <marker>` to confirm/refresh wire
    constants (sentinel, label keys, ideType values, new headers).
+   For the prompt/identity specifically, the CLI is easier and official:
+   `gh release download --repo google-antigravity/antigravity-cli`
+   (public; e.g. `agy_cli_mac_arm64.tar.gz`) → `strings -a` the binary and
+   read `identity.tmpl` and the other `.tmpl` templates directly — Hub and
+   CLI ship the SAME identity template (verified 2.38.0 vs 1.5.25).
+   Prompt-dump trackers for cross-checking the timeline: x1xhlol
+   `system-prompts-and-models-of-ai-tools` (Nov 2025 IDE), gists
+   (anthfgreco Dec 2025 → sanvu88 Mar 2026), traeai
+   `learn.traeai.com/agent-prompts/antigravity/` (CLI v1.0.4 → v1.1.5
+   snapshots), justhil `agy-tool` (current 13-template breakdown).
 5. Behavioral deltas: cross-check Antigravity-Manager
    (`github.com/lbjlaq/Antigravity-Manager`, `official_alignment_tests.rs`)
    and CLIProxyAPI's `internal/misc/antigravity_version.go` changelist map —

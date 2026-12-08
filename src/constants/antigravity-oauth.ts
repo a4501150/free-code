@@ -87,14 +87,38 @@ export function antigravityUserAgent(): string {
 }
 
 /**
- * First sentence of the official Antigravity IDE system prompt (byte-exact).
- * The official client's systemInstruction starts with this sentence before
- * its pair-programming body, and community evidence (Antigravity-Manager's
- * "whitelist identity declaration") suggests upstream risk control keys on
- * its presence in systemInstruction. The adapter prefixes it onto whatever
- * system prompt we send (supply-when-missing; never double it). Re-derive
- * from the leaked prompt trackers or a fresh official capture if it changes.
- * Keep in sync with llm-proxy's app/src/shared/antigravity/constants.ts.
+ * Sentence 1 of the official identity (byte-exact) — the guard key for the
+ * supply-when-missing prefix: a system prompt already opening with it is
+ * left untouched whether it carries the full core below, the 2025
+ * single-sentence form, or an official variant we don't reproduce.
  */
-export const ANTIGRAVITY_OFFICIAL_IDENTITY =
+export const ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE =
   'You are Antigravity, a powerful agentic AI coding assistant designed by the Google Deepmind team working on Advanced Agentic Coding.'
+
+/**
+ * The static identity core of the official Antigravity system prompt — the
+ * three sentences every official surface renders (Hub 2.38.0 and CLI 1.5.25,
+ * Dec 2026, ship them byte-identical in identity.tmpl's default branch).
+ * Verified stable from launch (Nov 2025 IDE dumps) through today across
+ * every dumped version (CLI v1.0.4 → v1.5.25; IDE gists Nov 2025 → Mar
+ * 2026). Fully static — no user-controlled content anywhere in the block.
+ * Binary evidence: identity.tmpl carries
+ * `LINT.IfChange(antigravity_identity)` +
+ * `LINT.ThenChange(//depot/google3/.../prediction_service/config/abuse.pi:antigravity_identity)`
+ * — the server-side abuse config tracks this exact text, so it is the one
+ * SI signal worth pinning. The adapter prefixes it onto whatever system
+ * prompt we send (supply-when-missing; never double it). Two official
+ * variants exist and are deliberately NOT pinned: the IsAutonomous branch
+ * ("working for a USER...") and the server-flagged generic-system-prompt
+ * experiment ("...AI assistant designed by the Google Deepmind team."),
+ * whose else-branch (this text) is still the default rendering. Note the
+ * 2025-era `<identity>` XML section tags are gone from current clients.
+ * Re-derive from a fresh official binary (strings on language_server /
+ * agy) if it changes. Keep in sync with llm-proxy's
+ * app/src/shared/antigravity/constants.ts.
+ */
+export const ANTIGRAVITY_OFFICIAL_IDENTITY = [
+  ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE,
+  'You are pair programming with a USER to solve their coding task. The task may require creating a new codebase, modifying or debugging an existing codebase, or simply answering a question.',
+  'The USER will send you requests, which you must always prioritize addressing. User requests are enclosed within <USER_REQUEST> tags.',
+].join('\n')

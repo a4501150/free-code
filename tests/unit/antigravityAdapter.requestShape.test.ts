@@ -11,7 +11,10 @@ import {
   clearAntigravityProjectCache,
   clearAntigravityModelEnumCache,
 } from '../../src/services/api/adapters/antigravity-adapter-impl.js'
-import { ANTIGRAVITY_OFFICIAL_IDENTITY } from '../../src/constants/antigravity-oauth.js'
+import {
+  ANTIGRAVITY_OFFICIAL_IDENTITY,
+  ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE,
+} from '../../src/constants/antigravity-oauth.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import type { DomainMessageRequest } from '../../src/services/api/domain-transport.js'
 
@@ -398,8 +401,25 @@ describe('Antigravity adapter: request shape', () => {
     const captured = await captureStreamRequests(proxiedConfig(), request)
     const si = (captured[2]!.body.request as Record<string, unknown>)
       .systemInstruction as { parts: Array<{ text: string }> }
+    expect(si.parts[0]!.text).toBe(`${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\nextra`)
+  })
+
+  test('does not double the prefix when only the identity sentence is present', async () => {
+    // The 2025-era single-sentence form (or any official variant) must not
+    // get the full core prefixed on top of it.
+    const request = makeRequest({
+      system: [
+        {
+          type: 'text',
+          text: `${ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE}\n\nextra`,
+        },
+      ],
+    })
+    const captured = await captureStreamRequests(proxiedConfig(), request)
+    const si = (captured[2]!.body.request as Record<string, unknown>)
+      .systemInstruction as { parts: Array<{ text: string }> }
     expect(si.parts[0]!.text).toBe(
-      `${ANTIGRAVITY_OFFICIAL_IDENTITY}\n\nextra`,
+      `${ANTIGRAVITY_OFFICIAL_IDENTITY_SENTENCE}\n\nextra`,
     )
   })
 })
