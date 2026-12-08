@@ -17,7 +17,8 @@ export const ANTIGRAVITY_CLIENT_SECRET = [
   'z6qDAf',
 ].join('')
 
-export const ANTIGRAVITY_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
+export const ANTIGRAVITY_AUTHORIZE_URL =
+  'https://accounts.google.com/o/oauth2/v2/auth'
 export const ANTIGRAVITY_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 
 /**
@@ -44,16 +45,43 @@ export const ANTIGRAVITY_AICODE_SCOPE = 'https://www.googleapis.com/auth/aicode'
 // ── Code Assist backend hosts ────────────────────────────────────────────────
 
 export const ANTIGRAVITY_MAIN_HOST = 'https://cloudcode-pa.googleapis.com'
-export const ANTIGRAVITY_DAILY_HOST = 'https://daily-cloudcode-pa.googleapis.com'
+export const ANTIGRAVITY_DAILY_HOST =
+  'https://daily-cloudcode-pa.googleapis.com'
 export const ANTIGRAVITY_AICODE_HOST = 'https://aicode.googleapis.com'
-export const ANTIGRAVITY_BUSINESS_AICODE_HOST = 'https://businessaicode.googleapis.com'
+export const ANTIGRAVITY_BUSINESS_AICODE_HOST =
+  'https://businessaicode.googleapis.com'
 export const ANTIGRAVITY_API_VERSION = 'v1internal'
+
+/**
+ * Antigravity Hub client fingerprint: version and Piper changelist (CL) are a
+ * paired constant — every official release maps to exactly one CL and all
+ * genuine clients report the same pair, so never change one without the other.
+ * To discover the pair for a new version: read the version from the updater
+ * manifest (https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-{platform}.yml),
+ * then run the official bundle's `language_server --stamp` and use the
+ * `Built at CL:` value (NOT the depot baseline also shown there).
+ * os_type/arch are Go's GOOS/GOARCH values (win32→windows, x64→amd64).
+ * Keep in sync with llm-proxy's app/src/shared/antigravity/constants.ts.
+ */
+export const ANTIGRAVITY_HUB_VERSION = '2.38.0'
+export const ANTIGRAVITY_HUB_CL = '1035709027'
+
+function hubOsType(): string {
+  // Official os_type is Go's GOOS: windows | linux | darwin
+  return process.platform === 'win32' ? 'windows' : process.platform
+}
+
+function hubArch(): string {
+  // Official arch is Go's GOARCH (amd64), not Node's (x64)
+  return process.arch === 'x64' ? 'amd64' : process.arch
+}
 
 /**
  * User-Agent matching the Antigravity Hub client. cloudcode-pa gates on the
  * client version (rejects newer models below 2.23.0) and the changelist must
- * stay paired with the version.
+ * stay paired with the version. Flagship models (e.g. Gemini 4 Argon) return
+ * 404 for non-antigravity/hub/ fingerprints.
  */
 export function antigravityUserAgent(): string {
-  return `antigravity/hub/2.37.0 (aidev_client; os_type=${process.platform}; arch=${process.arch}; cl=1033035865)`
+  return `antigravity/hub/${ANTIGRAVITY_HUB_VERSION} (aidev_client; os_type=${hubOsType()}; arch=${hubArch()}; cl=${ANTIGRAVITY_HUB_CL})`
 }

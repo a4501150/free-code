@@ -30,6 +30,8 @@ import { resolveBearerToken } from './authResolution.js'
 
 export interface AntigravityAuthResult {
   token: string
+  /** Account email when known — drives the enterprise jetski fingerprint. */
+  email?: string
 }
 
 const REFRESH_CACHE_TTL_MS = 5 * 60_000
@@ -79,7 +81,10 @@ async function refreshAccessToken(
 
 // Cached with inflight dedup so an expired config token doesn't hit the
 // token endpoint on every request while the config object stays static.
-const refreshConfigToken = memoizeWithTTLAsync(refreshAccessToken, REFRESH_CACHE_TTL_MS)
+const refreshConfigToken = memoizeWithTTLAsync(
+  refreshAccessToken,
+  REFRESH_CACHE_TTL_MS,
+)
 
 /**
  * Resolve the access token for the Antigravity channel according to the
@@ -106,14 +111,22 @@ export async function resolveAntigravityAccessToken(
       if (block.refreshToken && isOAuthTokenExpired(block.expiresAt ?? null)) {
         // Slot not registered (hand-written config): in-memory refresh only.
         const refreshed = await refreshConfigToken(block.refreshToken)
-        if (refreshed) return { token: refreshed.accessToken }
+        if (refreshed) {
+          return {
+            token: refreshed.accessToken,
+            ...(block.email ? { email: block.email } : {}),
+          }
+        }
         logError(
           new Error(
             'Antigravity OAuth refresh failed; falling back to the configured (possibly expired) access token',
           ),
         )
       }
-      return { token: block.accessToken }
+      return {
+        token: block.accessToken,
+        ...(block.email ? { email: block.email } : {}),
+      }
     }
 
     default:
@@ -242,7 +255,9 @@ export async function resolveAICodeToken(
 
   const block = config.auth?.active === 'oauth' ? config.auth.oauth : null
   if (!block?.refreshToken) {
-    throw new AntigravityAICodeNotEntitledError('no antigravity OAuth refresh token')
+    throw new AntigravityAICodeNotEntitledError(
+      'no antigravity OAuth refresh token',
+    )
   }
 
   aicodeInFlight = (async () => {
@@ -263,7 +278,9 @@ export async function resolveAICodeToken(
     } catch (err) {
       // Network failure — no cooldown, retryable
       aicodeInFlight = null
-      throw new Error(`aicode token exchange request failed: ${(err as Error).message}`)
+      throw new Error(
+        `aicode token exchange request failed: ${(err as Error).message}`,
+      )
     }
 
     const raw = await res.text().catch(() => '')
@@ -289,12 +306,13 @@ export async function resolveAICodeToken(
     if (typeof grant.access_token !== 'string' || !grant.access_token) {
       reject('exchange returned no access token')
     }
-    if (
-      grant.scope !== ANTIGRAVITY_AICODE_SCOPE
-    ) {
-      reject(`exchange did not grant the exact ${ANTIGRAVITY_AICODE_SCOPE} scope (got ${JSON.stringify(grant.scope)})`)
+    if (grant.scope !== ANTIGRAVITY_AICODE_SCOPE) {
+      reject(
+        `exchange did not grant the exact ${ANTIGRAVITY_AICODE_SCOPE} scope (got ${JSON.stringify(grant.scope)})`,
+      )
     }
-    const expiresIn = typeof grant.expires_in === 'number' ? grant.expires_in : 0
+    const expiresIn =
+      typeof grant.expires_in === 'number' ? grant.expires_in : 0
     if (expiresIn <= 0) {
       reject('exchange returned no usable lifetime')
     }

@@ -21,4 +21,6 @@ export type ProviderOAuthBlock = {
   accessToken: string
   refreshToken?: string
   expiresAt?: number
+  /** Account email (antigravity: drives the enterprise jetski fingerprint). */
+  email?: string
 }

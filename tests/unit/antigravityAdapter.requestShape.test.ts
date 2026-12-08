@@ -9,6 +9,7 @@ import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
 import {
   antigravityAdapter,
   clearAntigravityProjectCache,
+  clearAntigravityModelEnumCache,
 } from '../../src/services/api/adapters/antigravity-adapter-impl.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import type { DomainMessageRequest } from '../../src/services/api/domain-transport.js'
@@ -65,6 +66,12 @@ const DISCOVERY_BODY = {
   currentTier: { id: 'tier-individual' },
 }
 
+const CATALOG_BODY = {
+  models: {
+    'gemini-3-flash': { model: 'MODEL_TEST_ENUM' },
+  },
+}
+
 interface CapturedRequest {
   url: string
   headers: Record<string, string>
@@ -82,7 +89,10 @@ async function captureStreamRequests(
   const captured: CapturedRequest[] = []
   const fetchImpl = (async (input: unknown, init?: RequestInit) => {
     const url = String(input)
-    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+      string,
+      unknown
+    >
     captured.push({
       url,
       headers: Object.fromEntries(new Headers(init?.headers).entries()),
@@ -90,6 +100,9 @@ async function captureStreamRequests(
     })
     if (url.includes('loadCodeAssist')) {
       return new Response(JSON.stringify(DISCOVERY_BODY), { status: 200 })
+    }
+    if (url.includes('fetchAvailableModels')) {
+      return new Response(JSON.stringify(CATALOG_BODY), { status: 200 })
     }
     return (
       opts?.respondWith?.(url, body) ??
@@ -114,22 +127,29 @@ async function captureStreamRequests(
 
 beforeEach(() => {
   clearAntigravityProjectCache()
+  clearAntigravityModelEnumCache()
 })
 
 afterEach(() => {
   clearAntigravityProjectCache()
+  clearAntigravityModelEnumCache()
 })
 
 describe('Antigravity adapter: request shape', () => {
   test('builds the v1internal envelope with project/requestId/sessionId/labels', async () => {
     const captured = await captureStreamRequests(proxiedConfig(), makeRequest())
 
-    expect(captured.length).toBe(2)
+    expect(captured.length).toBe(3)
     const discovery = captured[0]!
     expect(discovery.url).toBe(`${PROXY_BASE}/daily/v1internal:loadCodeAssist`)
+    expect(captured[1]!.url).toBe(
+      `${PROXY_BASE}/v1internal:fetchAvailableModels`,
+    )
 
-    const chat = captured[1]!
-    expect(chat.url).toBe(`${PROXY_BASE}/v1internal:streamGenerateContent?alt=sse`)
+    const chat = captured[2]!
+    expect(chat.url).toBe(
+      `${PROXY_BASE}/v1internal:streamGenerateContent?alt=sse`,
+    )
     expect(chat.headers['content-type']).toBe('application/json')
     // Proxied mode: no Antigravity UA (the proxy injects it)
     expect(chat.headers['user-agent']).toBeUndefined()
@@ -140,19 +160,80 @@ describe('Antigravity adapter: request shape', () => {
     )
     expect(chat.body.model).toBe('gemini-3-flash')
     expect(chat.body.userAgent).toBe('antigravity')
-    expect(chat.body.requestType).toBe('agent')
+    // Plain chat without tools: official clients omit requestType
+    expect(chat.body.requestType).toBeUndefined()
 
     const request = chat.body.request as Record<string, unknown>
     // sessionId is an FNV-1a 64-bit hash formatted as a signed int64 decimal
     expect(String(request.sessionId)).toMatch(/^-?\d+$/)
+
+    // Official label set, alphabetically ordered
     const labels = request.labels as Record<string, string>
-    expect(labels.cascade_id).toMatch(/^[0-9a-f-]{36}$/)
-    expect(labels.root_cascade_id).toBe(labels.cascade_id)
-    expect(labels.trajectory_id).toMatch(/^[0-9a-f-]{36}$/)
-    expect(labels.prompt_id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(Object.keys(labels)).toEqual([
+      'last_step_index',
+      'model_enum',
+      'request_id',
+      'trajectory_id',
+      'used_claude',
+      'used_claude_conservative',
+      'used_non_gemini_model',
+    ])
+    expect(labels.model_enum).toBe('MODEL_TEST_ENUM')
+    expect(labels.request_id).toBe(chat.body.requestId)
+    expect(labels.trajectory_id).toBe(String(chat.body.requestId).split('/')[3])
+    expect(labels.last_step_index).toBe('0')
+    expect(labels.used_claude).toBe('false')
+    expect(labels.used_non_gemini_model).toBe('false')
 
     const contents = request.contents as Array<{ role: string }>
     expect(contents).toEqual([{ role: 'user', parts: [{ text: 'Hello' }] }])
+  })
+
+  test('marks tool-carrying requests as agent and splits tools one-per-entry', async () => {
+    const request = makeRequest({
+      maxTokens: undefined,
+      tools: [
+        {
+          name: 'bash',
+          description: 'run a command',
+          input_schema: { type: 'object' },
+        },
+        {
+          name: 'read',
+          description: 'read a file',
+          input_schema: { type: 'object' },
+        },
+      ],
+    })
+    const captured = await captureStreamRequests(proxiedConfig(), request)
+    const chat = captured[2]!
+    expect(chat.body.requestType).toBe('agent')
+
+    const inner = chat.body.request as Record<string, unknown>
+    const tools = inner.tools as Array<{ functionDeclarations: unknown[] }>
+    expect(tools).toHaveLength(2)
+    expect(tools[0]!.functionDeclarations).toHaveLength(1)
+    expect((tools[0]!.functionDeclarations[0] as { name: string }).name).toBe(
+      'bash',
+    )
+    expect((tools[1]!.functionDeclarations[0] as { name: string }).name).toBe(
+      'read',
+    )
+
+    // Official inner field order: contents -> tools -> labels -> generationConfig -> sessionId
+    const keys = Object.keys(inner)
+    expect(keys.indexOf('contents')).toBeLessThan(keys.indexOf('tools'))
+    expect(keys.indexOf('tools')).toBeLessThan(keys.indexOf('labels'))
+    expect(keys.indexOf('labels')).toBeLessThan(
+      keys.indexOf('generationConfig'),
+    )
+    expect(keys.indexOf('generationConfig')).toBeLessThan(
+      keys.indexOf('sessionId'),
+    )
+
+    // Official maxOutputTokens default for Gemini
+    const generationConfig = inner.generationConfig as Record<string, unknown>
+    expect(generationConfig.maxOutputTokens).toBe(65536)
   })
 
   test('direct mode sends the Antigravity user-agent and hits cloudcode-pa hosts', async () => {
@@ -161,15 +242,15 @@ describe('Antigravity adapter: request shape', () => {
     expect(captured[0]!.url).toBe(
       'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist',
     )
-    expect(captured[1]!.url).toBe(
+    expect(captured[2]!.url).toBe(
       'https://cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse',
     )
-    expect(captured[1]!.headers['user-agent']).toMatch(/^antigravity\/hub\//)
+    expect(captured[2]!.headers['user-agent']).toMatch(/^antigravity\/hub\//)
   })
 
   test('applies safetySettings defaults', async () => {
     const captured = await captureStreamRequests(proxiedConfig(), makeRequest())
-    const safety = (captured[1]!.body.request as Record<string, unknown>)
+    const safety = (captured[2]!.body.request as Record<string, unknown>)
       .safetySettings as Array<{ category: string; threshold: string }>
     expect(safety).toEqual([
       { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'OFF' },
@@ -195,7 +276,7 @@ describe('Antigravity adapter: request shape', () => {
       ],
     })
     const captured = await captureStreamRequests(proxiedConfig(), request)
-    const contents = (captured[1]!.body.request as Record<string, unknown>)
+    const contents = (captured[2]!.body.request as Record<string, unknown>)
       .contents as Array<{ role: string; parts: Array<{ text?: string }> }>
     expect(contents[0]!.role).toBe('user')
     expect(contents[0]!.parts[0]!.text).toBe('')
@@ -224,7 +305,7 @@ describe('Antigravity adapter: request shape', () => {
       ],
     })
     const captured = await captureStreamRequests(proxiedConfig(), request)
-    const contents = (captured[1]!.body.request as Record<string, unknown>)
+    const contents = (captured[2]!.body.request as Record<string, unknown>)
       .contents as Array<{
       role: string
       parts: Array<{
@@ -267,21 +348,25 @@ describe('Antigravity adapter: request shape', () => {
     })
     const captured = await captureStreamRequests(proxiedConfig(), request)
     const parts = (
-      (captured[1]!.body.request as Record<string, unknown>)
-        .contents as Array<{ role: string; parts: Array<Record<string, unknown>> }>
-    )
-      .find(c => c.role === 'model')!
-      .parts
+      (captured[2]!.body.request as Record<string, unknown>).contents as Array<{
+        role: string
+        parts: Array<Record<string, unknown>>
+      }>
+    ).find(c => c.role === 'model')!.parts
     const fnCalls = parts.filter(p => p.functionCall)
     expect(fnCalls).toHaveLength(2)
     expect(fnCalls[0]!.thoughtSignature).toBe('real-signature')
-    // First synthetic call gets the documented bypass sentinel
-    expect(fnCalls[1]!.thoughtSignature).toBe('skip_thought_signature_validator')
+    // First synthetic call gets the documented bypass sentinel (Base64 wire form)
+    expect(fnCalls[1]!.thoughtSignature).toBe(
+      'c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=',
+    )
   })
 
   test('reuses the cached project across requests for the same provider slot', async () => {
     const config = proxiedConfig()
-    await captureStreamRequests(config, makeRequest(), { providerName: 'cache-slot' })
+    await captureStreamRequests(config, makeRequest(), {
+      providerName: 'cache-slot',
+    })
     const captured = await captureStreamRequests(config, makeRequest(), {
       providerName: 'cache-slot',
     })

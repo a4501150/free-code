@@ -516,6 +516,12 @@ export const ProviderAuthSchema = z.object({
           'Token expiry as an absolute Unix epoch **millisecond** timestamp ' +
             '(matches OAuthTokens.expiresAt and isOAuthTokenExpired).',
         ),
+      email: z
+        .string()
+        .optional()
+        .describe(
+          'Account email (antigravity: drives the enterprise jetski fingerprint).',
+        ),
     })
     .optional(),
   gcp: z

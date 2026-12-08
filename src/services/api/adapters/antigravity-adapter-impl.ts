@@ -12,6 +12,13 @@
  * - Proxied: baseUrl (e.g. llm-proxy's /antigravity mount) → sibling mounts
  *   `${baseUrl}/daily` and `${baseUrl}/aicode`; the proxy injects Google-side
  *   auth and the Antigravity user-agent.
+ *
+ * No TLS/JA3 emulation by design: the official client that speaks to
+ * cloudcode-pa is the Go `language_server` / agy CLI (Go crypto/tls
+ * fingerprint), and Gemini CLI served the same backend for a year on
+ * Node/OpenSSL — the backend cannot hard-gate on a Chrome JA3 without
+ * breaking Google's own clients. Flagship-model gates that ARE documented
+ * are UA format/version (404 for non-antigravity/hub/), not TLS.
  */
 import type {
   ProviderAdapter,
@@ -33,9 +40,8 @@ import {
   getProviderRegistry,
   type ResolvedProvider,
 } from '../../../utils/model/providerRegistry.js'
-import {
-  requireAntigravityAccessToken,
-} from './antigravityAuth.js'
+import { requireAntigravityAccessToken } from './antigravityAuth.js'
+import { getAntigravityTlsFetch } from './antigravityTlsShim.js'
 import {
   ANTIGRAVITY_AICODE_HOST,
   ANTIGRAVITY_API_VERSION,
@@ -62,9 +68,7 @@ import {
   DomainConnectionError,
   DomainUserAbortError,
 } from '../domain-errors.js'
-import {
-  assertOkResponse,
-} from './native-fetch-helpers.js'
+import { assertOkResponse } from './native-fetch-helpers.js'
 import { randomUUID } from 'crypto'
 
 // ── Wire types ───────────────────────────────────────────────────────────────
@@ -90,9 +94,13 @@ interface AntigravityContent {
 /**
  * Documented bypass sentinel (Google): applied to the first functionCall of a
  * synthetic model turn whose signature was not minted by a prior antigravity
- * response. Real signatures replay through providerState.
+ * response. Real signatures replay through providerState. Sent as the Base64
+ * form on the wire (real thought signatures are Base64, so the plain string
+ * "skip_thought_signature_validator" is itself a client fingerprint mismatch;
+ * the backend decodes before comparing).
  */
-const SKIP_THOUGHT_SIGNATURE_VALIDATOR = 'skip_thought_signature_validator'
+const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
+  'c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I='
 
 // ── Tool schema translation (same OpenAPI subset as the Gemini adapter) ─────
 
@@ -146,18 +154,24 @@ function toGeminiSchema(schema: unknown): Record<string, unknown> {
   return out
 }
 
+/**
+ * Official clients split tools into one functionDeclarations entry per tool
+ * (preserving order) instead of bundling all declarations in a single object.
+ */
 function domainToolsToGemini(
   tools: DomainToolDefinition[],
-): Record<string, unknown> {
-  return {
-    functionDeclarations: tools.map(tool => ({
-      name: tool.name,
-      ...(tool.description ? { description: tool.description } : {}),
-      parameters: tool.input_schema
-        ? toGeminiSchema(tool.input_schema)
-        : { type: 'object', properties: {} },
-    })),
-  }
+): Array<Record<string, unknown>> {
+  return tools.map(tool => ({
+    functionDeclarations: [
+      {
+        name: tool.name,
+        ...(tool.description ? { description: tool.description } : {}),
+        parameters: tool.input_schema
+          ? toGeminiSchema(tool.input_schema)
+          : { type: 'object', properties: {} },
+      },
+    ],
+  }))
 }
 
 function domainToolChoiceToGemini(
@@ -393,7 +407,8 @@ function domainRequestToAntigravityPayload(
       .map(b => b.text)
       .join('\n')
     if (systemText) {
-      body.systemInstruction = { parts: [{ text: systemText }] }
+      // Official shape: systemInstruction carries role "user"
+      body.systemInstruction = { role: 'user', parts: [{ text: systemText }] }
     }
   }
 
@@ -403,7 +418,7 @@ function domainRequestToAntigravityPayload(
   body.contents = contents
 
   if (request.tools && request.tools.length > 0) {
-    body.tools = [domainToolsToGemini(request.tools)]
+    body.tools = domainToolsToGemini(request.tools)
     const toolConfig = domainToolChoiceToGemini(request.toolChoice)
     if (toolConfig) {
       body.toolConfig = toolConfig
@@ -411,7 +426,9 @@ function domainRequestToAntigravityPayload(
   }
 
   const generationConfig: Record<string, unknown> = {}
-  if (request.maxTokens) generationConfig.maxOutputTokens = request.maxTokens
+  // Official clients always set a max: 65536 (Gemini) / 64000 (Claude)
+  generationConfig.maxOutputTokens =
+    request.maxTokens ?? (isClaudeModelFamily(request.model) ? 64_000 : 65_536)
   if (request.temperature !== undefined)
     generationConfig.temperature = request.temperature
   if (request.stopSequences)
@@ -455,34 +472,134 @@ export interface AntigravityEnvelope {
   request: Record<string, unknown>
   model: string
   userAgent: string
-  requestType: string
+  /** Official clients only mark requests that carry tools / tool turns. */
+  requestType?: string
 }
 
 interface ConversationIds {
   sessionIdSource: string
-  cascadeId: string
-  rootCascadeId: string
+  /** Stable per conversation — requestId segment 2 (official conversationId). */
+  conversationId: string
+  /** Stable per conversation — requestId segment 4; echoed into labels. */
   trajectoryId: string
 }
 
 function makeConversationIds(): ConversationIds {
-  const cascadeId = randomUUID()
   return {
     sessionIdSource: randomUUID(),
-    cascadeId,
-    rootCascadeId: cascadeId,
+    conversationId: randomUUID(),
     trajectoryId: randomUUID(),
   }
 }
 
-/** Antigravity request labels (used for the IDE's cascade bookkeeping). */
-function buildLabels(ids: ConversationIds): Record<string, string> {
+/**
+ * Enterprise (Workspace, non-@gmail) accounts use the jetski client identity;
+ * consumer accounts use antigravity. Mismatching the account type fails
+ * enterprise accounts upstream.
+ */
+function antigravityClientFingerprint(email?: string): {
+  userAgent: string
+  ideType: string
+} {
+  const isEnterprise =
+    !!email &&
+    !email.endsWith('@gmail.com') &&
+    !email.endsWith('@googlemail.com')
+  return isEnterprise
+    ? { userAgent: 'jetski', ideType: 'JETSKI' }
+    : { userAgent: 'antigravity', ideType: 'ANTIGRAVITY' }
+}
+
+function isClaudeModelFamily(model: string): boolean {
+  return model.toLowerCase().includes('claude')
+}
+
+function isNonGeminiModelFamily(model: string): boolean {
+  const lower = model.toLowerCase()
+  if (lower.startsWith('gemini') || lower.startsWith('imagen')) return false
+  return (
+    lower.includes('claude') ||
+    lower.includes('gpt') ||
+    lower.includes('o3') ||
+    lower.includes('o4')
+  )
+}
+
+function countModelTurns(contents: Array<{ role: string }>): number {
+  return contents.filter(c => c.role === 'model').length
+}
+
+/**
+ * Official agent-envelope label set (captured from the official client; keys
+ * must stay alphabetically ordered). `model_enum` is the account catalog's
+ * model code (e.g. MODEL_PLACEHOLDER_M318), NOT the model id.
+ */
+function buildLabels(opts: {
+  ids: ConversationIds
+  requestId: string
+  model: string
+  modelEnum: string
+  contents: Array<{ role: string }>
+}): Record<string, string> {
+  const isClaude = isClaudeModelFamily(opts.model)
   return {
-    cascade_id: ids.cascadeId,
-    root_cascade_id: ids.rootCascadeId,
-    trajectory_id: ids.trajectoryId,
-    prompt_id: randomUUID(),
+    last_step_index: String(countModelTurns(opts.contents)),
+    model_enum: opts.modelEnum,
+    request_id: opts.requestId,
+    trajectory_id: opts.ids.trajectoryId,
+    used_claude: String(isClaude),
+    used_claude_conservative: String(isClaude),
+    used_non_gemini_model: String(isNonGeminiModelFamily(opts.model)),
   }
+}
+
+/**
+ * Assemble the inner `request` object in the official field order:
+ * contents -> systemInstruction -> tools -> labels -> generationConfig ->
+ * sessionId -> rest (safetySettings, toolConfig, ...).
+ */
+function assembleInnerRequest(
+  payload: Record<string, unknown>,
+  opts: {
+    ids: ConversationIds
+    requestId: string
+    model: string
+    modelEnum: string
+  },
+): Record<string, unknown> {
+  const { contents, systemInstruction, tools, generationConfig, ...rest } =
+    payload
+  const out: Record<string, unknown> = {}
+  if (contents !== undefined) out.contents = contents
+  if (systemInstruction !== undefined) out.systemInstruction = systemInstruction
+  if (tools !== undefined) out.tools = tools
+  out.labels = buildLabels({
+    ids: opts.ids,
+    requestId: opts.requestId,
+    model: opts.model,
+    modelEnum: opts.modelEnum,
+    contents: (contents as Array<{ role: string }> | undefined) ?? [],
+  })
+  if (generationConfig !== undefined) out.generationConfig = generationConfig
+  out.sessionId = fnv1a64SignedDecimal(opts.ids.sessionIdSource)
+  Object.assign(out, rest)
+  return out
+}
+
+/** Whether the payload marks this as an agent request (tools or tool turns). */
+function isAgentPayload(payload: Record<string, unknown>): boolean {
+  const tools = payload.tools as unknown[] | undefined
+  if (tools && tools.length > 0) return true
+  const contents = payload.contents as
+    | Array<{ parts?: Array<Record<string, unknown>> }>
+    | undefined
+  return (
+    contents?.some(c =>
+      c.parts?.some(
+        p => p.functionCall !== undefined || p.functionResponse !== undefined,
+      ),
+    ) ?? false
+  )
 }
 
 function buildEnvelope(opts: {
@@ -491,18 +608,22 @@ function buildEnvelope(opts: {
   payload: Record<string, unknown>
   ids: ConversationIds
   step: number
+  modelEnum: string
+  accountEmail?: string
 }): AntigravityEnvelope {
+  const requestId = `agent/${opts.ids.conversationId}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`
   return {
     project: opts.projectId,
-    requestId: `agent/${randomUUID()}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`,
-    request: {
-      ...opts.payload,
-      sessionId: fnv1a64SignedDecimal(opts.ids.sessionIdSource),
-      labels: buildLabels(opts.ids),
-    },
+    requestId,
+    request: assembleInnerRequest(opts.payload, {
+      ids: opts.ids,
+      requestId,
+      model: opts.model,
+      modelEnum: opts.modelEnum,
+    }),
     model: opts.model,
-    userAgent: 'antigravity',
-    requestType: 'agent',
+    userAgent: antigravityClientFingerprint(opts.accountEmail).userAgent,
+    ...(isAgentPayload(opts.payload) ? { requestType: 'agent' } : {}),
   }
 }
 
@@ -516,18 +637,29 @@ function buildContinuationEnvelope(opts: {
   continuationToken: string
   ids: ConversationIds
   step: number
+  modelEnum: string
+  accountEmail?: string
 }): AntigravityEnvelope {
+  const requestId = `agent/${opts.ids.conversationId}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`
   return {
     project: opts.previous.project,
-    requestId: `agent/${randomUUID()}/${Date.now()}/${opts.ids.trajectoryId}/${opts.step}`,
+    requestId,
     request: {
       continuationToken: opts.continuationToken,
       sessionId: fnv1a64SignedDecimal(opts.ids.sessionIdSource),
-      labels: buildLabels(opts.ids),
+      labels: buildLabels({
+        ids: opts.ids,
+        requestId,
+        model: opts.previous.model,
+        modelEnum: opts.modelEnum,
+        contents: [],
+      }),
     },
     model: opts.previous.model,
-    userAgent: 'antigravity',
-    requestType: 'agent',
+    userAgent: antigravityClientFingerprint(opts.accountEmail).userAgent,
+    ...(opts.previous.requestType !== undefined
+      ? { requestType: opts.previous.requestType }
+      : {}),
   }
 }
 
@@ -585,23 +717,92 @@ export function clearAntigravityProjectCache(): void {
   projectCache.clear()
 }
 
-async function resolveProjectId(
+// Per-process catalog cache keyed by provider slot name: model id -> official
+// model_enum code (e.g. MODEL_PLACEHOLDER_M318). Best-effort — falls back to
+// the official default enum when the catalog cannot be fetched.
+const modelEnumCache = new Map<string, Map<string, string>>()
+
+/**
+ * Fallback label code: the official client's default catalog entry
+ * (gemini-3.8-flash-high's MODEL_PLACEHOLDER_M318).
+ */
+const DEFAULT_MODEL_ENUM = 'MODEL_PLACEHOLDER_M318'
+
+/** Test hook: drop the per-provider model-enum cache. */
+export function clearAntigravityModelEnumCache(): void {
+  modelEnumCache.clear()
+}
+
+async function resolveModelEnumMap(
+  provider: ResolvedProviderTarget,
+  endpoints: AntigravityEndpoints,
+  token: string,
+  fetchImpl: typeof globalThis.fetch,
+): Promise<Map<string, string>> {
+  const cached = modelEnumCache.get(provider.providerName)
+  if (cached) return cached
+
+  const map = new Map<string, string>()
+  try {
+    const response = await fetchImpl(
+      `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`,
+      {
+        method: 'POST',
+        headers: antigravityHeaders(token, endpoints),
+        body: JSON.stringify({ project: '' }),
+      },
+    )
+    if (response.ok) {
+      const data = (await response.json()) as {
+        models?: Record<string, { model?: string }>
+      }
+      for (const [id, info] of Object.entries(data.models ?? {})) {
+        if (typeof info?.model === 'string' && info.model) {
+          map.set(id, info.model)
+        }
+      }
+    }
+  } catch {
+    // Catalog is best-effort; fall through to the default enum.
+  }
+  modelEnumCache.set(provider.providerName, map)
+  return map
+}
+
+async function resolveModelEnum(
+  model: string,
   provider: ResolvedProviderTarget,
   endpoints: AntigravityEndpoints,
   token: string,
   fetchImpl: typeof globalThis.fetch,
 ): Promise<string> {
+  const map = await resolveModelEnumMap(provider, endpoints, token, fetchImpl)
+  return map.get(model) ?? DEFAULT_MODEL_ENUM
+}
+
+async function resolveProjectId(
+  provider: ResolvedProviderTarget,
+  endpoints: AntigravityEndpoints,
+  token: string,
+  fetchImpl: typeof globalThis.fetch,
+  accountEmail?: string,
+): Promise<string> {
   const cached = projectCache.get(provider.providerName)
   if (cached) return cached
 
-  const response = await fetchImpl(`${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:loadCodeAssist`, {
-    method: 'POST',
-    headers: antigravityHeaders(token, endpoints),
-    body: JSON.stringify({
-      metadata: { ideType: 'ANTIGRAVITY' },
-      mode: 'FULL_ELIGIBILITY_CHECK',
-    }),
-  })
+  const response = await fetchImpl(
+    `${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:loadCodeAssist`,
+    {
+      method: 'POST',
+      headers: antigravityHeaders(token, endpoints),
+      body: JSON.stringify({
+        metadata: {
+          ideType: antigravityClientFingerprint(accountEmail).ideType,
+        },
+        mode: 'FULL_ELIGIBILITY_CHECK',
+      }),
+    },
+  )
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
     throw new DomainConnectionError({
@@ -761,15 +962,17 @@ function extractUsage(
     usage.outputTokens = usageMetadata.candidatesTokenCount
   }
   if (usageMetadata.promptTokenCount !== undefined) {
-    const cached = usageMetadata.cachedContentTokenCount ?? usage.cacheReadInputTokens
+    const cached =
+      usageMetadata.cachedContentTokenCount ?? usage.cacheReadInputTokens
     usage.cacheReadInputTokens = cached
     usage.inputTokens = Math.max(0, usageMetadata.promptTokenCount - cached)
   }
 }
 
-function extractContinuation(
-  candidate: Record<string, unknown> | undefined,
-): { finishReason?: string; continuationToken?: string } {
+function extractContinuation(candidate: Record<string, unknown> | undefined): {
+  finishReason?: string
+  continuationToken?: string
+} {
   const finishReason = candidate?.finishReason as string | undefined
   const continuationToken = candidate?.continuationToken as string | undefined
   return { finishReason, continuationToken }
@@ -789,7 +992,7 @@ function continuationRequested(leg: {
 async function* parseAntigravityStream(
   modelId: string,
   endpoints: AntigravityEndpoints,
-  auth: { token: string },
+  auth: { token: string; email?: string },
   provider: ResolvedProviderTarget,
   request: DomainMessageRequest,
   signal: AbortSignal,
@@ -818,7 +1021,11 @@ async function* parseAntigravityStream(
   let pendingSignature: string | undefined
   let hadToolCalls = false
   let lastFinishReason: string | undefined
-  const usage: LegUsage = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0 }
+  const usage: LegUsage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadInputTokens: 0,
+  }
 
   function closeCurrentTextBlock(): DomainStreamEvent | null {
     if (!openBlockKind) return null
@@ -837,7 +1044,20 @@ async function* parseAntigravityStream(
   }
 
   try {
-    const projectId = await resolveProjectId(provider, endpoints, auth.token, fetchImpl)
+    const projectId = await resolveProjectId(
+      provider,
+      endpoints,
+      auth.token,
+      fetchImpl,
+      auth.email,
+    )
+    const modelEnum = await resolveModelEnum(
+      request.model,
+      provider,
+      endpoints,
+      auth.token,
+      fetchImpl,
+    )
     const ids = makeConversationIds()
     const payload = domainRequestToAntigravityPayload(request)
     let envelope = buildEnvelope({
@@ -846,6 +1066,8 @@ async function* parseAntigravityStream(
       payload,
       ids,
       step: 1,
+      modelEnum,
+      accountEmail: auth.email,
     })
     let step = 1
     let moreLegs = true
@@ -881,7 +1103,11 @@ async function* parseAntigravityStream(
       let legContinuation: string | null = null
 
       for await (const frame of assembleAntigravitySseFrames(legResponse)) {
-        const unwrapped = unwrapAntigravityFrame(frame, normalizeError, providerType)
+        const unwrapped = unwrapAntigravityFrame(
+          frame,
+          normalizeError,
+          providerType,
+        )
         extractUsage(
           unwrapped.usageMetadata as Record<string, number> | undefined,
           usage,
@@ -975,8 +1201,14 @@ async function* parseAntigravityStream(
           const closeEvent = closeCurrentTextBlock()
           if (closeEvent) yield closeEvent
 
-          if (leg.finishReason === 'SAFETY' || leg.finishReason === 'RECITATION') {
-            const normalized = normalizeError({ finishReason: leg.finishReason }, providerType)
+          if (
+            leg.finishReason === 'SAFETY' ||
+            leg.finishReason === 'RECITATION'
+          ) {
+            const normalized = normalizeError(
+              { finishReason: leg.finishReason },
+              providerType,
+            )
             throw new DomainTransportError({
               normalized: { ...normalized, kind: 'content_filter' },
               raw: { finishReason: leg.finishReason },
@@ -997,6 +1229,8 @@ async function* parseAntigravityStream(
           continuationToken: legContinuation,
           ids,
           step,
+          modelEnum,
+          accountEmail: auth.email,
         })
         // Continuation responses often do not re-state a finishReason; keep
         // the prior one so a terminal leg decides the stop reason.
@@ -1109,7 +1343,9 @@ export async function fetchAntigravityModels(
   opts?: { fetchOverride?: typeof globalThis.fetch },
 ): Promise<unknown> {
   const endpoints = resolveEndpoints(config)
-  const fetch = opts?.fetchOverride ?? globalThis.fetch
+  const fetch =
+    opts?.fetchOverride ??
+    (endpoints.isProxied ? globalThis.fetch : await getAntigravityTlsFetch())
   const auth = await requireAntigravityAccessToken(config)
 
   if (endpoints.isProxied) {
@@ -1122,11 +1358,14 @@ export async function fetchAntigravityModels(
     return response.json()
   }
 
-  const response = await fetch(`${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`, {
-    method: 'POST',
-    headers: antigravityHeaders(auth.token, endpoints),
-    body: JSON.stringify({ project: '' }),
-  })
+  const response = await fetch(
+    `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`,
+    {
+      method: 'POST',
+      headers: antigravityHeaders(auth.token, endpoints),
+      body: JSON.stringify({ project: '' }),
+    },
+  )
   if (!response.ok) {
     throw new Error(`fetchAvailableModels returned status ${response.status}`)
   }
@@ -1149,8 +1388,12 @@ export const antigravityAdapter: ProviderAdapter = {
     fetchOverride?: typeof globalThis.fetch,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
-    const fetchImpl = fetchOverride ?? globalThis.fetch
     const endpoints = resolveEndpoints(config)
+    // Direct mode routes through the ag-tls Go relay (official TLS class);
+    // explicit overrides (tests) and proxy mode use the caller's stack.
+    const fetchImpl =
+      fetchOverride ??
+      (endpoints.isProxied ? globalThis.fetch : await getAntigravityTlsFetch())
     const auth = await requireAntigravityAccessToken(config)
 
     const stream = parseAntigravityStream(
@@ -1180,13 +1423,28 @@ export const antigravityAdapter: ProviderAdapter = {
     fetchOverride?: typeof globalThis.fetch,
   ): Promise<DomainMessageResponse> {
     const { config } = provider
-    const fetchImpl = fetchOverride ?? globalThis.fetch
     const endpoints = resolveEndpoints(config)
+    const fetchImpl =
+      fetchOverride ??
+      (endpoints.isProxied ? globalThis.fetch : await getAntigravityTlsFetch())
     const providerType = this.providerType
     const auth = await requireAntigravityAccessToken(config)
 
     try {
-      const projectId = await resolveProjectId(provider, endpoints, auth.token, fetchImpl)
+      const projectId = await resolveProjectId(
+        provider,
+        endpoints,
+        auth.token,
+        fetchImpl,
+        auth.email,
+      )
+      const modelEnum = await resolveModelEnum(
+        request.model,
+        provider,
+        endpoints,
+        auth.token,
+        fetchImpl,
+      )
       const ids = makeConversationIds()
       const payload = domainRequestToAntigravityPayload(request)
       let envelope = buildEnvelope({
@@ -1195,10 +1453,16 @@ export const antigravityAdapter: ProviderAdapter = {
         payload,
         ids,
         step: 1,
+        modelEnum,
+        accountEmail: auth.email,
       })
       let step = 1
       const allParts: AntigravityPart[] = []
-      const usage: LegUsage = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0 }
+      const usage: LegUsage = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadInputTokens: 0,
+      }
       let lastFinishReason: string | undefined
 
       while (true) {
@@ -1249,7 +1513,11 @@ export const antigravityAdapter: ProviderAdapter = {
         }
 
         const body = (await legResponse.json()) as Record<string, unknown>
-        const unwrapped = unwrapAntigravityFrame(body, this.normalizeError, providerType)
+        const unwrapped = unwrapAntigravityFrame(
+          body,
+          this.normalizeError,
+          providerType,
+        )
         extractUsage(
           unwrapped.usageMetadata as Record<string, number> | undefined,
           usage,
@@ -1274,6 +1542,8 @@ export const antigravityAdapter: ProviderAdapter = {
             continuationToken: legContinuation,
             ids,
             step,
+            modelEnum,
+            accountEmail: auth.email,
           })
           continue
         }
@@ -1281,10 +1551,7 @@ export const antigravityAdapter: ProviderAdapter = {
       }
 
       const { content, hadToolCalls } = parseAntigravityParts(allParts)
-      if (
-        lastFinishReason === 'SAFETY' ||
-        lastFinishReason === 'RECITATION'
-      ) {
+      if (lastFinishReason === 'SAFETY' || lastFinishReason === 'RECITATION') {
         const normalized = this.normalizeError(
           { finishReason: lastFinishReason },
           providerType,
@@ -1301,7 +1568,10 @@ export const antigravityAdapter: ProviderAdapter = {
         role: 'assistant',
         content,
         model: request.model,
-        stop_reason: hadToolCalls ? 'tool_use' : antigravityFinishReasonToStopReason(lastFinishReason, false) ?? 'end_turn',
+        stop_reason: hadToolCalls
+          ? 'tool_use'
+          : (antigravityFinishReasonToStopReason(lastFinishReason, false) ??
+            'end_turn'),
         stop_sequence: null,
         usage: {
           input_tokens: usage.inputTokens,
@@ -1344,7 +1614,8 @@ export const antigravityAdapter: ProviderAdapter = {
       const endpoints = resolveEndpoints(resolved.config)
       const access = await requireAntigravityAccessToken(resolved.config)
 
-      const contents: Array<{ role: string; parts: Array<{ text: string }> }> = []
+      const contents: Array<{ role: string; parts: Array<{ text: string }> }> =
+        []
       for (const m of messages) {
         const role = m.role === 'assistant' ? 'model' : 'user'
         const parts: Array<{ text: string }> = []
@@ -1379,11 +1650,15 @@ export const antigravityAdapter: ProviderAdapter = {
         request.systemInstruction = { parts: [{ text: options.system }] }
       }
 
+      const tlsFetch = await getAntigravityTlsFetch()
       const projectId = await resolveProjectId(
-        { providerName: model.split(':')[0] ?? 'antigravity', config: resolved.config },
+        {
+          providerName: model.split(':')[0] ?? 'antigravity',
+          config: resolved.config,
+        },
         endpoints,
         access.token,
-        globalThis.fetch,
+        tlsFetch,
       )
 
       const envelope = {
@@ -1394,7 +1669,7 @@ export const antigravityAdapter: ProviderAdapter = {
         requestType: 'agent',
       }
 
-      const response = await globalThis.fetch(
+      const response = await tlsFetch(
         `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:countTokens`,
         {
           method: 'POST',

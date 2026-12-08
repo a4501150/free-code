@@ -45,10 +45,10 @@ const DISCOVERY_BODY = {
 }
 
 function sse(frames: string[]): Response {
-  return new Response(
-    frames.map(f => `data: ${f}\n\n`).join(''),
-    { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
-  )
+  return new Response(frames.map(f => `data: ${f}\n\n`).join(''), {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
 }
 
 async function collectEvents(
@@ -141,9 +141,15 @@ describe('Antigravity adapter: createStream', () => {
     const bodies: Array<Record<string, unknown>> = []
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input)
-      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+        string,
+        unknown
+      >
       if (url.includes('loadCodeAssist')) {
         return new Response(JSON.stringify(DISCOVERY_BODY), { status: 200 })
+      }
+      if (url.includes('fetchAvailableModels')) {
+        return new Response(JSON.stringify({ models: {} }), { status: 200 })
       }
       bodies.push(body)
       if (bodies.length === 1) {
@@ -270,7 +276,11 @@ describe('Antigravity adapter: createStream', () => {
       }
       return new Response(
         JSON.stringify({
-          error: { code: 400, status: 'INVALID_ARGUMENT', message: 'bad envelope' },
+          error: {
+            code: 400,
+            status: 'INVALID_ARGUMENT',
+            message: 'bad envelope',
+          },
         }),
         { status: 400 },
       )
@@ -391,9 +401,15 @@ describe('Antigravity adapter: createMessage', () => {
     const bodies: Array<Record<string, unknown>> = []
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input)
-      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+        string,
+        unknown
+      >
       if (url.includes('loadCodeAssist')) {
         return new Response(JSON.stringify(DISCOVERY_BODY), { status: 200 })
+      }
+      if (url.includes('fetchAvailableModels')) {
+        return new Response(JSON.stringify({ models: {} }), { status: 200 })
       }
       bodies.push(body)
       if (bodies.length === 1) {
@@ -439,9 +455,9 @@ describe('Antigravity adapter: createMessage', () => {
     expect(texts).toEqual(['one-', 'two'])
     expect(message.usage.output_tokens).toBe(4)
     expect(bodies).toHaveLength(2)
-    expect((bodies[1]!.request as Record<string, unknown>).continuationToken).toBe(
-      'tok-n-1',
-    )
+    expect(
+      (bodies[1]!.request as Record<string, unknown>).continuationToken,
+    ).toBe('tok-n-1')
     expect(
       (bodies[1]!.request as Record<string, unknown>).contents,
     ).toBeUndefined()

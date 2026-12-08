@@ -73,7 +73,11 @@ export interface AntigravityTokens {
   email?: string
 }
 
-function buildAntigravityAuthUrl(): { url: string; verifier: string; state: string } {
+function buildAntigravityAuthUrl(): {
+  url: string
+  verifier: string
+  state: string
+} {
   const verifier = generateCodeVerifier()
   const challenge = generateCodeChallenge(verifier)
   const state = generateState()
@@ -93,7 +97,13 @@ function buildAntigravityAuthUrl(): { url: string; verifier: string; state: stri
 }
 
 type TokenResult =
-  | { type: 'success'; access: string; refresh?: string; expires: number; scope?: string }
+  | {
+      type: 'success'
+      access: string
+      refresh?: string
+      expires: number
+      scope?: string
+    }
   | { type: 'failed'; detail: string }
 
 async function postToTokenUrl(body: URLSearchParams): Promise<TokenResult> {
@@ -105,7 +115,10 @@ async function postToTokenUrl(body: URLSearchParams): Promise<TokenResult> {
     })
     const raw = await response.text().catch(() => '')
     if (!response.ok) {
-      return { type: 'failed', detail: `token endpoint responded ${response.status}: ${raw.slice(0, 200)}` }
+      return {
+        type: 'failed',
+        detail: `token endpoint responded ${response.status}: ${raw.slice(0, 200)}`,
+      }
     }
     const json = JSON.parse(raw) as {
       access_token?: string
@@ -114,7 +127,10 @@ async function postToTokenUrl(body: URLSearchParams): Promise<TokenResult> {
       scope?: string
     }
     if (!json.access_token || typeof json.expires_in !== 'number') {
-      return { type: 'failed', detail: 'token response missing required fields' }
+      return {
+        type: 'failed',
+        detail: 'token response missing required fields',
+      }
     }
     return {
       type: 'success',
@@ -126,6 +142,24 @@ async function postToTokenUrl(body: URLSearchParams): Promise<TokenResult> {
   } catch (err) {
     logError(err as Error)
     return { type: 'failed', detail: (err as Error).message }
+  }
+}
+
+const USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
+
+/** Best-effort account email (drives the enterprise jetski fingerprint). */
+async function fetchAccountEmail(
+  accessToken: string,
+): Promise<string | undefined> {
+  try {
+    const res = await fetch(USERINFO_URL, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+    if (!res.ok) return undefined
+    const json = (await res.json()) as { email?: string }
+    return typeof json.email === 'string' ? json.email : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -152,6 +186,7 @@ async function exchangeAntigravityCode(
     accessToken: result.access,
     refreshToken: result.refresh,
     expiresAt: result.expires,
+    email: await fetchAccountEmail(result.access),
   }
 }
 
@@ -185,7 +220,9 @@ type CallbackServer = {
   close: () => void
 }
 
-function startAntigravityCallbackServer(expectedState: string): Promise<CallbackServer> {
+function startAntigravityCallbackServer(
+  expectedState: string,
+): Promise<CallbackServer> {
   return new Promise(resolve => {
     let settleWait: ((value: { code: string } | null) => void) | null = null
     let server: Server | null = null
@@ -277,7 +314,8 @@ function parseAntigravityCallbackInput(
     }
     return { code: url.searchParams.get('code') ?? undefined }
   } catch (err) {
-    if (err instanceof Error && err.message.includes('State mismatch')) throw err
+    if (err instanceof Error && err.message.includes('State mismatch'))
+      throw err
     // Not a URL — treat as raw code
   }
 
@@ -330,7 +368,9 @@ export async function runAntigravityOAuthFlow(
     }
 
     if (!code) {
-      throw new Error('No authorization code received from the Antigravity OAuth flow.')
+      throw new Error(
+        'No authorization code received from the Antigravity OAuth flow.',
+      )
     }
 
     return await exchangeAntigravityCode(code, verifier)
@@ -363,6 +403,7 @@ export function installAntigravityLoginTokens(tokens: AntigravityTokens): void {
     accessToken: tokens.accessToken,
     refreshToken: tokens.refreshToken,
     expiresAt: tokens.expiresAt,
+    ...(tokens.email ? { email: tokens.email } : {}),
   }
   writeModelSettingsFile({
     providers: { [slot]: { ...base, auth: { active: 'oauth', oauth: block } } },
@@ -405,6 +446,7 @@ export async function refreshAntigravityLoginTokens(
                 accessToken: refreshed.accessToken,
                 refreshToken: refreshed.refreshToken,
                 expiresAt: refreshed.expiresAt,
+                ...(block.email ? { email: block.email } : {}),
               } satisfies ProviderOAuthBlock,
             },
           },
@@ -420,7 +462,9 @@ export async function refreshAntigravityLoginTokens(
 }
 
 /** Registry slot name for a provider config, when it is registered. */
-export function antigravityLoginSlotForConfig(config: ProviderConfig): string | null {
+export function antigravityLoginSlotForConfig(
+  config: ProviderConfig,
+): string | null {
   for (const [name, candidate] of getProviderRegistry().getAllProviders()) {
     if (candidate === config) return name
   }
@@ -451,6 +495,7 @@ export async function ensureAntigravityLoginFresh(
         accessToken: refreshed,
         refreshToken: block.refreshToken,
         expiresAt: block.expiresAt,
+        ...(block.email ? { email: block.email } : {}),
       }
     : block
 }
