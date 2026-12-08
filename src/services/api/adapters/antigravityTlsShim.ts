@@ -9,6 +9,13 @@
  * stack is a client-fingerprint mismatch that risks the account, so an
  * unavailable relay fails fast with a rebuild hint.
  *
+ * On-demand provisioning: when the vendored binary is missing (a dev
+ * checkout that never ran `bun run build`), the shim builds it via the
+ * same logic as the build script — including auto-downloading the pinned
+ * Go toolchain from go.dev when no system Go exists. This only works in a
+ * source checkout; the compiled release binary ships the vendored relay
+ * and, if it is somehow absent, fails fast without provisioning.
+ *
  * Only the Code Assist backend hosts go through the relay; OAuth token
  * endpoints stay on the runtime's native stack (Google's generic OAuth
  * infra is fingerprint-agnostic, and proxy-pool tooling that impersonates
@@ -64,6 +71,33 @@ function findAgTlsBinary(): string | null {
   return null
 }
 
+/** Build the vendored relay on demand; returns its path or null. */
+async function defaultProvision(): Promise<string | null> {
+  let mod: {
+    ensureCurrentAgTls?: (opts?: { cwd?: string }) => Promise<void>
+  }
+  try {
+    // Non-literal specifier: tsc must not resolve the scripts module (it is
+    // not part of the compiled release binary; there the import just fails).
+    const specifier = new URL(
+      '../../../../scripts/agTls.ts',
+      import.meta.url,
+    ).href
+    mod = (await import(specifier)) as typeof mod
+  } catch {
+    // Not a source checkout (release binary) — no on-demand provisioning.
+    return null
+  }
+  if (typeof mod.ensureCurrentAgTls !== 'function') return null
+  try {
+    await mod.ensureCurrentAgTls()
+  } catch (err) {
+    logError(err as Error)
+    return null
+  }
+  return findAgTlsBinary()
+}
+
 async function readReadyLine(
   stdout: AsyncIterable<Uint8Array>,
   timeoutMs: number,
@@ -110,17 +144,25 @@ export function resetAgTlsShim(): void {
 
 /**
  * Resolve (and lazily start) the relay singleton. Returns null when the
- * vendored binary is absent or fails to start — callers then fall back to
- * the runtime's own TLS stack. The failure is logged once per process.
+ * vendored binary is absent and cannot be provisioned — callers then fail
+ * fast (no native-TLS fallback). The failure is logged once per process.
  */
 export function getAgTlsShim(opts?: {
   spawnFn?: SpawnFn
   findBinary?: () => string | null
+  provision?: () => Promise<string | null>
 }): Promise<ShimState | null> {
   if (shimPromise) return shimPromise
 
   shimPromise = (async () => {
-    const binary = (opts?.findBinary ?? findAgTlsBinary)()
+    let binary = (opts?.findBinary ?? findAgTlsBinary)()
+    if (!binary) {
+      // On-demand provisioning: build the vendored relay (auto-downloading
+      // the Go toolchain when needed). Skipped when the lookup itself is
+      // faked (tests inject findBinary without a real filesystem).
+      if (opts?.provision) binary = await opts.provision()
+      else if (!opts?.findBinary) binary = await defaultProvision()
+    }
     if (!binary) return null
 
     const spawnFn = opts?.spawnFn ?? defaultSpawn
@@ -184,8 +226,10 @@ function relayUnavailableError(): DomainConnectionError {
       message:
         'Antigravity direct mode requires the ag-tls TLS relay ' +
         '(vendor/antigravity-tls) — it presents the official Go TLS class to ' +
-        'cloudcode-pa; using any other stack risks the account. Rebuild via ' +
-        '`bun run build` (the build downloads a Go toolchain when none is installed).',
+        'cloudcode-pa; using any other stack risks the account. The relay ' +
+        'binary was not found and on-demand provisioning failed (see the ' +
+        'logged error) — run `bun run build` (it downloads a Go toolchain ' +
+        'when none is installed) and retry.',
       providerType: 'antigravity',
       raw: null,
     },

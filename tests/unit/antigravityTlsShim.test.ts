@@ -108,6 +108,32 @@ describe('antigravityTlsShim', () => {
     expect((rejected as Error).message).toContain('ag-tls TLS relay')
   })
 
+  test('provisions the relay on demand when the binary is missing', async () => {
+    const killed = { value: false }
+    let provisioned = false
+    const shim = await getAgTlsShim({
+      findBinary: () => (provisioned ? '/fake/ag-tls' : null),
+      provision: async () => {
+        provisioned = true
+        return '/fake/ag-tls'
+      },
+      spawnFn: () => fakeProcess('AGTLS_READY 41235\n', killed),
+    })
+    expect(shim).not.toBeNull()
+    expect(shim!.base).toBe('http://127.0.0.1:41235')
+  })
+
+  test('fails fast when on-demand provisioning cannot produce the binary', async () => {
+    const shim = await getAgTlsShim({
+      findBinary: () => null,
+      provision: async () => null,
+      spawnFn: () => {
+        throw new Error('should not spawn')
+      },
+    })
+    expect(shim).toBeNull()
+  })
+
   test('kills the child when the ready line never arrives', async () => {
     const killed = { value: false }
     const shim = await getAgTlsShim({
