@@ -180,7 +180,7 @@ export function getAgTlsShim(opts?: {
 function relayUnavailableError(): DomainConnectionError {
   return new DomainConnectionError({
     normalized: {
-      kind: 'connection',
+      kind: 'transport',
       message:
         'Antigravity direct mode requires the ag-tls TLS relay ' +
         '(vendor/antigravity-tls) — it presents the official Go TLS class to ' +
