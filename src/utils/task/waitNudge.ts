@@ -71,9 +71,12 @@ function describeWait(info: SleepWaitInfo): string {
   return `for ${formatDuration(seconds * 1000)} in \`sleep\``
 }
 
-function endTurnAdvice(taskIds: string[]): string {
+function endTurnAdvice(taskIds: string[], isSubagent = false): string {
   const named = taskIds.length > 0 ? ` (${namedTaskIds(taskIds)})` : ''
-  return `End your turn${taskIds.length > 0 ? ` — your running background task${taskIds.length > 1 ? 's' : ''}${named} will notify you on completion` : ''}, and no sleep or poll makes a notification arrive sooner. If you have other work, do that instead.`
+  const parkNote = isSubagent
+    ? ' — while you own running background tasks, ending with no tool calls parks your run without ending it'
+    : ''
+  return `End your turn with no tool calls${taskIds.length > 0 ? `${parkNote}; your running background task${taskIds.length > 1 ? 's' : ''}${named} will notify you on completion` : ''}, and no sleep or poll makes a notification arrive sooner. If you have other work, do that instead.`
 }
 
 function monitorAdvice(monitorAvailable: boolean): string {
@@ -98,11 +101,20 @@ export function decideWaitNudge(input: {
   timeoutMs: number
   /** IDs of the caller's own running background tasks (agent-scoped). */
   ownRunningTaskIds: string[]
+  /** Subagent callers get an explicit reminder that ending with no tool calls parks without ending the run. */
+  isSubagent?: boolean
   monitorAvailable: boolean
   priorKinds: () => Set<WaitNudgeKind>
 }): { kind: WaitNudgeKind; text: string } | null {
   const info = detectBlockingWait(input.command)
-  if (info === null || !isBlockingWait(info)) return null
+  // Any positive foreground sleep while already owning running background tasks
+  // is pure turn-by-turn polling, even below the 30s general threshold.
+  const isShortOwnedSleep =
+    input.ownRunningTaskIds.length > 0 &&
+    info !== null &&
+    (info.topSleepSeconds ?? 0) > 0
+  if (info === null || (!isBlockingWait(info) && !isShortOwnedSleep))
+    return null
 
   const timedOut =
     input.exitCode === SHELL_TIMEOUT_EXIT_CODE &&
@@ -123,14 +135,14 @@ export function decideWaitNudge(input: {
       text:
         lead +
         (input.ownRunningTaskIds.length > 0
-          ? endTurnAdvice(input.ownRunningTaskIds)
+          ? endTurnAdvice(input.ownRunningTaskIds, input.isSubagent)
           : monitorAdvice(input.monitorAvailable)),
     }
   }
   if (kind === 'end-turn') {
     return {
       kind,
-      text: `This call blocked the tool loop ${wait}. You still own running background tasks. ${endTurnAdvice(input.ownRunningTaskIds)}`,
+      text: `This call blocked the tool loop ${wait}. You still own running background tasks. ${endTurnAdvice(input.ownRunningTaskIds, input.isSubagent)}`,
     }
   }
   return {

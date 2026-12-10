@@ -6,6 +6,7 @@ import {
   MAX_TRUNCATED_END_NUDGES,
   parkedWithTasksReminderText,
   parkUntilOwnedTaskSignal,
+  PARK_FIRST_IDLE_MS,
   PARK_INITIAL_IDLE_MS,
   resolveFinishRunOwnedTasksGate,
   runNotEndedReminderText,
@@ -66,7 +67,8 @@ describe('agent tool-interrupt abort reason', () => {
 })
 
 describe('parkUntilOwnedTaskSignal', () => {
-  test('idle timer is 10 minutes, not something degenerate', () => {
+  test('idle timers use 2m first check then 10m backoff, not something degenerate', () => {
+    expect(PARK_FIRST_IDLE_MS).toBe(2 * 60 * 1000)
     expect(PARK_INITIAL_IDLE_MS).toBe(10 * 60 * 1000)
   })
 

@@ -5,13 +5,16 @@
  *     a subagent's list is ownership-scoped (own tasks in full, others as
  *     read-only hint rows carrying the owner). Asserted on the agent
  *     request's tools[] and the tool result embedded in its next request.
- *  2. Strict end_turn: an implicit end while owning running tasks produces
- *     ONE reminder round (never a silent park); the FinishRun that follows is
- *     itself gated (first strike — the tasks are still running), and only
- *     the second consecutive FinishRun kills the tasks and completes the
+ *  2. FinishRun gate: a FinishRun call while owning running tasks is gated
+ *     (first strike — reminder round; the tasks stay alive), and only the
+ *     second consecutive no-work FinishRun kills the tasks and completes the
  *     run.
- *  3. Park: an agent that answers the reminder by waiting parks, wakes on
- *     the owned task's completion notification, and ends cleanly.
+ *  3. Immediate park: a text-only end while owning running tasks parks
+ *     silently at t=0 (matching the main loop, zero bounce reminder), wakes
+ *     on the owned task's completion notification, and ends cleanly.
+ *  4. Cross-turn polling brake: consecutive pure-poll turns
+ *     (BackgroundTaskList) while owning a running task hold until completion
+ *     and deliver the task notification directly into the next turn.
  *
  * The stop tool's ownership rules (own/foreign/main) are covered by unit
  * tests (backgroundTaskToolOwnership.test.ts) — the static fixture harness
@@ -50,7 +53,7 @@ describe('subagent background task ownership', () => {
   const { server, startSession } = setupE2ESuite()
   let session: TmuxSession | undefined
 
-  test('agent pool carries the task tools; its list is ownership-scoped; implicit end with owned tasks gets a reminder round', async () => {
+  test('agent pool carries the task tools; its list is ownership-scoped; FinishRun over owned tasks is gated', async () => {
     server.reset([
       // Main turn 1: background a bash of its own AND spawn the probe agent
       // (foreground, so the agent's requests route via forAgent).
@@ -89,14 +92,12 @@ describe('subagent background task ownership', () => {
       // Agent iteration 2: list — the tool result lands in iteration 3's
       // request body, which is what the scoping assertions read.
       forAgent(toolUseResponse([{ name: 'BackgroundTaskList', input: {} }])),
-      // Agent iteration 3: text-only end — implicit, so the strict loop
-      // answers with the owned-tasks reminder…
-      forAgent(textResponse('agent done')),
-      // …and iteration 4 is the reminder round: the FinishRun there arrives
-      // with the sleep still running, so the gate returns it (first
-      // strike)…
-      forAgent(toolUseResponse([{ name: 'FinishRun', input: {} }])),
-      // …and iteration 5 takes the gated round's second FinishRun: honored,
+      // Agent iteration 3: FinishRun while the sleep is still running — gated
+      // on the first strike with an owned-tasks reminder…
+      forAgent(
+        toolUseResponse([{ name: 'FinishRun', input: {} }], 'agent done'),
+      ),
+      // …and iteration 4 takes the gated round's second FinishRun: honored,
       // the owned sleep is killed and the run completes.
       forAgent(toolUseResponse([{ name: 'FinishRun', input: {} }])),
       // Main turn 2: acknowledge and end the turn.
@@ -114,14 +115,13 @@ describe('subagent background task ownership', () => {
 
     await session.submitAndApprove('spawn the probe agent', 30_000)
 
-    // The strict flow adds rounds after submitAndApprove returns — wait for
-    // the reminder round and then the parent's receipt before asserting.
+    // Wait for the gated FinishRun round and then the parent's receipt.
     await waitForRequest(
       server,
       req =>
         agentRequests([req]).length === 1 &&
-        userTextBlob(req).includes('running background task(s)'),
-      { description: 'owned-tasks reminder round', timeoutMs: 60_000 },
+        userTextBlob(req).includes('was not carried out'),
+      { description: 'gated FinishRun reminder round', timeoutMs: 60_000 },
     )
     await waitForRequest(
       server,
@@ -161,26 +161,16 @@ describe('subagent background task ownership', () => {
     // the only place it may appear.
     expect(listBlob.match(new RegExp(PARENT_DESC, 'g'))?.length).toBe(1)
 
-    // 3. The reminder round: after the text-only end, the next agent request
-    // carries the owned-tasks reminder listing the sleep, the FinishRun over
-    // the still-running sleep is gated with its own reminder, and the
-    // second FinishRun ends the run (the main session receives the result).
-    const reqWithReminder = agentReqs.find(req =>
-      userTextBlob(req).includes('running background task(s)'),
-    )
-    expect(reqWithReminder).toBeDefined()
-    const reminderBlob = userTextBlob(reqWithReminder!)
-    expect(reminderBlob).toContain(AGENT_DESC)
-    expect(reminderBlob).toContain('FinishRun')
-    // The gated round: the FinishRun over the still-running sleep was
-    // returned with its own reminder stating the second-strike contract.
+    // 3. The gated round: the first FinishRun over the still-running sleep
+    // was returned with a reminder listing the task and stating the
+    // second-strike contract, and the second FinishRun ended the run.
     const reqWithGate = agentReqs.find(req =>
       userTextBlob(req).includes('was not carried out'),
     )
     expect(reqWithGate).toBeDefined()
-    expect(userTextBlob(reqWithGate!)).toContain(
-      'call FinishRun in the same message',
-    )
+    const gateBlob = userTextBlob(reqWithGate!)
+    expect(gateBlob).toContain(AGENT_DESC)
+    expect(gateBlob).toContain('call FinishRun in the same message')
     // The parent's final request carries the agent's report.
     const mainReqs = log.filter(req =>
       JSON.stringify(req.body.system ?? '').includes('interactive agent'),
@@ -190,7 +180,7 @@ describe('subagent background task ownership', () => {
     expect(userTextBlob(lastMain!)).toContain('agent done')
   })
 
-  test('parked agent wakes on owned-task completion and ends cleanly', async () => {
+  test('parked agent wakes on owned-task completion and ends cleanly with no t=0 bounce', async () => {
     server.reset([
       forMain(
         toolUseResponse([
@@ -217,12 +207,10 @@ describe('subagent background task ownership', () => {
           },
         ]),
       ),
-      // Iteration 2: text-only end — reminder round follows.
+      // Iteration 2: text-only end — parks immediately (no t=0 reminder bounce)
+      // until the sleep's completion notification wakes the agent.
       forAgent(textResponse('waiting for it')),
-      // Iteration 3 (reminder round): the model chooses to wait — another
-      // text-only end parks the agent until the sleep's notification.
-      forAgent(textResponse('ok, still waiting')),
-      // Iteration 4 (wake round): the notification is delivered; the model
+      // Iteration 3 (wake round): the notification is delivered; the model
       // reports and ends.
       forAgent(
         toolUseResponse([{ name: 'FinishRun', input: {} }], 'done waiting'),
@@ -243,9 +231,8 @@ describe('subagent background task ownership', () => {
     await session.submitAndApprove('spawn the park probe agent', 30_000)
 
     // The agent parks until the 10s sleep completes — wait for the wake
-    // round (identified by the delivered task notification; the parked
-    // answer itself is assistant text and never lands in the user blob)
-    // and the parent's receipt before asserting.
+    // round (identified by the delivered task notification) and the parent's
+    // receipt before asserting.
     await waitForRequest(
       server,
       req =>
@@ -267,14 +254,15 @@ describe('subagent background task ownership', () => {
     const log = server.getRequestLog()
     const agentReqs = agentRequests(log)
 
-    // The wake round: the request that follows the parked text-only answer
-    // carries the sleep's completion notification.
+    // Exactly 3 rounds: background launch, text-only park, and wake round
+    // carrying the completion notification (no t=0 end-turn-reminder bounce).
+    expect(agentReqs.length).toBe(3)
     const wakeReq = agentReqs.find(req =>
       userTextBlob(req).includes(TASK_NOTIFICATION_REMINDER),
     )
     expect(wakeReq).toBeDefined()
     const wakeBlob = userTextBlob(wakeReq!)
-    expect(wakeBlob).toContain('running background task(s)')
+    expect(wakeBlob).not.toContain('end-turn-reminder')
     expect(wakeBlob).toContain(TASK_NOTIFICATION_REMINDER)
 
     // The run completed: the parent's final request carries the report.
@@ -319,11 +307,9 @@ describe('subagent background task ownership', () => {
           },
         ]),
       ),
-      // Iteration 2: text-only end — reminder round follows.
+      // Iteration 2: text-only end — parks immediately.
       forAgent(textResponse('waiting for it')),
-      // Iteration 3 (reminder round): another text-only end parks.
-      forAgent(textResponse('ok, still waiting')),
-      // Iteration 4 (wake round): notification delivered; report and end.
+      // Iteration 3 (wake round): notification delivered; report and end.
       forAgent(
         toolUseResponse([{ name: 'FinishRun', input: {} }], 'done waiting'),
       ),
@@ -424,16 +410,12 @@ describe('subagent background task ownership', () => {
           },
         ]),
       ),
-      // Iteration 2: text-only end — implicit, so the strict loop answers
-      // with the (single) owned-tasks reminder…
+      // Iteration 2: text-only end — parks silently immediately.
       forAgent(textResponse('waiting for both')),
-      // Iteration 3 (reminder round): choose to wait — text-only end parks.
-      forAgent(textResponse('ok, parked for both')),
-      // Iteration 4 (wake round 1, short sleep done): text-only end again —
-      // must re-park SILENTLY (no second reminder round before the long
-      // sleep's notification).
+      // Iteration 3 (wake round 1, short sleep done): text-only end again —
+      // re-parks silently until the long sleep finishes.
       forAgent(textResponse('short one done, still waiting for the long one')),
-      // Iteration 5 (wake round 2, long sleep done): both tasks finished,
+      // Iteration 4 (wake round 2, long sleep done): both tasks finished,
       // so the single FinishRun is honored (zero owned tasks).
       forAgent(
         toolUseResponse([{ name: 'FinishRun', input: {} }], 'both done'),
@@ -482,16 +464,76 @@ describe('subagent background task ownership', () => {
     )
     expect(wakeReqs.length).toBe(2)
 
-    // The reminder fired exactly ONCE per run: history accumulates user
-    // messages, so the LAST agent request carries every reminder ever
-    // delivered — a second parked-with-tasks round (the old per-wake
-    // re-arm) would double the count.
+    // Neither park emitted an owned-tasks bounce reminder.
     const lastAgentReq = agentReqs.at(-1)
     expect(lastAgentReq).toBeDefined()
-    const parkedReminderCount =
-      userTextBlob(lastAgentReq!).match(/running background task\(s\)/g)
-        ?.length ?? 0
-    expect(parkedReminderCount).toBe(1)
+    expect(userTextBlob(lastAgentReq!)).not.toContain('end-turn-reminder')
+  })
+
+  test('cross-turn polling brake holds consecutive BackgroundTaskList polls until owned task completes', async () => {
+    server.reset([
+      forMain(
+        toolUseResponse([
+          {
+            name: 'Agent',
+            input: {
+              description: 'poll brake probe agent',
+              prompt: 'Background a short sleep and wait for it to finish.',
+            },
+          },
+        ]),
+      ),
+      // Agent iteration 1: background a 6s sleep.
+      forAgent(
+        toolUseResponse([
+          {
+            name: 'Bash',
+            input: {
+              command: 'sleep 6',
+              description: 'poll brake sleep',
+              run_in_background: true,
+            },
+          },
+        ]),
+      ),
+      // Iteration 2: poll #1 — allowed immediately while the sleep runs.
+      forAgent(toolUseResponse([{ name: 'BackgroundTaskList', input: {} }])),
+      // Iteration 3: poll #2 — brake holds until sleep 6 finishes and drains
+      // the completion notification directly into iteration 4.
+      forAgent(toolUseResponse([{ name: 'BackgroundTaskList', input: {} }])),
+      // Iteration 4: notification landed — report and complete implicitly.
+      forAgent(textResponse('poll brake delivered completion')),
+      // Main turn 2: acknowledge.
+      forMain(textResponse('probe finished')),
+    ])
+
+    session = await startSession({
+      additionalArgs: ['--dangerously-skip-permissions'],
+      readyText: 'bypass permissions on',
+      settings: {
+        backgroundTasksEnabled: true,
+        skipDangerousModePermissionPrompt: true,
+      },
+    })
+
+    await session.submitAndApprove('spawn the poll brake probe agent', 30_000)
+    await waitForRequest(
+      server,
+      req =>
+        JSON.stringify(req.body.system ?? '').includes('interactive agent') &&
+        userTextBlob(req).includes('poll brake delivered completion'),
+      {
+        description: 'parent receives the poll-brake agent result',
+        timeoutMs: 60_000,
+      },
+    )
+
+    const log = server.getRequestLog()
+    const agentReqs = agentRequests(log)
+    expect(agentReqs.length).toBe(4)
+    const lastAgentReq = agentReqs.at(-1)!
+    expect(userTextBlob(lastAgentReq)).toContain(TASK_NOTIFICATION_REMINDER)
+    expect(userTextBlob(lastAgentReq)).toContain('poll brake sleep')
   })
 
   test('text-only end with no owned tasks completes the run — no reminder, no FinishRun', async () => {

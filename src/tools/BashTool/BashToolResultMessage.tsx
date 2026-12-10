@@ -4,7 +4,7 @@ import { MessageResponse } from '../../components/MessageResponse.js'
 import { OutputLine } from '../../components/shell/OutputLine.js'
 import { ShellTimeDisplay } from '../../components/shell/ShellTimeDisplay.js'
 import { Box, Text } from '../../ink.js'
-import { BACKGROUND_TASK_NUDGE } from '../../utils/task/backgroundNudge.js'
+import { getBackgroundTaskNudge } from '../../utils/task/backgroundNudge.js'
 import type { Out as BashOut } from './BashTool.js'
 
 type Props = {
@@ -44,6 +44,7 @@ export default function BashToolResultMessage({
     noOutputExpected,
     backgroundTaskId,
     waitNudgeText,
+    isSubagent,
     outputPath,
     uiFullStdout,
   },
@@ -111,7 +112,9 @@ export default function BashToolResultMessage({
                 Running in the background{' '}
                 <KeyboardShortcutHint shortcut="↓" action="manage" parens />
               </Text>
-              <Text dimColor>{BACKGROUND_TASK_NUDGE}</Text>
+              <Text dimColor>
+                {getBackgroundTaskNudge(Boolean(isSubagent))}
+              </Text>
             </Box>
           </MessageResponse>
         ) : (

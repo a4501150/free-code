@@ -108,6 +108,16 @@ const VISIBLE_FIXTURES: Array<[Attachment, string]> = [
     },
     'a.ts',
   ],
+  [
+    {
+      type: 'poll_brake',
+      waitedMs: 60_000,
+      taskIds: ['b1'],
+      wake: 'timeout',
+      isSubagent: true,
+    },
+    'task b1',
+  ],
 ]
 
 // Rendered by the API path, but shape- or feature-dependent (e.g.

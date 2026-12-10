@@ -60,7 +60,7 @@ import { windowsPathToPosixPath } from '../../utils/windowsPaths.js'
 import { semanticBoolean } from '../../utils/semanticBoolean.js'
 import { semanticNumber } from '../../utils/semanticNumber.js'
 import { EndTruncatingAccumulator } from '../../utils/stringUtils.js'
-import { BACKGROUND_TASK_NUDGE } from '../../utils/task/backgroundNudge.js'
+import { getBackgroundTaskNudge } from '../../utils/task/backgroundNudge.js'
 import {
   decideWaitNudge,
   scanPriorWaitNudges,
@@ -466,6 +466,12 @@ const outputSchema = z.object({
     .describe(
       'Rendered blocking-wait nudge text; the TUI shows the same text to the user',
     ),
+  isSubagent: z
+    .boolean()
+    .optional()
+    .describe(
+      'True when executed inside a subagent (selects subagent-aware launch nudge)',
+    ),
 })
 
 type OutputSchema = typeof outputSchema
@@ -735,6 +741,7 @@ export const BashTool = buildTool({
       limiterStripped,
       limiterListCommand,
       waitNudgeText,
+      isSubagent,
     },
     toolUseID,
   ): DomainToolResultBlockParam {
@@ -780,12 +787,13 @@ export const BashTool = buildTool({
     let backgroundInfo = ''
     if (backgroundTaskId) {
       const outputPath = getTaskOutputPath(backgroundTaskId)
+      const nudge = getBackgroundTaskNudge(Boolean(isSubagent))
       if (assistantAutoBackgrounded) {
         backgroundInfo = `Command exceeded the assistant-mode blocking budget (${ASSISTANT_BLOCKING_BUDGET_MS / 1000}s) and was moved to the background with ID: ${backgroundTaskId}. Output is being streamed to ${outputPath}; the full output will be delivered to you as a system notification in a later turn — sleeping or polling on your end does not change when it arrives. In assistant mode, delegate long-running work to a subagent or use \`run_in_background: true\` up front to keep this conversation responsive.`
       } else if (backgroundedByUser) {
-        backgroundInfo = `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${BACKGROUND_TASK_NUDGE}`
+        backgroundInfo = `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${nudge}`
       } else {
-        backgroundInfo = `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${BACKGROUND_TASK_NUDGE}`
+        backgroundInfo = `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${nudge}`
       }
     }
 
@@ -943,6 +951,7 @@ export const BashTool = buildTool({
                 toolUseContext.agentId,
                 getAppState,
               ).map(task => task.id),
+              isSubagent: !isMainThread,
               monitorAvailable: isBackgroundTasksEnabled(),
               // Thunk: the transcript scan runs only when a blocking wait was
               // detected, not on every foreground Bash result.
@@ -1103,6 +1112,7 @@ export const BashTool = buildTool({
       uiFullStdout,
       waitNudge: waitNudgeDecision?.kind,
       waitNudgeText: waitNudgeDecision?.text,
+      ...(!isMainThread && result.backgroundTaskId ? { isSubagent: true } : {}),
     }
 
     return {

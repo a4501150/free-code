@@ -11,7 +11,7 @@ import { Box, Text } from '../../ink.js'
 import type { Tool } from '../../Tool.js'
 import type { ProgressMessage } from '../../types/message.js'
 import type { PowerShellProgress } from '../../types/tools.js'
-import { BACKGROUND_TASK_NUDGE } from '../../utils/task/backgroundNudge.js'
+import { getBackgroundTaskNudge } from '../../utils/task/backgroundNudge.js'
 import type { ThemeName } from '../../utils/theme.js'
 import type { Out, PowerShellToolInput } from './PowerShellTool.js'
 
@@ -106,6 +106,7 @@ export function renderToolResultMessage(
     returnCodeInterpretation,
     isImage,
     backgroundTaskId,
+    isSubagent,
     outputPath,
   } = content
 
@@ -140,7 +141,9 @@ export function renderToolResultMessage(
                 Running in the background{' '}
                 <KeyboardShortcutHint shortcut="↓" action="manage" parens />
               </Text>
-              <Text dimColor>{BACKGROUND_TASK_NUDGE}</Text>
+              <Text dimColor>
+                {getBackgroundTaskNudge(Boolean(isSubagent))}
+              </Text>
             </Box>
           </MessageResponse>
         ) : (

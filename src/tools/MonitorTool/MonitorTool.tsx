@@ -24,10 +24,15 @@ import { MONITOR_TOOL_NAME } from './toolName.js'
 import { getMonitorPrompt } from './prompt.js'
 import { MonitorPermissionRequest } from './MonitorPermissionRequest.js'
 
+const DEFAULT_NOTIFY_INTERVAL = '30s'
+
 const inputSchema = z.strictObject({
   command: z.string(),
   description: z.string().optional().describe('Short label shown to the user.'),
-  notify_interval: z.string().describe('Positive number + s/m/h, e.g. "90s".'),
+  notify_interval: z
+    .string()
+    .optional()
+    .describe('Positive number + s/m/h, e.g. "90s" (default "30s").'),
 })
 type InputSchema = typeof inputSchema
 
@@ -42,6 +47,7 @@ const outputSchema = z.object({
   monitorTaskId: z
     .string()
     .describe('ID of the started monitor, usable with BackgroundTaskStop'),
+  isSubagent: z.boolean().optional(),
 })
 type OutputSchema = typeof outputSchema
 export type MonitorOut = z.infer<typeof outputSchema>
@@ -111,7 +117,10 @@ export const MonitorTool = buildTool({
     return `Monitoring ${desc}`
   },
   async validateInput(input: MonitorToolInput): Promise<ValidationResult> {
-    if (parseNotifyIntervalMs(input.notify_interval) === undefined) {
+    if (
+      input.notify_interval !== undefined &&
+      parseNotifyIntervalMs(input.notify_interval) === undefined
+    ) {
       return {
         result: false,
         message: notifyIntervalError(input.notify_interval),
@@ -141,10 +150,13 @@ export const MonitorTool = buildTool({
   renderToolUseMessage,
   renderToolResultMessage,
   mapToolResultToToolResultBlockParam(
-    { stdout, monitorTaskId }: MonitorOut,
+    { stdout, monitorTaskId, isSubagent }: MonitorOut,
     toolUseID: string,
   ): DomainToolResultBlockParam {
-    const started = `Monitor started with ID: ${monitorTaskId}. It runs detached; whenever the latest output line changes you will get a system task notification in a later turn (at most once per the requested interval; exit or error notifies immediately) — do not run \`sleep\` or a foreground polling loop next to wait for it, which would only waste the turn. Full output file, safe to read mid-run: ${getTaskOutputPath(monitorTaskId)}. Stop it with ${BACKGROUND_TASK_STOP_TOOL_NAME}.`
+    const waitHint = isSubagent
+      ? 'If you have nothing else to do, end your turn with no tool calls — while you own running background tasks, that parks your run without ending it.'
+      : 'If you have nothing else to do, end your turn with no tool calls.'
+    const started = `Monitor started with ID: ${monitorTaskId}. It runs detached; whenever the latest output line changes you will get a system task notification in a later turn (at most once per the requested interval; exit or error notifies immediately) — do not poll or run \`sleep\` to wait for it. ${waitHint} Full output file: ${getTaskOutputPath(monitorTaskId)}. Stop it with ${BACKGROUND_TASK_STOP_TOOL_NAME}.`
     const content = [stdout.trim(), started].filter(Boolean).join('\n')
     return {
       tool_use_id: toolUseID,
@@ -159,9 +171,10 @@ export const MonitorTool = buildTool({
   ): Promise<{ data: MonitorOut }> {
     // validateInput has already verified the interval parses — the throw
     // below is defense against callers that skip it.
-    const notifyIntervalMs = parseNotifyIntervalMs(input.notify_interval)
+    const intervalStr = input.notify_interval ?? DEFAULT_NOTIFY_INTERVAL
+    const notifyIntervalMs = parseNotifyIntervalMs(intervalStr)
     if (notifyIntervalMs === undefined) {
-      throw new Error(notifyIntervalError(input.notify_interval))
+      throw new Error(notifyIntervalError(intervalStr))
     }
     const manager = getMonitorManager()
     const setAppState = context.setAppStateForTasks ?? context.setAppState
@@ -205,6 +218,7 @@ export const MonitorTool = buildTool({
       data: {
         stdout: [...monitor.output].join('\n'),
         monitorTaskId: monitor.id,
+        ...(context.agentId !== undefined ? { isSubagent: true } : {}),
       },
     }
   },

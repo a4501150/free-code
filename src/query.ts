@@ -49,6 +49,7 @@ import {
   contextToOrderedEntries,
   createAttachmentMessage,
   filterDuplicateMemoryAttachments,
+  getAgentPendingMessageCount,
   getAttachmentMessages,
   getUserContextDeltaAttachment,
   scanUserContextAttachments,
@@ -61,7 +62,15 @@ import {
   getCommandsByMaxPriority,
   isAgentAddressedCommand,
   isSlashCommand,
+  someCommand,
 } from './utils/messageQueueManager.js'
+import type { QueuedCommand } from './types/textInputTypes.js'
+import { getRunningOwnedShellTasks } from './tasks/ownership.js'
+import {
+  classifyPollTurn,
+  POLL_BRAKE_THRESHOLD,
+  waitForPollBrake,
+} from './utils/task/pollBrake.js'
 import { notifyCommandLifecycle } from './utils/commandLifecycle.js'
 import { headlessProfilerCheckpoint } from './utils/headlessProfiler.js'
 import { getRuntimeMainLoopModel } from './utils/model/model.js'
@@ -225,6 +234,10 @@ async function* queryLoop(
   // trigger point. Loop-local (not on State) to avoid touching the 7 continue
   // sites.
   let taskBudgetRemaining: number | undefined = undefined
+  // Consecutive pure-poll turns while owning running background tasks
+  // (BackgroundTaskList, Read on task output, short sleeps/tail/ps/no-ops).
+  // Resets on any forward work or task-completion wake (see pollBrake.ts).
+  let consecutivePollTurns = 0
 
   // Snapshot immutable env/statsig/session state once at entry. See QueryConfig
   // for what's included and why feature() gates are intentionally excluded.
@@ -1024,19 +1037,97 @@ async function* queryLoop(
     const isMainThread =
       querySource.startsWith('repl_main_thread') || querySource === 'sdk'
     const currentAgentId = toolUseContext.agentId
-    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(
-      cmd => {
-        if (isSlashCommand(cmd)) return false
-        if (isMainThread) return cmd.agentId === undefined
-        // Subagents drain what is addressed to them — task notifications
-        // and prompts queued from their own transcript view (agentId-stamped
-        // at enqueue). Main-view prompts never carry an agentId.
-        return (
-          currentAgentId !== undefined &&
-          isAgentAddressedCommand(cmd, currentAgentId)
-        )
-      },
+    const matchesThisAgent = (cmd: QueuedCommand) => {
+      if (isSlashCommand(cmd)) return false
+      if (isMainThread) return cmd.agentId === undefined
+      // Subagents drain what is addressed to them — task notifications
+      // and prompts queued from their own transcript view (agentId-stamped
+      // at enqueue). Main-view prompts never carry an agentId.
+      return (
+        currentAgentId !== undefined &&
+        isAgentAddressedCommand(cmd, currentAgentId)
+      )
+    }
+
+    // Mechanical cross-turn polling brake: after a single allowed peek, hold
+    // consecutive pure-poll turns while owning running background tasks so a
+    // model that refuses to end its turn cannot spin through turns/tokens.
+    const ownedRunningTasks = getRunningOwnedShellTasks(
+      currentAgentId,
+      updatedToolUseContext.getAppState,
     )
+    const pollKind = classifyPollTurn(
+      toolUseBlocks as DomainToolUseBlock[],
+      ownedRunningTasks,
+    )
+    if (pollKind === 'none') {
+      consecutivePollTurns = 0
+    } else {
+      consecutivePollTurns++
+    }
+    let brakeWokeOnSignal = false
+    if (
+      pollKind !== 'none' &&
+      consecutivePollTurns >= POLL_BRAKE_THRESHOLD &&
+      !updatedToolUseContext.abortController.signal.aborted
+    ) {
+      const hasWakeSignal = () =>
+        someCommand(matchesThisAgent) ||
+        (currentAgentId !== undefined &&
+          getAgentPendingMessageCount(
+            currentAgentId,
+            updatedToolUseContext.getAppState,
+          ) > 0)
+      const brakeResult = await waitForPollBrake({
+        pollKind,
+        consecutivePollTurns,
+        ownedTasks: ownedRunningTasks,
+        abortSignal: updatedToolUseContext.abortController.signal,
+        hasWakeSignal,
+        getStillRunningCount: () =>
+          getRunningOwnedShellTasks(
+            currentAgentId,
+            updatedToolUseContext.getAppState,
+          ).length,
+      })
+      if (brakeResult.wake === 'abort') {
+        if (
+          updatedToolUseContext.abortController.signal.reason !== 'interrupt'
+        ) {
+          yield createUserInterruptionMessage({ toolUse: false })
+        }
+        return { reason: 'aborted_tools' }
+      }
+      if (
+        brakeResult.wake === 'signal' ||
+        brakeResult.wake === 'tasks-finished'
+      ) {
+        consecutivePollTurns = 0
+        brakeWokeOnSignal = true
+      } else {
+        const stillOwned = getRunningOwnedShellTasks(
+          currentAgentId,
+          updatedToolUseContext.getAppState,
+        )
+        if (stillOwned.length > 0) {
+          const brakeAttachment = createAttachmentMessage({
+            type: 'poll_brake',
+            waitedMs: brakeResult.waitedMs,
+            taskIds: stillOwned.map(t => t.id),
+            wake: brakeResult.wake,
+            isSubagent: currentAgentId !== undefined,
+          })
+          yield brakeAttachment
+          toolResults.push(brakeAttachment)
+        }
+      }
+    }
+
+    // When the polling brake woke on a signal, widen the drain to 'later' so
+    // monitor notices (queued at 'later') drain alongside shell completions.
+    const queuedCommandsSnapshot = getCommandsByMaxPriority(
+      brakeWokeOnSignal ? 'later' : 'next',
+    ).filter(matchesThisAgent)
 
     for await (const attachment of getAttachmentMessages(
       null,

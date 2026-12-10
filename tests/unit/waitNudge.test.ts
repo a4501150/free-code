@@ -44,6 +44,18 @@ describe('decideWaitNudge', () => {
     expect(d?.text).toContain('End your turn')
   })
 
+  test('short foreground sleep while owning running tasks still triggers end-turn nudge', () => {
+    const d = decideWaitNudge({
+      ...base,
+      command: 'sleep 5',
+      ownRunningTaskIds: ['b5lwbahs3'],
+      isSubagent: true,
+    })
+    expect(d?.kind).toBe('end-turn')
+    expect(d?.text).toContain('task b5lwbahs3')
+    expect(d?.text).toContain('parks your run without ending it')
+  })
+
   test('no own tasks -> Monitor advice', () => {
     const d = decideWaitNudge({ ...base, command: 'sleep 90; tail out.log' })
     expect(d?.kind).toBe('monitor')

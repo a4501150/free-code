@@ -43,7 +43,11 @@ export function isAgentToolInterruptReason(
   return reason === agentToolInterruptReason(agentId)
 }
 
-/** Idle time before the first "still waiting" reminder round. */
+/** Idle time before the first "still waiting" check on an unconfirmed silent
+ * park (catches a worker that forgot a long-lived daemon without bouncing
+ * normal waits at t=0). */
+export const PARK_FIRST_IDLE_MS = 2 * 60 * 1000
+/** Idle time before subsequent "still waiting" reminder rounds. */
 export const PARK_INITIAL_IDLE_MS = 10 * 60 * 1000
 /** Cap for the exponential idle backoff (10 → 20 → 40 → 60 min). */
 export const PARK_MAX_IDLE_MS = 60 * 60 * 1000

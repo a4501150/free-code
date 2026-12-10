@@ -45,7 +45,7 @@ import { semanticBoolean } from '../../utils/semanticBoolean.js'
 import { semanticNumber } from '../../utils/semanticNumber.js'
 import { getCachedPowerShellPath } from '../../utils/shell/powershellDetection.js'
 import { EndTruncatingAccumulator } from '../../utils/stringUtils.js'
-import { BACKGROUND_TASK_NUDGE } from '../../utils/task/backgroundNudge.js'
+import { getBackgroundTaskNudge } from '../../utils/task/backgroundNudge.js'
 import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
 import { TaskOutput } from '../../utils/task/TaskOutput.js'
 import { isOutputLineTruncated } from '../../utils/terminal.js'
@@ -303,6 +303,7 @@ const outputSchema = z.object({
     .describe(
       'True if the command was auto-backgrounded by the assistant-mode blocking budget',
     ),
+  isSubagent: z.boolean().optional(),
 })
 type OutputSchema = typeof outputSchema
 export type Out = z.infer<OutputSchema>
@@ -469,6 +470,7 @@ export const PowerShellTool = buildTool({
       backgroundTaskId,
       backgroundedByUser,
       assistantAutoBackgrounded,
+      isSubagent,
     }: Out,
     toolUseID: string,
   ): DomainToolResultBlockParam {
@@ -503,12 +505,13 @@ export const PowerShellTool = buildTool({
     let backgroundInfo = ''
     if (backgroundTaskId) {
       const outputPath = getTaskOutputPath(backgroundTaskId)
+      const nudge = getBackgroundTaskNudge(Boolean(isSubagent))
       if (assistantAutoBackgrounded) {
         backgroundInfo = `Command exceeded the assistant-mode blocking budget (${ASSISTANT_BLOCKING_BUDGET_MS / 1000}s) and was moved to the background with ID: ${backgroundTaskId}. Output is being streamed to ${outputPath}; the full output will be delivered to you as a system notification in a later turn — sleeping or polling on your end does not change when it arrives. In assistant mode, delegate long-running work to a subagent or use \`run_in_background: true\` up front to keep this conversation responsive.`
       } else if (backgroundedByUser) {
-        backgroundInfo = `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${BACKGROUND_TASK_NUDGE}`
+        backgroundInfo = `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${nudge}`
       } else {
-        backgroundInfo = `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${BACKGROUND_TASK_NUDGE}`
+        backgroundInfo = `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath} ${nudge}`
       }
     }
 
@@ -649,6 +652,7 @@ export const PowerShellTool = buildTool({
             backgroundTaskId: result.backgroundTaskId,
             backgroundedByUser: result.backgroundedByUser,
             assistantAutoBackgrounded: result.assistantAutoBackgrounded,
+            ...(!isMainThread ? { isSubagent: true } : {}),
           },
         }
       }

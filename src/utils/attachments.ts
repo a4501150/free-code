@@ -635,6 +635,13 @@ export type Attachment =
       openTasks: StaleTaskListItem[]
     }
   | {
+      type: 'poll_brake'
+      waitedMs: number
+      taskIds: string[]
+      wake: 'output-grew' | 'timeout'
+      isSubagent: boolean
+    }
+  | {
       type: 'date_change'
       newDate: string
     }

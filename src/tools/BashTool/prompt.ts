@@ -21,9 +21,9 @@ export function getSimplePrompt(): string {
   const patterns: string = isBackgroundTasksEnabled()
     ? [
         'Executes a shell command. Pick the run mode by need:',
-        '- Foreground (default): blocks until the command finishes and returns its output; use it only for a one-shot command whose result you need before doing anything else.',
-        '- Background (`run_in_background: true`): returns immediately with a task ID and an output file path; a system task notification reports completion with the exit status — use it for any long-running command (test suites, builds).',
-        '- To react to output while it is still arriving (tailing a log, polling a CI job), use the Monitor tool instead.',
+        '- Foreground (default): blocks until the command finishes and returns its output. Use this whenever you need the result before your next step — including builds and test suites (raise `timeout` up to 600000ms for slow ones; if a command still outlasts `timeout`, it auto-backgrounds cleanly instead of being killed).',
+        '- Background (`run_in_background: true`): returns immediately with a task ID and an output file path; a system task notification reports completion with the exit status. Use this when you have independent work to do in parallel, when launching a server/daemon, or when a command will exceed the foreground timeout.',
+        '- To react to output while it is still arriving (tailing a log, waiting for a server ready line, polling a CI job), use the Monitor tool instead.',
       ].join('\n')
     : 'Executes a shell command. The bash tool blocks and returns once the command finishes, with its output.'
 

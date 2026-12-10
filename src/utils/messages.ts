@@ -131,7 +131,8 @@ import {
 } from './toolInputNormalization.js'
 import { logAntError, logForDebugging } from './debug.js'
 import { stripIdeContextTags } from './displayTags.js'
-import { formatFileSize } from './format.js'
+import { formatDuration, formatFileSize } from './format.js'
+import { namedTaskIds } from '../tasks/ownership.js'
 import { validateImagesForAPI } from './imageValidation.js'
 import { safeParseJSON } from './json.js'
 import { logError, logMCPDebug } from './log.js'
@@ -3888,6 +3889,23 @@ You have exited auto mode. The user may now want to interact more directly. You 
       return wrapMessagesInSystemReminder([
         createUserMessage({
           content: `The task list has not been updated in the last ${attachment.roundsSinceTaskWrite} assistant responses. ${lead}\n\nOpen tasks:\n${taskLines}\n\nReconcile the list with the work you have actually done: mark a task in_progress before working on it, and completed once it is genuinely finished. Leave entries that are already accurate as they are, and never mark something completed that is not. Do not mention this reminder to the user.`,
+          isMeta: true,
+        }),
+      ])
+    }
+    case 'poll_brake': {
+      const waited = formatDuration(attachment.waitedMs)
+      const tasks = namedTaskIds(attachment.taskIds)
+      const reason =
+        attachment.wake === 'output-grew'
+          ? `new output was written after ${waited}`
+          : `it waited ${waited} with no completion yet`
+      const howToWait = attachment.isSubagent
+        ? 'End your message with no tool calls at all to park until they finish — your run stays alive and their completion notifications wake you.'
+        : 'End your turn with no tool calls — their completion notifications will arrive automatically.'
+      return wrapMessagesInSystemReminder([
+        createUserMessage({
+          content: `The harness paused before this turn (${reason}) because consecutive polling turns do not speed up your running background task(s) (${tasks}). ${howToWait} To react to live output from a long-running process (such as a server ready line), start a Monitor instead of polling.`,
           isMeta: true,
         }),
       ])

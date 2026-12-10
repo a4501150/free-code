@@ -65,6 +65,12 @@ describe('MonitorTool.validateInput', () => {
     expect(result?.result).toBe(true)
   })
 
+  test('accepts omitted notify_interval (uses default)', async () => {
+    const { notify_interval: _, ...withoutInterval } = INPUT
+    const result = await MonitorTool.validateInput?.(withoutInterval, context())
+    expect(result?.result).toBe(true)
+  })
+
   test('rejects an unparseable notify_interval with the format hint', async () => {
     const result = await MonitorTool.validateInput?.(
       { ...INPUT, notify_interval: 'soon' },

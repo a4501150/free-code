@@ -47,6 +47,7 @@ import {
   implicitEndIsDeliberate,
   MAX_TRUNCATED_END_NUDGES,
   parkedWithTasksReminderText,
+  PARK_FIRST_IDLE_MS,
   PARK_INITIAL_IDLE_MS,
   PARK_MAX_IDLE_MS,
   parkUntilOwnedTaskSignal,
@@ -897,9 +898,11 @@ export async function* runAgent({
   // background tasks COMPLETES the run — the final text is the delivered
   // result, which is what models are trained to do. A truncated/empty end
   // gets one recovery nudge, then a truthful stop (never a stale mid-run
-  // text as the result). With owned tasks running, the first implicit end
-  // gets one reminder round and further ones park between rounds until a
-  // task signals (see agentPark.ts for wake sources and backoff).
+  // text as the result). With owned tasks running, a text-only end parks
+  // immediately (matching the main loop) until a task signals, using a
+  // shorter first idle check (PARK_FIRST_IDLE_MS) before backing off to
+  // PARK_INITIAL_IDLE_MS..PARK_MAX_IDLE_MS so an accidental forgotten daemon
+  // still gets reminded without bouncing normal waits at t=0.
   // FinishRun remains the explicit early exit: it ends the run
   // immediately and abandons (kills) the tasks the agent still owns.
   const runMessages: Message[] = []
@@ -910,11 +913,10 @@ export async function* runAgent({
   // Gated FinishRun calls with owned tasks in a row (see resolveFinishRunOwnedTasksGate
   // for the strike semantics). A round that did work resets it to 1.
   let finishRunOwnedTaskStrikes = 0
-  // Set once per run (first implicit-end reminder or FinishRun gate) and
-  // deliberately never cleared: a park wake already proves the model chose
-  // to wait, so re-arming the reminder on every wake would nag a parked
-  // waiter back into polling (the rope-bench busy-wait).
-  let remindedAboutOwnedTasks = false
+  // Set once the agent has woken from a park (signal or idle) or seen a
+  // gated FinishRun reminder: after that, idle checks use the full
+  // PARK_INITIAL_IDLE_MS..PARK_MAX_IDLE_MS schedule instead of PARK_FIRST_IDLE_MS.
+  let parkConfirmed = false
   let parkIdleMs = PARK_INITIAL_IDLE_MS
   // Consecutive truncated/empty implicit ends without intervening tool work
   // (see implicitEndIsDeliberate). Beyond MAX_TRUNCATED_END_NUDGES the run
@@ -1002,11 +1004,15 @@ export async function* runAgent({
   // parked and hands the next round whatever woke it: notification
   // payloads, queued drill-down/SendMessage traffic, or on idle a reminder
   // round (backstop so an abandoned park still converges to a result).
-  const parkAndAwaitWake = async (): Promise<'abort' | 'woken'> => {
+  const parkAndAwaitWake = async (
+    useFirstIdle = false,
+  ): Promise<'abort' | 'woken'> => {
+    const isUnconfirmedFirstPark = useFirstIdle && !parkConfirmed
+    const idleMs = isUnconfirmedFirstPark ? PARK_FIRST_IDLE_MS : parkIdleMs
     setAgentParked(agentId, true, rootSetAppState)
     const wake = await parkUntilOwnedTaskSignal({
       agentId,
-      idleMs: parkIdleMs,
+      idleMs,
       abortSignal: agentAbortController.signal,
       getPendingMessageCount: () =>
         getAgentPendingMessageCount(agentId, agentGetAppState),
@@ -1015,7 +1021,12 @@ export async function* runAgent({
     logForDebugging(`[Agent: ${agentDefinition.agentType}] Park wake: ${wake}`)
     if (wake === 'abort') return 'abort'
     if (wake === 'idle') {
-      parkIdleMs = Math.min(parkIdleMs * 2, PARK_MAX_IDLE_MS)
+      if (isUnconfirmedFirstPark) {
+        parkConfirmed = true
+        parkIdleMs = PARK_INITIAL_IDLE_MS
+      } else {
+        parkIdleMs = Math.min(parkIdleMs * 2, PARK_MAX_IDLE_MS)
+      }
       // Re-check ownership: a task may have exited without queueing a
       // notification during the idle window — remind about what is still
       // running, not the pre-park snapshot.
@@ -1038,6 +1049,7 @@ export async function* runAgent({
     )) {
       await recordAndCarryAttachment(createAttachmentMessage(attachment))
     }
+    parkConfirmed = true
     parkIdleMs = PARK_INITIAL_IDLE_MS
     return 'woken'
   }
@@ -1337,9 +1349,9 @@ export async function* runAgent({
         }
         finishRunOwnedTaskStrikes =
           assistantTurnsThisRound > 1 ? 1 : finishRunOwnedTaskStrikes + 1
-        // Share the flag with the implicit-end path so a later implicit end
-        // over the same tasks parks directly instead of re-reminding.
-        remindedAboutOwnedTasks = true
+        // The gated reminder already notified the model about its running
+        // tasks, so a subsequent park uses the full idle schedule.
+        parkConfirmed = true
         pushReminder(
           parkedWithTasksReminderText(ownedTasks, { finishRunGated: true }),
         )
@@ -1405,15 +1417,7 @@ export async function* runAgent({
         break
       }
 
-      if (!remindedAboutOwnedTasks) {
-        // The first implicit end with owned tasks never parks silently —
-        // the model must consciously choose to wait.
-        remindedAboutOwnedTasks = true
-        pushReminder(parkedWithTasksReminderText(ownedTasks))
-        continue
-      }
-
-      if ((await parkAndAwaitWake()) === 'abort') break
+      if ((await parkAndAwaitWake(true)) === 'abort') break
       continue
     }
 

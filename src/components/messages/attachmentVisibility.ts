@@ -59,6 +59,7 @@ const TYPES_WITHOUT_SUMMARY_LINE = [
   'user_context_snapshot',
   'user_context_delta',
   'stale_task_list',
+  'poll_brake',
 ] as const satisfies readonly Attachment['type'][]
 
 // Exhaustiveness type: keep 'verify_plan_reminder' in the type union so the
