@@ -14,7 +14,6 @@ import {
 import { applySettingsChange } from '../utils/settings/applySettingsChange.js'
 import type { SettingSource } from '../utils/settings/constants.js'
 import { createStore } from './store.js'
-import { VoiceProvider } from '../context/voice.js'
 import {
   type AppState,
   type AppStateStore,
@@ -102,7 +101,7 @@ export function AppStateProvider({
   return (
     <HasAppStateContext.Provider value={true}>
       <AppStoreContext.Provider value={store}>
-        <VoiceProvider>{children}</VoiceProvider>
+        {children}
       </AppStoreContext.Provider>
     </HasAppStateContext.Provider>
   )

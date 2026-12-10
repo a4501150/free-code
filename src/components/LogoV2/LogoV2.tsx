@@ -40,7 +40,6 @@ import { OffscreenFreeze } from '../OffscreenFreeze.js'
 import { checkForReleaseNotesSync } from '../../utils/releaseNotes.js'
 import { isEnvTruthy } from 'src/utils/envUtils.js'
 import { EmergencyTip } from './EmergencyTip.js'
-import { VoiceModeNotice } from './VoiceModeNotice.js'
 import { ChannelsNotice } from './ChannelsNotice.js'
 import { plural } from '../../utils/stringUtils.js'
 import { useAppState } from '../../state/AppState.js'
@@ -111,7 +110,6 @@ export function LogoV2(): React.ReactNode {
     return (
       <>
         <CondensedLogo />
-        <VoiceModeNotice />
         <ChannelsNotice />
         {isDebugMode() && (
           <Box paddingLeft={2} flexDirection="column">
@@ -198,7 +196,6 @@ export function LogoV2(): React.ReactNode {
             </Text>
           </Box>
         </OffscreenFreeze>
-        <VoiceModeNotice />
         <ChannelsNotice />
       </>
     )
@@ -300,7 +297,6 @@ export function LogoV2(): React.ReactNode {
           </Box>
         </Box>
       </OffscreenFreeze>
-      <VoiceModeNotice />
       <ChannelsNotice />
       {isDebugMode() && (
         <Box paddingLeft={2} flexDirection="column">

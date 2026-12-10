@@ -1503,7 +1503,9 @@ const _settingsSchemaValue = z
     voiceEnabled: z
       .boolean()
       .optional()
-      .describe('Enable voice mode (hold-to-talk dictation)'),
+      .describe(
+        'Deprecated: unused. Voice mode has been removed. Safe to remove.',
+      ),
     scheduledTasksEnabled: z
       .boolean()
       .optional()

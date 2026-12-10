@@ -111,7 +111,6 @@ import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js'
 import { getShortcutDisplay } from '../keybindings/shortcutFormat.js'
 import { errorMessage } from '../utils/errors.js'
 import { logError } from '../utils/log.js'
-import { useVoiceIntegration } from '../hooks/useVoiceIntegration.js'
 import useCanUseTool from '../hooks/useCanUseTool.js'
 import type { ToolPermissionContext, Tool } from '../Tool.js'
 import {
@@ -1604,12 +1603,6 @@ export function REPL({
     return () => clearTimeout(timer)
   }, [isLoading, toolJSX, submitCount, lastQueryCompletionTime, terminal])
 
-  const voice = useVoiceIntegration({
-    setInputValueRaw,
-    inputValueRef,
-    insertTextRef,
-  })
-
   // Mirror this session onto its attach socket so a browser can watch and
   // drive it.
   useReplAttachBridge({
@@ -1770,7 +1763,6 @@ export function REPL({
         titleDisabled={titleDisabled}
         showStatusInTerminalTab={showStatusInTerminalTab}
         globalKeybindingProps={globalKeybindingProps}
-        voice={voice}
         toolJSX={toolJSX}
         onSubmit={onSubmit}
         scrollRef={scrollRef}
@@ -1935,7 +1927,6 @@ export function REPL({
       titleDisabled={titleDisabled}
       showStatusInTerminalTab={showStatusInTerminalTab}
       globalKeybindingProps={globalKeybindingProps}
-      voice={voice}
       toolJSX={toolJSX}
       onSubmit={onSubmit}
       scrollRef={scrollKeyTargetRef}
@@ -2141,7 +2132,6 @@ export function REPL({
                         helpOpen={isHelpOpen}
                         setHelpOpen={setIsHelpOpen}
                         insertTextRef={insertTextRef}
-                        voiceInterimRange={voice.interimRange}
                         conversationId={conversationId}
                       />
                       <SessionBackgroundHint

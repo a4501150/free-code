@@ -245,7 +245,6 @@ type Props = {
     setInputWithCursor: (value: string, cursor: number) => void
     cursorOffset: number
   } | null>
-  voiceInterimRange?: { start: number; end: number } | null
   /**
    * Current conversation UUID. Forwarded to `PromptInputFooter` which uses
    * it as a `key` on `StatusLine` to remount the subtree when `/clear`
@@ -301,7 +300,6 @@ function PromptInput({
   hasSuppressedDialogs,
   isLocalJSXCommandActive = false,
   insertTextRef,
-  voiceInterimRange,
   conversationId,
   statuslinePassive,
 }: Props): React.ReactNode {
@@ -721,16 +719,6 @@ function PromptInput({
       })
     }
 
-    if (voiceInterimRange) {
-      highlights.push({
-        start: voiceInterimRange.start,
-        end: voiceInterimRange.end,
-        color: undefined,
-        dimColor: true,
-        priority: 1,
-      })
-    }
-
     // Rainbow highlighting for ultrathink keyword (per-character cycling colors)
     if (isUltrathinkEnabled()) {
       for (const trigger of thinkTriggers) {
@@ -782,7 +770,6 @@ function PromptInput({
     slashCommandTriggers,
     slackChannelTriggers,
     displayedValue,
-    voiceInterimRange,
     thinkTriggers,
     ultrareviewTriggers,
     buddyTriggers,

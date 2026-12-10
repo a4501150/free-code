@@ -37,7 +37,6 @@ import theme from './commands/theme/index.js'
 import vim from './commands/vim/index.js'
 import { feature } from 'bun:bundle'
 import briefCommand from './commands/brief.js'
-import voiceCommand from './commands/voice/index.js'
 // Feature-gated command module. `feature()` is a Bun build-time macro, so
 // namespaces referenced only under a disabled flag are DCE'd.
 import * as initVerifiersMod from './commands/init-verifiers.js'
@@ -195,7 +194,6 @@ const COMMANDS = memoize((): Command[] => [
   version,
   vim,
   briefCommand,
-  voiceCommand,
   thinkback,
   thinkbackPlay,
   permissions,

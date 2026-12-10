@@ -16,7 +16,6 @@ type BaseTextInputComponentProps = BaseTextInputProps & {
   terminalFocus: boolean
   highlights?: TextHighlight[]
   invert?: (text: string) => string
-  hidePlaceholderText?: boolean
 }
 
 /**
@@ -27,7 +26,6 @@ export function BaseTextInput({
   children,
   terminalFocus,
   invert,
-  hidePlaceholderText,
   ...props
 }: BaseTextInputComponentProps): React.ReactNode {
   const { onInput, renderedValue, cursorLine, cursorColumn } = inputState
@@ -71,7 +69,6 @@ export function BaseTextInput({
     focus: props.focus,
     terminalFocus,
     invert,
-    hidePlaceholderText,
   })
 
   useInput(wrappedOnInput, { isActive: props.focus })

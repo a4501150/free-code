@@ -4,7 +4,7 @@ import { Box, Text, useInput } from '../../ink.js'
 /**
  * A single-line text field for the trays, local to this screen.
  *
- * The REPL's TextInput is a voice/waveform/paste stack behind providers an
+ * The REPL's TextInput is a provider-backed paste/highlight stack that
  * attached viewer does not mount; the trays need typing, backspace, and
  * submit, and nothing more.
  */

@@ -6,12 +6,10 @@ import {
 } from 'src/context/notifications.js'
 
 import { useAppState } from 'src/state/AppState.js'
-import { useVoiceState } from '../../context/voice.js'
 import type { VerificationStatus } from '../../hooks/useApiKeyVerification.js'
 import { useIdeConnectionStatus } from '../../hooks/useIdeConnectionStatus.js'
 import type { IDESelection } from '../../types/ide.js'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
-import { useVoiceEnabled } from '../../hooks/useVoiceEnabled.js'
 import { Box, Text } from '../../ink.js'
 import { useClaudeAiLimits } from '../../services/claudeAiLimitsHook.js'
 import { calculateTokenWarningState } from '../../services/compact/autoCompact.js'
@@ -33,7 +31,6 @@ import { IdeStatusIndicator } from '../IdeStatusIndicator.js'
 import { MemoryUsageIndicator } from '../MemoryUsageIndicator.js'
 import { SentryErrorBoundary } from '../SentryErrorBoundary.js'
 import { TokenWarning } from '../TokenWarning.js'
-import { VoiceIndicator } from './VoiceIndicator.js'
 
 export const FOOTER_TEMPORARY_STATUS_TIMEOUT = 5000
 
@@ -206,19 +203,7 @@ function NotificationContent({
     return () => clearInterval(interval)
   }, [])
 
-  const voiceState = useVoiceState(s => s.voiceState)
-  const voiceEnabled = useVoiceEnabled()
-  const voiceError = useVoiceState(s => s.voiceError)
   const isBriefOnly = useAppState(s => s.isBriefOnly)
-
-  // When voice is actively recording or processing, replace all
-  // notifications with just the voice indicator.
-  if (
-    voiceEnabled &&
-    (voiceState === 'recording' || voiceState === 'processing')
-  ) {
-    return <VoiceIndicator voiceState={voiceState} />
-  }
 
   return (
     <>
@@ -277,13 +262,6 @@ function NotificationContent({
       )}
       {!isBriefOnly && (
         <TokenWarning tokenUsage={tokenUsage} model={mainLoopModel} />
-      )}
-      {voiceEnabled && voiceError && (
-        <Box>
-          <Text color="error" wrap="truncate">
-            {voiceError}
-          </Text>
-        </Box>
       )}
       <MemoryUsageIndicator />
     </>

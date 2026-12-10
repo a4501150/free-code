@@ -28,9 +28,6 @@ import { Byline } from '../design-system/Byline.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { useTasksV2 } from '../../hooks/useTasksV2.js'
 import { formatDuration } from '../../utils/format.js'
-import { VoiceWarmupHint } from './VoiceIndicator.js'
-import { useVoiceEnabled } from '../../hooks/useVoiceEnabled.js'
-import { useVoiceState } from '../../context/voice.js'
 import { isXtermJs } from '../../ink/terminal.js'
 import { useHasSelection, useSelection } from '../../ink/hooks/use-selection.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
@@ -139,9 +136,6 @@ function ModeIndicator({
   const activeGoal = useAppState(s => s.activeGoal)
   const prStatus = usePrStatus(isLoading, isPrStatusEnabled())
 
-  const voiceEnabled = useVoiceEnabled()
-  const voiceState = useVoiceState(s => s.voiceState)
-  const voiceWarmingUp = useVoiceState(s => s.voiceWarmingUp)
   const hasSelection = useHasSelection()
   const selGetState = useSelection().getState
   const isCoordinator = isCoordinatorMode()
@@ -161,7 +155,6 @@ function ModeIndicator({
   const escShortcut = useShortcutDisplay('chat:cancel', 'Chat').toLowerCase()
   const todosShortcut = useShortcutDisplay('app:toggleTodos', 'Global')
   const killAgentsShortcut = useShortcutDisplay('chat:killAgents', 'Chat')
-  const voiceKeyShortcut = useShortcutDisplay('voice:pushToTalk', 'Chat')
   const isKillAgentsConfirmShowing = useAppState(
     s => s.notifications.current?.key === 'kill-agents-confirm',
   )
@@ -296,18 +289,13 @@ function ModeIndicator({
     )
   }
 
-  // Only replace the idle voice hint when there's something to say — otherwise
-  // fall through instead of showing an empty Byline. "esc to clear" was removed
+  // Fall through instead of showing an empty Byline. "esc to clear" was removed
   // (looked like "esc to interrupt" when idle; esc-clears-selection is standard
   // UX) leaving only ctrl+c (copyOnSelect off) and the xterm.js native-select hint.
   const copyOnSelect = getInitialSettings().copyOnSelect ?? true
   const selectionHintHasContent = hasSelection && (!copyOnSelect || isXtermJs())
 
-  // Warmup hint takes priority — when the user is actively holding
-  // the activation key, show feedback regardless of other hints.
-  if (voiceEnabled && voiceWarmingUp) {
-    parts.push(<VoiceWarmupHint key="voice-warmup" />)
-  } else if (selectionHintHasContent) {
+  if (selectionHintHasContent) {
     // xterm.js (VS Code/Cursor/Windsurf) force-selection modifier is
     // platform-specific and gated on macOS (SelectionService.shouldForceSelection):
     //   macOS:     altKey && macOptionClickForcesSelection (VS Code default: false)
@@ -336,18 +324,6 @@ function ModeIndicator({
               />
             ))}
         </Byline>
-      </Text>,
-    )
-  } else if (
-    parts.length > 0 &&
-    showHint &&
-    voiceEnabled &&
-    voiceState === 'idle' &&
-    hintParts.length === 0
-  ) {
-    parts.push(
-      <Text dimColor key="voice-hint">
-        hold {voiceKeyShortcut} to speak
       </Text>,
     )
   }
