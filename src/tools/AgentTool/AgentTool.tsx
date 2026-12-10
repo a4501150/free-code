@@ -31,6 +31,7 @@ import {
   killAsyncAgent,
   registerAgentForeground,
   registerAsyncAgent,
+  setAgentAbortController,
   unregisterAgentForeground,
   updateAgentProgress as updateAsyncAgentProgress,
   updateAgentCompactStatus,
@@ -40,6 +41,7 @@ import {
 } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
 import { assembleToolPool } from './assembleToolPool.js'
 import { asAgentId } from '../../types/ids.js'
+import { createAbortController } from '../../utils/abortController.js'
 import { runWithAgentContext } from '../../utils/agentContext.js'
 import { isBackgroundTasksEnabled } from '../../utils/backgroundTasks.js'
 import { runWithCwdOverride } from '../../utils/cwd.js'
@@ -744,6 +746,7 @@ export const AgentTool = buildTool({
           // Register as foreground task immediately so it can be backgrounded at any time
           // Skip registration if background tasks are disabled
           let foregroundTaskId: string | undefined
+          let foregroundAbortController: AbortController | undefined
           // Create the background race promise once outside the loop — otherwise
           // each iteration adds a new .then() reaction to the same pending
           // promise, accumulating callbacks for the lifetime of the agent.
@@ -756,12 +759,14 @@ export const AgentTool = buildTool({
               prompt,
               selectedAgent,
               setAppState: rootSetAppState,
+              parentAbortController: toolUseContext.abortController,
               toolUseId: toolUseContext.toolUseId,
               parentAgentId: toolUseContext.agentId,
               autoBackgroundMs: getAutoBackgroundMs() || undefined,
               model: resolvedAgentModel,
             })
             foregroundTaskId = registration.taskId
+            foregroundAbortController = registration.abortController
             backgroundPromise = registration.backgroundSignal.then(() => ({
               type: 'background' as const,
             }))
@@ -782,6 +787,9 @@ export const AgentTool = buildTool({
             override: {
               ...runAgentParams.override,
               agentId: syncAgentId,
+              ...(foregroundAbortController
+                ? { abortController: foregroundAbortController }
+                : {}),
             },
             onCacheSafeParams:
               summaryTaskId && getSdkAgentProgressSummariesEnabled()
@@ -893,6 +901,14 @@ export const AgentTool = buildTool({
                           toolUseContext.options.tools,
                         )
                       }
+                      // Give the newly backgrounded agent an independent
+                      // controller (detached from the parent's abort signal).
+                      const bgAbortController = createAbortController()
+                      setAgentAbortController(
+                        backgroundedTaskId,
+                        bgAbortController,
+                        rootSetAppState,
+                      )
                       // Manual iteration so runAgent's AgentRunOutcome
                       // return reaches finalizeAgentTool below.
                       const backgroundedStream = runAgent({
@@ -901,7 +917,7 @@ export const AgentTool = buildTool({
                         override: {
                           ...runAgentParams.override,
                           agentId: asAgentId(backgroundedTaskId),
-                          abortController: task.abortController,
+                          abortController: bgAbortController,
                         },
                         onCacheSafeParams: getSdkAgentProgressSummariesEnabled()
                           ? (params: CacheSafeParams) => {

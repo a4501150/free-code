@@ -16,7 +16,12 @@
 
 import { describe, test as bunTest, expect, setDefaultTimeout } from 'bun:test'
 import type { RequestLogEntry } from '../helpers/mock-server'
-import { textResponse, toolUseResponse } from '../helpers/fixture-builders'
+import {
+  textResponse,
+  thinkingResponse,
+  toolUseResponse,
+  withDelay,
+} from '../helpers/fixture-builders'
 import { forAgent, forMain } from '../helpers/agent-routes'
 import {
   agentRequests,
@@ -167,5 +172,111 @@ describe('subagent tool interrupt from the drill-down', () => {
     for (const req of mainReqs) {
       expect(userTextBlob(req)).not.toContain('was stopped')
     }
+  })
+
+  test('Escape interrupts an in-flight thinking API stream in a foreground subagent view', async () => {
+    const THINKING_PROMPT = 'Think slowly on an API request.'
+    const THINKING_STEER = 'skip thinking and answer now'
+    const THINKING_REPORT = 'interrupted thinking, steered done'
+
+    server.reset([
+      // Main turn 1: spawn a FOREGROUND subagent (sync path — previously its
+      // task.abortController was never wired into runAgent).
+      forMain(
+        toolUseResponse([
+          {
+            name: 'Agent',
+            input: {
+              description: 'thinking interrupt agent',
+              prompt: THINKING_PROMPT,
+            },
+          },
+        ]),
+      ),
+      // Agent iteration 1: slow SSE stream dripping thinking events every 4s,
+      // keeping the agent mid-API-request while the user enters its view and
+      // presses Escape.
+      forAgent(
+        withDelay(
+          thinkingResponse(
+            'deep reasoning that takes a long time',
+            'uninterrupted answer',
+          ),
+          4000,
+        ),
+      ),
+      // Agent iteration 2 (post-interrupt steering round): reports and finishes.
+      forAgent(textResponse(THINKING_REPORT)),
+      // Main turn 2: receives the foreground subagent's steered report.
+      forMain(textResponse('foreground steered result acknowledged')),
+    ])
+
+    session = await startSession({
+      additionalArgs: ['--dangerously-skip-permissions'],
+      readyText: 'bypass permissions on',
+      settings: {
+        backgroundTasksEnabled: true,
+        skipDangerousModePermissionPrompt: true,
+      },
+    })
+
+    await session.submitAndApprove('spawn the thinking probe agent', 30_000)
+
+    // Wait for the foreground agent's API request to start and its footer row
+    // to register.
+    await waitForRequest(
+      server,
+      req =>
+        agentRequests([req]).length === 1 &&
+        userTextBlob(req).includes(THINKING_PROMPT),
+      { description: 'foreground agent thinking request', timeoutMs: 60_000 },
+    )
+    await session.waitForText('↓ to manage', 60_000)
+    await sleep(500)
+
+    // Enter the foreground agent's transcript view via footer navigation.
+    await session.sendKeys('Down')
+    await session.sendKeys('Down')
+    await session.sendKeys('Down')
+    await session.sendKeys('Enter')
+    await session.waitForText(THINKING_PROMPT, 60_000)
+
+    // First Escape clears the retained footer selection; second Escape
+    // interrupts the active thinking API stream and parks the run.
+    await session.sendSpecialKey('Escape')
+    await sleep(500)
+    await session.sendSpecialKey('Escape')
+    await sleep(1000)
+
+    // The view stays open (the run parked rather than dying) and no fake API
+    // error appeared.
+    const pane = await session.capturePane()
+    expect(pane).toContain(THINKING_PROMPT)
+    expect(pane).not.toContain('Stream ended without receiving any events')
+
+    // Steer the parked foreground agent from its view composer.
+    await session.sendLine(THINKING_STEER)
+
+    await waitForRequest(
+      server,
+      req =>
+        JSON.stringify(req.body.system ?? '').includes('interactive agent') &&
+        userTextBlob(req).includes(THINKING_REPORT),
+      {
+        description: 'parent receives steered foreground agent result',
+        timeoutMs: 90_000,
+      },
+    )
+
+    const log = server.getRequestLog()
+    const agentReqs = agentRequests(log)
+    const steeredReq = agentReqs.find(req =>
+      userTextBlob(req).includes(THINKING_STEER),
+    )
+    expect(steeredReq).toBeDefined()
+    expect(userTextBlob(steeredReq!)).toContain('[Request interrupted by user]')
+    expect(userTextBlob(steeredReq!)).not.toContain(
+      'Stream ended without receiving any events',
+    )
   })
 })

@@ -169,7 +169,11 @@ export async function* withRetry<T>(
 
       return await operation(attempt, retryContext)
     } catch (error) {
-      if (error instanceof DomainUserAbortError) throw error
+      if (error instanceof DomainUserAbortError || options.signal?.aborted) {
+        throw error instanceof DomainUserAbortError
+          ? error
+          : new DomainUserAbortError()
+      }
 
       lastError = error
       logForDebugging(

@@ -67,6 +67,7 @@ import { getAllBaseTools } from '../tools.js'
 import type { ToolPermissionContext, Tools } from '../Tool.js'
 import { exitAgentView } from '../state/agentViewHelpers.js'
 import { isLocalAgentTask } from '../tasks/LocalAgentTask/LocalAgentTask.js'
+import { agentToolInterruptReason } from '../tools/AgentTool/agentPark.js'
 import { BackgroundTasksDialog } from '../components/tasks/BackgroundTasksDialog.js'
 import { ModalContext } from '../context/modalContext.js'
 import { rpcBody } from '../webui/client/composerViews.js'
@@ -1022,9 +1023,10 @@ export function AttachedSession({
           if (
             task &&
             task.type === 'local_agent' &&
-            task.status === 'running'
+            task.status === 'running' &&
+            !task.parked
           ) {
-            task.abortController?.abort()
+            task.abortController?.abort(agentToolInterruptReason(task.agentId))
           } else {
             exitAgentView(setAppState)
           }

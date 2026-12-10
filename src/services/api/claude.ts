@@ -1449,6 +1449,16 @@ async function* queryModel(
       }
       resetStreamIdleTimer()
 
+      // Tear down the active stream immediately when the user aborts (Esc /
+      // subagent drill-down interrupt), even if the underlying adapter does
+      // not wire `signal` into its body reader.
+      const onUserStreamAbort = () => releaseStreamResources()
+      if (signal.aborted) {
+        onUserStreamAbort()
+      } else {
+        signal.addEventListener('abort', onUserStreamAbort, { once: true })
+      }
+
       try {
         let isFirstChunk = true
         let lastEventTime: number | null = null // Set after first chunk to avoid measuring TTFB as a stall
@@ -1732,6 +1742,13 @@ async function* queryModel(
         // structured output (--json-schema), the model calls a StructuredOutput tool
         // on turn 1, then on turn 2 responds with end_turn and no content blocks.
         // That's a legitimate empty response, not an incomplete stream.
+        // User abort ended the stream early (the Anthropic SDK exits the
+        // iterator cleanly on abort instead of throwing) — bail before the
+        // empty-stream check turns an intentional interrupt into an API error.
+        if (signal.aborted) {
+          throw new DomainUserAbortError()
+        }
+
         if (!partialMessage || (newMessages.length === 0 && !stopReason)) {
           logForDebugging(
             !partialMessage
@@ -1781,14 +1798,16 @@ async function* queryModel(
           )
         }
 
-        if (streamingError instanceof DomainUserAbortError) {
-          if (signal.aborted) {
-            logForDebugging(
-              `Streaming aborted by user: ${errorMessage(streamingError)}`,
-            )
-            throw streamingError
-          }
+        if (signal.aborted) {
+          logForDebugging(
+            `Streaming aborted by user: ${errorMessage(streamingError)}`,
+          )
+          throw streamingError instanceof DomainUserAbortError
+            ? streamingError
+            : new DomainUserAbortError()
+        }
 
+        if (streamingError instanceof DomainUserAbortError) {
           logForDebugging(`Streaming timeout: ${streamingError.message}`, {
             level: 'error',
           })
@@ -1871,6 +1890,7 @@ async function* queryModel(
         throw streamingError
       } finally {
         clearStreamIdleTimers()
+        signal.removeEventListener('abort', onUserStreamAbort)
       }
       break
     }
@@ -1982,7 +2002,7 @@ async function* queryModel(
 
         const { error, errorModel } = reportQueryError(fallbackError)
 
-        if (error instanceof DomainUserAbortError) {
+        if (error instanceof DomainUserAbortError || signal.aborted) {
           releaseStreamResources()
           return
         }
@@ -2003,7 +2023,7 @@ async function* queryModel(
 
       // Don't yield an assistant error message for user aborts
       // The interruption message is handled in query.ts
-      if (error instanceof DomainUserAbortError) {
+      if (error instanceof DomainUserAbortError || signal.aborted) {
         releaseStreamResources()
         return
       }

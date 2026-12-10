@@ -1500,8 +1500,8 @@ export const codexAdapter: ProviderAdapter = {
       })
     } catch (error) {
       if (
-        error instanceof Error &&
-        (error.name === 'AbortError' || signal.aborted)
+        signal.aborted ||
+        (error instanceof Error && error.name === 'AbortError')
       ) {
         throw new DomainUserAbortError()
       }

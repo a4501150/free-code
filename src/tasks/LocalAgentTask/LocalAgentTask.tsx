@@ -821,6 +821,7 @@ export function registerAgentForeground({
   prompt,
   selectedAgent,
   setAppState,
+  parentAbortController,
   autoBackgroundMs,
   parentAgentId,
   toolUseId,
@@ -831,12 +832,14 @@ export function registerAgentForeground({
   prompt: string
   selectedAgent: AgentDefinition
   setAppState: SetAppState
+  parentAbortController?: AbortController
   autoBackgroundMs?: number
   parentAgentId?: string
   toolUseId?: string
   model?: string
 }): {
   taskId: string
+  abortController: AbortController
   backgroundSignal: Promise<void>
   cancelAutoBackground?: () => void
 } {
@@ -845,7 +848,9 @@ export function registerAgentForeground({
     getAgentTranscriptPath(asAgentId(agentId)),
   )
 
-  const abortController = createAbortController()
+  const abortController = parentAbortController
+    ? createChildAbortController(parentAbortController)
+    : createAbortController()
 
   const unregisterCleanup = registerCleanup(async () => {
     killAsyncAgent(agentId, setAppState)
@@ -910,7 +915,12 @@ export function registerAgentForeground({
     cancelAutoBackground = () => clearTimeout(timer)
   }
 
-  return { taskId: agentId, backgroundSignal, cancelAutoBackground }
+  return {
+    taskId: agentId,
+    abortController,
+    backgroundSignal,
+    cancelAutoBackground,
+  }
 }
 
 export function backgroundAgentTask(

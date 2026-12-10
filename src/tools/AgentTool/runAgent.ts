@@ -87,6 +87,10 @@ import {
   getSkillListingAttachments,
 } from '../../utils/attachments.js'
 import { isMemoryFilePath } from '../../utils/claudemd.js'
+import {
+  createAbortController,
+  createChildAbortController,
+} from '../../utils/abortController.js'
 import { parseEffortValue } from '../../utils/effort.js'
 import { AbortError } from '../../utils/errors.js'
 import {
@@ -973,13 +977,19 @@ export async function* runAgent({
 
   // A user tool-interrupt (Esc in the drill-down) spends the run's abort
   // controller — every holder of its signal stays aborted forever, so the
-  // run could never round again. Re-arm with a fresh unlinked controller
-  // (async agents' own; the interrupt reason is agentId-addressed, so a sync
-  // child sharing its parent's controller never takes this path) and push
-  // it onto the task entry so the drill-down Esc, panel 'x' and kill-all
-  // keep aborting the LIVE controller.
+  // run could never round again. Re-arm with a fresh controller (unlinked for
+  // async agents; parent-linked child for sync agents so a later parent
+  // cancel still cascades) and push it onto the task entry so drill-down Esc,
+  // panel 'x' and kill-all keep aborting the LIVE controller. Also clear any
+  // mid-stream thinking indicator that never saw content_block_stop.
   const rearmAfterToolInterrupt = () => {
-    agentAbortController = new AbortController()
+    thinkingStartedAt = null
+    thinkingBlockIndex = null
+    thinkingDurationMs = undefined
+    onStreamingThinking?.(() => null)
+    agentAbortController = isAsync
+      ? createAbortController()
+      : createChildAbortController(toolUseContext.abortController)
     agentToolUseContext.abortController = agentAbortController
     setAgentAbortController(agentId, agentAbortController, rootSetAppState)
   }
