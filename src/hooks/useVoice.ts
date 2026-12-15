@@ -20,7 +20,6 @@ import { logForDebugging } from '../utils/debug.js'
 import { toError } from '../utils/errors.js'
 import { getSystemLocaleLanguage } from '../utils/intl.js'
 import { logError } from '../utils/log.js'
-import { getInitialSettings } from '../utils/settings/settings.js'
 import { sleep } from '../utils/sleep.js'
 
 // ─── Language normalization ─────────────────────────────────────────────
@@ -109,16 +108,22 @@ const SUPPORTED_LANGUAGE_CODES = new Set([
   'no',
 ])
 
-// Normalize a language preference string (from settings.language) to a
-// BCP-47 code supported by the voice_stream endpoint.  Returns the
-// default language if the input cannot be resolved.  When the input is
-// non-empty but unsupported, fellBackFrom is set to the original input so
-// callers can surface a warning.
-export function normalizeLanguageForSTT(language: string | undefined): {
+// Normalize a language preference string to a BCP-47 code supported by the
+// voice_stream endpoint. With no preference given, falls back to the system
+// locale language, then the default. When the input is non-empty but
+// unsupported, fellBackFrom is set to the original input so callers can
+// surface a warning.
+export function normalizeLanguageForSTT(language?: string): {
   code: string
   fellBackFrom?: string
 } {
-  if (!language) return { code: DEFAULT_STT_LANGUAGE }
+  if (!language) {
+    const system = getSystemLocaleLanguage()
+    if (system && SUPPORTED_LANGUAGE_CODES.has(system)) {
+      return { code: system }
+    }
+    return { code: DEFAULT_STT_LANGUAGE }
+  }
   const lower = language.toLowerCase().trim()
   if (!lower) return { code: DEFAULT_STT_LANGUAGE }
   if (SUPPORTED_LANGUAGE_CODES.has(lower)) return { code: lower }
@@ -391,7 +396,7 @@ export function useVoice({
           const replayBuffer = fullAudioRef.current
           await sleep(250)
           if (isStale()) return
-          const stt = normalizeLanguageForSTT(getInitialSettings().language)
+          const stt = normalizeLanguageForSTT()
           const keyterms = await getVoiceKeyterms()
           if (isStale()) return
           await new Promise<void>(resolve => {
@@ -721,8 +726,7 @@ export function useVoice({
       return
     }
 
-    const rawLanguage = getInitialSettings().language
-    const stt = normalizeLanguageForSTT(rawLanguage)
+    const stt = normalizeLanguageForSTT()
 
     // Retry once if the connection errors before delivering any transcript.
     // The conversation-engine proxy can reject rapid reconnects (~1/N_pods

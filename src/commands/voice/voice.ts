@@ -109,13 +109,8 @@ export const call: LocalCommandCall = async () => {
   }
   settingsChangeDetector.notifyChange('userSettings')
   const key = getShortcutDisplay('voice:pushToTalk', 'Chat')
-  const stt = normalizeLanguageForSTT(currentSettings.language)
-  let langNote = ''
-  if (stt.fellBackFrom) {
-    langNote = ` Note: "${stt.fellBackFrom}" is not a supported dictation language; using English. Change it via /config.`
-  } else {
-    langNote = ` Dictation language: ${stt.code} (/config to change).`
-  }
+  const stt = normalizeLanguageForSTT()
+  const langNote = ` Dictation language: ${stt.code} (from your system locale).`
   return {
     type: 'text' as const,
     value: `Voice mode enabled. Hold ${key} to record.${langNote}`,

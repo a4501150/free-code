@@ -50,7 +50,6 @@ import {
 } from '../../ChannelDowngradeDialog.js'
 import { Dialog } from '../../design-system/Dialog.js'
 import { Select } from '../../CustomSelect/index.js'
-import { LanguagePicker } from '../../LanguagePicker.js'
 import { MCPSettings as MCPSettingsPanel } from '../MCPDialog/MCPSettings.js'
 import { type Setting, buildSettingsRows } from './settingsRows.js'
 import type { McpActions } from '../../../services/mcp/mcpActions.js'
@@ -165,7 +164,6 @@ type SubMenu =
   | 'Model'
   | 'ExternalIncludes'
   | 'ChannelDowngrade'
-  | 'Language'
   | 'EnableAutoUpdates'
   | 'AutoCompactPercentage'
   | 'AutoCompactBuffer'
@@ -206,10 +204,6 @@ export function Config({
   const [settingsData, setSettingsData] = useState(getInitialSettings)
   const initialSettingsData = React.useRef(settingsData)
   const initialConfig = React.useRef(getGlobalConfig())
-  const [currentLanguage, setCurrentLanguage] = useState<string | undefined>(
-    settingsData?.language,
-  )
-  const initialLanguage = React.useRef(currentLanguage)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [scrollOffset, setScrollOffset] = useState(0)
   const [isSearchMode, setIsSearchMode] = useState(true)
@@ -1129,14 +1123,6 @@ export function Config({
         ]
       : []),
     {
-      id: 'language',
-      category: 'general' as const,
-      label: 'Language',
-      value: currentLanguage ?? 'Default (English)',
-      type: 'managedEnum' as const,
-      onChange: () => {},
-    },
-    {
       id: 'editorMode',
       category: 'general' as const,
       label: 'Editor mode',
@@ -1310,11 +1296,6 @@ export function Config({
         `Set notifications to ${chalk.bold(currentPreferredNotifChannel)}`,
       )
     }
-    if (currentLanguage !== initialLanguage.current) {
-      formattedChanges.push(
-        `Set response language to ${chalk.bold(currentLanguage ?? 'Default (English)')}`,
-      )
-    }
     const initialEditorMode =
       initialSettingsData.current?.editorMode ?? 'normal'
     const currentEditorMode = settingsData?.editorMode ?? 'normal'
@@ -1446,7 +1427,6 @@ export function Config({
     showSubmenu,
     changes,
     mainLoopModel,
-    currentLanguage,
     settingsData?.autoCompactEnabled,
     settingsData?.autoCompactPercentage,
     settingsData?.autoCompactBuffer,
@@ -1513,7 +1493,6 @@ export function Config({
       promptSuggestionEnabled: iu?.promptSuggestionEnabled,
       autoUpdatesChannel: iu?.autoUpdatesChannel,
       minimumVersion: iu?.minimumVersion,
-      language: iu?.language,
       autoMode: iu?.autoMode,
       useAutoModeDuringPlan: (
         iu as { useAutoModeDuringPlan?: boolean } | undefined
@@ -1630,10 +1609,6 @@ export function Config({
           return
         case 'showExternalIncludesDialog':
           setShowSubmenu('ExternalIncludes')
-          setTabsHidden(true)
-          return
-        case 'language':
-          setShowSubmenu('Language')
           setTabsHidden(true)
           return
         case 'autoCompactPercentage':
@@ -1919,36 +1894,6 @@ export function Config({
             }
           }}
         />
-      ) : showSubmenu === 'Language' ? (
-        <>
-          <LanguagePicker
-            initialLanguage={currentLanguage}
-            onComplete={language => {
-              isDirty.current = true
-              setCurrentLanguage(language)
-              setShowSubmenu(null)
-              setTabsHidden(false)
-
-              updateSettingsForSource('userSettings', {
-                language,
-              })
-            }}
-            onCancel={() => {
-              setShowSubmenu(null)
-              setTabsHidden(false)
-            }}
-          />
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Settings"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
-        </>
       ) : showSubmenu === 'AutoCompactPercentage' ||
         showSubmenu === 'AutoCompactBuffer' ? (
         <Dialog

@@ -1377,7 +1377,7 @@ const _settingsSchemaValue = z
       .string()
       .optional()
       .describe(
-        'Preferred language for Claude responses and voice dictation (e.g., "japanese", "spanish")',
+        'Deprecated: unused. The model adapts to your language automatically and voice dictation follows your system locale. Safe to remove.',
       ),
     spinnerTipsEnabled: z
       .boolean()

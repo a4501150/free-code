@@ -96,7 +96,7 @@ describe('system prompt is free of session-scoped bytes', () => {
     const prompt = await systemPromptText()
     // The rules live inside "# Communicating with the user" as a bullet,
     // not a dedicated section; guard on the rule's text.
-    expect(prompt).toContain('ASD-STE100 Simplified Technical English')
+    expect(prompt).toContain('principles outlined in ASD-STE100')
     expect(prompt).not.toContain(configDir)
     expect(prompt).not.toContain('output-styles')
   })
