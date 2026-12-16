@@ -16,16 +16,18 @@ Where to look:
 - Commands used more than once, such as how to build, lint, and run tests. Include how to run a single test.
 - Read the CI configuration and note the commands it runs — those are authoritative.
 - For monorepos, note the workspace layout and per-package commands.
-- List every Makefile target, not just the obvious ones.
+- From Makefiles or task runners, include only the non-obvious or authoritative dev, build, test, and verify targets.
 - Mention real-world use cases only when genuinely non-obvious.
 - If there are Cursor rules (in .cursor/rules/ or .cursorrules), GitHub Copilot rules (in .github/copilot-instructions.md), existing .freecode/rules/ (or legacy .claude/rules/), or similar from other assistants, include the important parts.
 
 What to cut:
 - Obvious instructions like "Provide helpful error messages to users", "Write unit tests for all new utilities", or "Never include sensitive information (API keys, tokens) in code or commits".
+- Broad formatting, coding-style, or generic frontend-taste rules (let linters/formatters enforce style).
+- Generic working-style or persona instructions (pushback, obstacle handling, progress updates) — those belong in the harness system prompt, not per-repo AGENTS.md.
 - File-by-file structure or component lists that can be easily discovered.
 - Generic development practices.
 - Commands obvious from manifest files (a standard "npm test", "cargo test", "pytest").
-- Details that change frequently — point at the source or \`@path/to/import\` it so the future instance always reads the current version.
+- Details that change frequently (counts, sizes, line numbers) — point at the source or \`@path/to/import\` it so the future instance always reads the current version.
 - Do not make up sections such as "Project Overview", "Project Administration", "Testing Procedures", "Tips for Development", "Support and Documentation" unless expressly present in another file you read.
 
 Usage notes:
@@ -34,7 +36,7 @@ Usage notes:
   - If one or both exist, read what is there first, suggest improvements to it — fill in the missing pieces, flag what is outdated or bloated, and do not repeat what is already there — and write the single improved result to AGENTS.md. If CLAUDE.md is a real file, fold the important parts of its content in too.
   - If the existing file is just a stub pointing at other files, only improve those target files.
 - When the content is final, make CLAUDE.md a relative symlink pointing at AGENTS.md by running \`ln -sf AGENTS.md CLAUDE.md\` in the repo root (skip if CLAUDE.md is already that symlink). Never leave CLAUDE.md as a second copy of the content. If symlinks are unsupported on this platform, instead write CLAUDE.md containing exactly one line: \`@AGENTS.md\`.
-- Be specific: "Use 2-space indentation in TypeScript" is better than "Format code properly."
+- Be specific and concrete: prefer exact commands, boundaries, and failure modes over broad style or formatting advice (let linters and formatters enforce style).
 - Be sure to prefix the file with the following text:
 
 \`\`\`
@@ -47,9 +49,9 @@ export function registerInitSkill(): void {
   registerBundledSkill({
     name: 'init',
     description:
-      'Initialize a new AGENTS.md file with codebase documentation (CLAUDE.md becomes a symlink to it)',
+      'Create or refresh AGENTS.md with non-obvious repo guidance (CLAUDE.md symlinks to it).',
     whenToUse:
-      'When the user asks to onboard the repository, create or refresh the agent instruction file (AGENTS.md/CLAUDE.md), or audit it for stale or bloated content.',
+      'When the user asks to onboard a repository or initialize/refresh AGENTS.md/CLAUDE.md.',
     userInvocable: true,
     async getPromptForCommand() {
       maybeMarkProjectOnboardingComplete()

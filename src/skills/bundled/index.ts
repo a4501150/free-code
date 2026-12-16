@@ -1,5 +1,6 @@
 import { feature } from 'bun:bundle'
 import { registerBatchSkill } from './batch.js'
+import { registerCleanAgentDocsSkill } from './cleanAgentDocs.js'
 import { registerDebugSkill } from './debug.js'
 import { registerInitSkill } from './init.js'
 import { registerKeybindingsSkill } from './keybindings.js'
@@ -23,6 +24,7 @@ import * as loopNs from './loop.js'
 export function initBundledSkills(): void {
   registerKeybindingsSkill()
   registerInitSkill()
+  registerCleanAgentDocsSkill()
   if (feature('VERIFY_PLAN')) {
     verifyNs.registerVerifySkill()
   }
