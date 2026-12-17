@@ -37,7 +37,9 @@ export function formatError(error: unknown): string {
 export function getErrorParts(error: Error): string[] {
   if (error instanceof ShellError) {
     return [
-      `Exit code ${error.code}`,
+      error.outputPath
+        ? `[exit ${error.code} · full output: ${error.outputPath}]`
+        : `Exit code ${error.code}`,
       error.interrupted ? INTERRUPT_MESSAGE_FOR_TOOL_USE : '',
       error.stderr,
       error.stdout,

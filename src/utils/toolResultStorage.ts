@@ -1,5 +1,12 @@
 import type { DomainToolResultBlockParam } from '../types/domain.js'
-import { mkdir, writeFile } from 'fs/promises'
+import {
+  copyFile,
+  link,
+  mkdir,
+  stat as fsStat,
+  truncate as fsTruncate,
+  writeFile,
+} from 'fs/promises'
 import { join } from 'path'
 import { getOriginalCwd, getSessionId } from '../bootstrap/state.js'
 import {
@@ -16,6 +23,7 @@ import { getErrnoCode, toError } from './errors.js'
 import { formatFileSize } from './format.js'
 import { logError } from './log.js'
 import { getProjectDir } from './sessionStorage.js'
+import { getMaxOutputLength } from './shell/outputLimits.js'
 import { jsonStringify } from './slowOperations.js'
 
 export const TOOL_RESULTS_SUBDIR = 'tool-results'
@@ -76,6 +84,47 @@ export async function ensureToolResultsDir(): Promise<void> {
   try {
     await mkdir(getToolResultsDir(), { recursive: true })
   } catch {}
+}
+
+const MAX_CAPTURED_OUTPUT_SIZE = 64 * 1024 * 1024
+
+export type PersistedCapturedOutput = {
+  outputPath?: string
+  persistedOutputSize?: number
+}
+
+/**
+ * Link a foreground command's capture into the session tool-results directory.
+ * Call before throwing on failure too: every command result must name a file
+ * holding its complete stream, not only successful commands.
+ */
+export async function persistCapturedOutput(
+  filePath: string | undefined,
+  taskId: string | undefined,
+): Promise<PersistedCapturedOutput> {
+  if (!filePath || !taskId) return {}
+
+  let persistedOutputSize: number | undefined
+  try {
+    const fileStat = await fsStat(filePath)
+    if (fileStat.size > getMaxOutputLength()) {
+      persistedOutputSize = fileStat.size
+    }
+
+    await ensureToolResultsDir()
+    const dest = getToolResultPath(taskId, false)
+    if (fileStat.size > MAX_CAPTURED_OUTPUT_SIZE) {
+      await fsTruncate(filePath, MAX_CAPTURED_OUTPUT_SIZE)
+    }
+    try {
+      await link(filePath, dest)
+    } catch {
+      await copyFile(filePath, dest)
+    }
+    return { outputPath: dest, persistedOutputSize }
+  } catch {
+    return { outputPath: filePath, persistedOutputSize }
+  }
 }
 
 export async function persistToolResult(

@@ -1,11 +1,5 @@
 import type { DomainToolResultBlockParam } from '../../types/domain.js'
 import { BashPermissionRequest } from '../../components/permissions/BashPermissionRequest/BashPermissionRequest.js'
-import {
-  copyFile,
-  stat as fsStat,
-  truncate as fsTruncate,
-  link,
-} from 'fs/promises'
 import * as React from 'react'
 import type { AppState } from 'src/state/AppStateStore.js'
 import { z } from 'zod/v4'
@@ -73,9 +67,8 @@ import { TaskOutput } from '../../utils/task/TaskOutput.js'
 import { isOutputLineTruncated } from '../../utils/terminal.js'
 import {
   buildLargeToolResultMessage,
-  ensureToolResultsDir,
   generatePreview,
-  getToolResultPath,
+  persistCapturedOutput,
   PREVIEW_SIZE_BYTES,
 } from '../../utils/toolResultStorage.js'
 import { userFacingName as fileEditUserFacingName } from '../FileEditTool/UI.js'
@@ -982,11 +975,16 @@ export const BashTool = buildTool({
         waitNudgeDecision?.kind !== 'timeout-killed'
       ) {
         // Pass '' for stdout to avoid duplicating the merged output.
+        const { outputPath } = await persistCapturedOutput(
+          result.outputFilePath,
+          result.outputTaskId,
+        )
         throw new ShellError(
           '',
           result.stdout || '',
           result.code,
           result.interrupted,
+          outputPath,
         )
       }
       wasInterrupted = result.interrupted
@@ -996,38 +994,10 @@ export const BashTool = buildTool({
 
     const stdout = stdoutAccumulator.toString()
 
-    // Every foreground command has an output file with its complete stream.
-    // Hardlink it into the session tool-results dir (session-scoped retention,
-    // survives task-output GC) — the result footer points the model at it.
-    // When the file exceeded the inline limit, stdout only holds the first
-    // chunk and the <persisted-output> preview block is added downstream.
-    // If > 64 MB, truncate the source file before linking.
-    const MAX_PERSISTED_SIZE = 64 * 1024 * 1024
-    let outputPath: string | undefined
-    let persistedOutputSize: number | undefined
-    if (result.outputFilePath && result.outputTaskId) {
-      try {
-        const fileStat = await fsStat(result.outputFilePath)
-        if (fileStat.size > getMaxOutputLength()) {
-          persistedOutputSize = fileStat.size
-        }
-
-        await ensureToolResultsDir()
-        const dest = getToolResultPath(result.outputTaskId, false)
-        if (fileStat.size > MAX_PERSISTED_SIZE) {
-          await fsTruncate(result.outputFilePath, MAX_PERSISTED_SIZE)
-        }
-        try {
-          await link(result.outputFilePath, dest)
-        } catch {
-          await copyFile(result.outputFilePath, dest)
-        }
-        outputPath = dest
-      } catch {
-        // File may already be gone — stdout preview is sufficient
-        outputPath = result.outputFilePath
-      }
-    }
+    const { outputPath, persistedOutputSize } = await persistCapturedOutput(
+      result.outputFilePath,
+      result.outputTaskId,
+    )
 
     let strippedStdout = stripEmptyLines(stdout)
 

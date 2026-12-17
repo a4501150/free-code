@@ -72,6 +72,30 @@ describe('Tool Use E2E', () => {
   let session: TmuxSession
 
   describe('Basic Tools', () => {
+    test('a failing Bash command keeps its complete output file', async () => {
+      session = await startSession()
+      const command =
+        'for i in $(seq 1 1500); do printf \'fail row %04d padding padding padding padding\\n\' "$i"; done; exit 7'
+
+      server.reset([
+        toolUseResponse([{ name: 'Bash', input: { command } }]),
+        textResponse('Command failed'),
+      ])
+      await session.submitAndApprove('Run a large failing command')
+      const log = await waitForRequestCount(server, 2, {
+        description: 'large Bash failure tool_result request',
+      })
+      const toolResult = getToolResults(log)[0]
+      expect(toolResult.is_error).toBe(true)
+
+      const result = resultContentString(toolResult)
+      const pathMatch = /^\[exit 7 · full output: ([^\]]+)\]/.exec(result)
+      expect(pathMatch).not.toBeNull()
+      const full = await readFile(pathMatch![1], 'utf-8')
+      expect(full).toContain('fail row 0001')
+      expect(full).toContain('fail row 1500')
+    })
+
     test('basic Bash, Read, Edit, and Write tool results', async () => {
       session = await startSession()
 

@@ -51,6 +51,7 @@ export class ShellError extends Error {
     public readonly stderr: string,
     public readonly code: number,
     public readonly interrupted: boolean,
+    public readonly outputPath?: string,
   ) {
     super('Shell command failed')
     this.name = 'ShellError'

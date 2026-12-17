@@ -1,11 +1,5 @@
 import type { DomainToolResultBlockParam } from '../../types/domain.js'
 import { PowerShellPermissionRequest } from '../../components/permissions/PowerShellPermissionRequest/PowerShellPermissionRequest.js'
-import {
-  copyFile,
-  stat as fsStat,
-  truncate as fsTruncate,
-  link,
-} from 'fs/promises'
 import * as React from 'react'
 import type { AppState } from 'src/state/AppStateStore.js'
 import { z } from 'zod/v4'
@@ -51,9 +45,8 @@ import { TaskOutput } from '../../utils/task/TaskOutput.js'
 import { isOutputLineTruncated } from '../../utils/terminal.js'
 import {
   buildLargeToolResultMessage,
-  ensureToolResultsDir,
   generatePreview,
-  getToolResultPath,
+  persistCapturedOutput,
   PREVIEW_SIZE_BYTES,
 } from '../../utils/toolResultStorage.js'
 import { BackgroundHint } from '../BashTool/UI.js'
@@ -688,11 +681,16 @@ export const PowerShellTool = buildTool({
         throw new Error(result.preSpawnError)
       }
       if (interpretation.isError && !isInterrupt) {
+        const { outputPath } = await persistCapturedOutput(
+          result.outputFilePath,
+          result.outputTaskId,
+        )
         throw new ShellError(
           stdout,
           result.stderr || '',
           result.code,
           result.interrupted,
+          outputPath,
         )
       }
 
@@ -701,37 +699,10 @@ export const PowerShellTool = buildTool({
       // points the model at it. When the file exceeded the inline limit,
       // stdout only holds the first chunk and the <persisted-output> preview
       // block is added downstream. If > 64 MB, truncate before linking.
-      //
-      // Placed AFTER the preSpawnError/ShellError throws (matches BashTool's
-      // ordering, where persistence is post-try/finally): a failing command
-      // that also produced >maxOutputLength bytes would otherwise do 3-4 disk
-      // syscalls, store to tool-results/, then throw — orphaning the file.
-      const MAX_PERSISTED_SIZE = 64 * 1024 * 1024
-      let outputPath: string | undefined
-      let persistedOutputSize: number | undefined
-      if (result.outputFilePath && result.outputTaskId) {
-        try {
-          const fileStat = await fsStat(result.outputFilePath)
-          if (fileStat.size > getMaxOutputLength()) {
-            persistedOutputSize = fileStat.size
-          }
-
-          await ensureToolResultsDir()
-          const dest = getToolResultPath(result.outputTaskId, false)
-          if (fileStat.size > MAX_PERSISTED_SIZE) {
-            await fsTruncate(result.outputFilePath, MAX_PERSISTED_SIZE)
-          }
-          try {
-            await link(result.outputFilePath, dest)
-          } catch {
-            await copyFile(result.outputFilePath, dest)
-          }
-          outputPath = dest
-        } catch {
-          // File may already be gone — stdout preview is sufficient
-          outputPath = result.outputFilePath
-        }
-      }
+      const { outputPath, persistedOutputSize } = await persistCapturedOutput(
+        result.outputFilePath,
+        result.outputTaskId,
+      )
 
       // Cap image dimensions + size if present. Scope the decoded buffer so it can be
       // reclaimed before we build the output object.
