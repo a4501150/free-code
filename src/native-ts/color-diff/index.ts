@@ -615,10 +615,6 @@ function removeNewlines(h: Highlight): void {
   )
 }
 
-function charWidth(ch: string): number {
-  return stringWidth(ch)
-}
-
 function wrapText(h: Highlight, width: number, theme: Theme): void {
   const newLines: Block[][] = []
   for (const line of h.lines) {
@@ -636,7 +632,7 @@ function wrapText(h: Highlight, width: number, theme: Theme): void {
         let bytePos = 0
         let accW = 0
         for (const ch of text) {
-          const cw = charWidth(ch)
+          const cw = stringWidth(ch)
           if (accW + cw > remaining) break
           accW += cw
           bytePos += ch.length
