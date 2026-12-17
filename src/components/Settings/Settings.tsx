@@ -10,10 +10,11 @@ import {
 } from '../../context/modalContext.js'
 import { Pane } from '../design-system/Pane.js'
 import { Tabs, Tab } from '../design-system/Tabs.js'
-import { Status, buildDiagnostics } from './Status.js'
+import { Status } from './Status.js'
 import { Config } from './Config.js'
 import { Usage } from './Usage.js'
 import { Stats } from '../Stats.js'
+import { loadSettingsDiagnostics } from './settingsModel.js'
 import type {
   LocalJSXCommandContext,
   CommandResultDisplay,
@@ -56,9 +57,7 @@ export function Settings({
   // Kick off diagnostics once when the pane opens. Status use()s this so
   // it resolves once per /config invocation — no re-fetch flash when
   // tabbing back to Status (Tab unmounts children when not selected).
-  const [diagnosticsPromise] = useState(() =>
-    buildDiagnostics().catch(() => []),
-  )
+  const [diagnosticsPromise] = useState(() => loadSettingsDiagnostics())
 
   useExitOnCtrlCDWithKeybindings()
 

@@ -1,7 +1,3 @@
-import type {
-  DomainBase64Source,
-  DomainUserImageBlock,
-} from '../../../types/domain.js'
 import React, {
   Suspense,
   use,
@@ -12,33 +8,38 @@ import React, {
 } from 'react'
 import { useSettings } from '../../../hooks/useSettings.js'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
-import { stringWidth } from '../../../ink/stringWidth.js'
 import { useTheme } from '../../../ink.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
 import { useAppState } from '../../../state/AppState.js'
-import type { Question } from '../../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
-import { AskUserQuestionTool } from '../../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
 import {
   type CliHighlight,
   getCliHighlightPromise,
 } from '../../../utils/cliHighlight.js'
 import type { PastedContent } from '../../../utils/config.js'
 import type { ImageDimensions } from '../../../utils/imageResizer.js'
-import { maybeResizeAndDownsampleImageBlock } from '../../../utils/imageResizer.js'
-import { cacheImagePath, storeImage } from '../../../utils/imageStore.js'
 import { logError } from '../../../utils/log.js'
-import { applyMarkdown } from '../../../utils/markdown.js'
-import { isPlanModeInterviewPhaseEnabled } from '../../../utils/planMode.js'
-import { getPlanFilePath } from '../../../utils/plans.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { QuestionView } from './QuestionView.js'
 import { SubmitQuestionsView } from './SubmitQuestionsView.js'
+import {
+  areAllQuestionsAnswered,
+  buildAnswerAnnotations,
+  buildClarificationFeedback,
+  buildPlanInterviewFeedback,
+  buildQuestionAnswer,
+  buildSubmittedInput,
+  computeQuestionLayout,
+  convertImagesToBlocks,
+  getMaxQuestionIndex,
+  getPastedImageAttachments,
+  getPlanFilePathForMode,
+  parseAskUserQuestions,
+} from './questionRequestModel.js'
+import {
+  createPastedImageContent,
+  persistPastedImageContent,
+} from '../../../utils/pastedImage.js'
 import { useMultipleChoiceState } from './use-multiple-choice-state.js'
-
-const MIN_CONTENT_HEIGHT = 12
-const MIN_CONTENT_WIDTH = 40
-// Lines used by chrome around the content area (nav bar, title, footer, help text, etc.)
-const CONTENT_CHROME_OVERHEAD = 15
 
 export function AskUserQuestionPermissionRequest(
   props: PermissionRequestProps,
@@ -82,94 +83,17 @@ function AskUserQuestionPermissionRequestBody({
   // useMemo (which runs applyMarkdown over every preview) never hits its cache.
   // `toolUseConfirm.input` is stable for the dialog's lifetime (this tool
   // returns `behavior: 'ask'` directly and never goes through the classifier).
-  const result = useMemo(
-    () => AskUserQuestionTool.inputSchema.safeParse(toolUseConfirm.input),
+  const questions = useMemo(
+    () => parseAskUserQuestions(toolUseConfirm.input),
     [toolUseConfirm.input],
   )
-  const questions = result.success ? result.data.questions || [] : []
   const { rows: terminalRows } = useTerminalSize()
   const [theme] = useTheme()
 
-  // Calculate consistent content dimensions across all questions to prevent layout shifts.
-  // globalContentHeight represents the total height of the content area below the nav/title,
-  // INCLUDING footer and help text, so all views (questions, previews, submit) match.
-  const { globalContentHeight, globalContentWidth } = useMemo(() => {
-    let maxHeight = 0
-    let maxWidth = 0
-
-    // Footer (divider + "Chat about this" + optional plan) + help text ≈ 7 lines
-    const FOOTER_HELP_LINES = 7
-
-    const maxAllowedHeight = Math.max(
-      MIN_CONTENT_HEIGHT,
-      terminalRows - CONTENT_CHROME_OVERHEAD,
-    )
-
-    // PREVIEW_OVERHEAD matches the constant in PreviewQuestionView.tsx — lines
-    // used by non-preview elements within the content area (margins, borders,
-    // notes, footer, help text). Used here to cap preview content so that
-    // globalContentHeight reflects the *windowed* height, not the raw height.
-    const PREVIEW_OVERHEAD = 11
-
-    for (const q of questions) {
-      const hasPreview = q.options.some(opt => opt.preview)
-
-      if (hasPreview) {
-        // Compute the max preview content lines that would actually display
-        // inside the scroll window, matching the logic in PreviewQuestionView.
-        const maxPreviewContentLines = Math.max(
-          1,
-          maxAllowedHeight - PREVIEW_OVERHEAD,
-        )
-
-        // For preview questions, total = side-by-side height + footer/help
-        // Side-by-side = max(left panel, right panel)
-        // Right panel = preview box (visible content + borders) + notes
-        let maxPreviewBoxHeight = 0
-        for (const opt of q.options) {
-          if (opt.preview) {
-            // Measure the *rendered* markdown (same transform as PreviewBox) so
-            // that line counts and widths match what will actually be displayed.
-            // applyMarkdown removes code fence markers, bold/italic syntax, etc.
-            const rendered = applyMarkdown(opt.preview, theme, highlight)
-            const previewLines = rendered.split('\n')
-            // A scrollable preview spends its last body row on the scroll
-            // indicator, so the box height is capped either way.
-            const displayedLines = Math.min(
-              previewLines.length,
-              maxPreviewContentLines,
-            )
-            // Preview box: displayed content + 2 borders
-            maxPreviewBoxHeight = Math.max(
-              maxPreviewBoxHeight,
-              displayedLines + 2,
-            )
-            for (const line of previewLines) {
-              maxWidth = Math.max(maxWidth, stringWidth(line))
-            }
-          }
-        }
-        // Right panel: preview box + notes (2 lines with margin)
-        const rightPanelHeight = maxPreviewBoxHeight + 2
-        const leftPanelHeight = q.options.length + 2
-        const sideByHeight = Math.max(leftPanelHeight, rightPanelHeight)
-        maxHeight = Math.max(maxHeight, sideByHeight + FOOTER_HELP_LINES)
-      } else {
-        maxHeight = Math.max(
-          maxHeight,
-          q.options.length + 3 + FOOTER_HELP_LINES,
-        )
-      }
-    }
-
-    return {
-      globalContentHeight: Math.min(
-        Math.max(maxHeight, MIN_CONTENT_HEIGHT),
-        maxAllowedHeight,
-      ),
-      globalContentWidth: Math.max(maxWidth, MIN_CONTENT_WIDTH),
-    }
-  }, [questions, terminalRows, theme, highlight])
+  const { globalContentHeight, globalContentWidth } = useMemo(
+    () => computeQuestionLayout({ questions, terminalRows, theme, highlight }),
+    [questions, terminalRows, theme, highlight],
+  )
   const [pastedContentsByQuestion, setPastedContentsByQuestion] = useState<
     Record<string, Record<number, PastedContent>>
   >({})
@@ -184,16 +108,14 @@ function AskUserQuestionPermissionRequestBody({
     _sourcePath?: string,
   ) {
     const pasteId = nextPasteIdRef.current++
-    const newContent: PastedContent = {
+    const newContent: PastedContent = createPastedImageContent({
       id: pasteId,
-      type: 'image',
-      content: base64Image,
-      mediaType: mediaType || 'image/png',
-      filename: filename || 'Pasted image',
+      base64Image,
+      mediaType,
+      filename,
       dimensions,
-    }
-    cacheImagePath(newContent)
-    void storeImage(newContent)
+    })
+    persistPastedImageContent(newContent)
     setPastedContentsByQuestion(prev => ({
       ...prev,
       [questionText]: { ...(prev[questionText] ?? {}), [pasteId]: newContent },
@@ -208,15 +130,14 @@ function AskUserQuestionPermissionRequestBody({
     })
   }, [])
 
-  const allImageAttachments = Object.values(pastedContentsByQuestion)
-    .flatMap(contents => Object.values(contents))
-    .filter(c => c.type === 'image')
+  const allImageAttachments = getPastedImageAttachments(
+    pastedContentsByQuestion,
+  )
 
   const toolPermissionContextMode = useAppState(
     s => s.toolPermissionContext.mode,
   )
-  const isInPlanMode = toolPermissionContextMode === 'plan'
-  const planFilePath = isInPlanMode ? getPlanFilePath() : undefined
+  const planFilePath = getPlanFilePathForMode(toolPermissionContextMode)
 
   const state = useMultipleChoiceState()
   const {
@@ -237,9 +158,7 @@ function AskUserQuestionPermissionRequestBody({
       : null
 
   const isInSubmitView = currentQuestionIndex === (questions?.length || 0)
-  const allQuestionsAnswered =
-    questions?.every((q: Question) => q?.question && !!answers[q.question]) ??
-    false
+  const allQuestionsAnswered = areAllQuestionsAnswered(questions, answers)
 
   const hideSubmitTab = questions.length === 1 && !questions[0]?.multiSelect
 
@@ -247,26 +166,10 @@ function AskUserQuestionPermissionRequestBody({
     onDone()
     onReject()
     toolUseConfirm.onReject()
-  }, [onDone, onReject, toolUseConfirm, questions.length, isInPlanMode])
+  }, [onDone, onReject, toolUseConfirm])
 
   const handleRespondToClaude = useCallback(async () => {
-    const questionsWithAnswers = questions
-      .map((q: Question) => {
-        const answer = answers[q.question]
-        if (answer) {
-          return `- "${q.question}"\n  Answer: ${answer}`
-        }
-        return `- "${q.question}"\n  (No answer provided)`
-      })
-      .join('\n')
-
-    const feedback = `The user wants to clarify these questions.
-    This means they may have additional information, context or questions for you.
-    Take their response into account and then reformulate the questions if appropriate.
-    Start by asking them what they would like to clarify.
-
-    Questions asked:\n${questionsWithAnswers}`
-
+    const feedback = buildClarificationFeedback(questions, answers)
     const imageBlocks = await convertImagesToBlocks(allImageAttachments)
 
     onDone()
@@ -274,31 +177,10 @@ function AskUserQuestionPermissionRequestBody({
       feedback,
       imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined,
     )
-  }, [
-    questions,
-    answers,
-    onDone,
-    toolUseConfirm,
-    isInPlanMode,
-    allImageAttachments,
-  ])
+  }, [questions, answers, onDone, toolUseConfirm, allImageAttachments])
 
   const handleFinishPlanInterview = useCallback(async () => {
-    const questionsWithAnswers = questions
-      .map((q: Question) => {
-        const answer = answers[q.question]
-        if (answer) {
-          return `- "${q.question}"\n  Answer: ${answer}`
-        }
-        return `- "${q.question}"\n  (No answer provided)`
-      })
-      .join('\n')
-
-    const feedback = `The user has indicated they have provided enough answers for the plan interview.
-Stop asking clarifying questions and proceed to finish the plan with the information you have.
-
-Questions asked and answers provided:\n${questionsWithAnswers}`
-
+    const feedback = buildPlanInterviewFeedback(questions, answers)
     const imageBlocks = await convertImagesToBlocks(allImageAttachments)
 
     onDone()
@@ -306,58 +188,32 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
       feedback,
       imageBlocks && imageBlocks.length > 0 ? imageBlocks : undefined,
     )
-  }, [
-    questions,
-    answers,
-    onDone,
-    toolUseConfirm,
-    isInPlanMode,
-    allImageAttachments,
-  ])
+  }, [questions, answers, onDone, toolUseConfirm, allImageAttachments])
 
   const submitAnswers = useCallback(
     async (answersToSubmit: Record<string, string>) => {
-      const annotations: Record<string, { preview?: string; notes?: string }> =
-        {}
-      for (const q of questions) {
-        const answer = answersToSubmit[q.question]
-        const notes = questionStates[q.question]?.textInputValue
-        const selectedOption = answer
-          ? q.options.find(opt => opt.label === answer)
-          : undefined
-        const preview = selectedOption?.preview
-        if (preview || notes?.trim()) {
-          annotations[q.question] = {
-            ...(preview && { preview }),
-            ...(notes?.trim() && { notes: notes.trim() }),
-          }
-        }
-      }
-
-      const updatedInput = {
-        ...toolUseConfirm.input,
-        answers: answersToSubmit,
-        ...(Object.keys(annotations).length > 0 && { annotations }),
-      }
+      const annotations = buildAnswerAnnotations({
+        questions,
+        answersToSubmit,
+        questionStates,
+      })
+      const updatedInput = buildSubmittedInput({
+        input: toolUseConfirm.input,
+        answersToSubmit,
+        annotations,
+      })
 
       const contentBlocks = await convertImagesToBlocks(allImageAttachments)
 
       onDone()
       toolUseConfirm.onAllow(
-        updatedInput,
+        updatedInput as typeof toolUseConfirm.input,
         [],
         undefined,
         contentBlocks && contentBlocks.length > 0 ? contentBlocks : undefined,
       )
     },
-    [
-      toolUseConfirm,
-      onDone,
-      questions,
-      questionStates,
-      isInPlanMode,
-      allImageAttachments,
-    ],
+    [toolUseConfirm, onDone, questions, questionStates, allImageAttachments],
   )
 
   const handleQuestionAnswer = useCallback(
@@ -367,29 +223,14 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
       textInput?: string,
       shouldAdvance: boolean = true,
     ) => {
-      let answer: string
-      const isMultiSelect = Array.isArray(label)
-      if (isMultiSelect) {
-        answer = label.join(', ')
-      } else {
-        if (textInput) {
-          const questionImages = Object.values(
-            pastedContentsByQuestion[questionText] ?? {},
-          ).filter(c => c.type === 'image')
-          answer =
-            questionImages.length > 0
-              ? `${textInput} (Image attached)`
-              : textInput
-        } else if (label === '__other__') {
-          const questionImages = Object.values(
-            pastedContentsByQuestion[questionText] ?? {},
-          ).filter(c => c.type === 'image')
-          answer = questionImages.length > 0 ? '(Image attached)' : label
-        } else {
-          answer = label
-        }
-      }
+      const answer = buildQuestionAnswer({
+        questionText,
+        label,
+        textInput,
+        pastedContentsByQuestion,
+      })
 
+      const isMultiSelect = Array.isArray(label)
       const isSingleQuestion = questions.length === 1
       if (!isMultiSelect && isSingleQuestion && shouldAdvance) {
         const updatedAnswers = {
@@ -423,9 +264,7 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
   }
 
   // When submit tab is hidden, don't allow navigating past the last question
-  const maxIndex = hideSubmitTab
-    ? (questions?.length || 1) - 1
-    : questions?.length || 0
+  const maxIndex = getMaxQuestionIndex(questions, hideSubmitTab)
 
   const handleTabPrev = useCallback(() => {
     if (currentQuestionIndex > 0) {
@@ -511,27 +350,4 @@ Questions asked and answers provided:\n${questionsWithAnswers}`
 
   // This should never be reached
   return null
-}
-
-async function convertImagesToBlocks(
-  images: PastedContent[],
-): Promise<DomainUserImageBlock[] | undefined> {
-  if (images.length === 0) return undefined
-  return Promise.all(
-    images.map(async img => {
-      const block: DomainUserImageBlock = {
-        type: 'image',
-        source: {
-          type: 'base64',
-          media_type: (img.mediaType ||
-            'image/png') as DomainBase64Source['media_type'],
-          data: img.content,
-        },
-      }
-      const resized = await maybeResizeAndDownsampleImageBlock(
-        block as Parameters<typeof maybeResizeAndDownsampleImageBlock>[0],
-      )
-      return resized.block as DomainUserImageBlock
-    }),
-  )
 }

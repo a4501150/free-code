@@ -1,20 +1,17 @@
-import { relative } from 'path'
 import React, { useMemo } from 'react'
 import { useDiffInIDE } from '../../../hooks/useDiffInIDE.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolUseContext } from '../../../Tool.js'
 import { getLanguageName } from '../../../utils/cliHighlight.js'
-import { getCwd } from '../../../utils/cwd.js'
-import {
-  getFsImplementation,
-  safeResolvePath,
-} from '../../../utils/fsOperations.js'
-import { expandPath } from '../../../utils/path.js'
 import { Select } from '../../CustomSelect/index.js'
 import { ShowInIDEPrompt } from '../../ShowInIDEPrompt.js'
 import { usePermissionRequestLogging } from '../hooks.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { ToolUseConfirm } from '../PermissionRequest.js'
+import {
+  isSymlinkOutsideCwd,
+  resolveSymlinkTarget,
+} from './filePermissionDialogModel.js'
 import type { IDEDiffSupport } from './ideDiffConfig.js'
 import type {
   FileOperationType,
@@ -83,18 +80,10 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
   )
   usePermissionRequestLogging(toolUseConfirm, permissionEvent)
 
-  const symlinkTarget = useMemo(() => {
-    if (!path || operationType === 'read') {
-      return null
-    }
-    const expandedPath = expandPath(path)
-    const fs = getFsImplementation()
-    const { resolvedPath, isSymlink } = safeResolvePath(fs, expandedPath)
-    if (isSymlink) {
-      return resolvedPath
-    }
-    return null
-  }, [path, operationType])
+  const symlinkTarget = useMemo(
+    () => resolveSymlinkTarget(path, operationType),
+    [path, operationType],
+  )
 
   const fileDialogResult = useFilePermissionDialog({
     filePath: path || '',
@@ -188,13 +177,13 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
     )
   }
 
-  const isSymlinkOutsideCwd =
-    symlinkTarget != null && relative(getCwd(), symlinkTarget).startsWith('..')
+  const isOutsideCwd =
+    symlinkTarget != null && isSymlinkOutsideCwd(symlinkTarget)
 
   const symlinkWarning = symlinkTarget ? (
     <Box paddingX={1} marginBottom={1}>
       <Text color="warning">
-        {isSymlinkOutsideCwd
+        {isOutsideCwd
           ? `This will modify ${symlinkTarget} (outside working directory) via a symlink`
           : `Symlink target: ${symlinkTarget}`}
       </Text>

@@ -6,15 +6,12 @@ import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWi
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import { Box, Newline, Text } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
-import { BashTool } from '../../../tools/BashTool/BashTool.js'
 import type {
   PermissionBehavior,
   PermissionRuleValue,
 } from '../../../utils/permissions/PermissionRule.js'
-import {
-  permissionRuleValueFromString,
-  permissionRuleValueToString,
-} from '../../../utils/permissions/permissionRuleParser.js'
+import { parsePermissionRuleInput } from './permissionRuleActions.js'
+import { getPermissionRuleExamples } from './permissionRuleViewModel.js'
 
 export type PermissionRuleInputProps = {
   onCancel: () => void
@@ -40,12 +37,13 @@ export function PermissionRuleInput({
   const { columns } = useTerminalSize()
   const textInputColumns = columns - 6
 
+  const examples = getPermissionRuleExamples()
+
   const handleSubmit = (value: string) => {
-    const trimmedValue = value.trim()
-    if (trimmedValue.length === 0) {
+    const ruleValue = parsePermissionRuleInput(value)
+    if (!ruleValue) {
       return
     }
-    const ruleValue = permissionRuleValueFromString(trimmedValue)
     onSubmit(ruleValue, ruleBehavior)
   }
 
@@ -67,19 +65,9 @@ export function PermissionRuleInput({
             Permission rules are a tool name, optionally followed by a specifier
             in parentheses.
             <Newline />
-            e.g.,{' '}
-            <Text bold>
-              {permissionRuleValueToString({
-                toolName: 'mcp__agent-browser__web_fetch',
-              })}
-            </Text>
+            e.g., <Text bold>{examples.mcpExample}</Text>
             <Text bold={false}> or </Text>
-            <Text bold>
-              {permissionRuleValueToString({
-                toolName: BashTool.name,
-                ruleContent: 'ls:*',
-              })}
-            </Text>
+            <Text bold>{examples.bashExample}</Text>
           </Text>
           <Box borderDimColor borderStyle="round" marginY={1} paddingLeft={1}>
             <TextInput

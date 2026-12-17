@@ -4,11 +4,8 @@ import { Select } from '../../CustomSelect/index.js'
 import { Byline } from '../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.js'
 import { StructuredDiff } from '../../StructuredDiff.js'
-import {
-  getColorModuleUnavailableReason,
-  getSyntaxTheme,
-} from '../../StructuredDiff/colorDiff.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWithKeybindings.js'
+import { gracefulShutdown } from '../../../utils/gracefulShutdown.js'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import {
   Box,
@@ -20,7 +17,11 @@ import {
 import { useRegisterKeybindingContext } from '../../../keybindings/KeybindingContext.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../../keybindings/useShortcutDisplay.js'
-import { exitThemePicker } from './themePickerActions.js'
+import {
+  getSyntaxHighlightingStatusText,
+  getThemePickerOptions,
+  getThemeSyntaxState,
+} from './themePickerActions.js'
 
 /**
  * Host-agnostic theme picker panel: renders from neutral props — the current
@@ -56,9 +57,11 @@ export function ThemePicker({
   const [theme] = useTheme()
   const themeSetting = useThemeSetting()
   const { columns } = useTerminalSize()
-  const colorModuleUnavailableReason = getColorModuleUnavailableReason()
-  const syntaxTheme =
-    colorModuleUnavailableReason === null ? getSyntaxTheme(theme) : null
+  const {
+    colorModuleUnavailableReason,
+    syntaxTheme,
+    canToggleSyntaxHighlighting,
+  } = getThemeSyntaxState(theme)
   const { setPreviewTheme, savePreview, cancelPreview } = usePreviewTheme()
 
   // Register ThemePicker context so its keybindings take precedence over Global
@@ -72,7 +75,7 @@ export function ThemePicker({
   useKeybinding(
     'theme:toggleSyntaxHighlighting',
     () => {
-      if (colorModuleUnavailableReason === null) {
+      if (canToggleSyntaxHighlighting) {
         onSetSyntaxHighlightingDisabled(!syntaxHighlightingDisabled)
       }
     },
@@ -83,26 +86,7 @@ export function ThemePicker({
     skipExitHandling ? () => {} : undefined,
   )
 
-  const themeOptions: { label: string; value: ThemeSetting }[] = [
-    { label: 'Dark mode', value: 'dark' },
-    { label: 'Light mode', value: 'light' },
-    {
-      label: 'Dark mode (colorblind-friendly)',
-      value: 'dark-daltonized',
-    },
-    {
-      label: 'Light mode (colorblind-friendly)',
-      value: 'light-daltonized',
-    },
-    {
-      label: 'Dark mode (ANSI colors only)',
-      value: 'dark-ansi',
-    },
-    {
-      label: 'Light mode (ANSI colors only)',
-      value: 'light-ansi',
-    },
-  ]
+  const themeOptions = getThemePickerOptions()
 
   const content = (
     <Box flexDirection="column" gap={1}>
@@ -137,7 +121,7 @@ export function ThemePicker({
                 }
               : async () => {
                   cancelPreview()
-                  await exitThemePicker()
+                  await gracefulShutdown(0)
                 }
           }
           visibleOptionCount={themeOptions.length}
@@ -176,13 +160,12 @@ export function ThemePicker({
         </Box>
         <Text dimColor>
           {' '}
-          {colorModuleUnavailableReason === 'settings'
-            ? 'Syntax highlighting disabled (syntaxHighlightingDisabled: true in settings)'
-            : syntaxHighlightingDisabled
-              ? `Syntax highlighting disabled (${syntaxToggleShortcut} to enable)`
-              : syntaxTheme
-                ? `Syntax theme: ${syntaxTheme.theme}${syntaxTheme.source ? ` (from ${syntaxTheme.source})` : ''} (${syntaxToggleShortcut} to disable)`
-                : `Syntax highlighting enabled (${syntaxToggleShortcut} to disable)`}
+          {getSyntaxHighlightingStatusText({
+            colorModuleUnavailableReason,
+            syntaxHighlightingDisabled,
+            syntaxTheme,
+            syntaxToggleShortcut,
+          })}
         </Text>
       </Box>
     </Box>

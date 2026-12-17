@@ -8,7 +8,7 @@ import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHin
 import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
-import { validateWizardAgentType } from '../agentWizardModel.js'
+import { validateAgentType } from '../../validateAgent.js'
 import type { AgentWizardData } from '../types.js'
 
 type Props = {
@@ -27,7 +27,7 @@ export function TypeStep(_props: Props): ReactNode {
 
   const handleSubmit = (value: string): void => {
     const trimmedValue = value.trim()
-    const validationError = validateWizardAgentType(trimmedValue)
+    const validationError = validateAgentType(trimmedValue)
 
     if (validationError) {
       setError(validationError)

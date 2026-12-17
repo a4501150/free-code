@@ -21,7 +21,6 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { fileURLToPath } from 'url'
 import {
   PromptOverlayProvider,
   usePromptOverlay,
@@ -32,8 +31,8 @@ import instances from '../ink/instances.js'
 import { useFlipInvalidation } from '../ink/hooks/use-flip-invalidation.js'
 import { Box, Text } from '../ink.js'
 import type { Message } from '../types/message.js'
-import { openBrowser, openPath } from '../utils/browser.js'
 import { plural } from '../utils/stringUtils.js'
+import { handleHyperlinkClick } from './fullscreenLayoutModel.js'
 import { shouldHideAttachmentInUI } from './messages/attachmentVisibility.js'
 import { DialogSlot } from './panels/dialog/DialogSlot.js'
 import PromptInputFooterSuggestions from './PromptInput/PromptInputFooterSuggestions.js'
@@ -371,21 +370,7 @@ export function FullscreenLayout({
   useLayoutEffect(() => {
     const ink = instances.get(process.stdout)
     if (!ink) return
-    ink.onHyperlinkClick = url => {
-      // Most OSC 8 links emitted by Claude Code are file:// URLs from
-      // FilePathLink (FileEdit/FileWrite/FileRead tool output). openBrowser
-      // rejects non-http(s) protocols — route file: to openPath instead.
-      if (url.startsWith('file:')) {
-        try {
-          void openPath(fileURLToPath(url))
-        } catch {
-          // Malformed file: URLs (e.g. file://host/path from plain-text
-          // detection) cause fileURLToPath to throw — ignore silently.
-        }
-      } else {
-        void openBrowser(url)
-      }
-    }
+    ink.onHyperlinkClick = handleHyperlinkClick
     return () => {
       ink.onHyperlinkClick = undefined
     }

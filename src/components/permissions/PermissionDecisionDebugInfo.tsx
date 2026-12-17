@@ -3,7 +3,6 @@ import figures from 'figures'
 import React, { useMemo } from 'react'
 import { Ansi, Box, color, Text, useTheme } from '../../ink.js'
 import { useAppState } from '../../state/AppState.js'
-import type { PermissionMode } from '../../utils/permissions/PermissionMode.js'
 import { permissionModeTitle } from '../../utils/permissions/PermissionMode.js'
 import type {
   PermissionDecision,
@@ -12,43 +11,17 @@ import type {
 import { extractRules } from '../../utils/permissions/PermissionUpdate.js'
 import type { PermissionUpdate } from '../../utils/permissions/PermissionUpdateSchema.js'
 import { permissionRuleValueToString } from '../../utils/permissions/permissionRuleParser.js'
-import { detectUnreachableRules } from '../../utils/permissions/shadowedRuleDetection.js'
-import { getSettingSourceDisplayNameLowercase } from '../../utils/settings/constants.js'
+import {
+  decisionReasonDisplayString,
+  extractSuggestedDirectories,
+  extractSuggestedMode,
+  getSuggestionData,
+  getUnreachableRulesForDecision,
+} from './permissionDecisionViewModel.js'
 
 type PermissionDecisionInfoItemProps = {
   title?: string
   decisionReason: PermissionDecisionReason
-}
-
-function decisionReasonDisplayString(
-  decisionReason: PermissionDecisionReason & {
-    type: Exclude<PermissionDecisionReason['type'], 'subcommandResults'>
-  },
-): string {
-  if (decisionReason.type === 'classifier') {
-    return `${chalk.bold(decisionReason.classifier)} classifier: ${decisionReason.reason}`
-  }
-  switch (decisionReason.type) {
-    case 'rule':
-      return `${chalk.bold(permissionRuleValueToString(decisionReason.rule.ruleValue))} rule from ${getSettingSourceDisplayNameLowercase(decisionReason.rule.source)}`
-    case 'mode':
-      return `${permissionModeTitle(decisionReason.mode)} mode`
-    case 'workingDir':
-      return decisionReason.reason
-    case 'safetyCheck':
-    case 'other':
-      return decisionReason.reason
-    case 'permissionPromptTool':
-      return `${chalk.bold(decisionReason.permissionPromptToolName)} permission prompt tool`
-    case 'hook':
-      return decisionReason.reason
-        ? `${chalk.bold(decisionReason.hookName)} hook: ${decisionReason.reason}`
-        : `${chalk.bold(decisionReason.hookName)} hook`
-    case 'asyncAgent':
-      return decisionReason.reason
-    default:
-      return ''
-  }
 }
 
 function PermissionDecisionInfoItem({
@@ -137,27 +110,6 @@ type Props = {
   toolName?: string // Filter unreachable rules to this tool
 }
 
-function extractDirectories(updates: PermissionUpdate[] | undefined): string[] {
-  if (!updates) return []
-
-  return updates.flatMap(update => {
-    switch (update.type) {
-      case 'addDirectories':
-        return update.directories
-      default:
-        return []
-    }
-  })
-}
-
-function extractMode(
-  updates: PermissionUpdate[] | undefined,
-): PermissionMode | undefined {
-  if (!updates) return undefined
-  const update = updates.findLast(u => u.type === 'setMode')
-  return update?.type === 'setMode' ? update.mode : undefined
-}
-
 function SuggestionDisplay({
   suggestions,
   width,
@@ -177,8 +129,8 @@ function SuggestionDisplay({
   }
 
   const rules = extractRules(suggestions)
-  const directories = extractDirectories(suggestions)
-  const mode = extractMode(suggestions)
+  const directories = extractSuggestedDirectories(suggestions)
+  const mode = extractSuggestedMode(suggestions)
 
   if (rules.length === 0 && directories.length === 0 && !mode) {
     return (
@@ -248,31 +200,17 @@ export function PermissionDecisionDebugInfo({
 }: Props): React.ReactNode {
   const toolPermissionContext = useAppState(s => s.toolPermissionContext)
   const decisionReason = permissionResult.decisionReason
-  const suggestions =
-    'suggestions' in permissionResult ? permissionResult.suggestions : undefined
+  const suggestions = getSuggestionData(permissionResult)
 
-  const unreachableRules = useMemo(() => {
-    const all = detectUnreachableRules(toolPermissionContext)
-
-    const suggestedRules = extractRules(suggestions)
-
-    // A rule matches if it has the same toolName and ruleContent
-    if (suggestedRules.length > 0) {
-      return all.filter(u =>
-        suggestedRules.some(
-          suggested =>
-            suggested.toolName === u.rule.ruleValue.toolName &&
-            suggested.ruleContent === u.rule.ruleValue.ruleContent,
-        ),
-      )
-    }
-
-    if (toolName) {
-      return all.filter(u => u.rule.ruleValue.toolName === toolName)
-    }
-
-    return all
-  }, [toolPermissionContext, toolName, suggestions])
+  const unreachableRules = useMemo(
+    () =>
+      getUnreachableRulesForDecision({
+        toolPermissionContext,
+        toolName,
+        suggestions,
+      }),
+    [toolPermissionContext, toolName, suggestions],
+  )
 
   const WIDTH = 10
 

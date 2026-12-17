@@ -1,7 +1,9 @@
 import { relative } from 'path'
 import type { z } from 'zod/v4'
 import { getCwd } from '../../../utils/cwd.js'
+import { getPatchFromContents } from '../../../utils/diff.js'
 import { isENOENT } from '../../../utils/errors.js'
+import { convertLeadingTabsToSpaces } from '../../../utils/file.js'
 import { readFileSync } from '../../../utils/fileRead.js'
 import { FileWriteTool } from '../../../tools/FileWriteTool/FileWriteTool.js'
 import {
@@ -10,10 +12,6 @@ import {
 } from '../FilePermissionDialog/ideDiffConfig.js'
 
 export type FileWriteToolInput = z.infer<typeof FileWriteTool.inputSchema>
-
-export function parseFileWriteInput(input: unknown): FileWriteToolInput {
-  return FileWriteTool.inputSchema.parse(input)
-}
 
 export function relativeToCwd(filePath: string): string {
   return relative(getCwd(), filePath)
@@ -35,6 +33,27 @@ export function getFileWriteActionText(
   fileExists: boolean,
 ): 'overwrite' | 'create' {
   return fileExists ? 'overwrite' : 'create'
+}
+
+export function computeFileWriteDiffHunks({
+  filePath,
+  content,
+  fileExists,
+  oldContent,
+}: {
+  filePath: string
+  content: string
+  fileExists: boolean
+  oldContent: string
+}) {
+  if (!fileExists) {
+    return null
+  }
+  return getPatchFromContents({
+    filePath,
+    oldContent: convertLeadingTabsToSpaces(oldContent),
+    newContent: convertLeadingTabsToSpaces(content),
+  })
 }
 
 export const ideDiffSupport: IDEDiffSupport<FileWriteToolInput> = {

@@ -2,33 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WebSlashCommand } from '../../protocol/attachSchemas.js'
 import {
   imageFilesFrom,
-  prepareImage,
+  releaseImagePreview,
   type PendingImage,
 } from '../imageUpload.js'
+import {
+  applyComposerSuggestion,
+  buildSubmitImages,
+  canSendComposer,
+  completionToken,
+  getComposerSuggestions,
+  MAX_IMAGES,
+  prepareComposerImages,
+  type SubmitImage,
+  type Suggestion,
+} from '../composerModel.js'
 
-/** Mirrors `MAX_SUBMIT_IMAGES`, which the host enforces. */
-const MAX_IMAGES = 4
-
-type Suggestion = { value: string; hint?: string }
-
-/**
- * The completion token the caret sits in, or '' — matched against the text
- * before the caret, so a token anywhere in the message (with the caret on
- * it) completes. A `/` or `@` only opens completion at a word boundary:
- * paths like `src/utils` and emails like `a@b` are not tokens.
- */
-export function completionToken(value: string, cursor: number): string {
-  const match = /(?:^|\s)(\/[^\s]*)$|(?:^|\s)(@[^\s]*)$/i.exec(
-    value.slice(0, cursor),
-  )
-  return match ? (match[1] ?? match[2] ?? '') : ''
-}
-
-/** Narrower than a plain string, so it satisfies the protocol's media enum. */
-export type SubmitImage = {
-  mediaType: PendingImage['mediaType']
-  data: string
-}
+export { completionToken } from '../composerModel.js'
+export type { SubmitImage } from '../composerModel.js'
 
 /**
  * The prompt editor.
@@ -74,26 +64,10 @@ export function Composer({
 
   const token = useMemo(() => completionToken(value, cursor), [value, cursor])
 
-  const suggestions = useMemo<Suggestion[]>(() => {
-    if (token.startsWith('/')) {
-      const query = token.toLowerCase()
-      return commands
-        .filter(c => `/${c.name}`.toLowerCase().startsWith(query))
-        .slice(0, 12)
-        .map(command => ({
-          value: `/${command.name}`,
-          hint: command.description,
-        }))
-    }
-    if (token.startsWith('@')) {
-      const needle = token.slice(1).toLowerCase()
-      return knownPaths
-        .filter(path => path.toLowerCase().includes(needle))
-        .slice(0, 8)
-        .map(path => ({ value: `@${path}` }))
-    }
-    return []
-  }, [token, knownPaths, commands])
+  const suggestions = useMemo<Suggestion[]>(
+    () => getComposerSuggestions(token, commands, knownPaths),
+    [token, knownPaths, commands],
+  )
 
   useEffect(() => {
     if (pendingSelection.current !== null && inputRef.current) {
@@ -104,12 +78,10 @@ export function Composer({
   }, [value])
 
   function accept(suggestion: Suggestion): void {
-    const start = cursor - token.length
-    pendingSelection.current = start + suggestion.value.length + 1
-    setValue(
-      value.slice(0, start) + suggestion.value + ' ' + value.slice(cursor),
-    )
-    setCursor(pendingSelection.current)
+    const next = applyComposerSuggestion(value, cursor, token, suggestion)
+    pendingSelection.current = next.cursor
+    setValue(next.value)
+    setCursor(next.cursor)
     setSelected(0)
     inputRef.current?.focus()
   }
@@ -117,26 +89,17 @@ export function Composer({
   async function addFiles(files: File[]): Promise<void> {
     if (!files.length) return
     setError('')
-    const room = MAX_IMAGES - images.length
-    if (room <= 0) {
-      setError(`${MAX_IMAGES} images is the limit`)
-      return
+    const prepared = await prepareComposerImages(files, images.length)
+    if (prepared.images.length) {
+      setImages(current => [...current, ...prepared.images])
     }
-    for (const file of files.slice(0, room)) {
-      try {
-        const image = await prepareImage(file)
-        setImages(current => [...current, image])
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err))
-      }
-    }
-    if (files.length > room) setError(`${MAX_IMAGES} images is the limit`)
+    if (prepared.error) setError(prepared.error)
   }
 
   function removeImage(id: string): void {
     setImages(current => {
       const image = current.find(candidate => candidate.id === id)
-      if (image) URL.revokeObjectURL(image.previewUrl)
+      if (image) releaseImagePreview(image)
       return current.filter(candidate => candidate.id !== id)
     })
   }
@@ -144,12 +107,8 @@ export function Composer({
   function submit(delivery: 'next' | 'interrupt'): void {
     const text = value.trim()
     if (!text && !images.length) return
-    onSubmit(
-      text,
-      delivery,
-      images.map(image => ({ mediaType: image.mediaType, data: image.data })),
-    )
-    for (const image of images) URL.revokeObjectURL(image.previewUrl)
+    onSubmit(text, delivery, buildSubmitImages(images))
+    for (const image of images) releaseImagePreview(image)
     setImages([])
     setValue('')
     setCursor(0)
@@ -157,7 +116,7 @@ export function Composer({
     setError('')
   }
 
-  const canSend = Boolean(value.trim()) || images.length > 0
+  const canSend = canSendComposer(value, images.length)
 
   return (
     <div className="composer">

@@ -3,8 +3,6 @@ import { useMainLoopModel } from '../../../../hooks/useMainLoopModel.js'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import { createAbortController } from '../../../../utils/abortController.js'
-import { isAbortError } from '../../../../utils/errors.js'
-import { editPromptInEditor } from '../../../../utils/promptEditor.js'
 import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
 import { Byline } from '../../../design-system/Byline.js'
 import { Spinner } from '../../../Spinner.js'
@@ -13,6 +11,12 @@ import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { generateAgent } from '../../generateAgent.js'
 import type { AgentWizardData } from '../types.js'
+import {
+  editWizardTextInEditor,
+  getAgentGenerationErrorMessage,
+  getAgentWizardResetData,
+  validateGenerationPromptInput,
+} from '../agentWizardModel.js'
 
 export function GenerateStep(): ReactNode {
   const { updateWizardData, goBack, goToStep, wizardData } =
@@ -40,10 +44,10 @@ export function GenerateStep(): ReactNode {
   })
 
   const handleExternalEditor = useCallback(async () => {
-    const result = await editPromptInEditor(prompt)
-    if (result.content !== null) {
-      setPrompt(result.content)
-      setCursorOffset(result.content.length)
+    const content = await editWizardTextInEditor(prompt)
+    if (content !== null) {
+      setPrompt(content)
+      setCursorOffset(content.length)
     }
   }, [prompt])
 
@@ -53,14 +57,7 @@ export function GenerateStep(): ReactNode {
   })
 
   const handleGoBack = useCallback(() => {
-    updateWizardData({
-      generationPrompt: '',
-      agentType: '',
-      systemPrompt: '',
-      whenToUse: '',
-      generatedAgent: undefined,
-      wasGenerated: false,
-    })
+    updateWizardData(getAgentWizardResetData())
     setPrompt('')
     setError(null)
     goBack()
@@ -73,11 +70,12 @@ export function GenerateStep(): ReactNode {
   })
 
   const handleGenerate = async (): Promise<void> => {
-    const trimmedPrompt = prompt.trim()
-    if (!trimmedPrompt) {
-      setError('Please describe what the agent should do')
+    const validationError = validateGenerationPromptInput(prompt)
+    if (validationError) {
+      setError(validationError)
       return
     }
+    const trimmedPrompt = prompt.trim()
 
     setError(null)
     setIsGenerating(true)
@@ -109,12 +107,9 @@ export function GenerateStep(): ReactNode {
       goToStep(6)
     } catch (err) {
       // Don't show error if it was cancelled (already set in escape handler)
-      if (isAbortError(err)) {
-      } else if (
-        err instanceof Error &&
-        !err.message.includes('No assistant message found')
-      ) {
-        setError(err.message || 'Failed to generate agent')
+      const message = getAgentGenerationErrorMessage(err)
+      if (message) {
+        setError(message)
       }
       updateWizardData({ isGenerating: false })
     } finally {

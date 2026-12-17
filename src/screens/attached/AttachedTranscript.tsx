@@ -13,19 +13,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Box, Text, type ClickEvent } from '../../ink.js'
 import { Message } from '../../components/Message.js'
-import {
-  getToolUseIdsFromCollapsedGroup,
-  hasAnyToolInProgress,
-} from '../../utils/collapseReadSearch.js'
-import { findToolByName, type Tools } from '../../Tool.js'
-import {
-  createUserMessage,
-  isInjectedContextText,
-  normalizeMessages,
-} from '../../utils/messages.js'
+import type { Tools } from '../../Tool.js'
 import type { WireItem } from '../../session/wire.js'
 import type { SessionView } from '../../session/wireViewStore.js'
-import { bridgeTranscript, type BridgedTranscript } from './transcriptBridge.js'
+import type { BridgedTranscript } from './transcriptBridge.js'
 import { attachmentGutter, compactDividerText, foldText } from './itemViews.js'
 import { attachmentView, progressView } from '../../webui/client/itemViews.js'
 import { InjectedContextMessage } from '../../components/messages/InjectedContextMessage.js'
@@ -33,6 +24,26 @@ import { UserTextMessage } from '../../components/messages/UserTextMessage.js'
 import { typeHasNoSummaryLine } from '../../components/messages/attachmentVisibility.js'
 import { TextHoverColorContext } from '../../components/design-system/ThemedText.js'
 import { InVirtualListContext } from '../../components/messageActions.js'
+import { normalizeMessages } from '../../utils/messages.js'
+import {
+  buildDraftTools,
+  buildItemById,
+  buildToolCallNames,
+  buildToolNamesByUseId,
+  buildTranscriptBridge,
+  buildTranscriptSnapshot,
+  findOrphanToolResult,
+  findUnknownToolCall,
+  getRowBlock,
+  getRowKey,
+  getRowLength,
+  isActiveCollapsedGroup,
+  isFoldRow,
+  isRowClickable,
+  isSkippedProgressItem,
+  rowHasMargin,
+  shouldAnimateRow,
+} from './attachedTranscriptModel.js'
 
 type Props = {
   view: SessionView
@@ -61,30 +72,22 @@ export function AttachedTranscript({
   onBeforeExpand,
   canAnimate,
 }: Props): React.ReactNode {
-  const snapshot = useMemo(
-    () => ({
-      items: view.order
-        .map(id => view.items.get(id))
-        .filter((item): item is WireItem => Boolean(item)),
-      order: view.order,
-    }),
-    [view.items, view.order],
-  )
+  const snapshot = useMemo(() => buildTranscriptSnapshot(view), [view])
   // The in-flight tool partials, keyed stably by block position so the
   // streaming cards' React keys never churn while the JSON trickles in.
   const draftTools = useMemo(
-    () => (view.streamDraft?.tools ?? []).map(tool => ({ ...tool })),
+    () => buildDraftTools(view.streamDraft),
     [view.streamDraft],
   )
   const bridge = useMemo<BridgedTranscript>(
     () =>
-      bridgeTranscript(
+      buildTranscriptBridge({
         snapshot,
         showInjectedContext,
         tools,
         draftTools,
         verbose,
-      ),
+      }),
     [snapshot, showInjectedContext, tools, draftTools, verbose],
   )
 
@@ -153,10 +156,10 @@ export function AttachedTranscript({
       const blocks = Array.isArray(unit.message.message.content)
         ? unit.message.message.content
         : []
-      const unknownCall = blocks.find(
-        block =>
-          block.type === 'tool_use' && !findToolByName(tools, block.name),
-      ) as { type: 'tool_use'; id: string; name: string } | undefined
+      const unknownCall = findUnknownToolCall(
+        blocks as Array<{ type: string; name?: string; id?: string }>,
+        tools,
+      )
       if (unknownCall) {
         // The dispatcher would log-and-null this row; show the viewer row
         // for the whole unit instead so the call and its result stay put.
@@ -180,11 +183,10 @@ export function AttachedTranscript({
       // A tool_result whose call it stands for is unresolvable here: its
       // card renders nothing, so keep the viewer's fold instead. The
       // lookup check mirrors what UserToolResultMessage does.
-      const orphanResult = blocks.find(
-        block =>
-          block.type === 'tool_result' &&
-          !bridge.lookups.toolUseByToolUseID.get(block.tool_use_id),
-      ) as { type: 'tool_result'; tool_use_id: string } | undefined
+      const orphanResult = findOrphanToolResult(
+        blocks as Array<{ type: string; tool_use_id?: string }>,
+        bridge.lookups,
+      )
       if (orphanResult) {
         const item = itemById.get(unit.itemIds[0]!)
         if (item) {
@@ -202,56 +204,38 @@ export function AttachedTranscript({
       // normalized message.
       const rows = unit.rows ?? normalizeMessages([unit.message as never])
       for (const row of rows) {
-        const rowBlock = (
-          row as {
-            message?: {
-              content: Array<{
-                type: string
-                id?: string
-                tool_use_id?: string
-                text?: string
-              }>
-            }
-          }
-        ).message?.content?.[0]
-        const isFold =
-          row.type === 'collapsed_read_search' ||
-          row.type === 'grouped_tool_use'
+        const rowBlock = getRowBlock(row)
+        const isFold = isFoldRow(row)
         // MessageRow's blink rule: a row animates while its own calls are
         // in flight (the wire's in-progress ids) — this is what keeps the
         // dot blinking over a running `Running N bash commands` group and
         // a live tool card. Streaming cards are the draft rows below.
-        const rowAnimates =
-          canAnimate &&
-          (isFold
-            ? hasAnyToolInProgress(row as never, inProgress)
-            : rowBlock?.type === 'tool_use' &&
-              rowBlock.id !== undefined &&
-              inProgress.has(rowBlock.id))
+        const rowAnimates = shouldAnimateRow({
+          canAnimate,
+          isFold,
+          row,
+          rowBlock,
+          inProgress,
+        })
         // Mirrors Messages.expandKey: a tool card and the result riding
         // under it share the tool_use_id so they expand together; a
         // collapsed group keys on its uuid; every other row keys on its
         // uuid.
-        const rowKey =
-          (rowBlock?.type === 'tool_use'
-            ? rowBlock.id
-            : rowBlock?.type === 'tool_result'
-              ? rowBlock.tool_use_id
-              : undefined) ?? (row as { uuid: string }).uuid
+        const rowKey = getRowKey(row, rowBlock)
         // The classic pane's isItemClickable set, as far as these rows
         // reach: a collapsed read/search/bash group is always clickable
         // (it exists to be opened), injected-context rows while the
         // setting shows them (the only branch the setting gates), and
         // thinking rows with a body.
-        const clickable =
-          isFold ||
-          (rowBlock?.type === 'reasoning' && Boolean(rowBlock.text)) ||
-          (showInjectedContext &&
-            rowBlock?.type === 'text' &&
-            isInjectedContextText(row as never))
+        const clickable = isRowClickable({
+          row,
+          rowBlock,
+          isFold,
+          showInjectedContext,
+        })
         body.push(
           <HoverableRow
-            key={`${(row as { uuid: string }).uuid}:${(row as { message?: { content?: unknown[] } }).message?.content?.length ?? 0}`}
+            key={`${(row as { uuid: string }).uuid}:${getRowLength(row)}`}
             rowKey={rowKey}
             clickable={clickable}
             expanded={expandedKeys.has(rowKey)}
@@ -263,18 +247,7 @@ export function AttachedTranscript({
               showInjectedContext={showInjectedContext}
               // Classic dispatch: a tool_result rides under its card with
               // no gap; every other row carries its own top margin.
-              addMargin={
-                !(
-                  Array.isArray(
-                    (row as { message?: { content?: unknown } }).message
-                      ?.content,
-                  ) &&
-                  (
-                    (row as { message: { content: Array<{ type: string }> } })
-                      .message.content[0] as { type: string } | undefined
-                  )?.type === 'tool_result'
-                )
-              }
+              addMargin={rowHasMargin(row)}
               tools={tools}
               commands={[]}
               // Per-row expansion, like the classic's expandedKeys fold:
@@ -290,14 +263,12 @@ export function AttachedTranscript({
               // the turn is still going — without this a group whose result
               // hasn't landed yet flips to "Ran" while its permission
               // dialog is up.
-              isActiveCollapsedGroup={
-                (row as { type?: string }).type === 'collapsed_read_search' &&
-                (hasAnyToolInProgress(row as never, inProgress) ||
-                  ((view.meta?.state ?? 'idle') !== 'idle' &&
-                    getToolUseIdsFromCollapsedGroup(row as never).some(
-                      id => !bridge.lookups.resolvedToolUseIDs.has(id),
-                    )))
-              }
+              isActiveCollapsedGroup={isActiveCollapsedGroup({
+                row,
+                inProgress,
+                state: view.meta?.state ?? 'idle',
+                lookups: bridge.lookups,
+              })}
               progressMessagesForMessage={[]}
               shouldAnimate={rowAnimates}
               shouldShowDot={true}
@@ -348,10 +319,7 @@ export function AttachedTranscript({
       // bash/powershell progress folds into the group's `… (Xs · N lines)`
       // suffix on the card. A generic `└ tool: bash_progress` row here is
       // the classic's absence made visible — skip it.
-      const dataType = (
-        unit.item.progress?.data as { type?: string } | undefined
-      )?.type
-      if (dataType === 'bash_progress' || dataType === 'powershell_progress') {
+      if (isSkippedProgressItem(unit.item)) {
         continue
       }
       const progress = progressView(unit.item, toolNamesByUseId)
@@ -421,8 +389,7 @@ export function AttachedTranscript({
   // card shows what has landed and grows as the block closes.
   for (const row of bridge.draftRows) {
     const draftKey = String(row.uuid)
-    const draftFold =
-      row.type === 'collapsed_read_search' || row.type === 'grouped_tool_use'
+    const draftFold = isFoldRow(row)
     body.push(
       <HoverableRow
         key={draftKey}

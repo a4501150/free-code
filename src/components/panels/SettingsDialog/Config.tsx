@@ -17,32 +17,9 @@ import {
   useKeybindings,
 } from '../../../keybindings/useKeybinding.js'
 import figures from 'figures'
-import {
-  saveGlobalConfig,
-  getCurrentProjectConfig,
-  getGlobalConfig,
-  getAutoUpdaterDisabledReason,
-  formatAutoUpdaterDisabledReason,
-} from '../../../utils/config.js'
-import chalk from 'chalk'
-import {
-  permissionModeTitle,
-  permissionModeFromString,
-  toExternalPermissionMode,
-  isExternalPermissionMode,
-  PERMISSION_MODES,
-  type ExternalPermissionMode,
-  type PermissionMode,
-} from '../../../utils/permissions/PermissionMode.js'
-import { isAutoModeGateEnabled } from '../../../utils/permissions/permissionSetup.js'
-import { logError } from '../../../utils/log.js'
 import { ThemePicker as ThemePickerPanel } from '../ThemePickerDialog/ThemePicker.js'
 import { ModelPicker as ModelPickerPanel } from '../ModelPickerDialog/ModelPicker.js'
-import {
-  modelDisplayString,
-  type ModelSetting,
-} from '../../../utils/model/model.js'
-import { isBilledAsExtraUsage } from '../../../utils/extraUsage.js'
+import type { ModelSetting } from '../../../utils/model/model.js'
 import { ClaudeMdExternalIncludesDialog } from '../../ClaudeMdExternalIncludesDialog.js'
 import {
   ChannelDowngradeDialog,
@@ -51,7 +28,7 @@ import {
 import { Dialog } from '../../design-system/Dialog.js'
 import { Select } from '../../CustomSelect/index.js'
 import { MCPSettings as MCPSettingsPanel } from '../MCPDialog/MCPSettings.js'
-import { type Setting, buildSettingsRows } from './settingsRows.js'
+import { buildSettingsRows } from './settingsRows.js'
 import type { McpActions } from '../../../services/mcp/mcpActions.js'
 import type {
   MCPServerConnection,
@@ -60,29 +37,23 @@ import type {
 import type { AgentDefinition } from '../../../tools/AgentTool/loadAgentsDir.js'
 import type { Tool } from '../../../Tool.js'
 import TextInput from '../../TextInput.js'
+import { getMemoryFiles } from 'src/utils/claudemd.js'
 import {
-  getExternalClaudeMdIncludes,
-  getMemoryFiles,
-  hasExternalClaudeMdIncludes,
-} from 'src/utils/claudemd.js'
+  formatAutoUpdaterDisabledReason,
+  getAutoUpdaterDisabledReason,
+  getGlobalConfig,
+} from '../../../utils/config.js'
+import {
+  getInitialSettings,
+  getSettingsForSource,
+} from '../../../utils/settings/settings.js'
+import { getUserMsgOptIn } from '../../../bootstrap/state.js'
 import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
 import { Byline } from '../../design-system/Byline.js'
 import { useTabHeaderFocus } from '../../design-system/Tabs.js'
 import { useIsInsideModal } from '../../../context/modalContext.js'
 import { SearchBox } from '../../SearchBox.js'
-import {
-  isSupportedTerminal,
-  hasAccessToIDEExtensionDiffFeature,
-} from '../../../utils/ide.js'
-import {
-  getInitialSettings,
-  getSettingsForSource,
-  updateSettingsForSource,
-} from '../../../utils/settings/settings.js'
-import type { SettingsJson } from '../../../utils/settings/types.js'
-import { getUserMsgOptIn, setUserMsgOptIn } from '../../../bootstrap/state.js'
-import { isEnvTruthy } from 'src/utils/envUtils.js'
 import type {
   Command,
   LocalJSXCommandContext,
@@ -91,26 +62,44 @@ import type {
 import { useSearchInput } from '../../../hooks/useSearchInput.js'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import {
-  isFastModeAvailable,
-  isFastModeSupportedByModel,
-} from '../../../utils/fastMode.js'
+  buildConfigChangeSummary,
+  buildConfigSettingsItems,
+  clampToSelectableSettingRow,
+  getAutoCompactDialogTitle,
+  getAutoCompactHelpText,
+  getAutoCompactSettingSubmenu,
+  getAutoCompactUnit,
+  getAutoCompactValues,
+  getConfigCloseResult,
+  getManagedSettingSubmenu,
+  getMCP_ServersSummary,
+  getNextEnumValue,
+  getNextSettingSelectionIndex,
+  getScrollOffsetForSelection,
+  getSettingValueDisplay,
+  getThinkingWarningVisibilityAfterToggle,
+  isManagedEnumSubmenuSetting,
+  validateAutoCompactNumberInput,
+  type AppStateSettingsPatch,
+  type AutoCompactSubmenu,
+  type ConfigSettingChangeValue,
+  type SubMenu,
+} from './configSettingsModel.js'
 import {
-  DEFAULT_AUTO_COMPACT_BUFFER,
-  DEFAULT_AUTO_COMPACT_PERCENTAGE,
-  MAX_AUTO_COMPACT_PERCENTAGE,
-  MIN_AUTO_COMPACT_PERCENTAGE,
-} from '../../../services/compact/autoCompactConfig.js'
+  applyConfigSettingChange,
+  getConfigEnvironmentFlags,
+  getExternalIncludesView,
+  getModelPickerShowFastModeNotice,
+  hasApprovedExternalIncludes,
+  persistAutoCompactNumber,
+  persistAutoUpdatesChannelChange,
+  persistChannelDowngradeChoice,
+  persistSyntaxHighlightingDisabled,
+  restoreUserMsgOptInIfChanged,
+  revertConfigSettingsPersistence,
+} from './configSettingsActions.js'
 
-/**
- * Keys Config may write into AppState.settings via onAppStateSettingsPatch.
- * The adapter applies them as `setAppState(prev => ({ ...prev, settings: {
- * ...prev.settings, ...patch } }))`.
- */
-export type AppStateSettingsPatch = {
-  prefersReducedMotion?: boolean
-  showInjectedContext?: boolean
-  syntaxHighlightingDisabled?: boolean
-}
+export type { AppStateSettingsPatch } from './configSettingsModel.js'
 
 export type Props = {
   onClose: (
@@ -159,15 +148,6 @@ export type Props = {
   onRevertAppState: () => void
 }
 
-type SubMenu =
-  | 'Theme'
-  | 'Model'
-  | 'ExternalIncludes'
-  | 'ChannelDowngrade'
-  | 'EnableAutoUpdates'
-  | 'AutoCompactPercentage'
-  | 'AutoCompactBuffer'
-  | 'McpServers'
 export function Config({
   onClose,
   context,
@@ -215,25 +195,10 @@ export function Config({
   // Fallback calc for standalone rendering (tests).
   const paneCap = contentHeight ?? Math.min(Math.floor(rows * 0.8), 30)
   const maxVisible = Math.max(5, paneCap - 10)
-  const mcpServersSummary = useMemo(() => {
-    // The ide connection is not a configured server — /mcp excludes it too.
-    const servers = mcpClients.filter(c => c.name !== 'ide')
-    if (servers.length === 0) {
-      return 'none configured'
-    }
-    const connected = servers.filter(c => c.type === 'connected').length
-    return `${connected}/${servers.length} connected`
-  }, [mcpClients])
-  const showAutoInDefaultModePicker = isAutoModeGateEnabled()
-  // Chat/Transcript view picker is visible to entitled users (pass the GB
-  // gate) even if they haven't opted in this session — it IS the persistent
-  // opt-in. 'chat' written here is read at next startup by main.tsx which
-  // sets userMsgOptIn if still entitled.
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const showDefaultViewPicker = (
-    require('../../../tools/BriefTool/BriefTool.js') as typeof import('../../../tools/BriefTool/BriefTool.js')
-  ).isBriefEntitled()
-  /* eslint-enable @typescript-eslint/no-require-imports */
+  const mcpServersSummary = useMemo(
+    () => getMCP_ServersSummary(mcpClients),
+    [mcpClients],
+  )
   // Pending-change summary shown when the dialog closes. Values are the
   // fully formatted message lines ("Set <label> to <value>"), formatted at
   // the call site that knows the human label — keys only dedupe entries.
@@ -257,7 +222,7 @@ export function Config({
   // defaultView to 'chat' then Escape leaves the tool active while the
   // display filter reverts — the exact ambient-activation behavior the
   // entitlement/opt-in split is meant to prevent.
-  const [initialUserMsgOptIn] = useState(() => getUserMsgOptIn())
+  const [initialUserMsgOptIn] = useState(getUserMsgOptIn)
   // Set on first user-visible change; gates revertChanges() on Escape so
   // opening-then-closing doesn't trigger redundant disk writes.
   const isDirty = React.useRef(false)
@@ -293,26 +258,29 @@ export function Config({
     onIsSearchModeChange?.(ownsEsc)
   }, [ownsEsc, onIsSearchModeChange])
 
-  const isConnectedToIde = hasAccessToIDEExtensionDiffFeature(
-    context.options.mcpClients,
-  )
+  const {
+    isConnectedToIde,
+    isSupportedTerminal: supportedTerminal,
+    showAutoInDefaultModePicker,
+    showDefaultViewPicker,
+  } = getConfigEnvironmentFlags(context.options.mcpClients)
 
   const memoryFiles = React.use(getMemoryFiles(true))
+  const externalIncludesView = useMemo(
+    () => getExternalIncludesView(memoryFiles),
+    [memoryFiles],
+  )
   const shouldShowExternalIncludesToggle =
-    hasExternalClaudeMdIncludes(memoryFiles)
+    externalIncludesView.shouldShowExternalIncludesToggle
 
   const autoUpdaterDisabledReason = getAutoUpdaterDisabledReason()
-  const autoCompactEnabled = settingsData?.autoCompactEnabled ?? true
-  const autoCompactPercentage =
-    settingsData?.autoCompactPercentage ?? DEFAULT_AUTO_COMPACT_PERCENTAGE
-  const autoCompactBuffer =
-    settingsData?.autoCompactBuffer ?? DEFAULT_AUTO_COMPACT_BUFFER
+  const { autoCompactPercentage, autoCompactBuffer } =
+    getAutoCompactValues(settingsData)
 
-  function formatTokenCount(value: number): string {
-    return value.toLocaleString()
-  }
-
-  function openAutoCompactNumberEditor(submenu: SubMenu, value: number): void {
+  function openAutoCompactNumberEditor(
+    submenu: AutoCompactSubmenu,
+    value: number,
+  ): void {
     setNumericInput(value.toString())
     setNumericInputCursorOffset(0)
     setNumericInputError(null)
@@ -321,41 +289,26 @@ export function Config({
     setTabsHidden(true)
   }
 
-  function validateAutoCompactNumberInput(value: string): {
-    parsed?: number
-    warning?: string
-    error?: string
-  } {
-    if (!/^\d+$/.test(value.trim())) {
-      return { error: 'Enter a whole number.' }
-    }
-    const parsed = Number(value)
-    if (!Number.isSafeInteger(parsed)) {
-      return { error: 'Enter a smaller whole number.' }
-    }
-    if (showSubmenu === 'AutoCompactPercentage') {
-      if (parsed > MAX_AUTO_COMPACT_PERCENTAGE) {
-        return { error: `Enter ${MAX_AUTO_COMPACT_PERCENTAGE} or less.` }
-      }
-      if (parsed < MIN_AUTO_COMPACT_PERCENTAGE) {
-        return {
-          parsed: MIN_AUTO_COMPACT_PERCENTAGE,
-          warning: `Values below ${MIN_AUTO_COMPACT_PERCENTAGE}% are saved as ${MIN_AUTO_COMPACT_PERCENTAGE}%.`,
-        }
-      }
-    }
-    return { parsed }
+  function getActiveAutoCompactSubmenu(): AutoCompactSubmenu | null {
+    return showSubmenu === 'AutoCompactPercentage' ||
+      showSubmenu === 'AutoCompactBuffer'
+      ? showSubmenu
+      : null
   }
 
   function handleAutoCompactNumberChange(value: string): void {
     setNumericInput(value)
-    const result = validateAutoCompactNumberInput(value)
+    const result = validateAutoCompactNumberInput(
+      value,
+      getActiveAutoCompactSubmenu(),
+    )
     setNumericInputError(result.error ?? null)
     setNumericInputWarning(result.warning ?? null)
   }
 
   function handleAutoCompactNumberSubmit(value: string): void {
-    const result = validateAutoCompactNumberInput(value)
+    const activeSubmenu = getActiveAutoCompactSubmenu()
+    const result = validateAutoCompactNumberInput(value, activeSubmenu)
     setNumericInputError(result.error ?? null)
     setNumericInputWarning(result.warning ?? null)
     if (result.error || result.parsed === undefined) {
@@ -363,861 +316,84 @@ export function Config({
     }
 
     isDirty.current = true
-    if (showSubmenu === 'AutoCompactPercentage') {
-      updateSettingsForSource('userSettings', {
-        autoCompactPercentage: result.parsed,
-      })
-      setSettingsData(prev => ({
-        ...prev,
-        autoCompactPercentage: result.parsed,
-      }))
-    } else if (showSubmenu === 'AutoCompactBuffer') {
-      updateSettingsForSource('userSettings', {
-        autoCompactBuffer: result.parsed,
-      })
-      setSettingsData(prev => ({ ...prev, autoCompactBuffer: result.parsed }))
+    if (activeSubmenu) {
+      persistAutoCompactNumber(activeSubmenu, result.parsed, setSettingsData)
     }
 
     setShowSubmenu(null)
     setTabsHidden(false)
   }
 
-  function updateUserSettings(settings: SettingsJson): void {
-    updateSettingsForSource('userSettings', settings)
-    setSettingsData(prev => ({ ...prev, ...settings }))
-  }
+  const setChangeMessage = useCallback(
+    (key: string, message: string | null): void => {
+      setChanges(prev => {
+        if (message === null) {
+          if (!(key in prev)) return prev
+          const next = { ...prev }
+          delete next[key]
+          return next
+        }
+        return { ...prev, [key]: message }
+      })
+    },
+    [],
+  )
 
-  function onChangeMainModelConfig(value: string | null): void {
-    onMainModelChange(value)
-    setChanges(prev => {
-      const valStr =
-        modelDisplayString(value) +
-        (isBilledAsExtraUsage(value, false) ? ' · Billed as extra usage' : '')
-      const { model, ...rest } = prev
-      return { ...rest, model: `Set model to ${chalk.bold(valStr)}` }
-    })
-  }
-
-  function onChangeVerbose(value: boolean): void {
-    updateUserSettings({ verbose: value })
-
-    onVerboseChange(value)
-    setChanges(prev => {
-      if ('verbose' in prev) {
-        const { verbose, ...rest } = prev
-        return rest
-      }
-      return {
-        ...prev,
-        verbose: value ? 'Enabled verbose output' : 'Disabled verbose output',
-      }
-    })
-  }
-
-  const settingsItems: Setting[] = [
-    {
-      id: 'autoCompactEnabled',
-      category: 'contextSession' as const,
-      label: 'Auto-compact',
-      value: autoCompactEnabled,
-      type: 'boolean' as const,
-      onChange(autoCompactEnabled: boolean) {
-        updateSettingsForSource('userSettings', { autoCompactEnabled })
-        setSettingsData(prev => ({ ...prev, autoCompactEnabled }))
-      },
-    },
-    {
-      id: 'autoCompactPercentage',
-      category: 'contextSession' as const,
-      label: 'Auto-compact percentage',
-      value: `${autoCompactPercentage}%`,
-      type: 'managedEnum' as const,
-      onChange() {},
-    },
-    {
-      id: 'autoCompactBuffer',
-      category: 'contextSession' as const,
-      label: 'Auto-compact buffer',
-      value: `${formatTokenCount(autoCompactBuffer)} tokens`,
-      type: 'managedEnum' as const,
-      onChange() {},
-    },
-    {
-      id: 'spinnerTipsEnabled',
-      category: 'general' as const,
-      label: 'Show tips',
-      value: settingsData?.spinnerTipsEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(spinnerTipsEnabled: boolean) {
-        updateSettingsForSource('localSettings', {
-          spinnerTipsEnabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          spinnerTipsEnabled,
-        }))
-      },
-    },
-    {
-      id: 'prefersReducedMotion',
-      category: 'general' as const,
-      label: 'Reduce motion',
-      value: settingsData?.prefersReducedMotion ?? false,
-      type: 'boolean' as const,
-      onChange(prefersReducedMotion: boolean) {
-        updateSettingsForSource('localSettings', {
-          prefersReducedMotion,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          prefersReducedMotion,
-        }))
-        onAppStateSettingsPatch({ prefersReducedMotion })
-      },
-    },
-    {
-      id: 'thinkingEnabled',
-      category: 'modelReasoning' as const,
-      label: 'Thinking mode',
-      value: thinkingEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        onThinkingEnabledChange(enabled)
-        updateSettingsForSource('userSettings', {
-          alwaysThinkingEnabled: enabled,
-        })
-      },
-    },
-    {
-      id: 'mcpServers',
-      category: 'integrations' as const,
-      label: 'MCP servers',
-      value: mcpServersSummary,
-      type: 'managedEnum' as const,
-      onChange() {},
-    },
-    // Fast mode has no global row here: it's a per-model toggle in
-    // modelSettings.json, offered by /fast and the model picker.
-    ...[
-      {
-        id: 'promptSuggestionEnabled',
-        category: 'inputFiles' as const,
-        label: 'Prompt suggestions',
-        value: promptSuggestionEnabled,
-        type: 'boolean' as const,
-        onChange(enabled: boolean) {
-          onPromptSuggestionChange(enabled)
-          updateSettingsForSource('userSettings', {
-            promptSuggestionEnabled: enabled,
-          })
+  const handleSettingChange = useCallback(
+    (id: string, value: ConfigSettingChangeValue): void => {
+      applyConfigSettingChange({
+        id,
+        value,
+        settingsData,
+        changes,
+        setSettingsData,
+        setChangeMessage,
+        callbacks: {
+          onAppStateSettingsPatch,
+          onMainModelChange,
+          onVerboseChange,
+          onThinkingEnabledChange,
+          onPromptSuggestionChange,
+          onBriefOnlyChange,
+          onReconcilePlanAutoMode,
+          onThemeChange: setTheme,
         },
-      },
+      })
+    },
+    [
+      settingsData,
+      changes,
+      setChangeMessage,
+      onAppStateSettingsPatch,
+      onMainModelChange,
+      onVerboseChange,
+      onThinkingEnabledChange,
+      onPromptSuggestionChange,
+      onBriefOnlyChange,
+      onReconcilePlanAutoMode,
+      setTheme,
     ],
-    {
-      id: 'destructiveCommandWarning',
-      category: 'permissionsSafety' as const,
-      label: 'Destructive command warnings',
-      value: settingsData?.destructiveCommandWarning ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          destructiveCommandWarning: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          destructiveCommandWarning: enabled,
-        }))
-      },
-    },
-    {
-      id: 'autoMode',
-      category: 'modelReasoning' as const,
-      label: 'Auto mode',
-      value: settingsData?.autoMode?.enabled ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          autoMode: { enabled },
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          autoMode: { ...prev?.autoMode, enabled },
-        }))
-      },
-    },
-    {
-      id: 'streamingToolExecution',
-      category: 'modelReasoning' as const,
-      label: 'Streaming tool execution',
-      value: settingsData?.streamingToolExecution ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          streamingToolExecution: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          streamingToolExecution: enabled,
-        }))
-      },
-    },
-    {
-      id: 'sessionMemory',
-      category: 'contextSession' as const,
-      label: 'Session memory',
-      value: settingsData?.sessionMemory ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          sessionMemory: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          sessionMemory: enabled,
-        }))
-      },
-    },
-    {
-      id: 'planModeInterviewPhase',
-      category: 'modelReasoning' as const,
-      label: 'Plan mode interview',
-      value: settingsData?.planModeInterviewPhase ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          planModeInterviewPhase: enabled ? true : false,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          planModeInterviewPhase: enabled,
-        }))
-      },
-    },
-    {
-      id: 'verificationNudge',
-      category: 'modelReasoning' as const,
-      label: 'Verification nudge',
-      value: settingsData?.verificationNudge ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          verificationNudge: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          verificationNudge: enabled,
-        }))
-      },
-    },
-    {
-      id: 'contentReplacementState',
-      category: 'contextSession' as const,
-      label: 'Tool result compression',
-      value: settingsData?.contentReplacementState ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          contentReplacementState: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          contentReplacementState: enabled,
-        }))
-      },
-    },
-    {
-      id: 'crossProjectResume',
-      category: 'contextSession' as const,
-      label: 'Cross-project resume',
-      value: settingsData?.crossProjectResume ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          crossProjectResume: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          crossProjectResume: enabled,
-        }))
-      },
-    },
-    {
-      id: 'alwaysDebugLog',
-      category: 'advanced' as const,
-      label: 'Always write debug logs',
-      value: settingsData?.alwaysDebugLog ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          alwaysDebugLog: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          alwaysDebugLog: enabled,
-        }))
-      },
-    },
-    {
-      id: 'memoryUsageIndicator',
-      category: 'appearance' as const,
-      label: 'Memory usage indicator',
-      value: settingsData?.memoryUsageIndicator ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          memoryUsageIndicator: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          memoryUsageIndicator: enabled,
-        }))
-      },
-    },
-    {
-      id: 'shellSessionId',
-      category: 'advanced' as const,
-      label: 'Shell session ID',
-      value: settingsData?.shellSessionId ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          shellSessionId: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          shellSessionId: enabled,
-        }))
-      },
-    },
-    {
-      id: 'numericEffort',
-      category: 'modelReasoning' as const,
-      label: 'Numeric effort values',
-      value: settingsData?.numericEffort ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          numericEffort: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          numericEffort: enabled,
-        }))
-      },
-    },
-    {
-      id: 'mockRateLimits',
-      category: 'advanced' as const,
-      label: 'Mock rate limit testing',
-      value: settingsData?.mockRateLimits ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          mockRateLimits: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          mockRateLimits: enabled,
-        }))
-      },
-    },
-    {
-      id: 'errorLogSink',
-      category: 'advanced' as const,
-      label: 'Error log sink',
-      value: settingsData?.errorLogSink ?? false,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateSettingsForSource('userSettings', {
-          errorLogSink: enabled,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          errorLogSink: enabled,
-        }))
-      },
-    },
-    {
-      id: 'speculationEnabled',
-      category: 'modelReasoning' as const,
-      label: 'Speculative execution',
-      value: settingsData?.speculationEnabled ?? false,
-      type: 'boolean' as const,
-      onChange(speculationEnabled: boolean) {
-        updateUserSettings({ speculationEnabled })
-      },
-    },
-    {
-      id: 'fileCheckpointingEnabled',
-      category: 'permissionsSafety' as const,
-      label: 'Rewind code (checkpoints)',
-      value: settingsData?.fileCheckpointingEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(fileCheckpointingEnabled: boolean) {
-        updateUserSettings({ fileCheckpointingEnabled })
-      },
-    },
-    {
-      id: 'verbose',
-      category: 'general' as const,
-      label: 'Verbose output',
-      value: verbose,
-      type: 'boolean',
-      onChange: onChangeVerbose,
-    },
-    {
-      id: 'terminalProgressBarEnabled',
-      category: 'appearance' as const,
-      label: 'Terminal progress bar',
-      value: settingsData?.terminalProgressBarEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(terminalProgressBarEnabled: boolean) {
-        updateUserSettings({ terminalProgressBarEnabled })
-      },
-    },
-    {
-      id: 'showStatusInTerminalTab',
-      category: 'appearance' as const,
-      label: 'Show status in terminal tab',
-      value: settingsData?.showStatusInTerminalTab ?? false,
-      type: 'boolean' as const,
-      onChange(showStatusInTerminalTab: boolean) {
-        updateUserSettings({ showStatusInTerminalTab })
-      },
-    },
-    {
-      id: 'showTurnDuration',
-      category: 'appearance' as const,
-      label: 'Show turn duration',
-      value: settingsData?.showTurnDuration ?? true,
-      type: 'boolean' as const,
-      onChange(showTurnDuration: boolean) {
-        updateUserSettings({ showTurnDuration })
-      },
-    },
-    {
-      id: 'showInjectedContext',
-      category: 'contextSession' as const,
-      label: 'Show injected context',
-      value: settingsData?.showInjectedContext ?? true,
-      type: 'boolean' as const,
-      onChange(showInjectedContext: boolean) {
-        updateUserSettings({ showInjectedContext })
-        // /config writes are internal, so the settings watcher suppresses them
-        // (consumeInternalWrite) and AppState never refreshes on its own. Push
-        // it so the transcript behind the dialog reacts immediately. Escape
-        // restores it from the adapter's mount-time AppState snapshot in
-        // revertChanges.
-        onAppStateSettingsPatch({ showInjectedContext })
-      },
-    },
-    {
-      id: 'defaultPermissionMode',
-      category: 'permissionsSafety' as const,
-      label: 'Default permission mode',
-      value: settingsData?.permissions?.defaultMode || 'default',
-      options: (() => {
-        const priorityOrder: PermissionMode[] = ['default', 'plan']
-        const allModes: readonly PermissionMode[] = PERMISSION_MODES
-        const excluded: PermissionMode[] = ['bypassPermissions']
-        if (!showAutoInDefaultModePicker) {
-          excluded.push('auto')
-        }
-        return [
-          ...priorityOrder,
-          ...allModes.filter(
-            m => !priorityOrder.includes(m) && !excluded.includes(m),
-          ),
-        ]
-      })(),
-      type: 'enum' as const,
-      onChange(mode: string) {
-        const parsedMode = permissionModeFromString(mode)
-        const validatedMode = isExternalPermissionMode(parsedMode)
-          ? toExternalPermissionMode(parsedMode)
-          : parsedMode
-        const result = updateSettingsForSource('userSettings', {
-          permissions: {
-            ...settingsData?.permissions,
-            defaultMode: validatedMode as ExternalPermissionMode,
-          },
-        })
+  )
 
-        if (result.error) {
-          logError(result.error)
-          return
-        }
-
-        // validatedMode is typed as the wide PermissionMode union but at
-        // runtime is always a PERMISSION_MODES member (the options dropdown
-        // is built from that array above), so this narrowing is sound.
-        setSettingsData(prev => ({
-          ...prev,
-          permissions: {
-            ...prev?.permissions,
-            defaultMode: validatedMode as (typeof PERMISSION_MODES)[number],
-          },
-        }))
-        setChanges(prev => ({
-          ...prev,
-          defaultPermissionMode: `Set default permission mode to ${chalk.bold(mode)}`,
-        }))
-      },
-    },
-    {
-      id: 'useAutoModeDuringPlan',
-      category: 'modelReasoning' as const,
-      label: 'Use auto mode during plan',
-      value:
-        (settingsData as { useAutoModeDuringPlan?: boolean } | undefined)
-          ?.useAutoModeDuringPlan ?? true,
-      type: 'boolean' as const,
-      onChange(useAutoModeDuringPlan: boolean) {
-        updateSettingsForSource('userSettings', {
-          useAutoModeDuringPlan,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          useAutoModeDuringPlan,
-        }))
-        // Internal writes suppress the file watcher, so
-        // applySettingsChange won't fire. Reconcile directly so
-        // mid-plan toggles take effect immediately.
-        onReconcilePlanAutoMode()
-        setChanges(prev => ({
-          ...prev,
-          useAutoModeDuringPlan: useAutoModeDuringPlan
-            ? 'Enabled use auto mode during plan'
-            : 'Disabled use auto mode during plan',
-        }))
-      },
-    },
-    {
-      id: 'respectGitignore',
-      category: 'inputFiles' as const,
-      label: 'Respect .gitignore in file picker',
-      value: settingsData?.respectGitignore ?? true,
-      type: 'boolean' as const,
-      onChange(respectGitignore: boolean) {
-        updateUserSettings({ respectGitignore })
-      },
-    },
-    {
-      id: 'copyFullResponse',
-      category: 'inputFiles' as const,
-      label: 'Always copy full response (skip /copy picker)',
-      value: settingsData?.copyFullResponse ?? false,
-      type: 'boolean' as const,
-      onChange(copyFullResponse: boolean) {
-        updateUserSettings({ copyFullResponse })
-      },
-    },
-    {
-      id: 'copyOnSelect',
-      category: 'inputFiles' as const,
-      label: 'Copy on select',
-      value: settingsData?.copyOnSelect ?? true,
-      type: 'boolean' as const,
-      onChange(copyOnSelect: boolean) {
-        updateUserSettings({ copyOnSelect })
-      },
-    },
-    // autoUpdates setting is hidden - use DISABLE_AUTOUPDATER env var to control
-    autoUpdaterDisabledReason
-      ? {
-          id: 'autoUpdatesChannel',
-          category: 'integrations' as const,
-          label: 'Auto-update channel',
-          value: 'disabled',
-          type: 'managedEnum' as const,
-          onChange() {},
-        }
-      : {
-          id: 'autoUpdatesChannel',
-          category: 'integrations' as const,
-          label: 'Auto-update channel',
-          value: settingsData?.autoUpdatesChannel ?? 'latest',
-          type: 'managedEnum' as const,
-          onChange() {},
-        },
-    {
-      id: 'theme',
-      category: 'appearance' as const,
-      label: 'Theme',
-      value: themeSetting,
-      type: 'managedEnum',
-      onChange: setTheme,
-    },
-    {
-      id: 'notifChannel',
-      category: 'notifications' as const,
-      label: 'Local notifications',
-      value: settingsData?.preferredNotifChannel ?? 'auto',
-      options: [
-        'auto',
-        'iterm2',
-        'terminal_bell',
-        'iterm2_with_bell',
-        'kitty',
-        'ghostty',
-        'notifications_disabled',
-      ],
-      type: 'enum',
-      onChange(notifChannel: string) {
-        updateUserSettings({
-          preferredNotifChannel:
-            notifChannel as SettingsJson['preferredNotifChannel'],
-        })
-      },
-    },
-    {
-      id: 'taskCompleteNotifEnabled',
-      category: 'notifications' as const,
-      label: 'Push when idle',
-      value: settingsData?.taskCompleteNotifEnabled ?? false,
-      type: 'boolean' as const,
-      onChange(taskCompleteNotifEnabled: boolean) {
-        updateUserSettings({ taskCompleteNotifEnabled })
-      },
-    },
-    {
-      id: 'inputNeededNotifEnabled',
-      category: 'notifications' as const,
-      label: 'Push when input needed',
-      value: settingsData?.inputNeededNotifEnabled ?? false,
-      type: 'boolean' as const,
-      onChange(inputNeededNotifEnabled: boolean) {
-        updateUserSettings({ inputNeededNotifEnabled })
-      },
-    },
-    {
-      id: 'agentPushNotifEnabled',
-      category: 'notifications' as const,
-      label: 'Push when Claude decides',
-      value: settingsData?.agentPushNotifEnabled ?? false,
-      type: 'boolean' as const,
-      onChange(agentPushNotifEnabled: boolean) {
-        updateUserSettings({ agentPushNotifEnabled })
-      },
-    },
-    {
-      id: 'scheduledTasksEnabled',
-      category: 'notifications' as const,
-      label: 'Scheduled tasks',
-      value: settingsData?.scheduledTasksEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(scheduledTasksEnabled: boolean) {
-        updateUserSettings({ scheduledTasksEnabled })
-      },
-    },
-    {
-      id: 'coordinatorMode',
-      category: 'advanced' as const,
-      label: 'Coordinator mode',
-      value: settingsData?.coordinatorMode ?? false,
-      type: 'boolean' as const,
-      onChange(coordinatorMode: boolean) {
-        updateUserSettings({ coordinatorMode })
-      },
-    },
-    {
-      id: 'assistantEnabled',
-      category: 'integrations' as const,
-      label: 'Assistant session (webui)',
-      value: settingsData?.assistant?.enabled ?? true,
-      type: 'boolean' as const,
-      onChange(enabled: boolean) {
-        updateUserSettings({
-          assistant: { ...settingsData?.assistant, enabled },
-        })
-      },
-    },
-    {
-      id: 'messageActionsEnabled',
-      category: 'integrations' as const,
-      label: 'Message actions',
-      value: settingsData?.messageActionsEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(messageActionsEnabled: boolean) {
-        updateUserSettings({ messageActionsEnabled })
-      },
-    },
-    {
-      id: 'backgroundTasksEnabled',
-      category: 'integrations' as const,
-      label: 'Background tasks',
-      value: settingsData?.backgroundTasksEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(backgroundTasksEnabled: boolean) {
-        updateUserSettings({ backgroundTasksEnabled })
-      },
-    },
-    {
-      id: 'unattendedRetry',
-      category: 'advanced' as const,
-      label: 'Unattended retry',
-      value: settingsData?.unattendedRetry ?? false,
-      type: 'boolean' as const,
-      onChange(unattendedRetry: boolean) {
-        updateUserSettings({ unattendedRetry })
-      },
-    },
-    {
-      id: 'streamlinedOutput',
-      category: 'contextSession' as const,
-      label: 'Streamlined output',
-      value: settingsData?.streamlinedOutput ?? false,
-      type: 'boolean' as const,
-      onChange(streamlinedOutput: boolean) {
-        updateUserSettings({ streamlinedOutput })
-      },
-    },
-    {
-      id: 'briefAttachmentUpload',
-      category: 'inputFiles' as const,
-      label: 'Brief attachment upload',
-      value: settingsData?.briefAttachmentUpload ?? false,
-      type: 'boolean' as const,
-      onChange(briefAttachmentUpload: boolean) {
-        updateUserSettings({ briefAttachmentUpload })
-      },
-    },
-    ...(showDefaultViewPicker
-      ? [
-          {
-            id: 'defaultView',
-            category: 'appearance' as const,
-            label: 'What you see by default',
-            // 'default' means the setting is unset — currently resolves to
-            // transcript (main.tsx falls through when defaultView !== 'chat').
-            // String() narrows the conditional-schema-spread union to string.
-            value:
-              settingsData?.defaultView === undefined
-                ? 'default'
-                : String(settingsData.defaultView),
-            options: ['transcript', 'chat', 'default'],
-            type: 'enum' as const,
-            onChange(selected: string) {
-              const defaultView =
-                selected === 'default'
-                  ? undefined
-                  : (selected as 'chat' | 'transcript')
-              updateSettingsForSource('localSettings', { defaultView })
-              setSettingsData(prev => ({ ...prev, defaultView }))
-              const nextBrief = defaultView === 'chat'
-              onBriefOnlyChange(nextBrief)
-              // Keep userMsgOptIn in sync so the tool list follows the view.
-              // Two-way now (same as /brief) — accepting a cache invalidation
-              // is better than leaving the tool on after switching away.
-              // Reverted on Escape via initialUserMsgOptIn snapshot.
-              setUserMsgOptIn(nextBrief)
-              setChanges(prev => ({
-                ...prev,
-                defaultView:
-                  selected === 'default'
-                    ? 'Reset default view to transcript'
-                    : `Set default view to ${chalk.bold(selected)}`,
-              }))
-            },
-          },
-        ]
-      : []),
-    {
-      id: 'editorMode',
-      category: 'general' as const,
-      label: 'Editor mode',
-      value: settingsData?.editorMode ?? 'normal',
-      options: ['normal', 'vim'],
-      type: 'enum',
-      onChange(editorMode: string) {
-        updateUserSettings({
-          editorMode: editorMode as SettingsJson['editorMode'],
-        })
-      },
-    },
-    {
-      id: 'prStatusFooterEnabled',
-      category: 'integrations' as const,
-      label: 'Show PR status footer',
-      value: settingsData?.prStatusFooterEnabled ?? true,
-      type: 'boolean' as const,
-      onChange(prStatusFooterEnabled: boolean) {
-        updateUserSettings({ prStatusFooterEnabled })
-      },
-    },
-    {
-      id: 'model',
-      category: 'modelReasoning' as const,
-      label: 'Model',
-      value: mainLoopModel === null ? 'Default (recommended)' : mainLoopModel,
-      type: 'managedEnum' as const,
-      onChange: onChangeMainModelConfig,
-    },
-    ...(isConnectedToIde
-      ? [
-          {
-            id: 'diffTool',
-            category: 'integrations' as const,
-            label: 'Diff tool',
-            value: settingsData?.diffTool ?? 'auto',
-            options: ['terminal', 'auto'],
-            type: 'enum' as const,
-            onChange(diffTool: string) {
-              updateUserSettings({
-                diffTool: diffTool as SettingsJson['diffTool'],
-              })
-            },
-          },
-        ]
-      : []),
-    ...(!isSupportedTerminal()
-      ? [
-          {
-            id: 'autoConnectIde',
-            category: 'integrations' as const,
-            label: 'Auto-connect to IDE (external terminal)',
-            value: settingsData?.autoConnectIde ?? false,
-            type: 'boolean' as const,
-            onChange(autoConnectIde: boolean) {
-              updateUserSettings({ autoConnectIde })
-            },
-          },
-        ]
-      : []),
-    ...(isSupportedTerminal()
-      ? [
-          {
-            id: 'autoInstallIdeExtension',
-            category: 'integrations' as const,
-            label: 'Auto-install IDE extension',
-            value: settingsData?.autoInstallIdeExtension ?? true,
-            type: 'boolean' as const,
-            onChange(autoInstallIdeExtension: boolean) {
-              updateUserSettings({ autoInstallIdeExtension })
-            },
-          },
-        ]
-      : []),
-    ...(shouldShowExternalIncludesToggle
-      ? [
-          {
-            id: 'showExternalIncludesDialog',
-            category: 'inputFiles' as const,
-            label: 'External CLAUDE.md includes',
-            value: (() => {
-              const projectConfig = getCurrentProjectConfig()
-              if (projectConfig.hasClaudeMdExternalIncludesApproved) {
-                return 'true'
-              } else {
-                return 'false'
-              }
-            })(),
-            type: 'managedEnum' as const,
-            onChange() {},
-          },
-        ]
-      : []),
-  ]
+  const settingsItems = buildConfigSettingsItems({
+    settingsData,
+    themeSetting,
+    mainLoopModel,
+    verbose,
+    thinkingEnabled,
+    promptSuggestionEnabled,
+    mcpServersSummary,
+    autoUpdaterDisabledReason,
+    showAutoInDefaultModePicker,
+    showDefaultViewPicker,
+    isConnectedToIde,
+    isSupportedTerminal: supportedTerminal,
+    shouldShowExternalIncludesToggle,
+    hasApprovedExternalIncludes: shouldShowExternalIncludesToggle
+      ? hasApprovedExternalIncludes()
+      : false,
+    onSettingChange: handleSettingChange,
+  })
 
   // Section rows: category header + that category's (matching) settings
   const settingsRows = React.useMemo(
@@ -1234,31 +410,25 @@ export function Config({
   // the selection off a header row if a filter/resize landed it there.
   React.useEffect(() => {
     if (settingsRows.length === 0) return
-    const clampToSettingRow = (index: number): number => {
-      const newIndex = Math.min(Math.max(0, index), settingsRows.length - 1)
-      if (settingsRows[newIndex]!.kind !== 'header') return newIndex
-      let fwd = newIndex + 1
-      while (
-        fwd < settingsRows.length &&
-        settingsRows[fwd]!.kind === 'header'
-      ) {
-        fwd++
-      }
-      return fwd < settingsRows.length ? fwd : Math.max(0, firstSettingIndex)
-    }
     if (selectedIndex >= settingsRows.length) {
-      const newIndex = clampToSettingRow(settingsRows.length - 1)
+      const newIndex = clampToSelectableSettingRow(
+        settingsRows,
+        settingsRows.length - 1,
+        firstSettingIndex,
+      )
       setSelectedIndex(newIndex)
       setScrollOffset(Math.max(0, newIndex - maxVisible + 1))
       return
     }
-    const newIndex = clampToSettingRow(selectedIndex)
+    const newIndex = clampToSelectableSettingRow(
+      settingsRows,
+      selectedIndex,
+      firstSettingIndex,
+    )
     if (newIndex !== selectedIndex) setSelectedIndex(newIndex)
-    setScrollOffset(prev => {
-      if (newIndex < prev) return newIndex
-      if (newIndex >= prev + maxVisible) return newIndex - maxVisible + 1
-      return prev
-    })
+    setScrollOffset(prev =>
+      getScrollOffsetForSelection(prev, newIndex, maxVisible),
+    )
   }, [settingsRows, selectedIndex, maxVisible, firstSettingIndex])
 
   // Keep the selected item visible within the scroll window.
@@ -1266,11 +436,9 @@ export function Config({
   // where the selected item falls outside the visible window.
   const adjustScrollOffset = useCallback(
     (newIndex: number) => {
-      setScrollOffset(prev => {
-        if (newIndex < prev) return newIndex
-        if (newIndex >= prev + maxVisible) return newIndex - maxVisible + 1
-        return prev
-      })
+      setScrollOffset(prev =>
+        getScrollOffsetForSelection(prev, newIndex, maxVisible),
+      )
     },
     [maxVisible],
   )
@@ -1283,163 +451,16 @@ export function Config({
     if (showSubmenu !== null) {
       return
     }
-    const formattedChanges: string[] = Object.values(changes)
-    if (themeSetting !== initialThemeSetting.current) {
-      formattedChanges.push(`Set theme to ${chalk.bold(themeSetting)}`)
-    }
-    const initialPreferredNotifChannel =
-      initialSettingsData.current?.preferredNotifChannel ?? 'auto'
-    const currentPreferredNotifChannel =
-      settingsData?.preferredNotifChannel ?? 'auto'
-    if (currentPreferredNotifChannel !== initialPreferredNotifChannel) {
-      formattedChanges.push(
-        `Set notifications to ${chalk.bold(currentPreferredNotifChannel)}`,
-      )
-    }
-    const initialEditorMode =
-      initialSettingsData.current?.editorMode ?? 'normal'
-    const currentEditorMode = settingsData?.editorMode ?? 'normal'
-    if (currentEditorMode !== initialEditorMode) {
-      formattedChanges.push(
-        `Set editor mode to ${chalk.bold(currentEditorMode)}`,
-      )
-    }
-    const initialDiffTool = initialSettingsData.current?.diffTool ?? 'auto'
-    const currentDiffTool = settingsData?.diffTool ?? 'auto'
-    if (currentDiffTool !== initialDiffTool) {
-      formattedChanges.push(`Set diff tool to ${chalk.bold(currentDiffTool)}`)
-    }
-    const initialAutoConnectIde =
-      initialSettingsData.current?.autoConnectIde ?? false
-    const currentAutoConnectIde = settingsData?.autoConnectIde ?? false
-    if (currentAutoConnectIde !== initialAutoConnectIde) {
-      formattedChanges.push(
-        `${currentAutoConnectIde ? 'Enabled' : 'Disabled'} auto-connect to IDE`,
-      )
-    }
-    const initialAutoInstallIdeExtension =
-      initialSettingsData.current?.autoInstallIdeExtension ?? true
-    const currentAutoInstallIdeExtension =
-      settingsData?.autoInstallIdeExtension ?? true
-    if (currentAutoInstallIdeExtension !== initialAutoInstallIdeExtension) {
-      formattedChanges.push(
-        `${currentAutoInstallIdeExtension ? 'Enabled' : 'Disabled'} auto-install IDE extension`,
-      )
-    }
-    const initialAutoCompactEnabled =
-      initialSettingsData.current?.autoCompactEnabled ?? true
-    const currentAutoCompactEnabled = settingsData?.autoCompactEnabled ?? true
-    if (currentAutoCompactEnabled !== initialAutoCompactEnabled) {
-      formattedChanges.push(
-        `${currentAutoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`,
-      )
-    }
-    const initialAutoCompactPercentage =
-      initialSettingsData.current?.autoCompactPercentage ??
-      DEFAULT_AUTO_COMPACT_PERCENTAGE
-    const currentAutoCompactPercentage =
-      settingsData?.autoCompactPercentage ?? DEFAULT_AUTO_COMPACT_PERCENTAGE
-    if (currentAutoCompactPercentage !== initialAutoCompactPercentage) {
-      formattedChanges.push(
-        `Set auto-compact percentage to ${chalk.bold(`${currentAutoCompactPercentage}%`)}`,
-      )
-    }
-    const initialAutoCompactBuffer =
-      initialSettingsData.current?.autoCompactBuffer ??
-      DEFAULT_AUTO_COMPACT_BUFFER
-    const currentAutoCompactBuffer =
-      settingsData?.autoCompactBuffer ?? DEFAULT_AUTO_COMPACT_BUFFER
-    if (currentAutoCompactBuffer !== initialAutoCompactBuffer) {
-      formattedChanges.push(
-        `Set auto-compact buffer to ${chalk.bold(`${formatTokenCount(currentAutoCompactBuffer)} tokens`)}`,
-      )
-    }
-    if (
-      (settingsData?.respectGitignore ?? true) !==
-      (initialSettingsData.current?.respectGitignore ?? true)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.respectGitignore ?? true) ? 'Enabled' : 'Disabled'} respect .gitignore in file picker`,
-      )
-    }
-    if (
-      (settingsData?.copyFullResponse ?? false) !==
-      (initialSettingsData.current?.copyFullResponse ?? false)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.copyFullResponse ?? false) ? 'Enabled' : 'Disabled'} always copy full response`,
-      )
-    }
-    if (
-      (settingsData?.copyOnSelect ?? true) !==
-      (initialSettingsData.current?.copyOnSelect ?? true)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.copyOnSelect ?? true) ? 'Enabled' : 'Disabled'} copy on select`,
-      )
-    }
-    if (
-      (settingsData?.terminalProgressBarEnabled ?? true) !==
-      (initialSettingsData.current?.terminalProgressBarEnabled ?? true)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.terminalProgressBarEnabled ?? true) ? 'Enabled' : 'Disabled'} terminal progress bar`,
-      )
-    }
-    if (
-      (settingsData?.showStatusInTerminalTab ?? false) !==
-      (initialSettingsData.current?.showStatusInTerminalTab ?? false)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.showStatusInTerminalTab ?? false) ? 'Enabled' : 'Disabled'} terminal tab status`,
-      )
-    }
-    if (
-      (settingsData?.showTurnDuration ?? true) !==
-      (initialSettingsData.current?.showTurnDuration ?? true)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.showTurnDuration ?? true) ? 'Enabled' : 'Disabled'} turn duration`,
-      )
-    }
-    if (
-      (settingsData?.showInjectedContext ?? true) !==
-      (initialSettingsData.current?.showInjectedContext ?? true)
-    ) {
-      formattedChanges.push(
-        `${(settingsData?.showInjectedContext ?? true) ? 'Enabled' : 'Disabled'} injected context`,
-      )
-    }
-    if (
-      settingsData?.autoUpdatesChannel !==
-      initialSettingsData.current?.autoUpdatesChannel
-    ) {
-      formattedChanges.push(
-        `Set auto-update channel to ${chalk.bold(settingsData?.autoUpdatesChannel ?? 'latest')}`,
-      )
-    }
-    if (formattedChanges.length > 0) {
-      onClose(formattedChanges.join('\n'))
-    } else {
-      onClose('Config dialog dismissed', { display: 'system' })
-    }
-  }, [
-    showSubmenu,
-    changes,
-    mainLoopModel,
-    settingsData?.autoCompactEnabled,
-    settingsData?.autoCompactPercentage,
-    settingsData?.autoCompactBuffer,
-    settingsData?.autoUpdatesChannel,
-    settingsData?.respectGitignore,
-    settingsData?.copyFullResponse,
-    settingsData?.copyOnSelect,
-    settingsData?.terminalProgressBarEnabled,
-    settingsData?.showStatusInTerminalTab,
-    settingsData?.showTurnDuration,
-    settingsData?.showInjectedContext,
-    onClose,
-  ])
+    const formattedChanges = buildConfigChangeSummary({
+      changes,
+      themeSetting,
+      initialThemeSetting: initialThemeSetting.current,
+      initialSettings: initialSettingsData.current,
+      currentSettings: settingsData,
+    })
+    const { result, options } = getConfigCloseResult(formattedChanges)
+    onClose(result, options)
+  }, [showSubmenu, changes, settingsData, themeSetting, onClose])
 
   // Restore all state stores to their mount-time snapshots. Changes are
   // applied to disk/AppState immediately on toggle, so "cancel" means
@@ -1450,73 +471,10 @@ export function Config({
     if (themeSetting !== initialThemeSetting.current) {
       setTheme(initialThemeSetting.current)
     }
-    // Global config: full overwrite from snapshot. saveGlobalConfig skips if
-    // the returned ref equals current (test mode checks ref; prod writes to
-    // disk but content is identical).
-    saveGlobalConfig(() => initialConfig.current)
-    const il = initialLocalSettings
-    updateSettingsForSource('localSettings', {
-      spinnerTipsEnabled: il?.spinnerTipsEnabled,
-      prefersReducedMotion: il?.prefersReducedMotion,
-      defaultView: il?.defaultView,
-    })
-    const iu = initialUserSettings
-    updateSettingsForSource('userSettings', {
-      verbose: iu?.verbose,
-      showTurnDuration: iu?.showTurnDuration,
-      showInjectedContext: iu?.showInjectedContext,
-      respectGitignore: iu?.respectGitignore,
-      copyFullResponse: iu?.copyFullResponse,
-      copyOnSelect: iu?.copyOnSelect,
-      taskCompleteNotifEnabled: iu?.taskCompleteNotifEnabled,
-      inputNeededNotifEnabled: iu?.inputNeededNotifEnabled,
-      agentPushNotifEnabled: iu?.agentPushNotifEnabled,
-      editorMode: iu?.editorMode,
-      diffTool: iu?.diffTool,
-      autoConnectIde: iu?.autoConnectIde,
-      autoInstallIdeExtension: iu?.autoInstallIdeExtension,
-      fileCheckpointingEnabled: iu?.fileCheckpointingEnabled,
-      terminalProgressBarEnabled: iu?.terminalProgressBarEnabled,
-      showStatusInTerminalTab: iu?.showStatusInTerminalTab,
-      speculationEnabled: iu?.speculationEnabled,
-      permissionExplainerEnabled: iu?.permissionExplainerEnabled,
-      prStatusFooterEnabled: iu?.prStatusFooterEnabled,
-      todoFeatureEnabled: iu?.todoFeatureEnabled,
-      showExpandedTodos: iu?.showExpandedTodos,
-      showAgentPanel: iu?.showAgentPanel,
-      messageIdleNotifThresholdMs: iu?.messageIdleNotifThresholdMs,
-      preferredNotifChannel: iu?.preferredNotifChannel,
-      alwaysThinkingEnabled: iu?.alwaysThinkingEnabled,
-      autoCompactEnabled: iu?.autoCompactEnabled,
-      autoCompactPercentage: iu?.autoCompactPercentage,
-      autoCompactBuffer: iu?.autoCompactBuffer,
-      promptSuggestionEnabled: iu?.promptSuggestionEnabled,
-      autoUpdatesChannel: iu?.autoUpdatesChannel,
-      minimumVersion: iu?.minimumVersion,
-      autoMode: iu?.autoMode,
-      useAutoModeDuringPlan: (
-        iu as { useAutoModeDuringPlan?: boolean } | undefined
-      )?.useAutoModeDuringPlan,
-      // ThemePicker's Ctrl+T writes this key directly — include it so the
-      // disk state reverts along with the in-memory AppState.settings restore.
-      syntaxHighlightingDisabled: iu?.syntaxHighlightingDisabled,
-      // permissions: the defaultMode onChange (above) spreads the MERGED
-      // settingsData.permissions into userSettings — project/policy allow/deny
-      // arrays can leak to disk. Spread the full initial snapshot so the
-      // mergeWith array-customizer (settings.ts:375) replaces leaked arrays.
-      // Explicitly include defaultMode so undefined triggers the customizer's
-      // delete path even when iu.permissions lacks that key.
-      permissions:
-        iu?.permissions === undefined
-          ? undefined
-          : { ...iu.permissions, defaultMode: iu.permissions.defaultMode },
-      crossProjectResume: iu?.crossProjectResume,
-      alwaysDebugLog: iu?.alwaysDebugLog,
-      memoryUsageIndicator: iu?.memoryUsageIndicator,
-      shellSessionId: iu?.shellSessionId,
-      numericEffort: iu?.numericEffort,
-      mockRateLimits: iu?.mockRateLimits,
-      errorLogSink: iu?.errorLogSink,
+    revertConfigSettingsPersistence({
+      initialGlobalConfig: initialConfig.current,
+      initialLocalSettings,
+      initialUserSettings,
     })
     // AppState: batch-restore all possibly-touched fields. The adapter holds
     // the mount-time snapshot of the fields Config may modify and runs the
@@ -1525,9 +483,7 @@ export function Config({
     // Bootstrap state: restore userMsgOptIn. Only touched by the defaultView
     // onChange above, so no additional gate needed here (that path only
     // exists when showDefaultViewPicker is true).
-    if (getUserMsgOptIn() !== initialUserMsgOptIn) {
-      setUserMsgOptIn(initialUserMsgOptIn)
-    }
+    restoreUserMsgOptInIfChanged(initialUserMsgOptIn)
   }, [
     themeSetting,
     setTheme,
@@ -1573,53 +529,38 @@ export function Config({
       setting.onChange(!setting.value)
       if (setting.id === 'thinkingEnabled') {
         const newValue = !setting.value
-        const backToInitial = newValue === initialThinkingEnabled.current
-        if (backToInitial) {
-          setShowThinkingWarning(false)
-        } else if (context.messages.some(m => m.type === 'assistant')) {
-          setShowThinkingWarning(true)
+        const warning = getThinkingWarningVisibilityAfterToggle({
+          newValue,
+          initialValue: initialThinkingEnabled.current,
+          hasAssistantMessage: context.messages.some(
+            m => m.type === 'assistant',
+          ),
+        })
+        if (warning !== null) {
+          setShowThinkingWarning(warning)
         }
       }
       return
     }
 
-    if (
-      setting.id === 'theme' ||
-      setting.id === 'model' ||
-      setting.id === 'showExternalIncludesDialog' ||
-      setting.id === 'language' ||
-      setting.id === 'autoCompactPercentage' ||
-      setting.id === 'autoCompactBuffer' ||
-      setting.id === 'mcpServers'
-    ) {
+    if (isManagedEnumSubmenuSetting(setting.id)) {
       // managedEnum items open a submenu — isDirty is set by the submenu's
       // completion callback, not here (submenu may be cancelled).
-      switch (setting.id) {
-        case 'mcpServers':
-          setShowSubmenu('McpServers')
-          setTabsHidden(true)
-          return
-        case 'theme':
-          setShowSubmenu('Theme')
-          setTabsHidden(true)
-          return
-        case 'model':
-          setShowSubmenu('Model')
-          setTabsHidden(true)
-          return
-        case 'showExternalIncludesDialog':
-          setShowSubmenu('ExternalIncludes')
-          setTabsHidden(true)
-          return
-        case 'autoCompactPercentage':
-          openAutoCompactNumberEditor(
-            'AutoCompactPercentage',
-            autoCompactPercentage,
-          )
-          return
-        case 'autoCompactBuffer':
-          openAutoCompactNumberEditor('AutoCompactBuffer', autoCompactBuffer)
-          return
+      const submenu = getManagedSettingSubmenu(setting.id)
+      if (submenu) {
+        setShowSubmenu(submenu)
+        setTabsHidden(true)
+        return
+      }
+      const autoCompactSubmenu = getAutoCompactSettingSubmenu(setting.id)
+      if (autoCompactSubmenu) {
+        openAutoCompactNumberEditor(
+          autoCompactSubmenu,
+          autoCompactSubmenu === 'AutoCompactPercentage'
+            ? autoCompactPercentage
+            : autoCompactBuffer,
+        )
+        return
       }
     }
 
@@ -1635,24 +576,17 @@ export function Config({
         setTabsHidden(true)
       } else {
         isDirty.current = true
-        updateSettingsForSource('userSettings', {
-          autoUpdatesChannel: 'latest',
-          minimumVersion: undefined,
-        })
-        setSettingsData(prev => ({
-          ...prev,
-          autoUpdatesChannel: 'latest',
-          minimumVersion: undefined,
-        }))
+        persistAutoUpdatesChannelChange('latest', setSettingsData)
       }
       return
     }
 
     if (setting.type === 'enum') {
       isDirty.current = true
-      const currentIndex = setting.options.indexOf(setting.value)
-      const nextIndex = (currentIndex + 1) % setting.options.length
-      setting.onChange(setting.options[nextIndex]!)
+      const nextValue = getNextEnumValue(setting.options, setting.value)
+      if (nextValue !== undefined) {
+        setting.onChange(nextValue)
+      }
       return
     }
   }, [
@@ -1668,15 +602,12 @@ export function Config({
   const moveSelection = (delta: -1 | 1): void => {
     setShowThinkingWarning(false)
     // Skip over category header rows — they are never selectable.
-    let newIndex = selectedIndex + delta
-    while (
-      newIndex >= 0 &&
-      newIndex < settingsRows.length &&
-      settingsRows[newIndex]!.kind === 'header'
-    ) {
-      newIndex += delta
-    }
-    if (newIndex < 0 || newIndex >= settingsRows.length) return
+    const newIndex = getNextSettingSelectionIndex(
+      settingsRows,
+      selectedIndex,
+      delta,
+    )
+    if (newIndex === null) return
     setSelectedIndex(newIndex)
     adjustScrollOffset(newIndex)
   }
@@ -1788,7 +719,7 @@ export function Config({
           <ThemePickerPanel
             onThemeSelect={setting => {
               isDirty.current = true
-              setTheme(setting)
+              handleSettingChange('theme', setting)
               setShowSubmenu(null)
               setTabsHidden(false)
             }}
@@ -1802,9 +733,7 @@ export function Config({
             // Mirrors components/ThemePicker.tsx's adapter wiring: persist to
             // the settings file, then push into AppState.settings.
             onSetSyntaxHighlightingDisabled={disabled => {
-              updateSettingsForSource('userSettings', {
-                syntaxHighlightingDisabled: disabled,
-              })
+              persistSyntaxHighlightingDisabled(disabled)
               onAppStateSettingsPatch({ syntaxHighlightingDisabled: disabled })
             }}
           />
@@ -1828,7 +757,7 @@ export function Config({
             isFastMode={fastMode}
             onSelect={(model, _effort) => {
               isDirty.current = true
-              onChangeMainModelConfig(model)
+              handleSettingChange('model', model)
               setShowSubmenu(null)
               setTabsHidden(false)
             }}
@@ -1836,11 +765,10 @@ export function Config({
               setShowSubmenu(null)
               setTabsHidden(false)
             }}
-            showFastModeNotice={
-              fastMode &&
-              isFastModeSupportedByModel(mainLoopModel) &&
-              isFastModeAvailable()
-            }
+            showFastModeNotice={getModelPickerShowFastModeNotice({
+              fastMode,
+              mainLoopModel,
+            })}
           />
           <Text dimColor>
             <Byline>
@@ -1860,7 +788,7 @@ export function Config({
               setShowSubmenu(null)
               setTabsHidden(false)
             }}
-            externalIncludes={getExternalClaudeMdIncludes(memoryFiles)}
+            externalIncludes={externalIncludesView.externalIncludes}
           />
           <Text dimColor>
             <Byline>
@@ -1897,11 +825,7 @@ export function Config({
       ) : showSubmenu === 'AutoCompactPercentage' ||
         showSubmenu === 'AutoCompactBuffer' ? (
         <Dialog
-          title={
-            showSubmenu === 'AutoCompactPercentage'
-              ? 'Auto-compact Percentage'
-              : 'Auto-compact Buffer'
-          }
+          title={getAutoCompactDialogTitle(getActiveAutoCompactSubmenu()!)}
           onCancel={() => {
             setShowSubmenu(null)
             setTabsHidden(false)
@@ -1911,9 +835,7 @@ export function Config({
         >
           <Box flexDirection="column">
             <Text dimColor>
-              {showSubmenu === 'AutoCompactPercentage'
-                ? `Enter a percentage from ${MIN_AUTO_COMPACT_PERCENTAGE} to ${MAX_AUTO_COMPACT_PERCENTAGE}. Values below ${MIN_AUTO_COMPACT_PERCENTAGE} are saved as ${MIN_AUTO_COMPACT_PERCENTAGE}.`
-                : 'Enter the number of tokens to reserve before auto-compact.'}
+              {getAutoCompactHelpText(getActiveAutoCompactSubmenu()!)}
             </Text>
             <Box flexDirection="row" gap={1} marginTop={1}>
               <Text>&gt;</Text>
@@ -1929,7 +851,7 @@ export function Config({
                 inputFilter={input => input.replace(/\D/g, '')}
               />
               <Text dimColor>
-                {showSubmenu === 'AutoCompactPercentage' ? '%' : 'tokens'}
+                {getAutoCompactUnit(getActiveAutoCompactSubmenu()!)}
               </Text>
             </Box>
             {numericInputWarning && (
@@ -1991,15 +913,10 @@ export function Config({
                 setShowSubmenu(null)
                 setTabsHidden(false)
 
-                updateSettingsForSource('userSettings', {
-                  autoUpdatesChannel: channel as 'latest' | 'stable',
-                  minimumVersion: undefined,
-                })
-                setSettingsData(prev => ({
-                  ...prev,
-                  autoUpdatesChannel: channel as 'latest' | 'stable',
-                  minimumVersion: undefined,
-                }))
+                persistAutoUpdatesChannelChange(
+                  channel as 'latest' | 'stable',
+                  setSettingsData,
+                )
               }}
             />
           )}
@@ -2016,23 +933,11 @@ export function Config({
             }
 
             isDirty.current = true
-            const newSettings: {
-              autoUpdatesChannel: 'stable'
-              minimumVersion?: string
-            } = {
-              autoUpdatesChannel: 'stable',
-            }
-
-            if (choice === 'stay') {
-              // User wants to stay on current version until stable catches up
-              newSettings.minimumVersion = MACRO.VERSION
-            }
-
-            updateSettingsForSource('userSettings', newSettings)
-            setSettingsData(prev => ({
-              ...prev,
-              ...newSettings,
-            }))
+            persistChannelDowngradeChoice(
+              choice,
+              MACRO.VERSION,
+              setSettingsData,
+            )
           }}
         />
       ) : (
@@ -2091,69 +996,71 @@ export function Config({
                             </Text>
                           </Box>
                           <Box key={isSelected ? 'selected' : 'unselected'}>
-                            {setting.type === 'boolean' ? (
-                              <>
-                                <Text
-                                  color={isSelected ? 'suggestion' : undefined}
-                                >
-                                  {setting.value.toString()}
-                                </Text>
-                                {showThinkingWarning &&
-                                  setting.id === 'thinkingEnabled' && (
-                                    <Text color="warning">
-                                      {' '}
-                                      Changing thinking mode mid-conversation
-                                      will increase latency and may reduce
-                                      quality.
-                                    </Text>
-                                  )}
-                              </>
-                            ) : setting.id === 'theme' ? (
-                              <Text
-                                color={isSelected ? 'suggestion' : undefined}
-                              >
-                                {THEME_LABELS[setting.value.toString()] ??
-                                  setting.value.toString()}
-                              </Text>
-                            ) : setting.id === 'notifChannel' ? (
-                              <Text
-                                color={isSelected ? 'suggestion' : undefined}
-                              >
-                                <NotifChannelLabel
-                                  value={setting.value.toString()}
-                                />
-                              </Text>
-                            ) : setting.id === 'defaultPermissionMode' ? (
-                              <Text
-                                color={isSelected ? 'suggestion' : undefined}
-                              >
-                                {permissionModeTitle(
-                                  setting.value as PermissionMode,
-                                )}
-                              </Text>
-                            ) : setting.id === 'autoUpdatesChannel' &&
-                              autoUpdaterDisabledReason ? (
-                              <Box flexDirection="column">
-                                <Text
-                                  color={isSelected ? 'suggestion' : undefined}
-                                >
-                                  disabled
-                                </Text>
-                                <Text dimColor>
-                                  (
-                                  {formatAutoUpdaterDisabledReason(
-                                    autoUpdaterDisabledReason,
-                                  )}
+                            {(() => {
+                              const display = getSettingValueDisplay(
+                                setting,
+                                autoUpdaterDisabledReason,
+                              )
+                              const color = isSelected
+                                ? 'suggestion'
+                                : undefined
+                              switch (display.kind) {
+                                case 'boolean':
+                                  return (
+                                    <>
+                                      <Text color={color}>
+                                        {setting.value.toString()}
+                                      </Text>
+                                      {showThinkingWarning &&
+                                        setting.id === 'thinkingEnabled' && (
+                                          <Text color="warning">
+                                            {' '}
+                                            Changing thinking mode
+                                            mid-conversation will increase
+                                            latency and may reduce quality.
+                                          </Text>
+                                        )}
+                                    </>
                                   )
-                                </Text>
-                              </Box>
-                            ) : (
-                              <Text
-                                color={isSelected ? 'suggestion' : undefined}
-                              >
-                                {setting.value.toString()}
-                              </Text>
-                            )}
+                                case 'theme':
+                                  return (
+                                    <Text color={color}>{display.label}</Text>
+                                  )
+                                case 'notif-channel':
+                                  return (
+                                    <Text color={color}>
+                                      {display.channel.text}
+                                      {display.channel.hint ? (
+                                        <Text dimColor>
+                                          {' '}
+                                          {display.channel.hint}
+                                        </Text>
+                                      ) : null}
+                                    </Text>
+                                  )
+                                case 'permission-mode':
+                                  return (
+                                    <Text color={color}>{display.title}</Text>
+                                  )
+                                case 'auto-updates-disabled':
+                                  return (
+                                    <Box flexDirection="column">
+                                      <Text color={color}>disabled</Text>
+                                      <Text dimColor>
+                                        (
+                                        {formatAutoUpdaterDisabledReason(
+                                          display.reason,
+                                        )}
+                                        )
+                                      </Text>
+                                    </Box>
+                                  )
+                                case 'text':
+                                  return (
+                                    <Text color={color}>{display.text}</Text>
+                                  )
+                              }
+                            })()}
                           </Box>
                         </Box>
                       </React.Fragment>
@@ -2223,51 +1130,4 @@ export function Config({
       )}
     </Box>
   )
-}
-
-const THEME_LABELS: Record<string, string> = {
-  auto: 'Auto (match terminal)',
-  dark: 'Dark mode',
-  light: 'Light mode',
-  'dark-daltonized': 'Dark mode (colorblind-friendly)',
-  'light-daltonized': 'Light mode (colorblind-friendly)',
-  'dark-ansi': 'Dark mode (ANSI colors only)',
-  'light-ansi': 'Light mode (ANSI colors only)',
-}
-
-function NotifChannelLabel({ value }: { value: string }): React.ReactNode {
-  switch (value) {
-    case 'auto':
-      return 'Auto'
-    case 'iterm2':
-      return (
-        <Text>
-          iTerm2 <Text dimColor>(OSC 9)</Text>
-        </Text>
-      )
-    case 'terminal_bell':
-      return (
-        <Text>
-          Terminal Bell <Text dimColor>(\a)</Text>
-        </Text>
-      )
-    case 'kitty':
-      return (
-        <Text>
-          Kitty <Text dimColor>(OSC 99)</Text>
-        </Text>
-      )
-    case 'ghostty':
-      return (
-        <Text>
-          Ghostty <Text dimColor>(OSC 777)</Text>
-        </Text>
-      )
-    case 'iterm2_with_bell':
-      return 'iTerm2 w/ Bell'
-    case 'notifications_disabled':
-      return 'Disabled'
-    default:
-      return value
-  }
 }

@@ -9,6 +9,10 @@ import { useCallback } from 'react'
 import { useAppState, useSetAppState } from 'src/state/AppState.js'
 import type { CommandResultDisplay } from '../../../commands.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
+import type { PermissionRule } from '../../../utils/permissions/PermissionRule.js'
+import { persistPermissionUpdate } from '../../../utils/permissions/PermissionUpdate.js'
+import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
+import { deletePermissionRule } from '../../../utils/permissions/permissions.js'
 import {
   PermissionRuleList as PermissionRuleListPanel,
   type TabType,
@@ -45,10 +49,30 @@ export function PermissionRuleList({
     [setAppState],
   )
 
+  const onDeleteRule = useCallback(
+    (rule: PermissionRule): void => {
+      void deletePermissionRule({
+        rule,
+        initialContext: toolPermissionContext,
+        setToolPermissionContext: onToolPermissionContextChange,
+      })
+    },
+    [toolPermissionContext, onToolPermissionContextChange],
+  )
+
+  const onPersistPermissionUpdate = useCallback(
+    (update: PermissionUpdate): void => {
+      persistPermissionUpdate(update)
+    },
+    [],
+  )
+
   return (
     <PermissionRuleListPanel
       toolPermissionContext={toolPermissionContext}
       onToolPermissionContextChange={onToolPermissionContextChange}
+      onDeleteRule={onDeleteRule}
+      onPersistPermissionUpdate={onPersistPermissionUpdate}
       onExit={onExit}
       initialTab={initialTab}
       onRetryDenials={onRetryDenials}

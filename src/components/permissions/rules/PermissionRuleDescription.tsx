@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Text } from '../../../ink.js'
-import { BashTool } from '../../../tools/BashTool/BashTool.js'
 import type { PermissionRuleValue } from '../../../utils/permissions/PermissionRule.js'
+import { describePermissionRule } from './permissionRuleViewModel.js'
 
 type RuleSubtitleProps = {
   ruleValue: PermissionRuleValue
@@ -10,37 +10,29 @@ type RuleSubtitleProps = {
 export function PermissionRuleDescription({
   ruleValue,
 }: RuleSubtitleProps): React.ReactNode {
-  switch (ruleValue.toolName) {
-    case BashTool.name: {
-      if (ruleValue.ruleContent) {
-        if (ruleValue.ruleContent.endsWith(':*')) {
-          return (
-            <Text dimColor>
-              Any Bash command starting with{' '}
-              <Text bold>{ruleValue.ruleContent.slice(0, -2)}</Text>
-            </Text>
-          )
-        } else {
-          return (
-            <Text dimColor>
-              The Bash command <Text bold>{ruleValue.ruleContent}</Text>
-            </Text>
-          )
-        }
-      } else {
-        return <Text dimColor>Any Bash command</Text>
-      }
-    }
-    default: {
-      if (!ruleValue.ruleContent) {
-        return (
-          <Text dimColor>
-            Any use of the <Text bold>{ruleValue.toolName}</Text> tool
-          </Text>
-        )
-      } else {
-        return null
-      }
-    }
+  const description = describePermissionRule(ruleValue)
+  switch (description?.kind) {
+    case 'bash-prefix':
+      return (
+        <Text dimColor>
+          Any Bash command starting with <Text bold>{description.prefix}</Text>
+        </Text>
+      )
+    case 'bash-command':
+      return (
+        <Text dimColor>
+          The Bash command <Text bold>{description.command}</Text>
+        </Text>
+      )
+    case 'bash-any':
+      return <Text dimColor>Any Bash command</Text>
+    case 'tool-any':
+      return (
+        <Text dimColor>
+          Any use of the <Text bold>{description.toolName}</Text> tool
+        </Text>
+      )
+    default:
+      return null
   }
 }

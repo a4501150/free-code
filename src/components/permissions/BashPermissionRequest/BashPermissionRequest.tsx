@@ -1,17 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Text, useTheme } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
-import { getInitialSettings } from '../../../utils/settings/settings.js'
 import { BashTool } from '../../../tools/BashTool/BashTool.js'
-import {
-  getFirstWordPrefix,
-  getSimpleCommandPrefix,
-} from '../../../tools/BashTool/bashPermissions.js'
-import { getDestructiveCommandWarning } from '../../../tools/BashTool/destructiveCommandWarning.js'
-import { parseSedEditCommand } from '../../../tools/BashTool/sedEditParser.js'
-import { getCompoundCommandPrefixesStatic } from '../../../utils/bash/prefix.js'
-import { extractRules } from '../../../utils/permissions/PermissionUpdate.js'
-import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import { Select } from '../../CustomSelect/select.js'
 import {
   type PermissionRequestEvent,
@@ -27,6 +17,15 @@ import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { PermissionRuleExplanation } from '../PermissionRuleExplanation.js'
 import { SedEditPermissionRequest } from '../SedEditPermissionRequest/SedEditPermissionRequest.js'
 import { useShellPermissionFeedback } from '../useShellPermissionFeedback.js'
+import {
+  buildBashPrefixUpdates,
+  computeInitialEditablePrefix,
+  detectSedEdit,
+  getBashDestructiveWarning,
+  isCompoundCommandPermission,
+  loadBashPrefixSuggestion,
+  parseBashInput,
+} from './bashPermissionRequestModel.js'
 import { bashToolUseOptions } from './bashToolUseOptions.js'
 
 export function BashPermissionRequest(
@@ -34,13 +33,8 @@ export function BashPermissionRequest(
 ): React.ReactNode {
   const { toolUseConfirm, toolUseContext, onDone, onReject, verbose } = props
 
-  const { command, description } = BashTool.inputSchema.parse(
-    toolUseConfirm.input,
-  )
-
-  // Detect sed in-place edit commands and delegate to SedEditPermissionRequest
-  // This renders sed edits like file edits with a diff view
-  const sedInfo = parseSedEditCommand(command)
+  const { command, description } = parseBashInput(toolUseConfirm.input)
+  const sedInfo = detectSedEdit(command)
 
   if (sedInfo) {
     return (
@@ -107,50 +101,15 @@ function BashPermissionRequestInner({
     explainerVisible: explainerState.visible,
   })
   const [showPermissionDebug, setShowPermissionDebug] = useState(false)
-  // For compound commands (cd src && git status && npm test), the
-  // backend already computed correct per-subcommand suggestions via tree-sitter
-  // split + per-subcommand permission checks. decisionReason.type ===
-  // 'subcommandResults' marks this path. The sync prefix heuristics below
-  // (getSimpleCommandPrefix/getFirstWordPrefix) operate on the FULL compound
-  // string and pick the first two words — producing dead rules like
-  // `Bash(cd src:*)` or `Bash(./script.sh && npm test)` that never match again.
-  // Users accumulate 150+ of these in freecode.local.json.
-  //
-  // When compound with exactly one Bash rule (e.g. `cd src && npm test` where
-  // cd is read-only → only npm test needs approval), seed the editable input
-  // from the backend rule. When compound with 2+ rules, editablePrefix stays
-  // undefined so bashToolUseOptions falls through to yes-apply-suggestions,
-  // which saves all per-subcommand rules atomically.
-  const isCompound =
-    toolUseConfirm.permissionResult.decisionReason?.type === 'subcommandResults'
+  // See bashPermissionRequestModel for the compound-command prefix rules.
+  const isCompound = isCompoundCommandPermission(
+    toolUseConfirm.permissionResult,
+  )
 
   // Editable prefix — initialize synchronously with the best prefix we can
-  // extract cheaply, then refine asynchronously for compound commands. The
-  // sync path is what the user sees first, so it must be reasonable on its own.
-  //
-  // Lazy initializer: this runs regex + split on every render if left in
-  // the render body; it's only needed for initial state.
-  const [editablePrefix, setEditablePrefix] = useState<string | undefined>(
-    () => {
-      if (isCompound) {
-        // Backend suggestion is the source of truth for compound commands.
-        // Single rule → seed the editable input so the user can refine it.
-        // Multiple/zero rules → undefined → yes-apply-suggestions handles it.
-        const backendBashRules = extractRules(
-          'suggestions' in toolUseConfirm.permissionResult
-            ? toolUseConfirm.permissionResult.suggestions
-            : undefined,
-        ).filter(r => r.toolName === BashTool.name && r.ruleContent)
-        return backendBashRules.length === 1
-          ? backendBashRules[0]!.ruleContent
-          : undefined
-      }
-      const two = getSimpleCommandPrefix(command)
-      if (two) return `${two}:*`
-      const one = getFirstWordPrefix(command)
-      if (one) return `${one}:*`
-      return command
-    },
+  // extract cheaply, then refine asynchronously for compound commands.
+  const [editablePrefix, setEditablePrefix] = useState<string | undefined>(() =>
+    computeInitialEditablePrefix(command, toolUseConfirm.permissionResult),
   )
   const hasUserEditedPrefix = useRef(false)
   const onEditablePrefixChange = useCallback((value: string) => {
@@ -162,13 +121,11 @@ function BashPermissionRequestInner({
     // the full per-subcommand analysis and its suggestion is correct.
     if (isCompound) return
     let cancelled = false
-    getCompoundCommandPrefixesStatic(command, subcmd =>
-      BashTool.isReadOnly({ command: subcmd }),
-    )
-      .then(prefixes => {
+    loadBashPrefixSuggestion(command)
+      .then(suggestion => {
         if (cancelled || hasUserEditedPrefix.current) return
-        if (prefixes.length > 0) {
-          setEditablePrefix(`${prefixes[0]}:*`)
+        if (suggestion) {
+          setEditablePrefix(suggestion)
         }
       })
       .catch(() => {}) // Keep sync prefix on tree-sitter failure
@@ -182,10 +139,7 @@ function BashPermissionRequestInner({
   // side-effect freedom), so this useMemo guards against re-render sources.
   const { destructiveWarning } = useMemo(
     () => ({
-      destructiveWarning:
-        (getInitialSettings()?.destructiveCommandWarning ?? true)
-          ? getDestructiveCommandWarning(command)
-          : null,
+      destructiveWarning: getBashDestructiveWarning(command),
     }),
     [command],
   )
@@ -230,24 +184,10 @@ function BashPermissionRequestInner({
   function onSelect(value: string) {
     if (value === 'yes-prefix-edited') {
       const trimmedPrefix = (editablePrefix ?? '').trim()
-      if (!trimmedPrefix) {
-        toolUseConfirm.onAllow(toolUseConfirm.input, [])
-      } else {
-        const prefixUpdates: PermissionUpdate[] = [
-          {
-            type: 'addRules',
-            rules: [
-              {
-                toolName: BashTool.name,
-                ruleContent: trimmedPrefix,
-              },
-            ],
-            behavior: 'allow',
-            destination: 'localSettings',
-          },
-        ]
-        toolUseConfirm.onAllow(toolUseConfirm.input, prefixUpdates)
-      }
+      toolUseConfirm.onAllow(
+        toolUseConfirm.input,
+        buildBashPrefixUpdates(trimmedPrefix) ?? [],
+      )
       onDone()
       return
     }

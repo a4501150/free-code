@@ -1,5 +1,3 @@
-import { feature } from 'bun:bundle'
-import type { UUID } from 'crypto'
 import figures from 'figures'
 import React, {
   useCallback,
@@ -11,136 +9,48 @@ import React, {
 } from 'react'
 import { useNotifications } from 'src/context/notifications.js'
 import { useAppState, useSetAppState } from 'src/state/AppState.js'
-import {
-  getSdkBetas,
-  getSessionId,
-  isSessionPersistenceDisabled,
-  setHasExitedPlanMode,
-  setNeedsAutoModeExitAttachment,
-  setNeedsPlanModeExitAttachment,
-} from '../../../bootstrap/state.js'
-import { generateSessionName } from '../../../commands/rename/generateSessionName.js'
 import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../ink.js'
-import type { AppState } from '../../../state/AppStateStore.js'
-import { AGENT_TOOL_NAME } from '../../../tools/AgentTool/constants.js'
-import {
-  calculateContextPercentages,
-  getContextWindowForModel,
-} from '../../../utils/context.js'
-import { getExternalEditor } from '../../../utils/editor.js'
-import { getDisplayPath } from '../../../utils/file.js'
-import { toIDEDisplayName } from '../../../utils/ide.js'
-import { logError } from '../../../utils/log.js'
-import { createUserMessage } from '../../../utils/messages.js'
-import {
-  getMainLoopModel,
-  getRuntimeMainLoopModel,
-} from '../../../utils/model/model.js'
-import {
-  type PermissionMode,
-  toExternalPermissionMode,
-} from '../../../utils/permissions/PermissionMode.js'
-import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
-import {
-  isAutoModeGateEnabled,
-  restoreDangerousPermissions,
-  stripDangerousPermissionsForAutoMode,
-} from '../../../utils/permissions/permissionSetup.js'
-import { isPlanModeInterviewPhaseEnabled } from '../../../utils/planMode.js'
-import { getPlan, getPlanFilePath } from '../../../utils/plans.js'
 import { editFileInEditor } from '../../../utils/promptEditor.js'
 import {
-  getCurrentSessionTitle,
-  getTranscriptPath,
-  saveAgentName,
-  saveCustomTitle,
-} from '../../../utils/sessionStorage.js'
-import { getSettings_DEPRECATED } from '../../../utils/settings/settings.js'
+  isAutoModeActive,
+  setAutoModeActive,
+} from '../../../utils/permissions/autoModeState.js'
 import { type OptionWithDescription, Select } from '../../CustomSelect/index.js'
 import { Markdown } from '../../Markdown.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { PermissionRuleExplanation } from '../PermissionRuleExplanation.js'
-
-import * as autoModeStateNs from '../../../utils/permissions/autoModeState.js'
-import type {
-  DomainBase64Source,
-  DomainUserImageBlock,
-} from '../../../types/domain.js'
 import type { PastedContent } from '../../../utils/config.js'
 import type { ImageDimensions } from '../../../utils/imageResizer.js'
-import { maybeResizeAndDownsampleImageBlock } from '../../../utils/imageResizer.js'
-import { cacheImagePath, storeImage } from '../../../utils/imageStore.js'
+import {
+  createPastedImageContent,
+  filterImageAttachments,
+  persistPastedImageContent,
+} from '../../../utils/pastedImage.js'
+import {
+  activateAutoModeForPlanExit,
+  applyPlanImplementationMessage,
+  autoNameSessionFromPlan,
+  buildPermissionUpdates,
+  buildPlanExitImageBlocks,
+  deactivateAutoModeForPlanExit,
+  getPlanContextUsedPercent,
+  getPlanEditorDisplayInfo,
+  isGoingToAutoMode,
+  markPlanModeExited,
+  resolveKeepContextMode,
+  resolvePlanDialogData,
+  resolvePlanImplementationMode,
+  resolveStandardMode,
+  shouldActivateAutoForResume,
+  type PlanResponseValue as ResponseValue,
+} from './exitPlanModeModel.js'
 
-type ResponseValue =
-  | 'yes-bypass-permissions'
-  | 'yes-accept-edits'
-  | 'yes-accept-edits-keep-context'
-  | 'yes-default-keep-context'
-  | 'yes-resume-auto-mode'
-  | 'yes-auto-clear-context'
-  | 'no'
-
-export function buildPermissionUpdates(
-  mode: PermissionMode,
-): PermissionUpdate[] {
-  return [
-    {
-      type: 'setMode',
-      mode: toExternalPermissionMode(mode),
-      destination: 'session',
-    },
-  ]
-}
-
-/**
- * Auto-name the session from the plan content when the user accepts a plan,
- * if they haven't already named it via /rename or --name. Fire-and-forget.
- * Mirrors /rename: kebab-case name, updates the prompt-border badge.
- */
-export function autoNameSessionFromPlan(
-  plan: string,
-  setAppState: (updater: (prev: AppState) => AppState) => void,
-  isClearContext: boolean,
-): void {
-  if (
-    isSessionPersistenceDisabled() ||
-    getSettings_DEPRECATED()?.cleanupPeriodDays === 0
-  ) {
-    return
-  }
-  // On clear-context, the current session is about to be abandoned — its
-  // title (which may have been set by a PRIOR auto-name) is irrelevant.
-  // Checking it would make the feature self-defeating after first use.
-  if (!isClearContext && getCurrentSessionTitle(getSessionId())) return
-  void generateSessionName(
-    // generateSessionName tail-slices to the last 1000 chars (correct for
-    // conversations, where recency matters). Plans front-load the goal and
-    // end with testing steps — head-slice so Haiku sees the summary.
-    [createUserMessage({ content: plan.slice(0, 1000) })],
-    new AbortController().signal,
-  )
-    .then(async result => {
-      // On clear-context acceptance, regenerateSessionId() has run by now —
-      // this intentionally names the NEW execution session. Do not "fix" by
-      // capturing sessionId once; that would name the abandoned planning session.
-      if (!result.ok || getCurrentSessionTitle(getSessionId())) return
-      const name = result.name
-      const sessionId = getSessionId() as UUID
-      const fullPath = getTranscriptPath()
-      await saveCustomTitle(sessionId, name, fullPath, 'auto')
-      await saveAgentName(sessionId, name, fullPath, 'auto')
-      setAppState(prev => {
-        if (prev.standaloneAgentContext?.name === name) return prev
-        return {
-          ...prev,
-          standaloneAgentContext: { ...prev.standaloneAgentContext, name },
-        }
-      })
-    })
-    .catch(logError)
-}
+export {
+  autoNameSessionFromPlan,
+  buildPermissionUpdates,
+} from './exitPlanModeModel.js'
 
 export function ExitPlanModePermissionRequest({
   toolUseConfirm,
@@ -179,7 +89,7 @@ export function ExitPlanModePermissionRequest({
       buildPlanApprovalOptions({
         showClearContext,
         usedPercent: showClearContext
-          ? getContextUsedPercent(usage, mode)
+          ? getPlanContextUsedPercent(usage, mode)
           : null,
         isAutoModeAvailable,
         isBypassPermissionsModeAvailable,
@@ -202,16 +112,14 @@ export function ExitPlanModePermissionRequest({
     _sourcePath?: string,
   ) {
     const pasteId = nextPasteIdRef.current++
-    const newContent: PastedContent = {
+    const newContent: PastedContent = createPastedImageContent({
       id: pasteId,
-      type: 'image',
-      content: base64Image,
-      mediaType: mediaType || 'image/png',
-      filename: filename || 'Pasted image',
+      base64Image,
+      mediaType,
+      filename,
       dimensions,
-    }
-    cacheImagePath(newContent)
-    void storeImage(newContent)
+    })
+    persistPastedImageContent(newContent)
     setPastedContents(prev => ({ ...prev, [pasteId]: newContent }))
   }
 
@@ -223,24 +131,11 @@ export function ExitPlanModePermissionRequest({
     })
   }, [])
 
-  const imageAttachments = Object.values(pastedContents).filter(
-    c => c.type === 'image',
-  )
+  const imageAttachments = filterImageAttachments(pastedContents)
   const hasImages = imageAttachments.length > 0
 
-  const planFilePath = wirePlan?.filePath ?? getPlanFilePath()
-
-  // Get the raw plan to check if it's empty (caller-supplied when the wire
-  // tray carries it; local disk otherwise)
-  const rawPlan = wirePlan ? wirePlan.content : getPlan()
-  const isEmpty = !rawPlan || rawPlan.trim() === ''
-
-  const [currentPlan, setCurrentPlan] = useState(() => {
-    const plan = wirePlan ? wirePlan.content : getPlan()
-    return (
-      plan ?? 'No plan found. Please write your plan to the plan file first.'
-    )
-  })
+  const { planFilePath, initialPlan, isEmpty } = resolvePlanDialogData(wirePlan)
+  const [currentPlan, setCurrentPlan] = useState(initialPlan)
   const [showSaveMessage, setShowSaveMessage] = useState(false)
   // Track Ctrl+G local edits so updatedInput can include the plan (the tool
   // only echoes the plan in tool_result when input.plan is set — otherwise
@@ -297,24 +192,13 @@ export function ExitPlanModePermissionRequest({
 
     // If auto was active during plan (from auto mode or opt-in) and NOT going
     // to auto, deactivate auto + restore permissions + fire exit attachment.
-    const goingToAuto =
-      (value === 'yes-resume-auto-mode' ||
-        value === 'yes-auto-clear-context') &&
-      isAutoModeGateEnabled()
+    const goingToAuto = isGoingToAutoMode(value)
     // isAutoModeActive() is the authoritative signal — prePlanMode/
     // strippedDangerousRules are stale after transitionPlanAutoMode
     // deactivates mid-plan (would cause duplicate exit attachment).
-    const autoWasUsedDuringPlan = autoModeStateNs.isAutoModeActive()
+    const autoWasUsedDuringPlan = isAutoModeActive()
     if (value !== 'no' && !goingToAuto && autoWasUsedDuringPlan) {
-      autoModeStateNs.setAutoModeActive(false)
-      setNeedsAutoModeExitAttachment(true)
-      setAppState(prev => ({
-        ...prev,
-        toolPermissionContext: {
-          ...restoreDangerousPermissions(prev.toolPermissionContext),
-          prePlanMode: undefined,
-        },
-      }))
+      deactivateAutoModeForPlanExit(setAppState)
     }
 
     // Clear-context options: set pending plan implementation and reject the dialog
@@ -331,50 +215,20 @@ export function ExitPlanModePermissionRequest({
     }
 
     if (value !== 'no' && !isKeepContextOption) {
-      let mode: PermissionMode = 'default'
-      if (value === 'yes-bypass-permissions') {
-        mode = 'bypassPermissions'
-      } else if (value === 'yes-accept-edits') {
-        mode = 'acceptEdits'
-      } else if (
-        value === 'yes-auto-clear-context' &&
-        isAutoModeGateEnabled()
-      ) {
-        // REPL's processInitialMessage handles stripDangerousPermissions + mode,
-        // but does NOT set autoModeActive. Gate-off falls through to 'default'.
-        mode = 'auto'
-        autoModeStateNs.setAutoModeActive(true)
+      const { mode, shouldActivateAutoMode } =
+        resolvePlanImplementationMode(value)
+      if (shouldActivateAutoMode) {
+        setAutoModeActive(true)
       }
 
-      // Set initial message - REPL will handle context clear and fresh query.
-      // Capture the transcript path before context is cleared (session ID will be regenerated)
-      const transcriptPath = getTranscriptPath()
-      const transcriptHint = `\n\nIf you need specific details from before exiting plan mode (like exact code snippets, error messages, or content you generated), read the full transcript at: ${transcriptPath}`
+      applyPlanImplementationMessage({
+        setAppState,
+        currentPlan,
+        mode,
+        acceptFeedback,
+      })
 
-      const feedbackSuffix = acceptFeedback
-        ? `\n\nUser feedback on this plan: ${acceptFeedback}`
-        : ''
-
-      // Branch-level feature gate: when VERIFY_PLAN is off at build time, Bun
-      // folds this to the non-verify template and DCEs the long verification
-      // instruction literal out of the bundle.
-      const content = feature('VERIFY_PLAN')
-        ? `Implement the following plan:\n\n${currentPlan}\n\nIMPORTANT: When you have finished implementing the plan, you MUST call the "VerifyPlanExecution" tool directly (NOT the ${AGENT_TOOL_NAME} tool or an agent) to trigger background verification.${transcriptHint}${feedbackSuffix}`
-        : `Implement the following plan:\n\n${currentPlan}${transcriptHint}${feedbackSuffix}`
-
-      setAppState(prev => ({
-        ...prev,
-        initialMessage: {
-          message: {
-            ...createUserMessage({ content }),
-            planContent: currentPlan,
-          },
-          clearContext: true,
-          mode,
-        },
-      }))
-
-      setHasExitedPlanMode(true)
+      markPlanModeExited()
       onDone()
       onReject()
       // Reject the tool use to unblock the query loop
@@ -386,18 +240,8 @@ export function ExitPlanModePermissionRequest({
     // Handle auto keep-context option — needs special handling because
     // buildPermissionUpdates maps auto to 'default' via toExternalPermissionMode.
     // We set the mode directly via setAppState and sync the bootstrap state.
-    if (value === 'yes-resume-auto-mode' && isAutoModeGateEnabled()) {
-      setHasExitedPlanMode(true)
-      setNeedsPlanModeExitAttachment(true)
-      autoModeStateNs.setAutoModeActive(true)
-      setAppState(prev => ({
-        ...prev,
-        toolPermissionContext: stripDangerousPermissionsForAutoMode({
-          ...prev.toolPermissionContext,
-          mode: 'auto',
-          prePlanMode: undefined,
-        }),
-      }))
+    if (shouldActivateAutoForResume(value)) {
+      activateAutoModeForPlanExit(setAppState)
       onDone()
       toolUseConfirm.onAllow(updatedInput, [], acceptFeedback)
       return
@@ -408,18 +252,12 @@ export function ExitPlanModePermissionRequest({
     // disabled (e.g. circuit breaker fired after the dialog rendered).
     // Without this fallback the function would return without resolving the
     // dialog, leaving the query loop blocked and safety state corrupted.
-    const keepContextModes: Record<string, PermissionMode> = {
-      'yes-accept-edits-keep-context':
-        toolPermissionContext.isBypassPermissionsModeAvailable
-          ? 'bypassPermissions'
-          : 'acceptEdits',
-      'yes-default-keep-context': 'default',
-      'yes-resume-auto-mode': 'default' as const,
-    }
-    const keepContextMode = keepContextModes[value]
+    const keepContextMode = resolveKeepContextMode(
+      value,
+      toolPermissionContext.isBypassPermissionsModeAvailable,
+    )
     if (keepContextMode) {
-      setHasExitedPlanMode(true)
-      setNeedsPlanModeExitAttachment(true)
+      markPlanModeExited()
       onDone()
       toolUseConfirm.onAllow(
         updatedInput,
@@ -429,14 +267,9 @@ export function ExitPlanModePermissionRequest({
       return
     }
 
-    const standardModes: Record<string, PermissionMode> = {
-      'yes-bypass-permissions': 'bypassPermissions',
-      'yes-accept-edits': 'acceptEdits',
-    }
-    const standardMode = standardModes[value]
+    const standardMode = resolveStandardMode(value)
     if (standardMode) {
-      setHasExitedPlanMode(true)
-      setNeedsPlanModeExitAttachment(true)
+      markPlanModeExited()
       onDone()
       toolUseConfirm.onAllow(
         updatedInput,
@@ -453,26 +286,9 @@ export function ExitPlanModePermissionRequest({
         return
       }
 
-      let imageBlocks: DomainUserImageBlock[] | undefined
-      if (hasImages) {
-        imageBlocks = await Promise.all(
-          imageAttachments.map(async img => {
-            const block: DomainUserImageBlock = {
-              type: 'image',
-              source: {
-                type: 'base64',
-                media_type: (img.mediaType ||
-                  'image/png') as DomainBase64Source['media_type'],
-                data: img.content,
-              },
-            }
-            const resized = await maybeResizeAndDownsampleImageBlock(
-              block as Parameters<typeof maybeResizeAndDownsampleImageBlock>[0],
-            )
-            return resized.block as DomainUserImageBlock
-          }),
-        )
-      }
+      const imageBlocks = hasImages
+        ? await buildPlanExitImageBlocks(imageAttachments)
+        : undefined
 
       onDone()
       onReject()
@@ -483,8 +299,8 @@ export function ExitPlanModePermissionRequest({
     }
   }
 
-  const editor = getExternalEditor()
-  const editorName = editor ? toIDEDisplayName(editor) : null
+  const { editorName, displayPath: planDisplayPath } =
+    getPlanEditorDisplayInfo(planFilePath)
 
   // Sticky footer: when setStickyFooter is provided (fullscreen mode), the
   // Select options render in FullscreenLayout's `bottom` slot so they stay
@@ -531,9 +347,7 @@ export function ExitPlanModePermissionRequest({
             <Text bold dimColor>
               {editorName}
             </Text>
-            {planFilePath && (
-              <Text dimColor> · {getDisplayPath(planFilePath)}</Text>
-            )}
+            {planFilePath && <Text dimColor> · {planDisplayPath}</Text>}
             {showSaveMessage && (
               <>
                 <Text dimColor>{' · '}</Text>
@@ -561,20 +375,11 @@ export function ExitPlanModePermissionRequest({
   if (isEmpty) {
     function handleEmptyPlanResponse(value: 'yes' | 'no'): void {
       if (value === 'yes') {
-        const autoWasUsedDuringPlan = autoModeStateNs.isAutoModeActive()
+        const autoWasUsedDuringPlan = isAutoModeActive()
         if (autoWasUsedDuringPlan) {
-          autoModeStateNs.setAutoModeActive(false)
-          setNeedsAutoModeExitAttachment(true)
-          setAppState(prev => ({
-            ...prev,
-            toolPermissionContext: {
-              ...restoreDangerousPermissions(prev.toolPermissionContext),
-              prePlanMode: undefined,
-            },
-          }))
+          deactivateAutoModeForPlanExit(setAppState)
         }
-        setHasExitedPlanMode(true)
-        setNeedsPlanModeExitAttachment(true)
+        markPlanModeExited()
         onDone()
         toolUseConfirm.onAllow({}, [
           { type: 'setMode', mode: 'default', destination: 'session' },
@@ -672,9 +477,7 @@ export function ExitPlanModePermissionRequest({
             <Text bold dimColor>
               {editorName}
             </Text>
-            {planFilePath && (
-              <Text dimColor> · {getDisplayPath(planFilePath)}</Text>
-            )}
+            {planFilePath && <Text dimColor> · {planDisplayPath}</Text>}
           </Box>
           {showSaveMessage && (
             <Box>
@@ -757,35 +560,4 @@ export function buildPlanApprovalOptions({
   })
 
   return options
-}
-
-function getContextUsedPercent(
-  usage:
-    | {
-        input_tokens: number
-        cache_creation_input_tokens?: number | null
-        cache_read_input_tokens?: number | null
-      }
-    | undefined,
-  permissionMode: PermissionMode,
-): number | null {
-  if (!usage) return null
-  const runtimeModel = getRuntimeMainLoopModel({
-    permissionMode,
-    mainLoopModel: getMainLoopModel(),
-    exceeds200kTokens: false,
-  })
-  const contextWindowSize = getContextWindowForModel(
-    runtimeModel,
-    getSdkBetas(),
-  )
-  const { used } = calculateContextPercentages(
-    {
-      input_tokens: usage.input_tokens,
-      cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
-      cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
-    },
-    contextWindowSize,
-  )
-  return used
 }

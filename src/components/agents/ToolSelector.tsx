@@ -1,28 +1,24 @@
 import figures from 'figures'
 import React, { useCallback, useMemo, useState } from 'react'
-import { mcpInfoFromString } from 'src/services/mcp/mcpStringUtils.js'
-import { isMcpTool } from 'src/services/mcp/utils.js'
 import type { Tool, Tools } from 'src/Tool.js'
-import { filterToolsForAgent } from 'src/tools/AgentTool/agentToolUtils.js'
-import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
-import { BashTool } from 'src/tools/BashTool/BashTool.js'
-import { ExitPlanModeTool } from 'src/tools/ExitPlanModeTool/ExitPlanModeTool.js'
-import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
-import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
-import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
-import { ListMcpResourcesTool } from 'src/tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
-import { ReadMcpResourceTool } from 'src/tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
-import { TaskCreateTool } from 'src/tools/TaskCreateTool/TaskCreateTool.js'
-import { TaskGetTool } from 'src/tools/TaskGetTool/TaskGetTool.js'
-import { TaskListTool } from 'src/tools/TaskListTool/TaskListTool.js'
-import { BackgroundTaskStopTool } from 'src/tools/BackgroundTaskStopTool/BackgroundTaskStopTool.js'
-import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import { count } from '../../utils/array.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Divider } from '../design-system/Divider.js'
+import {
+  areAllToolsSelected,
+  expandInitialToolSelection,
+  getConfirmedToolSelection,
+  getCustomAgentTools,
+  getMcpServerBuckets,
+  getSelectorToolBuckets,
+  getToolSelectionDisplayName,
+  getValidSelectedTools,
+  isToolGroupFullySelected,
+  toggleToolSelection,
+  toggleToolsSelection,
+} from './toolSelectorModel.js'
 
 type Props = {
   tools: Tools
@@ -31,171 +27,53 @@ type Props = {
   onCancel?: () => void
 }
 
-type ToolBucket = {
-  name: string
-  toolNames: Set<string>
-  isMcp?: boolean
-}
-
-type ToolBuckets = {
-  READ_ONLY: ToolBucket
-  EDIT: ToolBucket
-  EXECUTION: ToolBucket
-  MCP: ToolBucket
-  OTHER: ToolBucket
-}
-
-function getToolBuckets(): ToolBuckets {
-  return {
-    READ_ONLY: {
-      name: 'Read-only tools',
-      toolNames: new Set([
-        ExitPlanModeTool.name,
-        FileReadTool.name,
-        TaskCreateTool.name,
-        TaskGetTool.name,
-        TaskListTool.name,
-        TaskUpdateTool.name,
-        BackgroundTaskStopTool.name,
-        ListMcpResourcesTool.name,
-        ReadMcpResourceTool.name,
-      ]),
-    },
-    EDIT: {
-      name: 'Edit tools',
-      toolNames: new Set([FileEditTool.name, FileWriteTool.name]),
-    },
-    EXECUTION: {
-      name: 'Execution tools',
-      toolNames: new Set([BashTool.name]),
-    },
-    MCP: {
-      name: 'MCP tools',
-      toolNames: new Set(),
-      isMcp: true,
-    },
-    OTHER: {
-      name: 'Other tools',
-      toolNames: new Set(),
-    },
-  }
-}
-
-function getMcpServerBuckets(tools: Tools): Array<{
-  serverName: string
-  tools: Tools
-}> {
-  const serverMap = new Map<string, Tool[]>()
-
-  tools.forEach(tool => {
-    if (isMcpTool(tool)) {
-      const mcpInfo = mcpInfoFromString(tool.name)
-      if (mcpInfo?.serverName) {
-        const existing = serverMap.get(mcpInfo.serverName) || []
-        existing.push(tool)
-        serverMap.set(mcpInfo.serverName, existing)
-      }
-    }
-  })
-
-  return Array.from(serverMap.entries())
-    .map(([serverName, tools]) => ({ serverName, tools }))
-    .sort((a, b) => a.serverName.localeCompare(b.serverName))
-}
-
 export function ToolSelector({
   tools,
   initialTools,
   onComplete,
   onCancel,
 }: Props): React.ReactNode {
-  const customAgentTools = useMemo(
-    () => filterToolsForAgent({ tools, isBuiltIn: false, isAsync: false }),
-    [tools],
+  const customAgentTools = useMemo(() => getCustomAgentTools(tools), [tools])
+
+  const [selectedTools, setSelectedTools] = useState<string[]>(() =>
+    expandInitialToolSelection(initialTools, customAgentTools),
   )
-
-  // Expand wildcard or undefined to explicit tool list for internal state
-  const expandedInitialTools =
-    !initialTools || initialTools.includes('*')
-      ? customAgentTools.map(t => t.name)
-      : initialTools
-
-  const [selectedTools, setSelectedTools] =
-    useState<string[]>(expandedInitialTools)
   const [focusIndex, setFocusIndex] = useState(0)
   const [showIndividualTools, setShowIndividualTools] = useState(false)
 
-  const validSelectedTools = useMemo(() => {
-    const toolNames = new Set(customAgentTools.map(t => t.name))
-    return selectedTools.filter(name => toolNames.has(name))
-  }, [selectedTools, customAgentTools])
+  const validSelectedTools = useMemo(
+    () => getValidSelectedTools(selectedTools, customAgentTools),
+    [selectedTools, customAgentTools],
+  )
 
   const selectedSet = new Set(validSelectedTools)
-  const isAllSelected =
-    validSelectedTools.length === customAgentTools.length &&
-    customAgentTools.length > 0
+  const isAllSelected = areAllToolsSelected(
+    validSelectedTools,
+    customAgentTools,
+  )
 
   const handleToggleTool = (toolName: string) => {
     if (!toolName) return
-
-    setSelectedTools(current =>
-      current.includes(toolName)
-        ? current.filter(t => t !== toolName)
-        : [...current, toolName],
-    )
+    setSelectedTools(current => toggleToolSelection(current, toolName))
   }
 
   const handleToggleTools = (toolNames: string[], select: boolean) => {
-    setSelectedTools(current => {
-      if (select) {
-        const toolsToAdd = toolNames.filter(t => !current.includes(t))
-        return [...current, ...toolsToAdd]
-      } else {
-        return current.filter(t => !toolNames.includes(t))
-      }
-    })
+    setSelectedTools(current =>
+      toggleToolsSelection(current, toolNames, select),
+    )
   }
 
   const handleConfirm = () => {
-    const allToolNames = customAgentTools.map(t => t.name)
-    const areAllToolsSelected =
-      validSelectedTools.length === allToolNames.length &&
-      allToolNames.every(name => validSelectedTools.includes(name))
-    const finalTools = areAllToolsSelected ? undefined : validSelectedTools
-
-    onComplete(finalTools)
+    onComplete(getConfirmedToolSelection(validSelectedTools, customAgentTools))
   }
 
-  const toolsByBucket = useMemo(() => {
-    const toolBuckets = getToolBuckets()
-    const buckets = {
-      readOnly: [] as Tool[],
-      edit: [] as Tool[],
-      execution: [] as Tool[],
-      mcp: [] as Tool[],
-      other: [] as Tool[],
-    }
-
-    customAgentTools.forEach(tool => {
-      if (isMcpTool(tool)) {
-        buckets.mcp.push(tool)
-      } else if (toolBuckets.READ_ONLY.toolNames.has(tool.name)) {
-        buckets.readOnly.push(tool)
-      } else if (toolBuckets.EDIT.toolNames.has(tool.name)) {
-        buckets.edit.push(tool)
-      } else if (toolBuckets.EXECUTION.toolNames.has(tool.name)) {
-        buckets.execution.push(tool)
-      } else if (tool.name !== AGENT_TOOL_NAME) {
-        buckets.other.push(tool)
-      }
-    })
-
-    return buckets
-  }, [customAgentTools])
+  const bucketConfigs = useMemo(
+    () => getSelectorToolBuckets(customAgentTools),
+    [customAgentTools],
+  )
 
   const createBucketToggleAction = (bucketTools: Tool[]) => {
-    const selected = count(bucketTools, t => selectedSet.has(t.name))
-    const needsSelection = selected < bucketTools.length
+    const needsSelection = !isToolGroupFullySelected(bucketTools, selectedSet)
 
     return () => {
       const toolNames = bucketTools.map(t => t.name)
@@ -228,40 +106,8 @@ export function ToolSelector({
     },
   })
 
-  const toolBuckets = getToolBuckets()
-  const bucketConfigs = [
-    {
-      id: 'bucket-readonly',
-      name: toolBuckets.READ_ONLY.name,
-      tools: toolsByBucket.readOnly,
-    },
-    {
-      id: 'bucket-edit',
-      name: toolBuckets.EDIT.name,
-      tools: toolsByBucket.edit,
-    },
-    {
-      id: 'bucket-execution',
-      name: toolBuckets.EXECUTION.name,
-      tools: toolsByBucket.execution,
-    },
-    {
-      id: 'bucket-mcp',
-      name: toolBuckets.MCP.name,
-      tools: toolsByBucket.mcp,
-    },
-    {
-      id: 'bucket-other',
-      name: toolBuckets.OTHER.name,
-      tools: toolsByBucket.other,
-    },
-  ]
-
   bucketConfigs.forEach(({ id, name, tools: bucketTools }) => {
-    if (bucketTools.length === 0) return
-
-    const selected = count(bucketTools, t => selectedSet.has(t.name))
-    const isFullySelected = selected === bucketTools.length
+    const isFullySelected = isToolGroupFullySelected(bucketTools, selectedSet)
 
     navigableItems.push({
       id,
@@ -300,8 +146,10 @@ export function ToolSelector({
       })
 
       mcpServerBuckets.forEach(({ serverName, tools: serverTools }) => {
-        const selected = count(serverTools, t => selectedSet.has(t.name))
-        const isFullySelected = selected === serverTools.length
+        const isFullySelected = isToolGroupFullySelected(
+          serverTools,
+          selectedSet,
+        )
 
         navigableItems.push({
           id: `mcp-server-${serverName}`,
@@ -322,13 +170,7 @@ export function ToolSelector({
     }
 
     customAgentTools.forEach(tool => {
-      let displayName = tool.name
-      if (tool.name.startsWith('mcp__')) {
-        const mcpInfo = mcpInfoFromString(tool.name)
-        displayName = mcpInfo
-          ? `${mcpInfo.toolName} (${mcpInfo.serverName})`
-          : tool.name
-      }
+      const displayName = getToolSelectionDisplayName(tool)
 
       navigableItems.push({
         id: `tool-${tool.name}`,

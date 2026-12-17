@@ -1,6 +1,17 @@
-import chalk from 'chalk'
-import { isCoordinatorMode } from '../../coordinator/coordinatorMode.js'
-import * as path from 'path'
+import { isNonSpacePrintable } from './utils.js'
+import { isCompanionVisible } from '../../buddy/companion.js'
+import { formatImageRef, formatPastedTextRef } from '../../history.js'
+import { popAllEditable } from '../../utils/messageQueueManager.js'
+import {
+  abortPromptSuggestion,
+  logSuggestionSuppressed,
+} from '../../services/PromptSuggestion/promptSuggestion.js'
+import { abortSpeculation } from '../../services/PromptSuggestion/speculation.js'
+import {
+  getFastModeUnavailableReason,
+  isFastModeAvailable,
+} from '../../utils/fastMode.js'
+import { getActiveAgentForInput } from '../../state/selectors.js'
 import * as React from 'react'
 import {
   useCallback,
@@ -23,26 +34,10 @@ import {
   useSetAppState,
 } from 'src/state/AppState.js'
 import type { FooterItem } from 'src/state/AppStateStore.js'
-import { isCompanionVisible } from '../../buddy/companion.js'
 import { BuddyMenu } from '../../buddy/BuddyMenu.js'
-import { getCwd } from 'src/utils/cwd.js'
-import {
-  isQueuedCommandEditable,
-  popAllEditable,
-} from 'src/utils/messageQueueManager.js'
-import stripAnsi from 'strip-ansi'
 import { FastModePicker } from '../../commands/fast/fast.js'
-import { isUltrareviewEnabled } from '../../commands/review/ultrareviewEnabled.js'
-import { getNativeCSIuTerminalDisplayName } from '../../commands/terminalSetup/terminalSetup.js'
 import { type Command } from '../../commands.js'
-import { hasCommand } from '../../commands/commandHelpers.js'
 import { useIsModalOverlayActive } from '../../context/overlayContext.js'
-import {
-  formatImageRef,
-  formatPastedTextRef,
-  getPastedTextRefNumLines,
-  parseReferences,
-} from '../../history.js'
 import type { VerificationStatus } from '../../hooks/useApiKeyVerification.js'
 import {
   type HistoryMode,
@@ -62,7 +57,6 @@ import {
 } from '../panels/commandPalette/CommandPalette.js'
 import { computeSyncPromptGhostText } from '../panels/commandPalette/useTypeahead.js'
 import { createCommandPaletteStore } from '../panels/commandPalette/paletteStore.js'
-import type { BorderTextOptions } from '../../ink/render-border.js'
 import type { DOMElement } from '../../ink/dom.js'
 import { getFocusManager, type FocusManager } from '../../ink/focus.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
@@ -70,28 +64,17 @@ import { usePromptForwardedKeyDown } from '../repl/PromptKeyDownContext.js'
 import { stringWidth } from '../../ink/stringWidth.js'
 import { Box, type ClickEvent, type Key, Text, useInput } from '../../ink.js'
 import { useOptionalKeybindingContext } from '../../keybindings/KeybindingContext.js'
-import { getShortcutDisplay } from '../../keybindings/shortcutFormat.js'
 import {
   useKeybinding,
   useKeybindings,
 } from '../../keybindings/useKeybinding.js'
 import type { MCPServerConnection } from '../../services/mcp/types.js'
 import {
-  abortPromptSuggestion,
-  logSuggestionSuppressed,
-} from '../../services/PromptSuggestion/promptSuggestion.js'
-import { abortSpeculation } from '../../services/PromptSuggestion/speculation.js'
-import { getActiveAgentForInput } from '../../state/selectors.js'
-import {
   enterAgentView,
   exitAgentView,
-  getScopedBackgroundTasks,
   stopOrDismissAgent,
 } from '../../state/agentViewHelpers.js'
 import type { ToolPermissionContext } from '../../Tool.js'
-import { isLocalAgentTask } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
-import { isPillVisibleTask } from '../../tasks/pillTaskFilter.js'
-import { getAgentColor } from '../../tools/AgentTool/agentColorManager.js'
 import type { AgentDefinition } from '../../tools/AgentTool/loadAgentsDir.js'
 import type { Message } from '../../types/message.js'
 import type {
@@ -99,58 +82,19 @@ import type {
   PromptInputMode,
   VimMode,
 } from '../../types/textInputTypes.js'
-import { count } from '../../utils/array.js'
 import { Cursor } from '../../utils/Cursor.js'
 import type { PastedContent } from '../../utils/config.js'
-import { logForDebugging } from '../../utils/debug.js'
 import type { EffortLevel } from '../../utils/effort.js'
-import { env } from '../../utils/env.js'
-import { errorMessage } from '../../utils/errors.js'
-import { isBilledAsExtraUsage } from '../../utils/extraUsage.js'
-import {
-  getFastModeUnavailableReason,
-  getInitialFastModeSetting,
-  isFastModeAvailable,
-  isFastModeCooldown,
-  isFastModeSupportedByModel,
-} from '../../utils/fastMode.js'
-import {
-  getImageFromClipboard,
-  PASTE_THRESHOLD,
-} from '../../utils/imagePaste.js'
 import type { ImageDimensions } from '../../utils/imageResizer.js'
-import { cacheImagePath, storeImage } from '../../utils/imageStore.js'
-import {
-  isMacosOptionChar,
-  MACOS_OPTION_SPECIAL_CHARS,
-} from '../../utils/keyboardShortcuts.js'
 import { logError } from '../../utils/log.js'
-import { modelDisplayString } from '../../utils/model/model.js'
-import { getPlatform } from '../../utils/platform.js'
-import { editPromptInEditor } from '../../utils/promptEditor.js'
-import { findBtwTriggerPositions } from '../../utils/sideQuestion.js'
-import { findSlashCommandPositions } from '../../utils/suggestions/commandSuggestions.js'
 import {
-  findSlackChannelPositions,
   getKnownChannelsVersion,
-  hasSlackMcpServer,
   subscribeKnownChannels,
 } from '../../utils/suggestions/slackChannelSuggestions.js'
-import type { TextHighlight } from '../../utils/textHighlighting.js'
-import type { Theme } from '../../utils/theme.js'
-import {
-  findThinkingTriggerPositions,
-  getRainbowColor,
-  isUltrathinkEnabled,
-} from '../../utils/thinking.js'
-import { findUltrareviewTriggerPositions } from '../../utils/ultrareview/keyword.js'
-import { findBuddyTriggerPositions } from '../../buddy/keyword.js'
 import {
   getVisibleAgentTasks,
   useCoordinatorTaskCount,
 } from '../CoordinatorAgentStatus.js'
-import { getEffortNotificationText } from '../EffortIndicator.js'
-import { getFastIconString } from '../FastIcon.js'
 import { GlobalSearchDialog } from '../GlobalSearchDialog.js'
 import { HistorySearchDialog } from '../HistorySearchDialog.js'
 import { ModelPicker } from '../ModelPicker.js'
@@ -159,17 +103,56 @@ import TextInput from '../TextInput.js'
 import { ThinkingToggle } from '../ThinkingToggle.js'
 import VimTextInput from '../VimTextInput.js'
 import type { ComposerHost } from './composerHost.js'
-import { getModeFromInput, getValueFromInput } from './inputModes.js'
+import {
+  buildFooterItems,
+  buildIdeAtMentionText,
+  buildModelSwitchedMessage,
+  buildPromptBorderText,
+  buildPromptHighlights,
+  buildThinkingEnabledUpdate,
+  createEmptyPromptSuggestionState,
+  createPromptImageContent,
+  createPromptTextPastedContent,
+  derivePromptTriggerPositions,
+  editPromptExternally,
+  getCursorAtImageChip,
+  getDisplayedPromptValue,
+  getFastModeDisplayState,
+  getHistorySelectedValue,
+  getInitialNextPasteId,
+  getMacosOptionMetaHint,
+  getPromptBorderColor,
+  getPromptEffortNotificationText,
+  getRunningTaskCount,
+  getSnappedCursorOffset,
+  hasAssistantMessage,
+  hasBackgroundTaskPill,
+  hasEditableQueuedCommands,
+  isPromptSuggestionVisible,
+  logBlockedSubmitBySuggestions,
+  parseDisplayedHistoryInput,
+  persistPromptImageContent,
+  planInputChange,
+  planModelSelection,
+  planPromptSubmit,
+  planTextPaste,
+  pruneOrphanedPastedImages,
+  readImageFromClipboard,
+  resolveViewedAgentInfo,
+  shouldLogSuppressedSuggestion,
+  shouldShowFastModeNotice,
+  shouldShowUltrareviewNotification,
+  shouldShowUltrathinkNotification,
+} from './promptInputModel.js'
 import { Notifications } from './Notifications.js'
 import PromptInputFooter from './PromptInputFooter.js'
-import type { SuggestionItem } from './PromptInputFooterSuggestions.js'
 import { PromptInputModeIndicator } from './PromptInputModeIndicator.js'
 import { PromptInputStashNotice } from './PromptInputStashNotice.js'
 import { useMaybeTruncateInput } from './useMaybeTruncateInput.js'
 import { usePromptInputPlaceholder } from './usePromptInputPlaceholder.js'
 import { useShowFastIconHint } from './useShowFastIconHint.js'
 import { useAgentBanner } from './useAgentBanner.js'
-import { isNonSpacePrintable, isVimModeEnabled } from './utils.js'
+import { isVimModeEnabled } from './utils.js'
 
 type Props = {
   debug: boolean
@@ -382,21 +365,11 @@ function PromptInput({
   const mainLoopModelForSession = useAppState(s => s.mainLoopModelForSession)
   const thinkingEnabled = useAppState(s => s.thinkingEnabled)
   const isFastMode = useAppState(s => s.fastMode)
-  // Viewing a background agent: show @name on the prompt in the agent's color.
-  const viewedLocalAgent = viewingAgentTaskId
-    ? (() => {
-        const t = tasks[viewingAgentTaskId]
-        return t && isLocalAgentTask(t) ? t : undefined
-      })()
-    : undefined
-  const viewingAgentName = viewedLocalAgent
-    ? [...store.getState().agentNameRegistry.entries()].find(
-        ([, id]) => id === viewedLocalAgent.id,
-      )?.[0]
-    : undefined
-  const viewingAgentColor = viewedLocalAgent
-    ? getAgentColor(viewedLocalAgent.agentType)
-    : undefined
+  const { viewingAgentName, viewingAgentColor } = resolveViewedAgentInfo({
+    tasks,
+    viewingAgentTaskId,
+    agentNameRegistry: store.getState().agentNameRegistry,
+  })
   const {
     historyQuery,
     setHistoryQuery,
@@ -429,7 +402,9 @@ function PromptInput({
   const nextPasteIdRef = useRef(-1)
   if (nextPasteIdRef.current === -1) {
     nextPasteIdRef.current =
-      (transcriptFacts?.maxPasteId ?? getMaxPasteId(messages)) + 1
+      transcriptFacts?.maxPasteId !== undefined
+        ? transcriptFacts.maxPasteId + 1
+        : getInitialNextPasteId(messages)
   }
   const messageCount = transcriptFacts?.messageCount ?? messages.length
   // Armed by onImagePaste; if the very next keystroke is a non-space
@@ -455,15 +430,15 @@ function PromptInput({
   // exist. When only local_agent tasks are running (coordinator/fork mode), the
   // pill is absent, so the -1 sentinel would leave nothing visually selected.
   // In that case, skip -1 and treat 0 as the minimum selectable index.
-  const isCoordinatorModeActive = isCoordinatorMode()
   // Scoped to match the pill the sentinel selects: in agent transcript view
   // the pill renders only for the viewed agent's own background work.
   const hasBgTaskPill = useMemo(
     () =>
-      Object.values(getScopedBackgroundTasks(tasks, viewingAgentTaskId)).some(
-        t => isPillVisibleTask(t, isCoordinatorModeActive),
-      ),
-    [tasks, viewingAgentTaskId, isCoordinatorModeActive],
+      hasBackgroundTaskPill({
+        tasks,
+        viewingAgentTaskId,
+      }),
+    [tasks, viewingAgentTaskId],
   )
   const minCoordinatorIndex = hasBgTaskPill ? -1 : 0
   useEffect(() => {
@@ -504,10 +479,7 @@ function PromptInput({
   // Which pills render below the input box. Order here IS the nav order
   // (down/right = forward, up/left = back). Selection lives in AppState so
   // pill components can read focus.
-  const runningTaskCount = useMemo(
-    () => count(Object.values(tasks), t => t.status === 'running'),
-    [tasks],
-  )
+  const runningTaskCount = useMemo(() => getRunningTaskCount(tasks), [tasks])
   // Panel shows retained-completed agents too (getVisibleAgentTasks), so the
   // pill must stay navigable whenever the panel has rows — not just when
   // something is running.
@@ -515,11 +487,11 @@ function PromptInput({
 
   const footerItems = useMemo(
     () =>
-      [
-        tasksFooterVisible && 'tasks',
-        bagelFooterVisible && 'bagel',
-        companionFooterVisible && 'companion',
-      ].filter(Boolean) as FooterItem[],
+      buildFooterItems({
+        tasksFooterVisible,
+        bagelFooterVisible,
+        companionFooterVisible,
+      }),
     [tasksFooterVisible, bagelFooterVisible, companionFooterVisible],
   )
 
@@ -584,202 +556,65 @@ function PromptInput({
   })
 
   const displayedValue = useMemo(
-    () =>
-      isSearchingHistory && historyMatch
-        ? getValueFromInput(
-            typeof historyMatch === 'string'
-              ? historyMatch
-              : historyMatch.display,
-          )
-        : input,
+    () => getDisplayedPromptValue({ isSearchingHistory, historyMatch, input }),
     [isSearchingHistory, historyMatch, input],
   )
-
-  const thinkTriggers = useMemo(
-    () => findThinkingTriggerPositions(displayedValue),
-    [displayedValue],
-  )
-
-  const ultrareviewTriggers = useMemo(
-    () =>
-      isUltrareviewEnabled()
-        ? findUltrareviewTriggerPositions(displayedValue)
-        : [],
-    [displayedValue],
-  )
-
-  const btwTriggers = useMemo(
-    () => findBtwTriggerPositions(displayedValue),
-    [displayedValue],
-  )
-
-  const buddyTriggers = useMemo(
-    () => findBuddyTriggerPositions(displayedValue),
-    [displayedValue],
-  )
-
-  const slashCommandTriggers = useMemo(() => {
-    const positions = findSlashCommandPositions(displayedValue)
-    return positions.filter(pos => {
-      const commandName = displayedValue.slice(pos.start + 1, pos.end)
-      return hasCommand(commandName, commands)
-    })
-  }, [displayedValue, commands])
 
   const knownChannelsVersion = useSyncExternalStore(
     subscribeKnownChannels,
     getKnownChannelsVersion,
   )
-  const slackChannelTriggers = useMemo(
+  const triggers = useMemo(
     () =>
-      hasSlackMcpServer(store.getState().mcp.clients)
-        ? findSlackChannelPositions(displayedValue)
-        : [],
+      derivePromptTriggerPositions({
+        displayedValue,
+        commands,
+        mcpClients: store.getState().mcp.clients,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- store is a stable ref
-    [displayedValue, knownChannelsVersion],
+    [displayedValue, commands, knownChannelsVersion],
   )
-
-  const imageRefPositions = useMemo(
-    () =>
-      parseReferences(displayedValue)
-        .filter(r => r.match.startsWith('[Image'))
-        .map(r => ({ start: r.index, end: r.index + r.match.length })),
-    [displayedValue],
-  )
+  const { imageRefPositions } = triggers
 
   // chip.start is the "selected" state: the inverted chip IS the cursor.
   // chip.end stays a normal position so you can park the cursor right after
   // `]` like any other character.
-  const cursorAtImageChip = imageRefPositions.some(
-    r => r.start === cursorOffset,
+  const cursorAtImageChip = getCursorAtImageChip(
+    imageRefPositions,
+    cursorOffset,
   )
 
-  // up/down movement or a fullscreen click can land the cursor strictly
-  // inside a chip; snap to the nearer boundary so it's never editable
-  // char-by-char.
   useEffect(() => {
-    const inside = imageRefPositions.find(
-      r => cursorOffset > r.start && cursorOffset < r.end,
-    )
-    if (inside) {
-      const mid = (inside.start + inside.end) / 2
-      setCursorOffset(cursorOffset < mid ? inside.start : inside.end)
-    }
+    const snapped = getSnappedCursorOffset(imageRefPositions, cursorOffset)
+    if (snapped !== undefined) setCursorOffset(snapped)
   }, [cursorOffset, imageRefPositions, setCursorOffset])
 
-  const combinedHighlights = useMemo((): TextHighlight[] => {
-    const highlights: TextHighlight[] = []
-
-    // Invert the [Image #N] chip when the cursor is at chip.start (the
-    // "selected" state) so backspace-to-delete is visually obvious.
-    for (const ref of imageRefPositions) {
-      if (cursorOffset === ref.start) {
-        highlights.push({
-          start: ref.start,
-          end: ref.end,
-          color: undefined,
-          inverse: true,
-          priority: 8,
-        })
-      }
-    }
-
-    if (isSearchingHistory && historyMatch && !historyFailedMatch) {
-      highlights.push({
-        start: cursorOffset,
-        end: cursorOffset + historyQuery.length,
-        color: 'warning',
-        priority: 20,
-      })
-    }
-
-    for (const trigger of btwTriggers) {
-      highlights.push({
-        start: trigger.start,
-        end: trigger.end,
-        color: 'warning',
-        priority: 15,
-      })
-    }
-
-    for (const trigger of slashCommandTriggers) {
-      highlights.push({
-        start: trigger.start,
-        end: trigger.end,
-        color: 'suggestion',
-        priority: 5,
-      })
-    }
-
-    for (const trigger of slackChannelTriggers) {
-      highlights.push({
-        start: trigger.start,
-        end: trigger.end,
-        color: 'suggestion',
-        priority: 5,
-      })
-    }
-
-    // Rainbow highlighting for ultrathink keyword (per-character cycling colors)
-    if (isUltrathinkEnabled()) {
-      for (const trigger of thinkTriggers) {
-        for (let i = trigger.start; i < trigger.end; i++) {
-          highlights.push({
-            start: i,
-            end: i + 1,
-            color: getRainbowColor(i - trigger.start),
-            shimmerColor: getRainbowColor(i - trigger.start, true),
-            priority: 10,
-          })
-        }
-      }
-    }
-
-    for (const trigger of ultrareviewTriggers) {
-      for (let i = trigger.start; i < trigger.end; i++) {
-        highlights.push({
-          start: i,
-          end: i + 1,
-          color: getRainbowColor(i - trigger.start),
-          shimmerColor: getRainbowColor(i - trigger.start, true),
-          priority: 10,
-        })
-      }
-    }
-
-    for (const trigger of buddyTriggers) {
-      for (let i = trigger.start; i < trigger.end; i++) {
-        highlights.push({
-          start: i,
-          end: i + 1,
-          color: getRainbowColor(i - trigger.start),
-          shimmerColor: getRainbowColor(i - trigger.start, true),
-          priority: 10,
-        })
-      }
-    }
-
-    return highlights
-  }, [
-    isSearchingHistory,
-    historyQuery,
-    historyMatch,
-    historyFailedMatch,
-    cursorOffset,
-    btwTriggers,
-    imageRefPositions,
-    slashCommandTriggers,
-    slackChannelTriggers,
-    displayedValue,
-    thinkTriggers,
-    ultrareviewTriggers,
-    buddyTriggers,
-  ])
+  const combinedHighlights = useMemo(
+    () =>
+      buildPromptHighlights({
+        imageRefPositions,
+        cursorOffset,
+        isSearchingHistory,
+        historyQuery,
+        historyMatch,
+        historyFailedMatch,
+        triggers,
+      }),
+    [
+      isSearchingHistory,
+      historyQuery,
+      historyMatch,
+      historyFailedMatch,
+      cursorOffset,
+      imageRefPositions,
+      triggers,
+    ],
+  )
 
   const { addNotification, removeNotification } = useNotifications()
 
   useEffect(() => {
-    if (thinkTriggers.length && isUltrathinkEnabled()) {
+    if (shouldShowUltrathinkNotification(triggers.thinkTriggers.length)) {
       addNotification({
         key: 'ultrathink-active',
         text: 'Effort set to high for this turn',
@@ -789,10 +624,12 @@ function PromptInput({
     } else {
       removeNotification('ultrathink-active')
     }
-  }, [addNotification, removeNotification, thinkTriggers.length])
+  }, [addNotification, removeNotification, triggers.thinkTriggers.length])
 
   useEffect(() => {
-    if (isUltrareviewEnabled() && ultrareviewTriggers.length) {
+    if (
+      shouldShowUltrareviewNotification(triggers.ultrareviewTriggers.length)
+    ) {
       addNotification({
         key: 'ultrareview-active',
         text: 'Run /ultrareview after Claude finishes to review these changes in the cloud',
@@ -800,7 +637,7 @@ function PromptInput({
         timeoutMs: 5000,
       })
     }
-  }, [addNotification, ultrareviewTriggers.length])
+  }, [addNotification, triggers.ultrareviewTriggers.length])
 
   const dismissStashHint = useCallback(() => {
     removeNotification('stash-hint')
@@ -827,7 +664,9 @@ function PromptInput({
 
   const onChange = useCallback(
     (value: string) => {
-      if (value === '?') {
+      const plan = planInputChange({ value, input, cursorOffset })
+
+      if (plan.kind === 'toggle-help') {
         setHelpOpen(v => !v)
         return
       }
@@ -838,31 +677,20 @@ function PromptInput({
       abortPromptSuggestion()
       abortSpeculation(setAppState)
 
-      const isSingleCharInsertion = value.length === input.length + 1
-      const insertedAtStart = cursorOffset === 0
-      const mode = getModeFromInput(value)
-
-      if (insertedAtStart && mode !== 'prompt') {
-        if (isSingleCharInsertion) {
-          onModeChange(mode)
-          return
-        }
-        if (input.length === 0) {
-          onModeChange(mode)
-          const valueWithoutMode = getValueFromInput(value).replaceAll(
-            '\t',
-            '    ',
-          )
-          pushToBuffer(input, cursorOffset, pastedContents)
-          trackAndSetInput(valueWithoutMode)
-          setCursorOffset(valueWithoutMode.length)
-          return
-        }
+      if (plan.kind === 'set-mode') {
+        onModeChange(plan.mode)
+        return
       }
 
-      const processedValue = value.replaceAll('\t', '    ')
+      if (plan.kind === 'replace-with-mode') {
+        onModeChange(plan.mode)
+        pushToBuffer(input, cursorOffset, pastedContents)
+        trackAndSetInput(plan.value)
+        setCursorOffset(plan.value.length)
+        return
+      }
 
-      if (input !== processedValue) {
+      if (plan.pushToBuffer) {
         pushToBuffer(input, cursorOffset, pastedContents)
       }
 
@@ -875,9 +703,9 @@ function PromptInput({
       // Debounced keystroke prefetch of the input-scoped attachment trio
       // (@-mentions, MCP resources, agent mentions) so submit consumes
       // settled work — routed through the host.
-      host.prefetchAttachments(processedValue, messages, mainLoopModel)
+      host.prefetchAttachments(plan.value, messages, mainLoopModel)
 
-      trackAndSetInput(processedValue)
+      trackAndSetInput(plan.value)
     },
     [
       trackAndSetInput,
@@ -937,7 +765,7 @@ function PromptInput({
       return
     }
 
-    const hasEditableCommand = queuedCommands.some(isQueuedCommandEditable)
+    const hasEditableCommand = hasEditableQueuedCommands(queuedCommands)
     if (hasEditableCommand) {
       void popAllCommandsFromQueue()
       return
@@ -978,106 +806,67 @@ function PromptInput({
 
   const onSubmit = useCallback(
     async (inputParam: string, isSubmittingSlashCommand = false) => {
-      inputParam = inputParam.trimEnd()
-
-      // Don't submit if a footer indicator is being opened. Read fresh from
-      // store — footer:openSelected calls selectFooterItem(null) then onSubmit
-      // in the same tick, and the closure value hasn't updated yet. Apply the
-      // same "still visible?" derivation as footerItemSelected so a stale
-      // selection (pill disappeared) doesn't swallow Enter.
       const state = store.getState()
-      if (
-        state.footerSelection &&
-        footerItems.includes(state.footerSelection)
-      ) {
+      const plan = planPromptSubmit({
+        inputParam,
+        isSubmittingSlashCommand,
+        footerSelection: state.footerSelection,
+        footerItems,
+        viewSelectionMode: state.viewSelectionMode,
+        viewingAgentTaskId: state.viewingAgentTaskId,
+        pastedContents,
+        promptSuggestionState,
+        speculationStatus: speculation.status,
+        suggestions: suggestionsState.suggestions,
+      })
+
+      if (plan.kind === 'ignore') {
         return
       }
 
-      // Enter in selection modes confirms selection
-      // (useBackgroundTaskNavigation, wired via the prompt container's
-      // onKeyDown). That handler only preventDefault()s — consumption
-      // would also drop the Tab-default logic — so this submit still
-      // runs after it; without this guard Enter would double-fire and
-      // auto-submit the suggestion.
-      if (state.viewSelectionMode === 'selecting-agent') {
-        return
-      }
+      if (plan.kind === 'speculation') {
+        if (speculation.status !== 'active') return
+        markAccepted()
+        // skipReset: resetSuggestion would abort the speculation before we accept it
+        logOutcomeAtSubmission(plan.suggestionText, { skipReset: true })
 
-      const hasImages = Object.values(pastedContents).some(
-        c => c.type === 'image',
-      )
-
-      // If input is empty OR matches the suggestion, submit it
-      // But if there are images attached, don't auto-accept the suggestion -
-      // the user wants to submit just the image(s).
-      // Only in main view — promptSuggestion is main-session context only.
-      const suggestionText = promptSuggestionState.text
-      const inputMatchesSuggestion =
-        inputParam.trim() === '' || inputParam === suggestionText
-      if (
-        inputMatchesSuggestion &&
-        suggestionText &&
-        !hasImages &&
-        !state.viewingAgentTaskId
-      ) {
-        // If speculation is active, inject messages immediately as they stream
-        if (speculation.status === 'active') {
-          markAccepted()
-          // skipReset: resetSuggestion would abort the speculation before we accept it
-          logOutcomeAtSubmission(suggestionText, { skipReset: true })
-
-          void host.submit(
-            suggestionText,
-            {
-              setCursorOffset,
-              clearBuffer,
-              resetHistory,
-            },
-            {
-              state: speculation,
-              speculationSessionTimeSavedMs,
-            },
-          )
-          return // Skip normal query - speculation handled it
-        }
-
-        if (promptSuggestionState.shownAt > 0) {
-          markAccepted()
-          inputParam = suggestionText
-        }
-      }
-
-      // Allow submission if there are images attached, even without text
-      if (inputParam.trim() === '' && !hasImages) {
-        return
-      }
-
-      // For directory suggestions, allow submission (Tab is used for completion)
-      const hasDirectorySuggestions =
-        suggestionsState.suggestions.length > 0 &&
-        suggestionsState.suggestions.every(s => s.description === 'directory')
-
-      if (
-        suggestionsState.suggestions.length > 0 &&
-        !isSubmittingSlashCommand &&
-        !hasDirectorySuggestions
-      ) {
-        logForDebugging(
-          `[onSubmit] early return: suggestions showing (count=${suggestionsState.suggestions.length})`,
+        void host.submit(
+          plan.suggestionText,
+          {
+            setCursorOffset,
+            clearBuffer,
+            resetHistory,
+          },
+          {
+            state: speculation,
+            speculationSessionTimeSavedMs,
+          },
         )
+        return // Skip normal query - speculation handled it
+      }
+
+      if (plan.kind === 'blocked-suggestions') {
+        if (plan.acceptedSuggestion) {
+          markAccepted()
+        }
+        logBlockedSubmitBySuggestions(plan.count)
         return // Don't submit, user needs to clear suggestions first
       }
 
-      if (promptSuggestionState.text && promptSuggestionState.shownAt > 0) {
-        logOutcomeAtSubmission(inputParam)
+      if (plan.acceptedSuggestion) {
+        markAccepted()
+      }
+
+      if (plan.logOutcome) {
+        logOutcomeAtSubmission(plan.inputParam)
       }
 
       removeNotification('stash-hint')
 
-      const activeAgent = getActiveAgentForInput(store.getState())
+      const activeAgent = getActiveAgentForInput(state)
       if (activeAgent.type !== 'leader') {
         await host.submitToAgent(
-          inputParam,
+          plan.inputParam,
           { id: activeAgent.task.id, status: activeAgent.task.status },
           {
             setCursorOffset,
@@ -1088,7 +877,7 @@ function PromptInput({
         return
       }
 
-      await host.submit(inputParam, {
+      await host.submit(plan.inputParam, {
         setCursorOffset,
         clearBuffer,
         resetHistory,
@@ -1165,11 +954,12 @@ function PromptInput({
   }
 
   // Hidden in agent view — suggestion is main-session context only.
-  const showPromptSuggestion =
-    mode === 'prompt' &&
-    suggestions.length === 0 &&
-    promptSuggestion &&
-    !viewingAgentTaskId
+  const showPromptSuggestion = isPromptSuggestionVisible({
+    mode,
+    suggestionsCount: suggestions.length,
+    promptSuggestion,
+    viewingAgentTaskId,
+  })
   if (showPromptSuggestion) {
     markShown()
   }
@@ -1179,20 +969,16 @@ function PromptInput({
   // but that's not a timing failure, the suggestion is valid when returning to the main view.
   if (
     promptSuggestionState.text &&
-    !promptSuggestion &&
-    promptSuggestionState.shownAt === 0 &&
-    !viewingAgentTaskId
+    shouldLogSuppressedSuggestion({
+      promptSuggestionState,
+      promptSuggestion,
+      viewingAgentTaskId,
+    })
   ) {
     logSuggestionSuppressed('timing', promptSuggestionState.text)
     setAppState(prev => ({
       ...prev,
-      promptSuggestion: {
-        text: null,
-        promptId: null,
-        shownAt: 0,
-        acceptedAt: 0,
-        generationRequestId: null,
-      },
+      promptSuggestion: createEmptyPromptSuggestionState(),
     }))
   }
 
@@ -1207,20 +993,17 @@ function PromptInput({
 
     const pasteId = nextPasteIdRef.current++
 
-    const newContent: PastedContent = {
-      id: pasteId,
-      type: 'image',
-      content: image,
-      mediaType: mediaType || 'image/png',
-      filename: filename || 'Pasted image',
+    const newContent = createPromptImageContent({
+      pasteId,
+      image,
+      mediaType,
+      filename,
       dimensions,
       sourcePath,
-    }
+    })
 
     // Cache path immediately (fast) so links work on render
-    cacheImagePath(newContent)
-
-    void storeImage(newContent)
+    persistPromptImageContent(newContent)
 
     setPastedContents(prev => ({ ...prev, [pasteId]: newContent }))
     // Multi-image paste calls onImagePaste in a loop. If the ref is already
@@ -1235,54 +1018,35 @@ function PromptInput({
   // Covers pill backspace, Ctrl+U, char-by-char deletion — any edit that drops
   // the ref. onImagePaste batches setPastedContents + insertTextAtCursor in the
   // same event, so this effect sees the placeholder already present.
+  // Prune images whose [Image #N] placeholder is no longer in the input text.
+  // Covers pill backspace, Ctrl+U, char-by-char deletion — any edit that drops
+  // the ref. onImagePaste batches setPastedContents + insertTextAtCursor in the
+  // same event, so this effect sees the placeholder already present.
   useEffect(() => {
-    const referencedIds = new Set(parseReferences(input).map(r => r.id))
-    setPastedContents(prev => {
-      const orphaned = Object.values(prev).filter(
-        c => c.type === 'image' && !referencedIds.has(c.id),
-      )
-      if (orphaned.length === 0) return prev
-      const next = { ...prev }
-      for (const img of orphaned) delete next[img.id]
-      return next
-    })
+    setPastedContents(prev => pruneOrphanedPastedImages(prev, input))
   }, [input, setPastedContents])
 
   function onTextPaste(rawText: string) {
     pendingSpaceAfterPillRef.current = false
-    let text = stripAnsi(rawText).replace(/\r/g, '\n').replaceAll('\t', '    ')
-
-    // Match typed/auto-suggest: `!cmd` pasted into empty input enters bash mode.
-    if (input.length === 0) {
-      const pastedMode = getModeFromInput(text)
-      if (pastedMode !== 'prompt') {
-        onModeChange(pastedMode)
-        text = getValueFromInput(text)
-      }
+    const plan = planTextPaste({
+      rawText,
+      input,
+      terminalRows: rows,
+    })
+    if (plan.modeChange) {
+      onModeChange(plan.modeChange)
     }
 
-    const numLines = getPastedTextRefNumLines(text)
-    // Limit the number of lines to show in the input
-    // If the overall layout is too high then Ink will repaint
-    // the entire terminal.
-    // The actual required height is dependent on the content, this
-    // is just an estimate.
-    const maxLines = Math.min(rows - 10, 2)
-
-    if (text.length > PASTE_THRESHOLD || numLines > maxLines) {
+    if (plan.shouldCollapse) {
       const pasteId = nextPasteIdRef.current++
 
-      const newContent: PastedContent = {
-        id: pasteId,
-        type: 'text',
-        content: text,
-      }
+      const newContent = createPromptTextPastedContent(pasteId, plan.text)
 
       setPastedContents(prev => ({ ...prev, [pasteId]: newContent }))
 
-      insertTextAtCursor(formatPastedTextRef(pasteId, numLines))
+      insertTextAtCursor(formatPastedTextRef(pasteId, plan.numLines))
     } else {
-      insertTextAtCursor(text)
+      insertTextAtCursor(plan.text)
     }
   }
 
@@ -1336,21 +1100,9 @@ function PromptInput({
   // Insert the at-mentioned reference (the file and, optionally, a line range) when
   // we receive an at-mentioned notification the IDE.
   const onIdeAtMentioned = function (atMentioned: IDEAtMentioned) {
-    let atMentionedText: string
-    const relativePath = path.relative(getCwd(), atMentioned.filePath)
-    if (atMentioned.lineStart && atMentioned.lineEnd) {
-      atMentionedText =
-        atMentioned.lineStart === atMentioned.lineEnd
-          ? `@${relativePath}#L${atMentioned.lineStart} `
-          : `@${relativePath}#L${atMentioned.lineStart}-${atMentioned.lineEnd} `
-    } else {
-      atMentionedText = `@${relativePath} `
-    }
-    const cursorChar = input[cursorOffset - 1] ?? ' '
-    if (!/\s/.test(cursorChar)) {
-      atMentionedText = ` ${atMentionedText}`
-    }
-    insertTextAtCursor(atMentionedText)
+    insertTextAtCursor(
+      buildIdeAtMentionText({ atMentioned, input, cursorOffset }),
+    )
   }
   useIdeAtMentioned(mcpClients, onIdeAtMentioned)
 
@@ -1384,34 +1136,35 @@ function PromptInput({
     setIsExternalEditorActive(true)
 
     try {
-      // Pass pastedContents to expand collapsed text references
-      const result = await editPromptInEditor(input, pastedContents)
-
-      if (result.error) {
+      const outcome = await editPromptExternally(input, pastedContents)
+      if (outcome.kind === 'error') {
+        if (outcome.error) {
+          logError(outcome.error)
+        }
         addNotification({
           key: 'external-editor-error',
-          text: result.error,
+          text: outcome.message,
+          color: 'warning',
+          priority: 'high',
+        })
+        return
+      }
+
+      if (outcome.error) {
+        addNotification({
+          key: 'external-editor-error',
+          text: outcome.error,
           color: 'warning',
           priority: 'high',
         })
       }
 
-      if (result.content !== null && result.content !== input) {
+      if (outcome.content !== null && outcome.content !== input) {
         pushToBuffer(input, cursorOffset, pastedContents)
 
-        trackAndSetInput(result.content)
-        setCursorOffset(result.content.length)
+        trackAndSetInput(outcome.content)
+        setCursorOffset(outcome.content.length)
       }
-    } catch (err) {
-      if (err instanceof Error) {
-        logError(err)
-      }
-      addNotification({
-        key: 'external-editor-error',
-        text: `External editor failed: ${errorMessage(err)}`,
-        color: 'warning',
-        priority: 'high',
-      })
     } finally {
       setIsExternalEditorActive(false)
     }
@@ -1478,17 +1231,13 @@ function PromptInput({
   }, [host, toolPermissionContext, helpOpen])
 
   const handleImagePaste = useCallback(() => {
-    void getImageFromClipboard().then(imageData => {
-      if (imageData) {
-        onImagePaste(imageData.base64, imageData.mediaType)
-      } else {
-        const shortcutDisplay = getShortcutDisplay('chat:imagePaste', 'Chat')
-        const message = env.isSSH()
-          ? "No image found in clipboard. You're SSH'd; try scp?"
-          : `No image found in clipboard. Use ${shortcutDisplay} to paste images.`
+    void readImageFromClipboard().then(result => {
+      if (result.image) {
+        onImagePaste(result.image.base64, result.image.mediaType)
+      } else if (result.noImageMessage) {
         addNotification({
           key: 'no-image-in-clipboard',
-          text: message,
+          text: result.noImageMessage,
           priority: 'immediate',
           timeoutMs: 1000,
         })
@@ -1733,9 +1482,9 @@ function PromptInput({
     }
 
     // Detect failed Alt shortcuts on macOS (Option key produces special characters)
-    if (getPlatform() === 'macos' && isMacosOptionChar(char)) {
-      const shortcut = MACOS_OPTION_SPECIAL_CHARS[char]
-      const terminalName = getNativeCSIuTerminalDisplayName()
+    const optionMetaHint = getMacosOptionMetaHint(char)
+    if (optionMetaHint) {
+      const { shortcut, terminalName } = optionMetaHint
       const jsx = terminalName ? (
         <Text dimColor>
           To enable {shortcut}, set <Text bold>Option as Meta</Text> in{' '}
@@ -1816,7 +1565,7 @@ function PromptInput({
         return
       }
 
-      const hasEditableCommand = queuedCommands.some(isQueuedCommandEditable)
+      const hasEditableCommand = hasEditableQueuedCommands(queuedCommands)
       if (hasEditableCommand) {
         void popAllCommandsFromQueue()
         return
@@ -1834,17 +1583,14 @@ function PromptInput({
 
   const agentBanner = useAgentBanner()
 
-  const fastModeCooldown = isFastModeCooldown()
-  const showFastIcon = isFastMode && (isFastModeAvailable() || fastModeCooldown)
+  const { fastModeCooldown, showFastIcon } = getFastModeDisplayState(isFastMode)
 
   const showFastIconHint = useShowFastIconHint(showFastIcon ?? false)
 
-  // Show effort notification on startup and when effort changes.
-  // Suppressed in brief/assistant mode — the value reflects the local
-  // client's effort, not the connected agent's.
-  const effortNotificationText = briefOwnsGap
-    ? undefined
-    : getEffortNotificationText(mainLoopModel)
+  const effortNotificationText = getPromptEffortNotificationText(
+    briefOwnsGap,
+    mainLoopModel,
+  )
   useEffect(() => {
     if (!effortNotificationText) {
       removeNotification('effort-level')
@@ -1911,28 +1657,17 @@ function PromptInput({
   // from visually "jumping" when notifications arrive.
   const handleModelSelect = useCallback(
     (model: string | null, _effort: EffortLevel | undefined) => {
-      // Fast mode follows the model: re-init from the new model entry's
-      // per-model toggle (off unless that model supports it and opts in).
-      const nextFastMode = getInitialFastModeSetting(model)
-      let wasFastModeDisabled = false
-      setAppState(prev => {
-        wasFastModeDisabled = !!prev.fastMode && !nextFastMode
-        return {
-          ...prev,
-          mainLoopModel: model,
-          mainLoopModelForSession: null,
-          fastMode: nextFastMode,
-        }
-      })
+      const plan = planModelSelection(store.getState(), model)
+      setAppState(prev => ({
+        ...prev,
+        ...plan.next,
+      }))
       setShowModelPicker(false)
-      const effectiveFastMode = nextFastMode
-      let message = `Model set to ${modelDisplayString(model)}`
-      if (isBilledAsExtraUsage(model, effectiveFastMode)) {
-        message += ' · Billed as extra usage'
-      }
-      if (wasFastModeDisabled) {
-        message += ' · Fast mode OFF'
-      }
+      const message = buildModelSwitchedMessage({
+        model,
+        effectiveFastMode: plan.effectiveFastMode,
+        wasFastModeDisabled: plan.wasFastModeDisabled,
+      })
       addNotification({
         key: 'model-switched',
         jsx: <Text>{message}</Text>,
@@ -1940,7 +1675,7 @@ function PromptInput({
         timeoutMs: 3000,
       })
     },
-    [setAppState, addNotification, isFastMode],
+    [setAppState, addNotification, store],
   )
 
   const handleModelCancel = useCallback(() => {
@@ -1959,11 +1694,10 @@ function PromptInput({
           onSelect={handleModelSelect}
           onCancel={handleModelCancel}
           isStandaloneCommand
-          showFastModeNotice={
-            isFastMode &&
-            isFastModeSupportedByModel(mainLoopModel_) &&
-            isFastModeAvailable()
-          }
+          showFastModeNotice={shouldShowFastModeNotice({
+            isFastMode,
+            model: mainLoopModel_,
+          })}
         />
       </Box>
     )
@@ -2006,7 +1740,7 @@ function PromptInput({
     (enabled: boolean) => {
       setAppState(prev => ({
         ...prev,
-        thinkingEnabled: enabled,
+        ...buildThinkingEnabledUpdate(enabled),
       }))
       setShowThinkingToggle(false)
       addNotification({
@@ -2035,10 +1769,7 @@ function PromptInput({
           currentValue={thinkingEnabled ?? true}
           onSelect={handleThinkingSelect}
           onCancel={handleThinkingCancel}
-          isMidConversation={
-            transcriptFacts?.hasAssistantMessage ??
-            messages.some(m => m.type === 'assistant')
-          }
+          isMidConversation={hasAssistantMessage(messages, transcriptFacts)}
         />
       </Box>
     )
@@ -2084,8 +1815,9 @@ function PromptInput({
       <HistorySearchDialog
         initialQuery={input}
         onSelect={entry => {
-          const entryMode = getModeFromInput(entry.display)
-          const value = getValueFromInput(entry.display)
+          const { mode: entryMode, value } = parseDisplayedHistoryInput(
+            entry.display,
+          )
           onModeChange(entryMode)
           trackAndSetInput(value)
           setPastedContents(entry.pastedContents)
@@ -2133,13 +1865,7 @@ function PromptInput({
     multiline: true,
     onSubmit,
     onChange,
-    value: historyMatch
-      ? getValueFromInput(
-          typeof historyMatch === 'string'
-            ? historyMatch
-            : historyMatch.display,
-        )
-      : input,
+    value: getHistorySelectedValue(historyMatch) ?? input,
     // History navigation is handled via TextInput props (onHistoryUp/onHistoryDown),
     // NOT via useKeybindings. This allows useTextInput's upOrHistoryUp/downOrHistoryDown
     // to try cursor movement first and only fall through to history navigation when the
@@ -2179,25 +1905,13 @@ function PromptInput({
     inputFilter: lazySpaceInputFilter,
   }
 
-  const getBorderColor = (): keyof Theme => {
-    const modeColors: Record<string, keyof Theme> = {
-      bash: 'bashBorder',
-    }
-
-    if (modeColors[mode]) {
-      return modeColors[mode]
-    }
-
-    return 'promptBorder'
-  }
-
   if (isExternalEditorActive) {
     return (
       <Box
         flexDirection="row"
         alignItems="center"
         justifyContent="center"
-        borderColor={getBorderColor()}
+        borderColor={getPromptBorderColor(mode)}
         borderStyle="round"
         borderLeft={false}
         borderRight={false}
@@ -2288,14 +2002,14 @@ function PromptInput({
           flexDirection="row"
           alignItems="flex-start"
           justifyContent="flex-start"
-          borderColor={getBorderColor()}
+          borderColor={getPromptBorderColor(mode)}
           borderStyle="round"
           borderLeft={false}
           borderRight={false}
           borderBottom
           width="100%"
-          borderText={buildBorderText(
-            showFastIcon ?? false,
+          borderText={buildPromptBorderText(
+            showFastIcon,
             showFastIconHint,
             fastModeCooldown,
           )}
@@ -2370,51 +2084,6 @@ function PromptInput({
       }
     </Box>
   )
-}
-
-/** Highest paste id present in the transcript (0 when none). The caller
- *  bumps by one to get the next id — transcriptFacts.maxPasteId reports the
- *  same fact for hosts without the message array. Handles --continue/--resume
- *  ID collisions. */
-function getMaxPasteId(messages: Message[]): number {
-  let maxId = 0
-  for (const message of messages) {
-    if (message.type === 'user') {
-      if (message.imagePasteIds) {
-        for (const id of message.imagePasteIds) {
-          if (id > maxId) maxId = id
-        }
-      }
-      if (Array.isArray(message.message.content)) {
-        for (const block of message.message.content) {
-          if (block.type === 'text') {
-            const refs = parseReferences(block.text)
-            for (const ref of refs) {
-              if (ref.id > maxId) maxId = ref.id
-            }
-          }
-        }
-      }
-    }
-  }
-  return maxId
-}
-
-function buildBorderText(
-  showFastIcon: boolean,
-  showFastIconHint: boolean,
-  fastModeCooldown: boolean,
-): BorderTextOptions | undefined {
-  if (!showFastIcon) return undefined
-  const fastSeg = showFastIconHint
-    ? `${getFastIconString(true, fastModeCooldown)} ${chalk.dim('/fast')}`
-    : getFastIconString(true, fastModeCooldown)
-  return {
-    content: ` ${fastSeg} `,
-    position: 'top',
-    align: 'end',
-    offset: 0,
-  }
 }
 
 export default React.memo(PromptInput)

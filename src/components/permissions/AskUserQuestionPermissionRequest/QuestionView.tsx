@@ -3,15 +3,10 @@ import React, { useCallback, useState } from 'react'
 import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../ink.js'
 import { useAppState } from '../../../state/AppState.js'
-import type {
-  Question,
-  QuestionOption,
-} from '../../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
+import type { Question } from '../../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
 import type { PastedContent } from '../../../utils/config.js'
-import { getExternalEditor } from '../../../utils/editor.js'
-import { toIDEDisplayName } from '../../../utils/ide.js'
-import type { ImageDimensions } from '../../../utils/imageResizer.js'
 import { editPromptInEditor } from '../../../utils/promptEditor.js'
+import type { ImageDimensions } from '../../../utils/imageResizer.js'
 import {
   type OptionWithDescription,
   Select,
@@ -22,6 +17,13 @@ import { FilePathLink } from '../../FilePathLink.js'
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js'
 import { PreviewQuestionView } from './PreviewQuestionView.js'
 import { QuestionNavigationBar } from './QuestionNavigationBar.js'
+import {
+  buildMultiSelectFinalValues,
+  buildQuestionTextOptions,
+  getExternalEditorDisplayName,
+  getOtherOptionPlaceholder,
+  hasPreviewOption,
+} from './questionViewModel.js'
 import type { QuestionState } from './use-multiple-choice-state.js'
 
 type Props = {
@@ -91,8 +93,7 @@ export function QuestionView({
   const [footerIndex, setFooterIndex] = useState(0)
   const [isOtherFocused, setIsOtherFocused] = useState(false)
 
-  const editor = getExternalEditor()
-  const editorName = editor ? toIDEDisplayName(editor) : null
+  const editorName = getExternalEditorDisplayName()
 
   const handleFocus = useCallback(
     (value: string) => {
@@ -159,14 +160,8 @@ export function QuestionView({
     ],
   )
 
-  const textOptions: OptionWithDescription<string>[] = question.options.map(
-    (opt: QuestionOption) => ({
-      type: 'text' as const,
-      value: opt.label,
-      label: opt.label,
-      description: opt.description,
-    }),
-  )
+  const textOptions: OptionWithDescription<string>[] =
+    buildQuestionTextOptions(question)
 
   const questionText = question.question
   const questionState = questionStates[questionText]
@@ -193,7 +188,7 @@ export function QuestionView({
     type: 'input' as const,
     value: '__other__',
     label: 'Other',
-    placeholder: question.multiSelect ? 'Type something' : 'Type something.',
+    placeholder: getOtherOptionPlaceholder(question),
     initialValue: questionState?.textInputValue ?? '',
     onChange: (value: string) => {
       onUpdateQuestionState(
@@ -206,8 +201,7 @@ export function QuestionView({
 
   const options = [...textOptions, otherOption]
 
-  const hasAnyPreview =
-    !question.multiSelect && question.options.some(opt => opt.preview)
+  const hasAnyPreview = hasPreviewOption(question)
 
   if (hasAnyPreview) {
     return (
@@ -275,9 +269,10 @@ export function QuestionView({
                   const textInput = values.includes('__other__')
                     ? questionStates[questionText]?.textInputValue
                     : undefined
-                  const finalValues = values
-                    .filter(v => v !== '__other__')
-                    .concat(textInput ? [textInput] : [])
+                  const finalValues = buildMultiSelectFinalValues(
+                    values,
+                    textInput,
+                  )
                   onAnswer(questionText, finalValues, undefined, false)
                 }}
                 onFocus={handleFocus}

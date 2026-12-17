@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { gracefulShutdown } from 'src/utils/gracefulShutdown.js'
-import { writeToStdout } from 'src/utils/process.js'
-import { Box, color, Text, useTheme } from '../ink.js'
+import { Box, Text, useTheme } from '../ink.js'
 import type {
   ConfigScope,
   McpServerConfig,
@@ -14,7 +12,10 @@ import { Byline } from './design-system/Byline.js'
 import { Dialog } from './design-system/Dialog.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import {
+  buildMcpImportOptions,
   findMcpServerCollisions,
+  finishMcpImport,
+  getDefaultMcpImportSelection,
   importMcpServers,
   loadExistingMcpServerConfigs,
 } from './MCPServerDesktopImportDialogModel.js'
@@ -56,16 +57,7 @@ export function MCPServerDesktopImportDialog({
 
   const done = useCallback(
     (importedCount: number) => {
-      if (importedCount > 0) {
-        writeToStdout(
-          `\n${color('success', theme)(`Successfully imported ${importedCount} MCP ${plural(importedCount, 'server')} to ${scope} config.`)}\n`,
-        )
-      } else {
-        writeToStdout('\nNo servers were imported.')
-      }
-      onDone()
-
-      void gracefulShutdown()
+      finishMcpImport({ importedCount, scope, theme, onDone })
     },
     [theme, scope, onDone],
   )
@@ -92,11 +84,8 @@ export function MCPServerDesktopImportDialog({
         <Text>Please select the servers you want to import:</Text>
 
         <SelectMulti
-          options={serverNames.map(server => ({
-            label: `${server}${collisions.includes(server) ? ' (already exists)' : ''}`,
-            value: server,
-          }))}
-          defaultValue={serverNames.filter(name => !collisions.includes(name))}
+          options={buildMcpImportOptions(serverNames, collisions)}
+          defaultValue={getDefaultMcpImportSelection(serverNames, collisions)}
           onSubmit={onSubmit}
           onCancel={handleEscCancel}
           hideIndexes

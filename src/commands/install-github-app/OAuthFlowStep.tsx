@@ -4,11 +4,13 @@ import { Spinner } from '../../components/Spinner.js'
 import TextInput from '../../components/TextInput.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
-import { setClipboard } from '../../ink/termio/osc.js'
 import { Box, Link, Text } from '../../ink.js'
-import { OAuthService } from '../../services/oauth/index.js'
-import { saveOAuthTokensIfNeeded } from '../../utils/auth.js'
-import { logError } from '../../utils/log.js'
+import {
+  copyGitHubActionsOAuthUrl,
+  createGitHubOAuthService,
+  startGitHubActionsOAuth,
+  submitGitHubActionsOAuthCode,
+} from './githubAppOAuthModel.js'
 
 interface OAuthFlowStepProps {
   onSuccess: (token: string) => void
@@ -32,7 +34,7 @@ export function OAuthFlowStep({
   const [oauthStatus, setOAuthStatus] = useState<OAuthStatus>({
     state: 'starting',
   })
-  const [oauthService] = useState(() => new OAuthService())
+  const [oauthService] = useState(() => createGitHubOAuthService())
   const [pastedCode, setPastedCode] = useState('')
   const [cursorOffset, setCursorOffset] = useState(0)
   const [showPastePrompt, setShowPastePrompt] = useState(false)
@@ -63,28 +65,11 @@ export function OAuthFlowStep({
   }
 
   async function handleSubmitCode(value: string, url: string) {
-    try {
-      // Expecting format "authorizationCode#state" from the authorization callback URL
-      const [authorizationCode, state] = value.split('#')
-
-      if (!authorizationCode || !state) {
-        setOAuthStatus({
-          state: 'error',
-          message: 'Invalid code. Please make sure the full code was copied',
-          toRetry: { state: 'waiting_for_login', url },
-        })
-        return
-      }
-
-      oauthService.handleManualAuthCodeInput({
-        authorizationCode,
-        state,
-      })
-    } catch (err: unknown) {
-      logError(err)
+    const outcome = submitGitHubActionsOAuthCode(oauthService, value)
+    if (!outcome.ok) {
       setOAuthStatus({
         state: 'error',
-        message: (err as Error).message,
+        message: outcome.message,
         toRetry: { state: 'waiting_for_login', url },
       })
     }
@@ -94,51 +79,40 @@ export function OAuthFlowStep({
     timersRef.current.forEach(timer => clearTimeout(timer))
     timersRef.current.clear()
 
-    try {
-      const result = await oauthService.startOAuthFlow(
-        async url => {
-          setOAuthStatus({ state: 'waiting_for_login', url })
-          const timer = setTimeout(setShowPastePrompt, 3000, true)
-          timersRef.current.add(timer)
-        },
-        {
-          loginWithClaudeAi: true, // Always use Claude AI for subscription tokens
-          inferenceOnly: true,
-          expiresIn: 365 * 24 * 60 * 60, // 1 year
-        },
-      )
+    const outcome = await startGitHubActionsOAuth({
+      oauthService,
+      onAuthorizationUrl: async url => {
+        setOAuthStatus({ state: 'waiting_for_login', url })
+        const timer = setTimeout(setShowPastePrompt, 3000, true)
+        timersRef.current.add(timer)
+      },
+      onProcessing: () => setOAuthStatus({ state: 'processing' }),
+    })
 
-      setOAuthStatus({ state: 'processing' })
-
-      // OAuthFlowStep creates inference-only tokens for GitHub Actions, not a
-      // replacement login. Use saveOAuthTokensIfNeeded directly to avoid
-      // performLogout which would destroy the user's existing auth session.
-      saveOAuthTokensIfNeeded(result)
-
-      // For OAuth flow, the access token can be used as an API key
-      const timer1 = setTimeout(
-        (setOAuthStatus, accessToken, onSuccess, timersRef) => {
-          setOAuthStatus({ state: 'success', token: accessToken })
-          // Auto-continue after brief delay to show success
-          const timer2 = setTimeout(onSuccess, 1000, accessToken)
-          timersRef.current.add(timer2)
-        },
-        100,
-        setOAuthStatus,
-        result.accessToken,
-        onSuccess,
-        timersRef,
-      )
-      timersRef.current.add(timer1)
-    } catch (err) {
-      const errorMessage = (err as Error).message
+    if (outcome.kind !== 'success') {
       setOAuthStatus({
         state: 'error',
-        message: errorMessage,
+        message: outcome.message,
         toRetry: { state: 'starting' }, // Allow retry by starting fresh OAuth flow
       })
-      logError(err)
+      return
     }
+
+    // For OAuth flow, the access token can be used as an API key
+    const timer1 = setTimeout(
+      (setOAuthStatus, accessToken, onSuccess, timersRef) => {
+        setOAuthStatus({ state: 'success', token: accessToken })
+        // Auto-continue after brief delay to show success
+        const timer2 = setTimeout(onSuccess, 1000, accessToken)
+        timersRef.current.add(timer2)
+      },
+      100,
+      setOAuthStatus,
+      outcome.accessToken,
+      onSuccess,
+      timersRef,
+    )
+    timersRef.current.add(timer1)
   }, [oauthService, onSuccess])
 
   useEffect(() => {
@@ -171,8 +145,7 @@ export function OAuthFlowStep({
       showPastePrompt &&
       !urlCopied
     ) {
-      void setClipboard(oauthStatus.url).then(raw => {
-        if (raw) process.stdout.write(raw)
+      void copyGitHubActionsOAuthUrl(oauthStatus.url).then(() => {
         setUrlCopied(true)
         clearTimeout(urlCopiedTimerRef.current)
         urlCopiedTimerRef.current = setTimeout(setUrlCopied, 2000, false)

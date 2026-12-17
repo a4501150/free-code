@@ -9,6 +9,7 @@ import {
   applyPermissionUpdate,
   persistPermissionUpdate,
 } from '../../../utils/permissions/PermissionUpdate.js'
+import { permissionRuleValueFromString } from '../../../utils/permissions/permissionRuleParser.js'
 import {
   detectUnreachableRules,
   type UnreachableRule,
@@ -16,6 +17,16 @@ import {
 import type { EditableSettingSource } from '../../../utils/settings/constants.js'
 import { getRelativeSettingsFilePathForSource } from '../../../utils/settings/settings.js'
 import type { OptionWithDescription } from '../../CustomSelect/select.js'
+
+export function parsePermissionRuleInput(
+  value: string,
+): PermissionRuleValue | null {
+  const trimmedValue = value.trim()
+  if (trimmedValue.length === 0) {
+    return null
+  }
+  return permissionRuleValueFromString(trimmedValue)
+}
 
 export function optionForPermissionSaveDestination(
   saveDestination: EditableSettingSource,

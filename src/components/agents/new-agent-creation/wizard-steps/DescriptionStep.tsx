@@ -1,7 +1,6 @@
 import React, { type ReactNode, useCallback, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
-import { editPromptInEditor } from '../../../../utils/promptEditor.js'
 import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
 import { Byline } from '../../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
@@ -9,6 +8,10 @@ import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import type { AgentWizardData } from '../types.js'
+import {
+  editWizardTextInEditor,
+  validateDescriptionInput,
+} from '../agentWizardModel.js'
 
 export function DescriptionStep(): ReactNode {
   const { goNext, goBack, updateWizardData, wizardData } =
@@ -21,10 +24,10 @@ export function DescriptionStep(): ReactNode {
   useKeybinding('confirm:no', goBack, { context: 'Settings' })
 
   const handleExternalEditor = useCallback(async () => {
-    const result = await editPromptInEditor(whenToUse)
-    if (result.content !== null) {
-      setWhenToUse(result.content)
-      setCursorOffset(result.content.length)
+    const content = await editWizardTextInEditor(whenToUse)
+    if (content !== null) {
+      setWhenToUse(content)
+      setCursorOffset(content.length)
     }
   }, [whenToUse])
 
@@ -33,14 +36,14 @@ export function DescriptionStep(): ReactNode {
   })
 
   const handleSubmit = (value: string): void => {
-    const trimmedValue = value.trim()
-    if (!trimmedValue) {
-      setError('Description is required')
+    const validationError = validateDescriptionInput(value)
+    if (validationError) {
+      setError(validationError)
       return
     }
 
     setError(null)
-    updateWizardData({ whenToUse: trimmedValue })
+    updateWizardData({ whenToUse: value.trim() })
     goNext()
   }
 

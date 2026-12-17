@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { SessionListEntry } from '../../../sessiond/sessionList.js'
-import { logout, restartGateway } from '../api.js'
+import { restartGateway } from '../api.js'
+import { logoutAndReload } from '../clientActions.js'
 import { SessionRail } from './SessionRail.js'
 
 /**
@@ -186,7 +187,7 @@ function GatewayActions({
         type="button"
         className="menu__action"
         onClick={() => {
-          void logout(csrf).then(() => window.location.reload())
+          void logoutAndReload(csrf)
         }}
       >
         <span aria-hidden="true">⏻</span> log out

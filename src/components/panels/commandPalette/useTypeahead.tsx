@@ -9,11 +9,6 @@ import {
 
 import { useDebounceCallback } from 'usehooks-ts'
 import { type Command } from '../../../commands.js'
-import { getCommandName } from '../../../types/command.js'
-import {
-  getModeFromInput,
-  getValueFromInput,
-} from '../../PromptInput/inputModes.js'
 import {
   useIsModalOverlayActive,
   useRegisterOverlay,
@@ -35,14 +30,7 @@ import {
   parseArguments,
 } from '../../../utils/argumentSubstitution.js'
 import type { ShellCompletionType } from '../../../utils/bash/shellCompletion.js'
-import {
-  applyCommandSuggestion,
-  findMidInputSlashCommand,
-  generateCommandSuggestions,
-  getBestCommandMatch,
-  isCommandInput,
-} from '../../../utils/suggestions/commandSuggestions.js'
-import { isPathLikeToken } from '../../../utils/suggestions/directoryCompletion.js'
+import { applyCommandSuggestion } from '../../../utils/suggestions/commandSuggestions.js'
 import {
   applyFileSuggestion,
   findLongestCommonPrefix,
@@ -55,57 +43,51 @@ import {
   formatReplacementValue,
 } from './helpers.js'
 import type { SuggestionItem, SuggestionType } from './types.js'
+import { isCommandInput } from '../../../utils/suggestions/commandSuggestions.js'
 import type { TypeaheadDataSources } from './dataSources.js'
 import type {
   CommandPaletteState,
   CommandPaletteStore,
 } from './paletteStore.js'
+import {
+  applyTriggerSuggestion,
+  buildDirectMessageSuggestions,
+  buildPromptGhostTextApplication,
+  buildResumeInputFromSuggestion,
+  buildShellHistoryGhostText,
+  computeSyncPromptGhostText,
+  DM_MEMBER_RE,
+  evaluateCommandInput,
+  extractCommandNameAndArgs,
+  generateBashSuggestions,
+  getAgentDirectMessages,
+  getAllCommandsMaxWidth,
+  getDirectoryCompletions,
+  getDirectMessagePartialName,
+  getEffectiveGhostText,
+  getHashChannelToken,
+  getNextSuggestionIndex,
+  getPathCompletionSearchToken,
+  getPathCompletions,
+  getPreservedSelection,
+  getPreviousSuggestionIndex,
+  getShellHistoryCompletion,
+  getSlackChannelSuggestions,
+  getSuggestionTypeForItems,
+  getTabSelection,
+  hasAtSymbol,
+  hasCommandWithArguments,
+  hasMidInputSlashCommandMatch,
+  HASH_CHANNEL_RE,
+  isAgentDirectMessageSuggestion,
+  isAtEndWithWhitespace,
+  isPathMetadata,
+  resolvePromptSuggestionAcceptance,
+  searchSessionTitleSuggestions,
+  searchUnifiedSuggestions,
+} from './typeaheadModel.js'
 
-const HAS_AT_SYMBOL_RE = /(^|\s)@([\p{L}\p{N}\p{M}_\-./\\()[\]~:]*|"[^"]*"?)$/u
-const HASH_CHANNEL_RE = /(^|\s)#([a-z0-9][a-z0-9_-]*)$/
-
-function isPathMetadata(
-  metadata: unknown,
-): metadata is { type: 'directory' | 'file' } {
-  return (
-    typeof metadata === 'object' &&
-    metadata !== null &&
-    'type' in metadata &&
-    (metadata.type === 'directory' || metadata.type === 'file')
-  )
-}
-
-function getPreservedSelection(
-  prevSuggestions: SuggestionItem[],
-  prevSelection: number,
-  newSuggestions: SuggestionItem[],
-): number {
-  if (newSuggestions.length === 0) {
-    return -1
-  }
-
-  if (prevSelection < 0) {
-    return 0
-  }
-
-  const prevSelectedItem = prevSuggestions[prevSelection]
-  if (!prevSelectedItem) {
-    return 0
-  }
-
-  const newIndex = newSuggestions.findIndex(
-    item => item.id === prevSelectedItem.id,
-  )
-
-  return newIndex >= 0 ? newIndex : 0
-}
-
-function buildResumeInputFromSuggestion(suggestion: SuggestionItem): string {
-  const metadata = suggestion.metadata as { sessionId: string } | undefined
-  return metadata?.sessionId
-    ? `/resume ${metadata.sessionId}`
-    : `/resume ${suggestion.displayText}`
-}
+export { computeSyncPromptGhostText } from './typeaheadModel.js'
 
 type Props = {
   onInputChange: (value: string) => void
@@ -131,113 +113,6 @@ type UseTypeaheadResult = {
   handleKeyDown: (e: KeyboardEvent) => void
 }
 
-const DM_MEMBER_RE = /(^|\s)@[\w-]*$/
-
-function applyTriggerSuggestion(
-  suggestion: SuggestionItem,
-  input: string,
-  cursorOffset: number,
-  triggerRe: RegExp,
-  onInputChange: (value: string) => void,
-  setCursorOffset: (offset: number) => void,
-): void {
-  const m = input.slice(0, cursorOffset).match(triggerRe)
-  if (!m || m.index === undefined) return
-  const prefixStart = m.index + (m[1]?.length ?? 0)
-  const before = input.slice(0, prefixStart)
-  const newInput =
-    before + suggestion.displayText + ' ' + input.slice(cursorOffset)
-  onInputChange(newInput)
-  setCursorOffset(before.length + suggestion.displayText.length + 1)
-}
-
-let currentShellCompletionAbortController: AbortController | null = null
-
-/**
- * The fetcher arrives through the data-source seam — spawning the shell is
- * the host's idea of this lookup, not the engine's.
- */
-async function generateBashSuggestions(
-  getShellCompletions: (
-    input: string,
-    cursorOffset: number,
-    abortSignal: AbortSignal,
-  ) => Promise<SuggestionItem[]>,
-  input: string,
-  cursorOffset: number,
-): Promise<SuggestionItem[]> {
-  try {
-    if (currentShellCompletionAbortController) {
-      currentShellCompletionAbortController.abort()
-    }
-
-    currentShellCompletionAbortController = new AbortController()
-    const suggestions = await getShellCompletions(
-      input,
-      cursorOffset,
-      currentShellCompletionAbortController.signal,
-    )
-
-    return suggestions
-  } catch {
-    // Silent failure - don't break UX
-    return []
-  }
-}
-
-function extractCommandNameAndArgs(value: string): {
-  commandName: string
-  args: string
-} | null {
-  if (isCommandInput(value)) {
-    const spaceIndex = value.indexOf(' ')
-    if (spaceIndex === -1)
-      return {
-        commandName: value.slice(1),
-        args: '',
-      }
-    return {
-      commandName: value.slice(1, spaceIndex),
-      args: value.slice(spaceIndex + 1),
-    }
-  }
-  return null
-}
-
-function hasCommandWithArguments(
-  isAtEndWithWhitespace: boolean,
-  value: string,
-) {
-  // If value.endsWith(' ') but the user is not at the end, then the user has
-  // potentially gone back to the command in an effort to edit the command name
-  // (but preserve the arguments).
-  return !isAtEndWithWhitespace && value.includes(' ') && !value.endsWith(' ')
-}
-
-/**
- * The prompt-mode mid-input slash-command ghost text, computed purely from
- * the input. Hosts merge this with the store's bash-mode ghost text to get
- * the effective ghost text to render (mirrors the engine's internal merge).
- */
-export function computeSyncPromptGhostText(
-  input: string,
-  cursorOffset: number,
-  mode: PromptInputMode,
-  commands: Command[],
-  suppressSuggestions?: boolean,
-): InlineGhostText | undefined {
-  if (mode !== 'prompt' || suppressSuggestions) return undefined
-  const midInputCommand = findMidInputSlashCommand(input, cursorOffset)
-  if (!midInputCommand) return undefined
-  const match = getBestCommandMatch(midInputCommand.partialCommand, commands)
-  if (!match) return undefined
-  return {
-    text: match.suffix,
-    fullCommand: match.fullCommand,
-    insertPosition:
-      midInputCommand.startPos + 1 + midInputCommand.partialCommand.length,
-  }
-}
 export function useTypeahead({
   commands,
   onInputChange,
@@ -265,14 +140,10 @@ export function useTypeahead({
 
   // Compute max column width from ALL commands once (not filtered results)
   // This prevents layout shift when filtering
-  const allCommandsMaxWidth = useMemo(() => {
-    const visibleCommands = commands.filter(cmd => !cmd.isHidden)
-    if (visibleCommands.length === 0) return undefined
-    const maxLen = Math.max(
-      ...visibleCommands.map(cmd => getCommandName(cmd).length),
-    )
-    return maxLen + 6 // +1 for "/" prefix, +5 for padding
-  }, [commands])
+  const allCommandsMaxWidth = useMemo(
+    () => getAllCommandsMaxWidth(commands),
+    [commands],
+  )
 
   const [maxColumnWidth, setMaxColumnWidth] = useState<number | undefined>(
     undefined,
@@ -310,11 +181,12 @@ export function useTypeahead({
     [input, cursorOffset, mode, commands, suppressSuggestions],
   )
 
-  const effectiveGhostText = suppressSuggestions
-    ? undefined
-    : mode === 'prompt'
-      ? syncPromptGhostText
-      : inlineGhostText
+  const effectiveGhostText = getEffectiveGhostText({
+    suppressSuggestions,
+    mode,
+    syncPromptGhostText,
+    inlineGhostText,
+  })
 
   // Use a ref for cursorOffset to avoid re-triggering suggestions on cursor movement alone
   // We only want to re-fetch suggestions when the actual search token changes
@@ -354,13 +226,13 @@ export function useTypeahead({
   const fetchFileSuggestions = useCallback(
     async (searchToken: string, isAtSymbol = false): Promise<void> => {
       latestSearchTokenRef.current = searchToken
-      const combinedItems =
-        await dataSourcesRef.current.searchUnifiedSuggestions(
-          searchToken,
-          mcpResources,
-          agents,
-          isAtSymbol,
-        )
+      const combinedItems = await searchUnifiedSuggestions(
+        dataSourcesRef.current,
+        searchToken,
+        mcpResources,
+        agents,
+        isAtSymbol,
+      )
       // Discard stale results if a newer query was initiated while waiting
       if (latestSearchTokenRef.current !== searchToken) {
         return
@@ -386,7 +258,7 @@ export function useTypeahead({
           combinedItems,
         ),
       }))
-      setSuggestionType(combinedItems.length > 0 ? 'file' : 'none')
+      setSuggestionType(getSuggestionTypeForItems(combinedItems, 'file'))
       setMaxColumnWidth(undefined) // No fixed width for file suggestions
     },
     [mcpResources, store, setSuggestionType, setMaxColumnWidth, agents],
@@ -427,8 +299,10 @@ export function useTypeahead({
   const fetchSlackChannels = useCallback(
     async (partial: string): Promise<void> => {
       latestSlackTokenRef.current = partial
-      const channels =
-        await dataSourcesRef.current.getSlackChannelSuggestions(partial)
+      const channels = await getSlackChannelSuggestions(
+        dataSourcesRef.current,
+        partial,
+      )
       if (latestSlackTokenRef.current !== partial) return
       store.setState(prev => ({
         commandArgumentHint: undefined,
@@ -439,7 +313,7 @@ export function useTypeahead({
           channels,
         ),
       }))
-      setSuggestionType(channels.length > 0 ? 'slack-channel' : 'none')
+      setSuggestionType(getSuggestionTypeForItems(channels, 'slack-channel'))
       setMaxColumnWidth(undefined)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- data sources read via ref at call-time
@@ -466,34 +340,27 @@ export function useTypeahead({
 
       // Note: ghost text for prompt mode is computed synchronously via syncPromptGhostText useMemo.
       // We only need to clear dropdown suggestions here when ghost text is active.
-      if (mode === 'prompt') {
-        const midInputCommand = findMidInputSlashCommand(
-          value,
-          effectiveCursorOffset,
-        )
-        if (midInputCommand) {
-          const match = getBestCommandMatch(
-            midInputCommand.partialCommand,
-            commands,
-          )
-          if (match) {
-            store.setState(prev => ({
-              ...prev,
-              commandArgumentHint: undefined,
-              suggestions: [],
-              selectedSuggestion: -1,
-            }))
-            setSuggestionType('none')
-            setMaxColumnWidth(undefined)
-            return
-          }
-        }
+      if (
+        mode === 'prompt' &&
+        hasMidInputSlashCommandMatch(value, effectiveCursorOffset, commands)
+      ) {
+        store.setState(prev => ({
+          ...prev,
+          commandArgumentHint: undefined,
+          suggestions: [],
+          selectedSuggestion: -1,
+        }))
+        setSuggestionType('none')
+        setMaxColumnWidth(undefined)
+        return
       }
 
       if (mode === 'bash' && value.trim()) {
         latestBashInputRef.current = value
-        const historyMatch =
-          await dataSourcesRef.current.getShellHistoryCompletion(value)
+        const historyMatch = await getShellHistoryCompletion(
+          dataSourcesRef.current,
+          value,
+        )
         // Discard stale results if input changed while waiting
         if (latestBashInputRef.current !== value) {
           return
@@ -501,11 +368,7 @@ export function useTypeahead({
         if (historyMatch) {
           store.setState(prev => ({
             ...prev,
-            inlineGhostText: {
-              text: historyMatch.suffix,
-              fullCommand: historyMatch.fullCommand,
-              insertPosition: value.length,
-            },
+            inlineGhostText: buildShellHistoryGhostText(historyMatch, value),
           }))
           store.setState(prev => ({
             ...prev,
@@ -528,27 +391,17 @@ export function useTypeahead({
       // Check for @ to trigger team member / named subagent suggestions
       // Must check before @ file symbol to prevent conflict
       // Skip in bash mode - @ has no special meaning in shell commands
-      const atMatch =
+      const dmPartialName =
         mode !== 'bash'
-          ? value.substring(0, effectiveCursorOffset).match(/(^|\s)@([\w-]*)$/)
+          ? getDirectMessagePartialName(value, effectiveCursorOffset)
           : null
-      if (atMatch) {
-        const partialName = (atMatch[2] ?? '').toLowerCase()
+      if (dmPartialName !== null) {
         // Call-time read through the data sources — reading at call-time
         // fixes staleness for named subagents added mid-session.
-        const members: SuggestionItem[] = []
-
-        for (const {
-          name,
-          status,
-        } of dataSourcesRef.current.getAgentDirectMessages()) {
-          if (!name.toLowerCase().startsWith(partialName)) continue
-          members.push({
-            id: `dm-${name}`,
-            displayText: `@${name}`,
-            description: status ? `send message · ${status}` : 'send message',
-          })
-        }
+        const members = buildDirectMessageSuggestions(
+          getAgentDirectMessages(dataSourcesRef.current),
+          dmPartialName,
+        )
 
         if (members.length > 0) {
           debouncedFetchFileSuggestions.cancel()
@@ -568,11 +421,9 @@ export function useTypeahead({
       }
 
       if (mode === 'prompt') {
-        const hashMatch = value
-          .substring(0, effectiveCursorOffset)
-          .match(HASH_CHANNEL_RE)
-        if (hashMatch && dataSourcesRef.current.hasSlackMcpServer()) {
-          debouncedFetchSlackChannels(hashMatch[2]!)
+        const hashToken = getHashChannelToken(value, effectiveCursorOffset)
+        if (hashToken && dataSourcesRef.current.hasSlackMcpServer()) {
+          debouncedFetchSlackChannels(hashToken)
           return
         } else if (suggestionType === 'slack-channel') {
           debouncedFetchSlackChannels.cancel()
@@ -582,16 +433,13 @@ export function useTypeahead({
 
       // Check for @ symbol to trigger file suggestions (including quoted paths)
       // Includes colon for MCP resources (e.g., server:resource/path)
-      const hasAtSymbol = value
-        .substring(0, effectiveCursorOffset)
-        .match(HAS_AT_SYMBOL_RE)
+      const hasAtSymbolMatch = hasAtSymbol(value, effectiveCursorOffset)
 
       // Slash command suggestions take priority over @ symbol suggestions
-      const isAtEndWithWhitespace =
-        effectiveCursorOffset === value.length &&
-        effectiveCursorOffset > 0 &&
-        value.length > 0 &&
-        value[effectiveCursorOffset - 1] === ' '
+      const atEndWithWhitespace = isAtEndWithWhitespace(
+        value,
+        effectiveCursorOffset,
+      )
 
       if (
         mode === 'prompt' &&
@@ -614,8 +462,10 @@ export function useTypeahead({
             return
           }
 
-          const dirSuggestions =
-            await dataSourcesRef.current.getDirectoryCompletions(args)
+          const dirSuggestions = await getDirectoryCompletions(
+            dataSourcesRef.current,
+            args,
+          )
           if (dirSuggestions.length > 0) {
             store.setState(prev => ({
               suggestions: dirSuggestions,
@@ -643,15 +493,10 @@ export function useTypeahead({
         ) {
           const { args } = parsedCommand
 
-          const matches =
-            await dataSourcesRef.current.searchSessionTitleSuggestions(args)
-
-          const suggestions = matches.map(m => ({
-            id: `resume-title-${m.sessionId}`,
-            displayText: m.customTitle!,
-            description: m.metadataLine,
-            metadata: { sessionId: m.sessionId },
-          }))
+          const suggestions = await searchSessionTitleSuggestions(
+            dataSourcesRef.current,
+            args,
+          )
 
           if (suggestions.length > 0) {
             store.setState(prev => ({
@@ -676,70 +521,33 @@ export function useTypeahead({
         mode === 'prompt' &&
         isCommandInput(value) &&
         effectiveCursorOffset > 0 &&
-        !hasCommandWithArguments(isAtEndWithWhitespace, value)
+        !hasCommandWithArguments(atEndWithWhitespace, value)
       ) {
-        let commandArgumentHint: string | undefined = undefined
-        if (value.length > 1) {
-          const spaceIndex = value.indexOf(' ')
-          const commandName =
-            spaceIndex === -1 ? value.slice(1) : value.slice(1, spaceIndex)
-
-          // Check if there are real arguments (non-whitespace after the command)
-          const hasRealArguments =
-            spaceIndex !== -1 && value.slice(spaceIndex + 1).trim().length > 0
-
-          // Check if input is exactly "command + single space" (ready for arguments)
-          const hasExactlyOneTrailingSpace =
-            spaceIndex !== -1 && value.length === spaceIndex + 1
-
-          // If input has a space after the command, don't show suggestions
-          // This prevents Enter from selecting a different command after Tab completion
-          if (spaceIndex !== -1) {
-            const exactMatch = commands.find(
-              cmd => getCommandName(cmd) === commandName,
-            )
-            if (exactMatch || hasRealArguments) {
-              // Priority 1: Static argumentHint (only on first trailing space for backwards compat)
-              if (exactMatch?.argumentHint && hasExactlyOneTrailingSpace) {
-                commandArgumentHint = exactMatch.argumentHint
-              }
-              // Priority 2: Progressive hint from argNames (show when trailing space)
-              else if (
-                exactMatch?.type === 'prompt' &&
-                exactMatch.argNames?.length &&
-                value.endsWith(' ')
-              ) {
-                const argsText = value.slice(spaceIndex + 1)
-                const typedArgs = parseArguments(argsText)
-                commandArgumentHint = generateProgressiveArgumentHint(
-                  exactMatch.argNames,
-                  typedArgs,
-                )
-              }
-              store.setState(prev => ({
-                ...prev,
-                commandArgumentHint,
-                suggestions: [],
-                selectedSuggestion: -1,
-              }))
-              setSuggestionType('none')
-              setMaxColumnWidth(undefined)
-              return
-            }
-          }
+        const evaluation = evaluateCommandInput(value, commands)
+        if (evaluation.kind === 'argument-hint') {
+          store.setState(prev => ({
+            ...prev,
+            commandArgumentHint: evaluation.commandArgumentHint,
+            suggestions: [],
+            selectedSuggestion: -1,
+          }))
+          setSuggestionType('none')
+          setMaxColumnWidth(undefined)
+          return
         }
 
-        const commandItems = generateCommandSuggestions(value, commands)
         store.setState(prev => ({
           ...prev,
-          commandArgumentHint,
-          suggestions: commandItems,
-          selectedSuggestion: commandItems.length > 0 ? 0 : -1,
+          commandArgumentHint: evaluation.commandArgumentHint,
+          suggestions: evaluation.commandItems,
+          selectedSuggestion: evaluation.commandItems.length > 0 ? 0 : -1,
         }))
-        setSuggestionType(commandItems.length > 0 ? 'command' : 'none')
+        setSuggestionType(
+          evaluation.commandItems.length > 0 ? 'command' : 'none',
+        )
 
         // Use stable width from all commands (prevents layout shift when filtering)
-        if (commandItems.length > 0) {
+        if (evaluation.commandItems.length > 0) {
           setMaxColumnWidth(allCommandsMaxWidth)
         }
         return
@@ -753,7 +561,7 @@ export function useTypeahead({
         clearSuggestions()
       } else if (
         isCommandInput(value) &&
-        hasCommandWithArguments(isAtEndWithWhitespace, value)
+        hasCommandWithArguments(atEndWithWhitespace, value)
       ) {
         // If we have a command with arguments (no trailing space), clear any stale hint
         // This prevents the hint from flashing when transitioning between states
@@ -771,34 +579,29 @@ export function useTypeahead({
       if (
         suggestionType === 'agent' &&
         suggestionsRef.current.some((s: SuggestionItem) =>
-          s.id?.startsWith('dm-'),
+          isAgentDirectMessageSuggestion(s),
         )
       ) {
-        const hasAt = value
-          .substring(0, effectiveCursorOffset)
-          .match(/(^|\s)@([\w-]*)$/)
+        const hasAt =
+          getDirectMessagePartialName(value, effectiveCursorOffset) !== null
         if (!hasAt) {
           clearSuggestions()
         }
       }
 
-      if (hasAtSymbol && mode !== 'bash') {
-        const completionToken = extractCompletionToken(
-          value,
-          effectiveCursorOffset,
-          true,
-        )
-        if (completionToken && completionToken.token.startsWith('@')) {
-          const searchToken = extractSearchToken(completionToken)
+      if (hasAtSymbolMatch && mode !== 'bash') {
+        const token = getPathCompletionSearchToken(value, effectiveCursorOffset)
+        if (token) {
+          const { kind, searchToken } = token
 
           // If the token after @ is path-like, use path completion instead of fuzzy search
           // This handles cases like @~/path, @./path, @/path for directory traversal
-          if (isPathLikeToken(searchToken)) {
+          if (kind === 'path') {
             latestPathTokenRef.current = searchToken
-            const pathSuggestions =
-              await dataSourcesRef.current.getPathCompletions(searchToken, {
-                maxResults: 10,
-              })
+            const pathSuggestions = await getPathCompletions(
+              dataSourcesRef.current,
+              searchToken,
+            )
             // Discard stale results if a newer query was initiated while waiting
             if (latestPathTokenRef.current !== searchToken) {
               return
@@ -902,22 +705,14 @@ export function useTypeahead({
         return
       }
 
-      const midInputCommand = findMidInputSlashCommand(input, cursorOffset)
-      if (midInputCommand) {
-        const before = input.slice(0, midInputCommand.startPos)
-        const after = input.slice(
-          midInputCommand.startPos + midInputCommand.token.length,
-        )
-        const newInput =
-          before + '/' + effectiveGhostText.fullCommand + ' ' + after
-        const newCursorOffset =
-          midInputCommand.startPos +
-          1 +
-          effectiveGhostText.fullCommand.length +
-          1
-
-        onInputChange(newInput)
-        setCursorOffset(newCursorOffset)
+      const applied = buildPromptGhostTextApplication({
+        input,
+        cursorOffset,
+        ghostText: effectiveGhostText,
+      })
+      if (applied) {
+        onInputChange(applied.newInput)
+        setCursorOffset(applied.cursorOffset)
         return
       }
     }
@@ -927,8 +722,10 @@ export function useTypeahead({
       debouncedFetchFileSuggestions.cancel()
       debouncedFetchSlackChannels.cancel()
 
-      const index = selectedSuggestion === -1 ? 0 : selectedSuggestion
-      const suggestion = suggestions[index]
+      const { index, suggestion } = getTabSelection(
+        suggestions,
+        selectedSuggestion,
+      )
 
       if (suggestionType === 'command' && index < suggestions.length) {
         if (suggestion) {
@@ -1042,7 +839,7 @@ export function useTypeahead({
       } else if (
         suggestionType === 'agent' &&
         suggestions.length > 0 &&
-        suggestions[index]?.id?.startsWith('dm-')
+        isAgentDirectMessageSuggestion(suggestions[index])
       ) {
         const suggestion = suggestions[index]
         if (suggestion) {
@@ -1185,13 +982,13 @@ export function useTypeahead({
             ? completionInfo.token.substring(1)
             : completionInfo.token
 
-          suggestionItems =
-            await dataSourcesRef.current.searchUnifiedSuggestions(
-              searchToken,
-              mcpResources,
-              agents,
-              isAtSymbol,
-            )
+          suggestionItems = await searchUnifiedSuggestions(
+            dataSourcesRef.current,
+            searchToken,
+            mcpResources,
+            agents,
+            isAtSymbol,
+          )
         } else {
           suggestionItems = []
         }
@@ -1288,7 +1085,7 @@ export function useTypeahead({
     } else if (
       suggestionType === 'agent' &&
       selectedSuggestion < suggestions.length &&
-      suggestion?.id?.startsWith('dm-')
+      isAgentDirectMessageSuggestion(suggestion)
     ) {
       applyTriggerSuggestion(
         suggestion,
@@ -1426,20 +1223,20 @@ export function useTypeahead({
   const handleAutocompletePrevious = useCallback(() => {
     store.setState(prev => ({
       ...prev,
-      selectedSuggestion:
-        prev.selectedSuggestion <= 0
-          ? suggestions.length - 1
-          : prev.selectedSuggestion - 1,
+      selectedSuggestion: getPreviousSuggestionIndex(
+        prev.selectedSuggestion,
+        suggestions.length,
+      ),
     }))
   }, [suggestions.length, store])
 
   const handleAutocompleteNext = useCallback(() => {
     store.setState(prev => ({
       ...prev,
-      selectedSuggestion:
-        prev.selectedSuggestion >= suggestions.length - 1
-          ? 0
-          : prev.selectedSuggestion + 1,
+      selectedSuggestion: getNextSuggestionIndex(
+        prev.selectedSuggestion,
+        suggestions.length,
+      ),
     }))
   }, [suggestions.length, store])
 
@@ -1475,12 +1272,11 @@ export function useTypeahead({
   })
 
   function acceptSuggestionText(text: string): void {
-    const detectedMode = getModeFromInput(text)
-    if (detectedMode !== 'prompt' && onModeChange) {
-      onModeChange(detectedMode)
-      const stripped = getValueFromInput(text)
-      onInputChange(stripped)
-      setCursorOffset(stripped.length)
+    const accepted = resolvePromptSuggestionAcceptance(text)
+    if (accepted.mode !== 'prompt' && onModeChange) {
+      onModeChange(accepted.mode)
+      onInputChange(accepted.strippedInput)
+      setCursorOffset(accepted.strippedInput.length)
     } else {
       onInputChange(text)
       setCursorOffset(text.length)

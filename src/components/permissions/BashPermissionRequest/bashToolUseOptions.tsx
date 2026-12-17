@@ -3,6 +3,7 @@ import { commandWithoutRedirects } from '../../../utils/bash/ast.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import type { OptionWithDescription } from '../../CustomSelect/select.js'
 import { generateShellSuggestionsLabel } from '../shellPermissionHelpers.js'
+import { canUseEditableShellPrefix } from '../shellPermissionModel.js'
 
 export type BashToolUseOption =
   | 'yes'
@@ -50,17 +51,15 @@ export function bashToolUseOptions({
   // Haiku-generated suggestion label — but only when the suggestions
   // don't contain non-Bash items (addDirectories, Read rules) that
   // the editable prefix can't represent.
-  const hasNonBashSuggestions = suggestions.some(
-    s =>
-      s.type === 'addDirectories' ||
-      (s.type === 'addRules' &&
-        s.rules?.some(r => r.toolName !== BASH_TOOL_NAME)),
-  )
   if (
-    editablePrefix !== undefined &&
+    suggestions.length > 0 &&
     onEditablePrefixChange &&
-    !hasNonBashSuggestions &&
-    suggestions.length > 0
+    canUseEditableShellPrefix({
+      suggestions,
+      shellToolName: BASH_TOOL_NAME,
+      editablePrefix,
+      hasChangeHandler: !!onEditablePrefixChange,
+    })
   ) {
     options.push({
       type: 'input',

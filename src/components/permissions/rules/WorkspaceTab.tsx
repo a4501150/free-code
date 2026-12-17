@@ -1,12 +1,18 @@
-import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect } from 'react'
-import { getOriginalCwd } from '../../../bootstrap/state.js'
 import type { CommandResultDisplay } from '../../../commands.js'
 import { Select } from '../../../components/CustomSelect/select.js'
+import { getOriginalCwd } from '../../../bootstrap/state.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
 import { useTabHeaderFocus } from '../../design-system/Tabs.js'
+import {
+  ADD_WORKSPACE_DIRECTORY_VALUE,
+  buildWorkspaceDirectoryOptions,
+  findWorkspaceDirectory,
+  getWorkspaceDirectoryItems,
+  type WorkspaceDirectoryItem,
+} from './workspaceTabModel.js'
 
 type Props = {
   onExit: (
@@ -17,12 +23,6 @@ type Props = {
   onRequestAddDirectory: () => void
   onRequestRemoveDirectory: (path: string) => void
   onHeaderFocusChange?: (focused: boolean) => void
-}
-
-type DirectoryItem = {
-  path: string
-  isCurrent: boolean
-  isDeletable: boolean
 }
 
 export function WorkspaceTab({
@@ -36,25 +36,22 @@ export function WorkspaceTab({
   useEffect(() => {
     onHeaderFocusChange?.(headerFocused)
   }, [headerFocused, onHeaderFocusChange])
-  const additionalDirectories = React.useMemo((): DirectoryItem[] => {
-    return Array.from(
-      toolPermissionContext.additionalWorkingDirectories.keys(),
-    ).map(path => ({
-      path,
-      isCurrent: false,
-      isDeletable: true,
-    }))
-  }, [toolPermissionContext.additionalWorkingDirectories])
+  const additionalDirectories = React.useMemo(
+    (): WorkspaceDirectoryItem[] =>
+      getWorkspaceDirectoryItems(toolPermissionContext),
+    [toolPermissionContext],
+  )
 
   const handleDirectorySelect = useCallback(
     (selectedValue: string) => {
-      if (selectedValue === 'add-directory') {
+      if (selectedValue === ADD_WORKSPACE_DIRECTORY_VALUE) {
         onRequestAddDirectory()
         return
       }
 
-      const directory = additionalDirectories.find(
-        d => d.path === selectedValue,
+      const directory = findWorkspaceDirectory(
+        additionalDirectories,
+        selectedValue,
       )
       if (directory && directory.isDeletable) {
         onRequestRemoveDirectory(directory.path)
@@ -68,19 +65,10 @@ export function WorkspaceTab({
     [onExit],
   )
 
-  const options = React.useMemo(() => {
-    const opts = additionalDirectories.map(dir => ({
-      label: dir.path,
-      value: dir.path,
-    }))
-
-    opts.push({
-      label: `Add directory${figures.ellipsis}`,
-      value: 'add-directory',
-    })
-
-    return opts
-  }, [additionalDirectories])
+  const options = React.useMemo(
+    () => buildWorkspaceDirectoryOptions(additionalDirectories),
+    [additionalDirectories],
+  )
 
   return (
     <Box flexDirection="column" marginBottom={1}>

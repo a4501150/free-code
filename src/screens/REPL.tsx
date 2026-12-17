@@ -13,28 +13,24 @@ import {
   type RefObject,
 } from 'react'
 import { useNotifications } from '../context/notifications.js'
-import { sendNotification } from '../services/notifier.js'
-import { compactProgressLabel } from '../services/compact/compactProgressLabel.js'
 import { useTerminalNotification } from '../ink/useTerminalNotification.js'
 import { hasCursorUpViewportYankBug } from '../ink/terminal.js'
 import { useFlipInvalidation } from '../ink/hooks/use-flip-invalidation.js'
 import {
-  createFileStateCacheWithSizeLimit,
-  mergeFileStateCaches,
-  READ_FILE_STATE_CACHE_SIZE,
-} from '../utils/fileStateCache.js'
-import {
-  updateLastInteractionTime,
-  getLastInteractionTime,
-  getOriginalCwd,
   getProjectRoot,
-  getSessionId,
-  switchSession,
-  setCostStateForRestore,
   resetTurnHookDuration,
   resetTurnToolDuration,
   resetTurnClassifierDuration,
+  updateLastInteractionTime,
 } from '../bootstrap/state.js'
+import { compactProgressLabel } from '../services/compact/compactProgressLabel.js'
+import { runPostCompactCleanup } from '../services/compact/postCompactCleanup.js'
+import { activityManager } from '../utils/activityManager.js'
+import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js'
+import {
+  createFileStateCacheWithSizeLimit,
+  READ_FILE_STATE_CACHE_SIZE,
+} from '../utils/fileStateCache.js'
 import { asSessionId, asAgentId } from '../types/ids.js'
 import { logForDebugging } from '../utils/debug.js'
 import { QueryGuard } from '../utils/QueryGuard.js'
@@ -62,10 +58,7 @@ import type {
   VimMode,
 } from '../types/textInputTypes.js'
 import { MessageSelector } from '../components/MessageSelector.js'
-import {
-  selectableUserMessagesFilter,
-  messagesAfterAreOnlySynthetic,
-} from '../utils/messagePredicates.js'
+import { selectableUserMessagesFilter } from '../utils/messagePredicates.js'
 import { useIdeLogging } from '../hooks/useIdeLogging.js'
 import {
   PermissionRequest,
@@ -85,16 +78,6 @@ import {
   BriefIdleStatus,
   type SpinnerMode,
 } from '../components/Spinner.js'
-import { getSystemPrompt } from '../constants/prompts.js'
-import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js'
-import { getSystemContext, getUserContext } from '../context.js'
-import { getMemoryFiles } from '../utils/claudemd.js'
-import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js'
-import {
-  saveCurrentSessionCosts,
-  resetCostState,
-  getStoredSessionCosts,
-} from '../cost-tracker.js'
 import { useCostSummary } from '../costHook.js'
 import { useAfterFirstRender } from '../hooks/useAfterFirstRender.js'
 import { useDeferredHookMessages } from '../hooks/useDeferredHookMessages.js'
@@ -116,7 +99,6 @@ import type { ToolPermissionContext, Tool } from '../Tool.js'
 import {
   applyPermissionUpdate,
   applyPermissionUpdates,
-  persistPermissionUpdate,
 } from '../utils/permissions/PermissionUpdate.js'
 import { buildPermissionUpdates } from '../components/permissions/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.js'
 import {
@@ -127,7 +109,6 @@ import {
   getScratchpadDir,
   isScratchpadEnabled,
 } from '../utils/permissions/filesystem.js'
-import { getInitialSettings } from '../utils/settings/settings.js'
 import {
   textForResubmit,
   handleMessageFromStream,
@@ -152,7 +133,6 @@ import {
 } from '../constants/xml.js'
 import { escapeXml } from '../utils/xml.js'
 import type { ThinkingConfig } from '../utils/thinking.js'
-import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import {
   handlePromptSubmit,
   type PromptInputHelpers,
@@ -226,16 +206,10 @@ import {
 } from '../utils/sessionStorage.js'
 import { deserializeMessages } from '../utils/conversationRecovery.js'
 import {
-  extractReadFilesFromMessages,
-  extractBashToolsFromMessages,
-} from '../utils/queryHelpers.js'
-import { runPostCompactCleanup } from '../services/compact/postCompactCleanup.js'
-import {
   provisionContentReplacementState,
   reconstructContentReplacementState,
   type ContentReplacementRecord,
 } from '../utils/toolResultStorage.js'
-import { partialCompactConversation } from '../services/compact/compact.js'
 import type { LogOption } from '../types/logs.js'
 import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js'
 import {
@@ -245,7 +219,6 @@ import {
   type FileHistorySnapshot,
   copyFileHistoryForResume,
   fileHistoryEnabled,
-  fileHistoryHasAnyChanges,
 } from '../utils/fileHistory.js'
 import {
   checkResumeSessionOwnership,
@@ -282,20 +255,12 @@ import {
 } from '../utils/messageQueueManager.js'
 import { useCommandQueue } from '../hooks/useCommandQueue.js'
 import { SessionBackgroundHint } from '../components/SessionBackgroundHint.js'
-import { startBackgroundSession } from '../tasks/LocalMainSessionTask.js'
 import { useSessionBackgrounding } from '../hooks/useSessionBackgrounding.js'
-import { diagnosticTracker } from '../services/diagnosticTracking.js'
-import {
-  handleSpeculationAccept,
-  type ActiveSpeculationState,
-} from '../services/PromptSuggestion/speculation.js'
 import type { EffortValue } from '../utils/effort.js'
-import { activityManager } from '../utils/activityManager.js'
 import { createAbortController } from '../utils/abortController.js'
 import { MCPConnectionManager } from 'src/services/mcp/MCPConnectionManager.js'
 import { useAwaySummary } from 'src/hooks/useAwaySummary.js'
 import type { Theme } from 'src/utils/theme.js'
-import { getTipToShowOnSpinner } from 'src/services/tips/tipScheduler.js'
 import {
   checkAndDisableBypassPermissionsIfNeeded,
   checkAndDisableAutoModeIfNeeded,
@@ -364,7 +329,21 @@ import { useReplComposerHost } from '../hooks/repl/useReplComposerHost.js'
 import { useReplSubmission } from '../hooks/repl/useReplSubmission.js'
 import { useReplTranscript } from '../hooks/repl/useReplTranscript.js'
 import { useReplInput } from '../hooks/repl/useReplInput.js'
-import { setClipboard } from '../ink/termio/osc.js'
+import {
+  applyRewindMessageToAppState,
+  copyTextToClipboardAndEmit,
+  extractPastedContentsFromMessage,
+  findRawMessageIndex,
+  getIdlePromptNotificationThresholdMs,
+  initializeReplMemoryFiles,
+  isMessageActionsDisabled,
+  isTerminalTitleDisabled,
+  notifyIdlePromptIfNeeded,
+  restoreReadFileStateFromMessages,
+  shouldConfirmRewind,
+  shutdownDiagnostics,
+  summarizeMessagesWithContext,
+} from './replModel.js'
 import {
   createAttachmentMessage,
   getQueuedCommandAttachments,
@@ -447,14 +426,8 @@ export function REPL({
 }: Props): React.ReactNode {
   // Env-var/settings gates hoisted to mount-time — these were on the render
   // path (hot during PageUp spam).
-  const titleDisabled = useMemo(
-    () => getInitialSettings().terminalTitleEnabled === false,
-    [],
-  )
-  const disableMessageActions = useMemo(
-    () => !(getInitialSettings().messageActionsEnabled ?? true),
-    [],
-  )
+  const titleDisabled = useMemo(() => isTerminalTitleDisabled(), [])
+  const disableMessageActions = useMemo(() => isMessageActionsDisabled(), [])
 
   useEffect(() => {
     logForDebugging(`[REPL:mount] REPL mounted, disabled=${disabled}`)
@@ -1077,18 +1050,12 @@ export function REPL({
   // This allows Claude to edit files that were read in previous sessions
   const restoreReadFileState = useCallback(
     (messages: MessageType[], cwd: string) => {
-      const extracted = extractReadFilesFromMessages(
+      restoreReadFileStateFromMessages({
         messages,
         cwd,
-        READ_FILE_STATE_CACHE_SIZE,
-      )
-      readFileState.current = mergeFileStateCaches(
-        readFileState.current,
-        extracted,
-      )
-      for (const tool of extractBashToolsFromMessages(messages)) {
-        bashTools.current.add(tool)
-      }
+        readFileState,
+        bashTools,
+      })
     },
     [],
   )
@@ -1097,7 +1064,11 @@ export function REPL({
   // where messages are passed as props rather than through the resume callback
   useEffect(() => {
     if (initialMessages && initialMessages.length > 0) {
-      restoreReadFileState(initialMessages, getOriginalCwd())
+      restoreReadFileStateFromMessages({
+        messages: initialMessages,
+        readFileState,
+        bashTools,
+      })
     }
     // Only run on mount - initialMessages shouldn't change during component lifetime
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1318,24 +1289,7 @@ export function REPL({
       setMessages(prev.slice(0, messageIndex))
       // Careful, this has to happen after setMessages
       setConversationId(randomUUID())
-      setAppState(prev => ({
-        ...prev,
-        toolPermissionContext:
-          message.permissionMode &&
-          prev.toolPermissionContext.mode !== message.permissionMode
-            ? {
-                ...prev.toolPermissionContext,
-                mode: message.permissionMode,
-              }
-            : prev.toolPermissionContext,
-        promptSuggestion: {
-          text: null,
-          promptId: null,
-          shownAt: 0,
-          acceptedAt: 0,
-          generationRequestId: null,
-        },
-      }))
+      setAppState(prev => applyRewindMessageToAppState(prev, message))
     },
     [setMessages, setAppState],
   )
@@ -1353,29 +1307,9 @@ export function REPL({
         setInputMode(r.mode)
       }
 
-      if (
-        Array.isArray(message.message.content) &&
-        message.message.content.some(block => block.type === 'image')
-      ) {
-        const imageBlocks: Array<DomainUserImageBlock> =
-          message.message.content.filter(
-            (block): block is DomainUserImageBlock => block.type === 'image',
-          )
-        if (imageBlocks.length > 0) {
-          const newPastedContents: Record<number, PastedContent> = {}
-          imageBlocks.forEach((block, index) => {
-            if (block.source.type === 'base64') {
-              const id = message.imagePasteIds?.[index] ?? index + 1
-              newPastedContents[id] = {
-                id,
-                type: 'image',
-                content: block.source.data,
-                mediaType: block.source.media_type,
-              }
-            }
-          })
-          setPastedContents(newPastedContents)
-        }
+      const pastedContents = extractPastedContentsFromMessage(message)
+      if (pastedContents) {
+        setPastedContents(pastedContents)
       }
     },
     [rewindConversationTo, setInputValue],
@@ -1398,15 +1332,10 @@ export function REPL({
 
   // Not memoized — hook stores caps via ref, reads latest closure at dispatch.
   // 24-char prefix: deriveUUID preserves first 24, renderable uuid prefix-matches raw source.
-  const findRawIndex = (uuid: string) => {
-    const prefix = uuid.slice(0, 24)
-    return messages.findIndex(m => m.uuid.slice(0, 24) === prefix)
-  }
+  const findRawIndex = (uuid: string) => findRawMessageIndex(messages, uuid)
   const messageActionCaps: MessageActionCaps = {
     copy: text =>
-      // setClipboard RETURNS OSC 52 — caller must stdout.write (tmux side-effects load-buffer, but that's tmux-only).
-      void setClipboard(text).then(raw => {
-        if (raw) process.stdout.write(raw)
+      void copyTextToClipboardAndEmit(text).then(() => {
         addNotification({
           // Same key as text-selection copy — repeated copies replace toast, don't queue.
           key: 'selection-copied',
@@ -1421,12 +1350,13 @@ export function REPL({
       const rawIdx = findRawIndex(msg.uuid)
       const raw = rawIdx >= 0 ? messages[rawIdx] : undefined
       if (!raw || !selectableUserMessagesFilter(raw)) return
-      const noFileChanges = !(await fileHistoryHasAnyChanges(
+      const needsConfirm = await shouldConfirmRewind({
+        messages,
+        raw,
+        rawIdx,
         fileHistory,
-        raw.uuid,
-      ))
-      const onlySynthetic = messagesAfterAreOnlySynthetic(messages, rawIdx)
-      if (noFileChanges && onlySynthetic) {
+      })
+      if (!needsConfirm) {
         // rewindConversationTo's setMessages races stream appends — cancel first (idempotent).
         onCancel()
         void handleRestoreMessage(raw)
@@ -1445,35 +1375,7 @@ export function REPL({
     // bottom right corner of the screen if the API key is invalid.
     void reverify()
 
-    const memoryFiles = await getMemoryFiles()
-    if (memoryFiles.length > 0) {
-      const fileList = memoryFiles
-        .map(
-          f =>
-            `  [${f.type}] ${f.path} (${f.content.length} chars)${f.parent ? ` (included by ${f.parent})` : ''}`,
-        )
-        .join('\n')
-      logForDebugging(
-        `Loaded ${memoryFiles.length} CLAUDE.md/rules files:\n${fileList}`,
-      )
-    } else {
-      logForDebugging('No CLAUDE.md/rules files found')
-    }
-    for (const file of memoryFiles) {
-      // When the injected content doesn't match disk (stripped HTML comments,
-      // stripped frontmatter, MEMORY.md truncation), cache the RAW disk bytes
-      // with isPartialView so Edit/Write require a real Read first while
-      // getChangedFiles + nested_memory dedup still work.
-      readFileState.current.set(file.path, {
-        content: file.contentDiffersFromDisk
-          ? (file.rawContent ?? file.content)
-          : file.content,
-        timestamp: Date.now(),
-        offset: undefined,
-        limit: undefined,
-        isPartialView: file.contentDiffersFromDisk,
-      })
-    }
+    await initializeReplMemoryFiles(readFileState)
   }
 
   useCostSummary()
@@ -1568,31 +1470,15 @@ export function REPL({
         focusedInputDialogRef,
         terminal,
       ) => {
-        const lastUserInteraction = getLastInteractionTime()
-
-        if (lastUserInteraction > lastQueryCompletionTime) {
-          return
-        }
-
-        const idleTimeSinceResponse = Date.now() - lastQueryCompletionTime
-        if (
-          !isLoading &&
-          !toolJSX &&
-          // Use ref to get current dialog state, avoiding stale closure
-          focusedInputDialogRef.current === undefined &&
-          idleTimeSinceResponse >=
-            (getInitialSettings().messageIdleNotifThresholdMs ?? 60000)
-        ) {
-          void sendNotification(
-            {
-              message: 'Claude is waiting for your input',
-              notificationType: 'idle_prompt',
-            },
-            terminal,
-          )
-        }
+        notifyIdlePromptIfNeeded({
+          lastQueryCompletionTime,
+          isLoading,
+          toolJSX,
+          focusedInputDialogRef,
+          terminal,
+        })
       },
-      getInitialSettings().messageIdleNotifThresholdMs ?? 60000,
+      getIdlePromptNotificationThresholdMs(),
       lastQueryCompletionTime,
       isLoading,
       toolJSX,
@@ -1691,7 +1577,7 @@ export function REPL({
     }
 
     return () => {
-      void diagnosticTracker.shutdown()
+      shutdownDiagnostics()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -2187,39 +2073,13 @@ export function REPL({
                         mainLoopModel,
                       )
 
-                      const appState = context.getAppState()
-                      const defaultSysPrompt = await getSystemPrompt(
-                        context.options.tools,
-                        Array.from(
-                          appState.toolPermissionContext.additionalWorkingDirectories.keys(),
-                        ),
-                      )
-                      const systemPrompt = buildEffectiveSystemPrompt({
-                        mainThreadAgentDefinition: undefined,
-                        toolUseContext: context,
-                        customSystemPrompt: context.options.customSystemPrompt,
-                        defaultSystemPrompt: defaultSysPrompt,
-                        appendSystemPrompt: context.options.appendSystemPrompt,
-                      })
-                      const [userContext, systemContext] = await Promise.all([
-                        getUserContext(),
-                        getSystemContext(),
-                      ])
-
-                      const result = await partialCompactConversation(
+                      const result = await summarizeMessagesWithContext({
                         compactMessages,
                         messageIndex,
                         context,
-                        {
-                          systemPrompt,
-                          userContext,
-                          systemContext,
-                          toolUseContext: context,
-                          forkContextMessages: compactMessages,
-                        },
                         feedback,
                         direction,
-                      )
+                      })
 
                       const kept = result.messagesToKeep ?? []
                       const ordered =

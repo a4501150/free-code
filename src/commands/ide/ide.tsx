@@ -1,4 +1,3 @@
-import chalk from 'chalk'
 import React, { useCallback, useEffect, useState } from 'react'
 
 import type {
@@ -11,43 +10,24 @@ import {
   IDECommandFlow as IDECommandFlowPanel,
   type IDECommandFlowProps as PanelIDECommandFlowProps,
 } from '../../components/panels/IdeDialog/IDECommandFlow.js'
-import { Text } from '../../ink.js'
-import type { ScopedMcpServerConfig } from '../../services/mcp/types.js'
 import { useAppState, useSetAppState } from '../../state/AppState.js'
-import { getCwd } from '../../utils/cwd.js'
-import { execFileNoThrow } from '../../utils/execFileNoThrow.js'
+import { detectIDEs, detectRunningIDEs } from '../../utils/ide.js'
+import type { DetectedIDEInfo, IdeType } from '../../utils/ide.js'
 import {
-  type DetectedIDEInfo,
-  detectIDEs,
-  detectRunningIDEs,
-  type IdeType,
-  isJetBrainsIde,
-  isSupportedJetBrainsTerminal,
-  isSupportedTerminal,
-  toIDEDisplayName,
-} from '../../utils/ide.js'
-import { getCurrentWorktreeSession } from '../../utils/worktree.js'
+  buildIDEOpenSelectionOptions,
+  buildRunningIDEOptions,
+  canInstallExtensionOnRunningIdes,
+  findCurrentIDE,
+  findIDEOpenSelection,
+  getIDEInstallSuccessMessage,
+  getIDEOpenDefaultValue,
+  getIdeOpenTarget,
+  getRunningIDEDefaultValue,
+  openProjectInIDE,
+  splitAvailableIDEs,
+} from './ideCommandModel.js'
 
 export { formatWorkspaceFolders } from '../../components/panels/IdeDialog/IDECommandFlow.js'
-
-async function findCurrentIDE(
-  availableIDEs: DetectedIDEInfo[],
-  dynamicMcpConfig?: Record<string, ScopedMcpServerConfig>,
-): Promise<DetectedIDEInfo | null> {
-  const currentConfig = dynamicMcpConfig?.ide
-  if (
-    !currentConfig ||
-    (currentConfig.type !== 'sse-ide' && currentConfig.type !== 'ws-ide')
-  ) {
-    return null
-  }
-  for (const ide of availableIDEs) {
-    if (ide.url === currentConfig.url) {
-      return ide
-    }
-  }
-  return null
-}
 
 type IDEOpenSelectionProps = {
   availableIDEs: DetectedIDEInfo[]
@@ -63,24 +43,18 @@ function IDEOpenSelection({
   onSelectIDE,
   onDone,
 }: IDEOpenSelectionProps): React.ReactNode {
-  const [selectedValue, setSelectedValue] = useState(
-    availableIDEs[0]?.port?.toString() ?? '',
+  const [selectedValue, setSelectedValue] = useState(() =>
+    getIDEOpenDefaultValue(availableIDEs),
   )
 
   const handleSelectIDE = useCallback(
     (value: string) => {
-      const selectedIDE = availableIDEs.find(
-        ide => ide.port === parseInt(value),
-      )
-      onSelectIDE(selectedIDE)
+      onSelectIDE(findIDEOpenSelection(availableIDEs, value))
     },
     [availableIDEs, onSelectIDE],
   )
 
-  const options = availableIDEs.map(ide => ({
-    label: ide.name,
-    value: ide.port.toString(),
-  }))
+  const options = buildIDEOpenSelectionOptions(availableIDEs)
 
   function handleCancel(): void {
     onDone('IDE selection cancelled', { display: 'system' })
@@ -117,7 +91,9 @@ function RunningIDESelector({
     options?: { display?: CommandResultDisplay },
   ) => void
 }): React.ReactNode {
-  const [selectedValue, setSelectedValue] = useState(runningIDEs[0] ?? '')
+  const [selectedValue, setSelectedValue] = useState<IdeType | ''>(() =>
+    getRunningIDEDefaultValue(runningIDEs),
+  )
 
   const handleSelectIDE = useCallback(
     (value: string) => {
@@ -126,10 +102,7 @@ function RunningIDESelector({
     [onSelectIDE],
   )
 
-  const options = runningIDEs.map(ide => ({
-    label: toIDEDisplayName(ide),
-    value: ide,
-  }))
+  const options = buildRunningIDEOptions(runningIDEs)
 
   function handleCancel(): void {
     onDone('IDE selection cancelled', { display: 'system' })
@@ -180,11 +153,10 @@ export async function call(
   } = context
 
   if (args?.trim() === 'open') {
-    const worktreeSession = getCurrentWorktreeSession()
-    const targetPath = worktreeSession ? worktreeSession.worktreePath : getCwd()
+    const { targetPath, hasWorktreeSession } = getIdeOpenTarget()
 
     const detectedIDEs = await detectIDEs(true)
-    const availableIDEs = detectedIDEs.filter(ide => ide.isValid)
+    const { availableIDEs } = splitAvailableIDEs(detectedIDEs)
 
     if (availableIDEs.length === 0) {
       onDone('No IDEs with Claude Code extension detected.')
@@ -200,31 +172,13 @@ export async function call(
             return
           }
 
-          if (
-            selectedIDE.name.toLowerCase().includes('vscode') ||
-            selectedIDE.name.toLowerCase().includes('cursor') ||
-            selectedIDE.name.toLowerCase().includes('windsurf')
-          ) {
-            const { code } = await execFileNoThrow('code', [targetPath])
-            if (code === 0) {
-              onDone(
-                `Opened ${worktreeSession ? 'worktree' : 'project'} in ${chalk.bold(selectedIDE.name)}`,
-              )
-            } else {
-              onDone(
-                `Failed to open in ${selectedIDE.name}. Try opening manually: ${targetPath}`,
-              )
-            }
-          } else if (isSupportedJetBrainsTerminal()) {
-            // JetBrains IDEs - they usually open via their CLI tools
-            onDone(
-              `Please open the ${worktreeSession ? 'worktree' : 'project'} manually in ${chalk.bold(selectedIDE.name)}: ${targetPath}`,
-            )
-          } else {
-            onDone(
-              `Please open the ${worktreeSession ? 'worktree' : 'project'} manually in ${chalk.bold(selectedIDE.name)}: ${targetPath}`,
-            )
-          }
+          onDone(
+            await openProjectInIDE({
+              selectedIDE,
+              targetPath,
+              hasWorktreeSession,
+            }),
+          )
         }}
         onDone={() => {
           onDone('Exited without opening IDE', { display: 'system' })
@@ -236,9 +190,10 @@ export async function call(
   const detectedIDEs = await detectIDEs(true)
 
   if (
-    detectedIDEs.length === 0 &&
-    context.onInstallIDEExtension &&
-    !isSupportedTerminal()
+    canInstallExtensionOnRunningIdes({
+      detectedCount: detectedIDEs.length,
+      hasInstallHandler: !!context.onInstallIDEExtension,
+    })
   ) {
     const runningIDEs = await detectRunningIDEs()
 
@@ -246,14 +201,7 @@ export async function call(
       if (context.onInstallIDEExtension) {
         context.onInstallIDEExtension(ide)
         // The completion message will be shown after installation
-        if (isJetBrainsIde(ide)) {
-          onDone(
-            `Installed plugin to ${chalk.bold(toIDEDisplayName(ide))}\n` +
-              `Please ${chalk.bold('restart your IDE')} completely for it to take effect`,
-          )
-        } else {
-          onDone(`Installed extension to ${chalk.bold(toIDEDisplayName(ide))}`)
-        }
+        onDone(getIDEInstallSuccessMessage(ide))
       }
     }
 
@@ -272,8 +220,7 @@ export async function call(
     }
   }
 
-  const availableIDEs = detectedIDEs.filter(ide => ide.isValid)
-  const unavailableIDEs = detectedIDEs.filter(ide => !ide.isValid)
+  const { availableIDEs, unavailableIDEs } = splitAvailableIDEs(detectedIDEs)
 
   const currentIDE = await findCurrentIDE(availableIDEs, dynamicMcpConfig)
 

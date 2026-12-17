@@ -1,8 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
-import { getOriginalCwd } from '../../bootstrap/state.js'
 import { Box, Text, useTheme } from '../../ink.js'
 import { truncateToLines } from '../../utils/stringUtils.js'
-import { splitMcpDisplayName } from '../../services/mcp/mcpStringUtils.js'
 import {
   type PermissionRequestEvent,
   usePermissionRequestLogging,
@@ -15,6 +13,11 @@ import {
 } from './PermissionPrompt.js'
 import type { PermissionRequestProps } from './PermissionRequest.js'
 import { PermissionRuleExplanation } from './PermissionRuleExplanation.js'
+import {
+  buildAllowToolRuleUpdate,
+  getFallbackOriginalCwd,
+  parseFallbackToolDisplayName,
+} from './FallbackPermissionRequest/fallbackPermissionModel.js'
 
 type FallbackOptionValue = 'yes' | 'yes-dont-ask-again' | 'no'
 
@@ -32,7 +35,7 @@ export function FallbackPermissionRequest({
   const originalUserFacingName = toolUseConfirm.tool.userFacingName(
     toolUseConfirm.input as never,
   )
-  const { base: userFacingName, isMcp } = splitMcpDisplayName(
+  const { userFacingName, isMcp } = parseFallbackToolDisplayName(
     originalUserFacingName,
   )
 
@@ -55,16 +58,7 @@ export function FallbackPermissionRequest({
           break
         case 'yes-dont-ask-again': {
           toolUseConfirm.onAllow(toolUseConfirm.input, [
-            {
-              type: 'addRules',
-              rules: [
-                {
-                  toolName: toolUseConfirm.tool.name,
-                },
-              ],
-              behavior: 'allow',
-              destination: 'localSettings',
-            },
+            buildAllowToolRuleUpdate(toolUseConfirm.tool.name),
           ])
           onDone()
           break
@@ -85,7 +79,7 @@ export function FallbackPermissionRequest({
     onDone()
   }, [toolUseConfirm, onDone, onReject])
 
-  const originalCwd = getOriginalCwd()
+  const originalCwd = getFallbackOriginalCwd()
   const options = useMemo((): PermissionPromptOption<FallbackOptionValue>[] => {
     const result: PermissionPromptOption<FallbackOptionValue>[] = [
       {

@@ -1,7 +1,6 @@
 import React, { type ReactNode, useCallback, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
-import { editPromptInEditor } from '../../../../utils/promptEditor.js'
 import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
 import { Byline } from '../../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
@@ -9,6 +8,10 @@ import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import type { AgentWizardData } from '../types.js'
+import {
+  editWizardTextInEditor,
+  validateSystemPromptInput,
+} from '../agentWizardModel.js'
 
 export function PromptStep(): ReactNode {
   const { goNext, goBack, updateWizardData, wizardData } =
@@ -23,10 +26,10 @@ export function PromptStep(): ReactNode {
   useKeybinding('confirm:no', goBack, { context: 'Settings' })
 
   const handleExternalEditor = useCallback(async () => {
-    const result = await editPromptInEditor(systemPrompt)
-    if (result.content !== null) {
-      setSystemPrompt(result.content)
-      setCursorOffset(result.content.length)
+    const content = await editWizardTextInEditor(systemPrompt)
+    if (content !== null) {
+      setSystemPrompt(content)
+      setCursorOffset(content.length)
     }
   }, [systemPrompt])
 
@@ -35,14 +38,14 @@ export function PromptStep(): ReactNode {
   })
 
   const handleSubmit = (): void => {
-    const trimmedPrompt = systemPrompt.trim()
-    if (!trimmedPrompt) {
-      setError('System prompt is required')
+    const validationError = validateSystemPromptInput(systemPrompt)
+    if (validationError) {
+      setError(validationError)
       return
     }
 
     setError(null)
-    updateWizardData({ systemPrompt: trimmedPrompt })
+    updateWizardData({ systemPrompt: systemPrompt.trim() })
     goNext()
   }
 

@@ -1,11 +1,13 @@
 import React from 'react'
-import { handlePlanModeTransition } from '../../../bootstrap/state.js'
 import { Box, Text } from '../../../ink.js'
 import { useAppState } from '../../../state/AppState.js'
-import { isPlanModeInterviewPhaseEnabled } from '../../../utils/planMode.js'
 import { Select } from '../../CustomSelect/index.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
+import {
+  acceptEnterPlanMode,
+  rejectEnterPlanMode,
+} from './enterPlanModeModel.js'
 
 export function EnterPlanModePermissionRequest({
   toolUseConfirm,
@@ -18,15 +20,13 @@ export function EnterPlanModePermissionRequest({
 
   function handleResponse(value: 'yes' | 'no'): void {
     if (value === 'yes') {
-      handlePlanModeTransition(toolPermissionContextMode, 'plan')
-      onDone()
-      toolUseConfirm.onAllow({}, [
-        { type: 'setMode', mode: 'plan', destination: 'session' },
-      ])
+      acceptEnterPlanMode({
+        currentMode: toolPermissionContextMode,
+        toolUseConfirm,
+        onDone,
+      })
     } else {
-      onDone()
-      onReject()
-      toolUseConfirm.onReject()
+      rejectEnterPlanMode({ toolUseConfirm, onDone, onReject })
     }
   }
 

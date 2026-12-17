@@ -1,5 +1,19 @@
 import { useState } from 'react'
 import type { WebPermissionRequest } from '../../protocol/attachSchemas.js'
+import {
+  areQuestionsComplete,
+  buildQuestionsSubmission,
+  getAnswerForQuestion,
+  OTHER,
+  parseQuestions,
+  resolveQuestions,
+  toggleQuestionLabel,
+  updateQuestionOther,
+  type Answer,
+  type Question,
+} from '../questionTrayModel.js'
+
+export { parseQuestions, serializeAnswer } from '../questionTrayModel.js'
 
 /**
  * The browser surface for AskUserQuestion.
@@ -9,42 +23,6 @@ import type { WebPermissionRequest } from '../../protocol/attachSchemas.js'
  * so `AskUserQuestionTool.call()` receives real answers instead of the empty
  * record a bare allow leaves behind.
  */
-
-type Option = { label: string; description: string; preview?: string }
-type Question = {
-  question: string
-  header: string
-  options: Option[]
-  multiSelect?: boolean
-}
-
-/** The free-text row the terminal always appends. */
-const OTHER = 'Other'
-
-export function parseQuestions(input: Record<string, unknown>): Question[] {
-  const raw = input.questions
-  if (!Array.isArray(raw)) return []
-  return raw.filter(
-    (entry): entry is Question =>
-      typeof entry === 'object' &&
-      entry !== null &&
-      typeof (entry as Question).question === 'string' &&
-      Array.isArray((entry as Question).options),
-  )
-}
-
-type Answer = { labels: string[]; other: string }
-
-/**
- * Serializes one answer the way the terminal does: a label, several labels
- * joined by a comma, or the typed text.
- */
-export function serializeAnswer(question: Question, answer: Answer): string {
-  if (answer.labels.includes(OTHER)) return answer.other.trim()
-  return question.multiSelect
-    ? answer.labels.join(', ')
-    : (answer.labels[0] ?? '')
-}
 
 export function QuestionTray({
   request,
@@ -61,57 +39,35 @@ export function QuestionTray({
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
 
   function answerFor(question: Question): Answer {
-    return answers[question.question] ?? { labels: [], other: '' }
+    return getAnswerForQuestion(answers, question)
   }
 
   function choose(question: Question, label: string): void {
-    setAnswers(current => {
-      const existing = current[question.question] ?? { labels: [], other: '' }
-      const has = existing.labels.includes(label)
-      // Multi-select toggles. Anything else replaces, including Other, which
-      // must not sit alongside a real option.
-      const labels = question.multiSelect
-        ? has
-          ? existing.labels.filter(l => l !== label)
-          : [...existing.labels, label]
-        : [label]
-      return { ...current, [question.question]: { ...existing, labels } }
-    })
+    setAnswers(current => ({
+      ...current,
+      [question.question]: toggleQuestionLabel(
+        question,
+        getAnswerForQuestion(current, question),
+        label,
+      ),
+    }))
   }
 
   function setOther(question: Question, text: string): void {
-    setAnswers(current => {
-      const existing = current[question.question] ?? { labels: [], other: '' }
-      return {
-        ...current,
-        [question.question]: { ...existing, other: text },
-      }
-    })
+    setAnswers(current => ({
+      ...current,
+      [question.question]: updateQuestionOther(
+        getAnswerForQuestion(current, question),
+        text,
+      ),
+    }))
   }
 
-  const resolved = questions.map(question => ({
-    question,
-    text: serializeAnswer(question, answerFor(question)),
-  }))
-  const complete =
-    resolved.length > 0 && resolved.every(entry => entry.text.length > 0)
+  const resolved = resolveQuestions(questions, answers)
+  const complete = areQuestionsComplete(resolved)
 
   function submit(): void {
-    const answered: Record<string, string> = {}
-    const annotations: Record<string, { preview?: string }> = {}
-    for (const { question, text } of resolved) {
-      answered[question.question] = text
-      const chosen = question.options.find(option => option.label === text)
-      if (chosen?.preview)
-        annotations[question.question] = {
-          preview: chosen.preview,
-        }
-    }
-    onAnswer({
-      ...request.input,
-      answers: answered,
-      ...(Object.keys(annotations).length ? { annotations } : {}),
-    })
+    onAnswer(buildQuestionsSubmission(request.input, resolved))
   }
 
   return (

@@ -4,6 +4,9 @@ import type {
   WebPermissionRequest,
 } from '../../protocol/attachSchemas.js'
 import { MarkdownBody } from './Markdown.js'
+import { approvalInput, getPlanText } from '../planTrayModel.js'
+
+export { approvalInput } from '../planTrayModel.js'
 
 /**
  * The browser surface for ExitPlanMode.
@@ -15,23 +18,6 @@ import { MarkdownBody } from './Markdown.js'
  * rejecting the tool call and starting a fresh query from the REPL, which a
  * headless session has no counterpart for.
  */
-
-/**
- * The input an approval sends back.
- *
- * `plan` is dropped. Leaving it in makes `ExitPlanModeTool` treat the plan as
- * one the user rewrote, and the model is then told "Approved Plan (edited by
- * user)" for a plan nobody touched. The tool reads the plan from disk when the
- * input omits it, which is exactly what the terminal relies on by sending an
- * empty object. This client cannot send an empty one, because the bridge reads
- * that as "use the original input".
- */
-export function approvalInput(
-  input: Record<string, unknown>,
-): Record<string, unknown> {
-  const { plan: _plan, ...rest } = input
-  return rest
-}
 
 export function PlanTray({
   request,
@@ -50,7 +36,7 @@ export function PlanTray({
   onKeepPlanning(feedback: string): void
 }): React.ReactElement {
   const [feedback, setFeedback] = useState('')
-  const plan = typeof request.input.plan === 'string' ? request.input.plan : ''
+  const plan = getPlanText(request.input)
 
   return (
     <section className="tray" role="alertdialog" aria-label="Plan approval">

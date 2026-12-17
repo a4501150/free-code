@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { login, whoAmI } from '../api.js'
+import { submitLogin } from '../clientActions.js'
 
 export function Login({
   onAuthenticated,
@@ -13,20 +13,13 @@ export function Login({
   async function submit(event: React.FormEvent): Promise<void> {
     event.preventDefault()
     setBusy(true)
-    const result = await login(password)
+    const result = await submitLogin(password)
     setBusy(false)
-    if (result === 'ok') {
-      const me = await whoAmI()
-      if (me) {
-        onAuthenticated(me.csrf)
-        return
-      }
+    if (result.ok) {
+      onAuthenticated(result.csrf)
+      return
     }
-    setError(
-      result === 'throttled'
-        ? 'Too many attempts. Wait, then try again.'
-        : 'Wrong password.',
-    )
+    setError(result.error)
     setPassword('')
   }
 

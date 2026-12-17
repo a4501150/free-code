@@ -6,11 +6,6 @@
 
 import React from 'react'
 import { Text } from '../../../ink.js'
-import {
-  extractMcpToolDisplayName,
-  getMcpDisplayName,
-} from '../../../services/mcp/mcpStringUtils.js'
-import { filterToolsByServer } from '../../../services/mcp/utils.js'
 import type { Tool } from '../../../Tool.js'
 import { plural } from '../../../utils/stringUtils.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
@@ -19,6 +14,10 @@ import { Byline } from '../../design-system/Byline.js'
 import { Dialog } from '../../design-system/Dialog.js'
 import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.js'
 import type { ServerInfo } from '../../mcp/types.js'
+import {
+  buildMcpToolListOptions,
+  getServerToolsForView,
+} from './mcpToolListModel.js'
 
 type Props = {
   server: ServerInfo
@@ -33,38 +32,15 @@ export function MCPToolListView({
   onSelectTool,
   onBack,
 }: Props): React.ReactNode {
-  const serverTools = React.useMemo(() => {
-    if (server.client.type !== 'connected') return []
-    return filterToolsByServer(tools, server.name)
-  }, [server, tools])
+  const serverTools = React.useMemo(
+    () => getServerToolsForView(server, tools),
+    [server, tools],
+  )
 
-  const toolOptions = serverTools.map((tool, index) => {
-    const toolName = getMcpDisplayName(tool.name, server.name)
-    const fullDisplayName = tool.userFacingName
-      ? tool.userFacingName({})
-      : toolName
-    const displayName = extractMcpToolDisplayName(fullDisplayName)
-
-    const isReadOnly = tool.isReadOnly?.({}) ?? false
-    const isDestructive = tool.isDestructive?.({}) ?? false
-    const isOpenWorld = tool.isOpenWorld?.({}) ?? false
-
-    const annotations = []
-    if (isReadOnly) annotations.push('read-only')
-    if (isDestructive) annotations.push('destructive')
-    if (isOpenWorld) annotations.push('open-world')
-
-    return {
-      label: displayName,
-      value: index.toString(),
-      description: annotations.length > 0 ? annotations.join(', ') : undefined,
-      descriptionColor: isDestructive
-        ? 'error'
-        : isReadOnly
-          ? 'success'
-          : undefined,
-    }
-  })
+  const toolOptions = React.useMemo(
+    () => buildMcpToolListOptions(server, serverTools),
+    [server, serverTools],
+  )
 
   return (
     <Dialog

@@ -2,16 +2,11 @@ import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDebounceCallback } from 'usehooks-ts'
-import {
-  addDirHelpMessage,
-  validateDirectoryForWorkspace,
-} from '../../../commands/add-dir/validation.js'
 import TextInput from '../../../components/TextInput.js'
 import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
-import { getDirectoryCompletions } from '../../../utils/suggestions/directoryCompletion.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
 import { Select } from '../../CustomSelect/select.js'
 import { Byline } from '../../design-system/Byline.js'
@@ -21,6 +16,10 @@ import {
   PromptInputFooterSuggestions,
   type SuggestionItem,
 } from '../../PromptInput/PromptInputFooterSuggestions.js'
+import {
+  loadDirectorySuggestions,
+  validateWorkspaceDirectoryInput,
+} from './workspaceDirectorySelectionModel.js'
 
 type Props = {
   onAddDirectory: (path: string, remember?: boolean) => void
@@ -128,7 +127,7 @@ export function AddWorkspaceDirectory({
       setSelectedSuggestion(0)
       return
     }
-    const completions = await getDirectoryCompletions(path)
+    const completions = await loadDirectorySuggestions(path)
     setSuggestions(completions)
     setSelectedSuggestion(0)
   }, [])
@@ -147,15 +146,15 @@ export function AddWorkspaceDirectory({
 
   const handleSubmit = useCallback(
     async (newPath: string) => {
-      const result = await validateDirectoryForWorkspace(
+      const outcome = await validateWorkspaceDirectoryInput(
         newPath,
         permissionContext,
       )
 
-      if (result.resultType === 'success') {
-        onAddDirectory(result.absolutePath, false)
+      if (outcome.ok) {
+        onAddDirectory(outcome.absolutePath, false)
       } else {
-        setError(addDirHelpMessage(result))
+        setError(outcome.message)
       }
     },
     [permissionContext, onAddDirectory],

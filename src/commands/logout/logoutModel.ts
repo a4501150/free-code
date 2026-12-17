@@ -1,4 +1,5 @@
 import { clearLoginProviderTokens } from '../../services/oauth/logins/index.js'
+import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js'
 import { clearPolicyLimitsCache } from '../../services/policyLimits/index.js'
 import { getClaudeAIOAuthTokens, removeApiKey } from '../../utils/auth.js'
 import { clearBetasCaches } from '../../utils/betas.js'
@@ -34,4 +35,10 @@ export async function clearAuthRelatedCaches(): Promise<void> {
   resetUserCache()
 
   await clearPolicyLimitsCache()
+}
+
+export function scheduleLogoutShutdown(): void {
+  setTimeout(() => {
+    gracefulShutdownSync(0, 'logout')
+  }, 200)
 }

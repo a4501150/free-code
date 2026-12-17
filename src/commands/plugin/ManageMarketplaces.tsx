@@ -10,31 +10,20 @@ import {
   useKeybinding,
   useKeybindings,
 } from '../../keybindings/useKeybinding.js'
-import type { LoadedPlugin } from '../../types/plugin.js'
-import { count } from '../../utils/array.js'
-import { shouldSkipPluginAutoupdate } from '../../utils/config.js'
-import { errorMessage } from '../../utils/errors.js'
-import { clearAllCaches } from '../../utils/plugins/cacheUtils.js'
-import {
-  createPluginId,
-  formatMarketplaceLoadingErrors,
-  getMarketplaceSourceDisplay,
-  loadMarketplacesWithGracefulDegradation,
-} from '../../utils/plugins/marketplaceHelpers.js'
-import {
-  loadKnownMarketplacesConfig,
-  refreshMarketplace,
-  removeMarketplaceSource,
-  setMarketplaceAutoUpdate,
-} from '../../utils/plugins/marketplaceManager.js'
-import { updatePluginsForMarketplaces } from '../../utils/plugins/pluginAutoupdate.js'
-import { loadAllPlugins } from '../../utils/plugins/pluginLoader.js'
-import { isMarketplaceAutoUpdate } from '../../utils/plugins/schemas.js'
-import {
-  getSettingsForSource,
-  updateSettingsForSource,
-} from '../../utils/settings/settings.js'
 import { plural } from '../../utils/stringUtils.js'
+import {
+  applyMarketplaceChanges,
+  buildManageChangesSuccessMessage,
+  buildManageMarketplaceDetailsOptions,
+  formatMarketplaceUpdatedDate,
+  getPendingMarketplaceCounts,
+  hasPendingMarketplaceChanges,
+  loadManageMarketplaceStates,
+  type MarketplaceState,
+  setMarketplaceAutoUpdateSetting,
+  shouldShowMarketplaceAutoUpdateNotice,
+  togglePendingMarketplaceUpdate,
+} from './pluginMarketplaceModel.js'
 import type { ViewState } from './types.js'
 
 type Props = {
@@ -49,17 +38,6 @@ type Props = {
   onManageComplete?: () => void | Promise<void>
   targetMarketplace?: string
   action?: 'update' | 'remove'
-}
-
-type MarketplaceState = {
-  name: string
-  source: string
-  lastUpdated?: string
-  pluginCount?: number
-  installedPlugins?: LoadedPlugin[]
-  pendingUpdate?: boolean
-  pendingRemove?: boolean
-  autoUpdate?: boolean
 }
 
 type InternalViewState = 'list' | 'details' | 'confirm-remove'
@@ -90,107 +68,45 @@ export function ManageMarketplaces({
   const hasAttemptedAutoAction = useRef(false)
 
   useEffect(() => {
-    async function loadMarketplaces() {
-      try {
-        const config = await loadKnownMarketplacesConfig()
-        const { enabled, disabled } = await loadAllPlugins()
-        const allPlugins = [...enabled, ...disabled]
+    let cancelled = false
+    const autoAction =
+      targetMarketplace && !hasAttemptedAutoAction.current && !error
+        ? (() => {
+            hasAttemptedAutoAction.current = true
+            return { targetMarketplace, action }
+          })()
+        : null
 
-        const { marketplaces, failures } =
-          await loadMarketplacesWithGracefulDegradation(config)
-
-        const states: MarketplaceState[] = []
-        for (const { name, config: entry, data: marketplace } of marketplaces) {
-          const installedFromMarketplace = allPlugins.filter(plugin =>
-            plugin.source.endsWith(`@${name}`),
-          )
-
-          states.push({
-            name,
-            source: getMarketplaceSourceDisplay(entry.source),
-            lastUpdated: entry.lastUpdated,
-            pluginCount: marketplace?.plugins.length,
-            installedPlugins: installedFromMarketplace,
-            pendingUpdate: false,
-            pendingRemove: false,
-            autoUpdate: isMarketplaceAutoUpdate(name, entry),
-          })
-        }
-
-        states.sort((a, b) => {
-          if (a.name === 'claude-plugin-directory') return -1
-          if (b.name === 'claude-plugin-directory') return 1
-          return a.name.localeCompare(b.name)
-        })
-        setMarketplaceStates(states)
-
-        const successCount = count(marketplaces, m => m.data !== null)
-        const errorResult = formatMarketplaceLoadingErrors(
-          failures,
-          successCount,
-        )
-        if (errorResult) {
-          if (errorResult.type === 'warning') {
-            setProcessError(errorResult.message)
-          } else {
-            throw new Error(errorResult.message)
-          }
-        }
-
-        if (targetMarketplace && !hasAttemptedAutoAction.current && !error) {
-          hasAttemptedAutoAction.current = true
-          const targetIndex = states.findIndex(
-            s => s.name === targetMarketplace,
-          )
-          if (targetIndex >= 0) {
-            const targetState = states[targetIndex]
-            if (action) {
-              setSelectedIndex(targetIndex + 1) // +1 because "Add Marketplace" is at index 0
-              const newStates = [...states]
-              if (action === 'update') {
-                newStates[targetIndex]!.pendingUpdate = true
-              } else if (action === 'remove') {
-                newStates[targetIndex]!.pendingRemove = true
-              }
-              setMarketplaceStates(newStates)
-              setTimeout(applyChanges, 100, newStates)
-            } else if (targetState) {
-              setSelectedIndex(targetIndex + 1) // +1 because "Add Marketplace" is at index 0
-              setSelectedMarketplace(targetState)
-              setInternalView('details')
-            }
-          } else if (setError) {
-            setError(`Marketplace not found: ${targetMarketplace}`)
-          }
-        }
-      } catch (err) {
-        if (setError) {
-          setError(
-            err instanceof Error ? err.message : 'Failed to load marketplaces',
-          )
-        }
-        setProcessError(
-          err instanceof Error ? err.message : 'Failed to load marketplaces',
-        )
-      } finally {
-        setLoading(false)
+    void loadManageMarketplaceStates({ autoAction }).then(outcome => {
+      if (cancelled) return
+      setMarketplaceStates(outcome.states)
+      if (outcome.processError) {
+        setProcessError(outcome.processError)
       }
+      if (outcome.loadError && setError) {
+        setError(outcome.loadError)
+      }
+      if (outcome.autoDetails) {
+        setSelectedIndex(outcome.autoDetails.targetIndex + 1)
+        setSelectedMarketplace(outcome.autoDetails.marketplace)
+        setInternalView('details')
+      } else if (outcome.autoApply) {
+        setSelectedIndex(outcome.autoApply.targetIndex + 1)
+        setMarketplaceStates(outcome.autoApply.states)
+        setTimeout(applyChanges, 100, outcome.autoApply.states)
+      } else if (outcome.notFoundMessage && setError) {
+        setError(outcome.notFoundMessage)
+      }
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
     }
-    void loadMarketplaces()
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
   }, [targetMarketplace, action, error])
 
-  const hasPendingChanges = () => {
-    return marketplaceStates.some(
-      state => state.pendingUpdate || state.pendingRemove,
-    )
-  }
-
-  const getPendingCounts = () => {
-    const updateCount = count(marketplaceStates, s => s.pendingUpdate)
-    const removeCount = count(marketplaceStates, s => s.pendingRemove)
-    return { updateCount, removeCount }
-  }
+  const hasPendingChanges = () =>
+    hasPendingMarketplaceChanges(marketplaceStates)
 
   const applyChanges = async (states?: MarketplaceState[]) => {
     const statesToProcess = states || marketplaceStates
@@ -200,96 +116,17 @@ export function ManageMarketplaces({
     setSuccessMessage(null)
     setProgressMessage(null)
 
-    try {
-      const settings = getSettingsForSource('userSettings')
-      let updatedCount = 0
-      let removedCount = 0
-      const refreshedMarketplaces = new Set<string>()
+    const outcome = await applyMarketplaceChanges({
+      statesToProcess,
+      onProgress: message => setProgressMessage(message),
+      onManageComplete,
+    })
 
-      for (const state of statesToProcess) {
-        if (state.pendingRemove) {
-          if (state.installedPlugins && state.installedPlugins.length > 0) {
-            const newEnabledPlugins = { ...settings?.enabledPlugins }
-            for (const plugin of state.installedPlugins) {
-              const pluginId = createPluginId(plugin.name, state.name)
-              newEnabledPlugins[pluginId] = false
-            }
-            updateSettingsForSource('userSettings', {
-              enabledPlugins: newEnabledPlugins,
-            })
-          }
-
-          await removeMarketplaceSource(state.name)
-          removedCount++
-
-          continue
-        }
-
-        if (state.pendingUpdate) {
-          await refreshMarketplace(state.name, (message: string) => {
-            setProgressMessage(message)
-          })
-          updatedCount++
-          refreshedMarketplaces.add(state.name.toLowerCase())
-        }
-      }
-
-      // After marketplace clones are refreshed, bump installed plugins from
-      // those marketplaces to the new version. Without this, the loader's
-      // cache-on-miss (copyPluginToVersionedCache) creates the new version
-      // dir on the next loadAllPlugins() call, but installed_plugins.json
-      // stays on the old version — so cleanupOrphanedPluginVersionsInBackground
-      // stamps the NEW dir with .orphaned_at on the next startup.
-      // updatePluginOp (called inside the helper) is what actually writes
-      // installed_plugins.json via updateInstallationPathOnDisk.
-      let updatedPluginCount = 0
-      if (refreshedMarketplaces.size > 0) {
-        const updatedPluginIds = await updatePluginsForMarketplaces(
-          refreshedMarketplaces,
-        )
-        updatedPluginCount = updatedPluginIds.length
-      }
-
-      clearAllCaches()
-
-      if (onManageComplete) {
-        await onManageComplete()
-      }
-
-      const config = await loadKnownMarketplacesConfig()
-      const { enabled, disabled } = await loadAllPlugins()
-      const allPlugins = [...enabled, ...disabled]
-
-      const { marketplaces } =
-        await loadMarketplacesWithGracefulDegradation(config)
-
-      const newStates: MarketplaceState[] = []
-      for (const { name, config: entry, data: marketplace } of marketplaces) {
-        const installedFromMarketplace = allPlugins.filter(plugin =>
-          plugin.source.endsWith(`@${name}`),
-        )
-
-        newStates.push({
-          name,
-          source: getMarketplaceSourceDisplay(entry.source),
-          lastUpdated: entry.lastUpdated,
-          pluginCount: marketplace?.plugins.length,
-          installedPlugins: installedFromMarketplace,
-          pendingUpdate: false,
-          pendingRemove: false,
-          autoUpdate: isMarketplaceAutoUpdate(name, entry),
-        })
-      }
-
-      newStates.sort((a, b) => {
-        if (a.name === 'claude-plugin-directory') return -1
-        if (b.name === 'claude-plugin-directory') return 1
-        return a.name.localeCompare(b.name)
-      })
-      setMarketplaceStates(newStates)
+    if (outcome.ok) {
+      setMarketplaceStates(outcome.states)
 
       if (wasInDetailsView && selectedMarketplace) {
-        const updatedMarketplace = newStates.find(
+        const updatedMarketplace = outcome.states.find(
           s => s.name === selectedMarketplace.name,
         )
         if (updatedMarketplace) {
@@ -297,24 +134,13 @@ export function ManageMarketplaces({
         }
       }
 
-      const actions: string[] = []
-      if (updatedCount > 0) {
-        const pluginPart =
-          updatedPluginCount > 0
-            ? ` (${updatedPluginCount} ${plural(updatedPluginCount, 'plugin')} bumped)`
-            : ''
-        actions.push(
-          `Updated ${updatedCount} ${plural(updatedCount, 'marketplace')}${pluginPart}`,
-        )
-      }
-      if (removedCount > 0) {
-        actions.push(
-          `Removed ${removedCount} ${plural(removedCount, 'marketplace')}`,
-        )
-      }
+      const successMsg = buildManageChangesSuccessMessage({
+        updatedCount: outcome.updatedCount,
+        removedCount: outcome.removedCount,
+        updatedPluginCount: outcome.updatedPluginCount,
+      })
 
-      if (actions.length > 0) {
-        const successMsg = `${figures.tick} ${actions.join(', ')}`
+      if (successMsg) {
         if (wasInDetailsView) {
           setSuccessMessage(successMsg)
         } else {
@@ -324,16 +150,16 @@ export function ManageMarketplaces({
       } else if (!wasInDetailsView) {
         setViewState({ type: 'menu' })
       }
-    } catch (err) {
-      const errorMsg = errorMessage(err)
+    } else {
+      const errorMsg = outcome.error
       setProcessError(errorMsg)
       if (setError) {
         setError(errorMsg)
       }
-    } finally {
-      setIsProcessing(false)
-      setProgressMessage(null)
     }
+
+    setIsProcessing(false)
+    setProgressMessage(null)
   }
 
   const confirmRemove = async () => {
@@ -348,48 +174,13 @@ export function ManageMarketplaces({
     await applyChanges(newStates)
   }
 
-  const buildDetailsMenuOptions = (
-    marketplace: MarketplaceState | null,
-  ): Array<{ label: string; secondaryLabel?: string; value: string }> => {
-    if (!marketplace) return []
-
-    const options: Array<{
-      label: string
-      secondaryLabel?: string
-      value: string
-    }> = [
-      {
-        label: `Browse plugins (${marketplace.pluginCount ?? 0})`,
-        value: 'browse',
-      },
-      {
-        label: 'Update marketplace',
-        secondaryLabel: marketplace.lastUpdated
-          ? `(last updated ${new Date(marketplace.lastUpdated).toLocaleDateString()})`
-          : undefined,
-        value: 'update',
-      },
-    ]
-
-    if (!shouldSkipPluginAutoupdate()) {
-      options.push({
-        label: marketplace.autoUpdate
-          ? 'Disable auto-update'
-          : 'Enable auto-update',
-        value: 'toggle-auto-update',
-      })
-    }
-
-    options.push({ label: 'Remove marketplace', value: 'remove' })
-
-    return options
-  }
-
   const handleToggleAutoUpdate = async (marketplace: MarketplaceState) => {
     const newAutoUpdate = !marketplace.autoUpdate
-    try {
-      await setMarketplaceAutoUpdate(marketplace.name, newAutoUpdate)
-
+    const result = await setMarketplaceAutoUpdateSetting(
+      marketplace.name,
+      newAutoUpdate,
+    )
+    if (result.ok) {
       setMarketplaceStates(prev =>
         prev.map(state =>
           state.name === marketplace.name
@@ -401,10 +192,8 @@ export function ManageMarketplaces({
       setSelectedMarketplace(prev =>
         prev ? { ...prev, autoUpdate: newAutoUpdate } : prev,
       )
-    } catch (err) {
-      setProcessError(
-        err instanceof Error ? err.message : 'Failed to update setting',
-      )
+    } else {
+      setProcessError(result.error)
     }
   }
 
@@ -483,17 +272,7 @@ export function ManageMarketplaces({
       const marketplaceIndex = selectedIndex - 1
       if ((input === 'u' || input === 'U') && marketplaceIndex >= 0) {
         setMarketplaceStates(prev =>
-          prev.map((state, idx) =>
-            idx === marketplaceIndex
-              ? {
-                  ...state,
-                  pendingUpdate: !state.pendingUpdate,
-                  pendingRemove: state.pendingUpdate
-                    ? state.pendingRemove
-                    : false,
-                }
-              : state,
-          ),
+          togglePendingMarketplaceUpdate(prev, marketplaceIndex),
         )
       } else if ((input === 'r' || input === 'R') && marketplaceIndex >= 0) {
         const marketplace = marketplaceStates[marketplaceIndex]
@@ -511,12 +290,14 @@ export function ManageMarketplaces({
       'select:previous': () =>
         setDetailsMenuIndex(prev => Math.max(0, prev - 1)),
       'select:next': () => {
-        const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
+        const menuOptions =
+          buildManageMarketplaceDetailsOptions(selectedMarketplace)
         setDetailsMenuIndex(prev => Math.min(menuOptions.length - 1, prev + 1))
       },
       'select:accept': () => {
         if (!selectedMarketplace) return
-        const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
+        const menuOptions =
+          buildManageMarketplaceDetailsOptions(selectedMarketplace)
         const selectedOption = menuOptions[detailsMenuIndex]
         if (selectedOption?.value === 'browse') {
           setViewState({
@@ -639,7 +420,8 @@ export function ManageMarketplaces({
     // Check pendingUpdate first so we show updating state immediately when user presses Enter
     const isUpdating = selectedMarketplace.pendingUpdate || isProcessing
 
-    const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
+    const menuOptions =
+      buildManageMarketplaceDetailsOptions(selectedMarketplace)
 
     return (
       <Box flexDirection="column">
@@ -712,8 +494,7 @@ export function ManageMarketplaces({
         )}
 
         {!isUpdating &&
-          !shouldSkipPluginAutoupdate() &&
-          selectedMarketplace.autoUpdate && (
+          shouldShowMarketplaceAutoUpdateNotice(selectedMarketplace) && (
             <Box marginTop={1}>
               <Text dimColor>
                 Auto-update enabled. Claude Code will automatically update this
@@ -746,7 +527,8 @@ export function ManageMarketplaces({
     )
   }
 
-  const { updateCount, removeCount } = getPendingCounts()
+  const { updateCount, removeCount } =
+    getPendingMarketplaceCounts(marketplaceStates)
 
   return (
     <Box flexDirection="column">
@@ -809,7 +591,7 @@ export function ManageMarketplaces({
                     <>
                       {' '}
                       • Updated{' '}
-                      {new Date(state.lastUpdated).toLocaleDateString()}
+                      {formatMarketplaceUpdatedDate(state.lastUpdated)}
                     </>
                   )}
                 </Text>

@@ -10,14 +10,8 @@ import React, { useState } from 'react'
 import type { Command, CommandResultDisplay } from '../../../commands.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, color, Text, useTheme } from '../../../ink.js'
-import { getMcpConfigByName } from '../../../services/mcp/config.js'
 import type { McpActions } from '../../../services/mcp/mcpActions.js'
 import type { ServerResource } from '../../../services/mcp/types.js'
-import {
-  describeMcpConfigFilePath,
-  filterMcpPromptsByServer,
-} from '../../../services/mcp/utils.js'
-import { errorMessage } from '../../../utils/errors.js'
 import { capitalize } from '../../../utils/stringUtils.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
 import { Select } from '../../CustomSelect/index.js'
@@ -26,10 +20,15 @@ import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.j
 import { Spinner } from '../../Spinner.js'
 import { CapabilitiesSection } from '../../mcp/CapabilitiesSection.js'
 import type { StdioServerInfo } from '../../mcp/types.js'
+import { handleReconnectError } from '../../mcp/utils/reconnectHelpers.js'
 import {
-  handleReconnectError,
-  handleReconnectResult,
-} from '../../mcp/utils/reconnectHelpers.js'
+  buildStdioServerMenuOptions,
+  countServerPrompts,
+  formatReconnectResultMessage,
+  getMcpServerStatusKind,
+  getStdioServerConfigLocationLabel,
+  toggleMcpServerEnabled,
+} from './mcpServerMenuModel.js'
 
 type Props = {
   server: StdioServerInfo
@@ -64,56 +63,22 @@ export function MCPStdioServerMenu({
   const [isReconnecting, setIsReconnecting] = useState(false)
 
   const handleToggleEnabled = React.useCallback(async () => {
-    const wasEnabled = server.client.type !== 'disabled'
-
-    try {
-      await onToggleEnabled(server.name)
-      // Return to the server list so user can continue managing other servers
-      onCancel()
-    } catch (err) {
-      const action = wasEnabled ? 'disable' : 'enable'
-      onComplete(
-        `Failed to ${action} MCP server '${server.name}': ${errorMessage(err)}`,
-      )
-    }
-  }, [server.client.type, server.name, onToggleEnabled, onCancel, onComplete])
+    // Return to the server list so user can continue managing other servers
+    await toggleMcpServerEnabled({
+      server,
+      onToggleEnabled,
+      onCancel,
+      onComplete,
+    })
+  }, [server, onToggleEnabled, onCancel, onComplete])
 
   const capitalizedServerName = capitalize(String(server.name))
 
   // Count MCP prompts for this server (skills are shown in /skills, not here)
-  const serverCommandsCount = filterMcpPromptsByServer(
-    commands,
-    server.name,
-  ).length
+  const serverCommandsCount = countServerPrompts(commands, server.name)
 
-  const menuOptions = []
-
-  if (server.client.type !== 'disabled' && serverToolsCount > 0) {
-    menuOptions.push({
-      label: 'View tools',
-      value: 'tools',
-    })
-  }
-
-  if (server.client.type !== 'disabled') {
-    menuOptions.push({
-      label: 'Reconnect',
-      value: 'reconnectMcpServer',
-    })
-  }
-
-  menuOptions.push({
-    label: server.client.type !== 'disabled' ? 'Disable' : 'Enable',
-    value: 'toggle-enabled',
-  })
-
-  // If there are no other options, add a back option so Select handles escape
-  if (menuOptions.length === 0) {
-    menuOptions.push({
-      label: 'Back',
-      value: 'back',
-    })
-  }
+  const menuOptions = buildStdioServerMenuOptions(server, serverToolsCount)
+  const statusKind = getMcpServerStatusKind(server.client)
 
   if (isReconnecting) {
     return (
@@ -144,11 +109,11 @@ export function MCPStdioServerMenu({
         <Box flexDirection="column" gap={0}>
           <Box>
             <Text bold>Status: </Text>
-            {server.client.type === 'disabled' ? (
+            {statusKind === 'disabled' ? (
               <Text>{color('inactive', theme)(figures.radioOff)} disabled</Text>
-            ) : server.client.type === 'connected' ? (
+            ) : statusKind === 'connected' ? (
               <Text>{color('success', theme)(figures.tick)} connected</Text>
-            ) : server.client.type === 'pending' ? (
+            ) : statusKind === 'pending' ? (
               <>
                 <Text dimColor>{figures.radioOff}</Text>
                 <Text> connecting…</Text>
@@ -173,13 +138,11 @@ export function MCPStdioServerMenu({
           <Box>
             <Text bold>Config location: </Text>
             <Text dimColor>
-              {describeMcpConfigFilePath(
-                getMcpConfigByName(server.name)?.scope ?? 'dynamic',
-              )}
+              {getStdioServerConfigLocationLabel(server.name)}
             </Text>
           </Box>
 
-          {server.client.type === 'connected' && (
+          {statusKind === 'connected' && (
             <CapabilitiesSection
               serverToolsCount={serverToolsCount}
               serverPromptsCount={serverCommandsCount}
@@ -187,7 +150,7 @@ export function MCPStdioServerMenu({
             />
           )}
 
-          {server.client.type === 'connected' && serverToolsCount > 0 && (
+          {statusKind === 'connected' && serverToolsCount > 0 && (
             <Box>
               <Text bold>Tools: </Text>
               <Text dimColor>{serverToolsCount} tools</Text>
@@ -206,11 +169,9 @@ export function MCPStdioServerMenu({
                   setIsReconnecting(true)
                   try {
                     const result = await onReconnect(server.name)
-                    const { message } = handleReconnectResult(
-                      result,
-                      server.name,
+                    onComplete?.(
+                      formatReconnectResultMessage(result, server.name),
                     )
-                    onComplete?.(message)
                   } catch (err) {
                     onComplete?.(handleReconnectError(err, server.name))
                   } finally {

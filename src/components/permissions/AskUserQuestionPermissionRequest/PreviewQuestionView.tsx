@@ -3,20 +3,19 @@ import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../ink.js'
+import { editPromptInEditor } from '../../../utils/promptEditor.js'
 import {
   useKeybinding,
   useKeybindings,
 } from '../../../keybindings/useKeybinding.js'
 import { useAppState } from '../../../state/AppState.js'
 import type { Question } from '../../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
-import { getExternalEditor } from '../../../utils/editor.js'
-import { toIDEDisplayName } from '../../../utils/ide.js'
-import { editPromptInEditor } from '../../../utils/promptEditor.js'
 import { Divider } from '../../design-system/Divider.js'
 import TextInput from '../../TextInput.js'
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js'
 import { PreviewBox } from './PreviewBox.js'
 import { QuestionNavigationBar } from './QuestionNavigationBar.js'
+import { getExternalEditorDisplayName } from './questionViewModel.js'
 import type { QuestionState } from './use-multiple-choice-state.js'
 
 /** Region that owns the bare arrow keys. Clicking a panel moves focus to it. */
@@ -80,8 +79,7 @@ export function PreviewQuestionView({
   const [isInNotesInput, setIsInNotesInput] = useState(false)
   const [cursorOffset, setCursorOffset] = useState(0)
 
-  const editor = getExternalEditor()
-  const editorName = editor ? toIDEDisplayName(editor) : null
+  const editorName = getExternalEditorDisplayName()
 
   const questionText = question.question
   const questionState = questionStates[questionText]
@@ -174,7 +172,7 @@ export function PreviewQuestionView({
         )
       }
     },
-    { context: 'Chat', isActive: isInNotesInput && !!editor },
+    { context: 'Chat', isActive: isInNotesInput && !!editorName },
   )
 
   // Handle left/right arrow and tab for question navigation.

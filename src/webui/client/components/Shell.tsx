@@ -1,16 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionListEntry } from '../../../sessiond/sessionList.js'
-import {
-  DEFAULT_TASK_OUTPUT_TAIL_BYTES,
-  type WebPermissionDecision,
-  type WebPermissionRequest,
-  type WebTaskOutput,
-  type WebTaskSummary,
-  type WebTaskTranscript,
+import type {
+  WebPermissionDecision,
+  WebPermissionRequest,
+  WebTaskSummary,
 } from '../../protocol/attachSchemas.js'
 import { useGateway } from '../hooks/useGateway.js'
 import { useSessions } from '../hooks/useSessions.js'
 import { createViewStore, useViewStore } from '../store.js'
+import { readActiveSessionId, writeActiveSessionId } from '../sessionMemory.js'
+import { type SubmitImage } from '../composerModel.js'
+import {
+  attachGateway,
+  detachGateway,
+  requestMessageTask,
+  requestTaskImage,
+  requestTaskOutput,
+  requestTaskTranscript,
+  sendInterrupt,
+  sendKillTask,
+  sendPermissionDecision,
+  sendPermissionMode,
+  sendSetModel,
+  sendSubmit,
+  sendTaskInput,
+  sendTaskResize,
+  subscribeTask,
+  unsubscribeTask,
+} from '../gatewayActions.js'
+import {
+  applyTaskOutputEvent,
+  chooseFollowTarget,
+  collectKnownPaths,
+  findFreshInteractiveTask,
+  getInteractiveTaskIds,
+  getPermissionTrayKind,
+  getTaskViewerLabel,
+  getTaskViewKind,
+  pickAssistantSession,
+  redirectAfterRestart,
+  resolveDefaultCwd,
+} from '../shellModel.js'
 import { Composer } from './Composer.js'
 import { InstrumentSheet } from './InstrumentSheet.js'
 import { Instruments } from './Instruments.js'
@@ -23,86 +53,8 @@ import { TaskOutputView, type ShellOutputState } from './TaskOutputView.js'
 import { TerminalView } from './TerminalView.js'
 import { Transcript } from './Transcript.js'
 
-/**
- * What to do when the browser holds a session ID but no live process for it.
- *
- * `wait` matters as much as the other two: after a holder ends there is a gap in
- * which the poll reports no row at all, and treating that as `give-up` would
- * drop the session a moment before its replacement appears.
- */
-export type FollowChoice =
-  | { kind: 'attach'; processKey: string; sessionId: string }
-  | { kind: 'give-up' }
-  | { kind: 'wait' }
-
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
-
-export function redirectAfterRestart(
-  info: { publicUrl: string | null; localUrl: string | null },
-  loc: { hostname: string; origin: string; replace(url: string): void },
-): void {
-  const target = LOOPBACK_HOSTS.has(loc.hostname)
-    ? info.localUrl
-    : info.publicUrl
-  if (!target) return
-  if (new URL(target).origin === loc.origin) return
-  loc.replace(target)
-}
-
-/**
- * Picks the process that serves `sessionId` now.
- *
- * `goneKeys` is not optional bookkeeping. The session list is a poll behind, so
- * it still advertises a process that has already ended, and attaching to that
- * key answers `attach_failed` and delivers no snapshot.
- */
-export function chooseFollowTarget(
-  entries: readonly SessionListEntry[],
-  sessionId: string,
-  goneKeys: ReadonlySet<string>,
-): FollowChoice {
-  const rows = entries.filter(
-    entry =>
-      entry.sessionId === sessionId &&
-      !(entry.processKey && goneKeys.has(entry.processKey)),
-  )
-  const next = rows.find(entry => entry.live && entry.processKey)
-  if (next?.processKey) {
-    return {
-      kind: 'attach',
-      processKey: next.processKey,
-      sessionId: next.sessionId,
-    }
-  }
-  return rows.some(entry => !entry.live)
-    ? { kind: 'give-up' }
-    : { kind: 'wait' }
-}
-
-/**
- * The session the browser was last looking at, kept across a refresh so the
- * page lands back where the user left it. Only the session id is remembered:
- * a process key goes stale the moment that process ends, while the follow
- * machinery below can find whoever serves the session now.
- */
-const ACTIVE_SESSION_KEY = 'webui.activeSessionId'
-
-function readActiveSessionId(): string | null {
-  try {
-    return localStorage.getItem(ACTIVE_SESSION_KEY)
-  } catch {
-    return null
-  }
-}
-
-function writeActiveSessionId(sessionId: string | null): void {
-  try {
-    if (sessionId) localStorage.setItem(ACTIVE_SESSION_KEY, sessionId)
-    else localStorage.removeItem(ACTIVE_SESSION_KEY)
-  } catch {
-    // A browser with storage disabled simply loses the memory.
-  }
-}
+export { chooseFollowTarget, redirectAfterRestart } from '../shellModel.js'
+export type { FollowChoice } from '../shellModel.js'
 
 export function Shell({ csrf }: { csrf: string }): React.ReactElement {
   const [activeKey, setActiveKey] = useState<string | null>(null)
@@ -179,14 +131,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
         // only needs the watermark, which `seqRef` already carries.
         if (event.taskId === viewedTaskIdRef.current) {
           setShellView(prev =>
-            prev
-              ? {
-                  text: prev.text + event.append,
-                  done: prev.done || event.done,
-                  gone: prev.gone,
-                  loading: false,
-                }
-              : prev,
+            applyTaskOutputEvent(prev, event.append, event.done),
           )
         }
         return
@@ -198,7 +143,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
       // A close for a process the user already left must not disturb the one
       // they are watching now.
       if (info.processKey !== activeKey) return
-      gateway.detach()
+      detachGateway(gateway)
       setActiveKey(null)
       setActiveSessionId(info.sessionId)
       store.reset()
@@ -211,7 +156,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
       // an empty transcript with a composer that cannot send.
       if (!activeKey) return
       goneKeys.current.add(activeKey)
-      gateway.detach()
+      detachGateway(gateway)
       setActiveKey(null)
       store.reset()
       setViewedTaskId(null)
@@ -235,19 +180,12 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
     async (taskId: string) => {
       if (viewedTaskIdRef.current === taskId) return
       if (viewedTaskIdRef.current) {
-        gateway.send({
-          kind: 'unsubscribe_task',
-          taskId: viewedTaskIdRef.current,
-        })
+        unsubscribeTask(gateway, viewedTaskIdRef.current)
       }
       viewerStore.reset()
       setViewerError(null)
       const summary = tasksRef.current.find(task => task.id === taskId)
-      const kind: 'agent' | 'output' =
-        summary?.taskType === 'local_bash' ||
-        summary?.taskType === 'monitor_mcp'
-          ? 'output'
-          : 'agent'
+      const kind = getTaskViewKind(summary)
       setViewedTaskId(taskId)
       setViewedTaskKind(kind)
       if (kind === 'output') {
@@ -257,18 +195,13 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
         // prefix) and task_input can drive the still-running PTY.
         setShellView({ text: '', done: false, gone: false, loading: true })
         if (summary?.interactive) {
-          gateway.send({ kind: 'subscribe_task', taskId, fromOffset: 0 })
+          subscribeTask(gateway, taskId, 0)
           return
         }
-        const answer = await gateway.request({
-          kind: 'get_task_output',
-          taskId,
-          tailBytes: DEFAULT_TASK_OUTPUT_TAIL_BYTES,
-        })
+        const seed = await requestTaskOutput(gateway, taskId)
         // The user may have left (or switched) while the read was in flight.
         if (viewedTaskIdRef.current !== taskId) return
-        if (answer.ok) {
-          const seed = answer.result as WebTaskOutput
+        if (seed) {
           setShellView({
             text: seed.content,
             done: seed.done,
@@ -277,12 +210,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
           })
           // A terminal task's file is complete: no stream to open. Resume
           // from the end of the seed, so appends carry only new bytes.
-          if (!seed.done)
-            gateway.send({
-              kind: 'subscribe_task',
-              taskId,
-              fromOffset: seed.bytesTotal,
-            })
+          if (!seed.done) subscribeTask(gateway, taskId, seed.bytesTotal)
         } else {
           // Gone from the session between list and read — say so plainly.
           setShellView({ text: '', done: true, gone: true, loading: false })
@@ -290,14 +218,11 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
         return
       }
       setShellView(null)
-      const answer = await gateway.request({
-        kind: 'get_task_transcript',
-        taskId,
-      })
+      const transcript = await requestTaskTranscript(gateway, taskId)
       // The user may have left (or switched) while the read was in flight.
       if (viewedTaskIdRef.current !== taskId) return
-      if (answer.ok) {
-        const { items } = answer.result as WebTaskTranscript
+      if (transcript) {
+        const { items } = transcript
         viewerStore.apply(seqRef.current, {
           kind: 'transcript',
           patch: {
@@ -306,7 +231,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
           },
         })
       }
-      gateway.send({ kind: 'subscribe_task', taskId })
+      subscribeTask(gateway, taskId)
     },
     [gateway, viewerStore],
   )
@@ -320,23 +245,22 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
    */
   const seenInteractive = useRef<Set<string> | null>(null)
   useEffect(() => {
-    const interactive = view.tasks.filter(task => task.interactive)
+    const interactiveIds = getInteractiveTaskIds(view.tasks)
     if (!seenInteractive.current) {
-      seenInteractive.current = new Set(interactive.map(task => task.id))
+      seenInteractive.current = new Set(interactiveIds)
       return
     }
-    const fresh = interactive.find(
-      task =>
-        !seenInteractive.current!.has(task.id) &&
-        (task.status === 'running' || task.status === 'pending'),
+    const freshId = findFreshInteractiveTask(
+      view.tasks,
+      seenInteractive.current,
     )
-    for (const task of interactive) seenInteractive.current.add(task.id)
-    if (fresh) void openTask(fresh.id)
+    for (const taskId of interactiveIds) seenInteractive.current.add(taskId)
+    if (freshId) void openTask(freshId)
   }, [view.tasks, openTask])
 
   const closeTask = useCallback(() => {
     const taskId = viewedTaskIdRef.current
-    if (taskId) gateway.send({ kind: 'unsubscribe_task', taskId })
+    if (taskId) unsubscribeTask(gateway, taskId)
     setViewedTaskId(null)
     setViewedTaskKind(null)
     setShellView(null)
@@ -364,7 +288,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
       // this is now the session the browser is looking at.
       writeActiveSessionId(sessionId)
       resumePending.current = false
-      gateway.attach(processKey)
+      attachGateway(gateway, processKey)
     },
     [gateway, store, closeTask],
   )
@@ -404,13 +328,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
   useEffect(() => {
     if (autoSelected.current) return
     if (activeKey !== null || activeSessionId !== null) return
-    const assistant = sessions.entries.find(
-      entry =>
-        entry.role === 'assistant' &&
-        entry.live &&
-        entry.attachable &&
-        entry.processKey,
-    )
+    const assistant = pickAssistantSession(sessions.entries)
     if (!assistant?.processKey) return
     autoSelected.current = true
     adopt(assistant.processKey, assistant.sessionId)
@@ -493,26 +411,12 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
 
   // Paths the session has touched, which is what @ mentions can offer without
   // giving the browser filesystem access.
-  const knownPaths = useMemo(() => {
-    const paths = new Set<string>()
-    for (const item of view.items.values()) {
-      const input = item.toolInput as { file_path?: unknown; path?: unknown }
-      const value = input?.file_path ?? input?.path
-      if (typeof value === 'string') paths.add(value)
-    }
-    return [...paths]
-  }, [view.items])
+  const knownPaths = useMemo(() => collectKnownPaths(view.items), [view.items])
 
   // Image bytes never ride the transcript, so a reader who wants to see one
   // asks the session for it.
   const fetchImage = useCallback(
-    async (itemId: string) => {
-      const answer = await gateway.request({ kind: 'get_image', itemId })
-      if (!answer.ok) {
-        throw new Error(answer.error?.message ?? 'the session refused')
-      }
-      return answer.result as { mediaType: string; data: string }
-    },
+    (itemId: string) => requestTaskImage(gateway, itemId),
     [gateway],
   )
 
@@ -520,11 +424,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
   const viewedTask = viewedTaskId
     ? view.tasks.find(task => task.id === viewedTaskId)
     : undefined
-  const viewedTaskLabel = viewedTask
-    ? viewedTask.name
-      ? `${viewedTask.name} — ${viewedTask.description}`
-      : viewedTask.description
-    : (viewedTaskId ?? '')
+  const viewedTaskLabel = getTaskViewerLabel(viewedTask, viewedTaskId)
   const busy = meta?.state === 'running'
   const pending = view.permissions[0]
   const viewerState: ShellOutputState = shellView ?? {
@@ -533,14 +433,15 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
     gone: false,
     loading: false,
   }
-  const killTask = (taskId: string): void =>
-    gateway.send({ kind: 'kill_task', taskId })
+  const killTask = (taskId: string): void => sendKillTask(gateway, taskId)
   // The gateway names its host's home for exactly this: the browser cannot
   // browse the filesystem, and home is where a new session should start. The
   // old fallbacks remain for a gateway that does not report it.
-  const defaultCwd =
-    sessions.home ||
-    (meta?.cwd ?? sessions.entries.find(s => s.live && s.cwd)?.cwd ?? '')
+  const defaultCwd = resolveDefaultCwd(
+    sessions.home,
+    meta?.cwd,
+    sessions.entries,
+  )
 
   // An attached process can switch session on its own, through `/resume` or
   // `/clear`. Follow the session it serves now, not the one that was clicked.
@@ -561,7 +462,36 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
   }, [hasPending])
 
   function decide(requestId: string, decision: WebPermissionDecision): void {
-    gateway.send({ kind: 'permission_decision', requestId, decision })
+    sendPermissionDecision(gateway, requestId, decision)
+  }
+
+  function submitComposer(
+    text: string,
+    delivery: 'next' | 'interrupt',
+    images: SubmitImage[],
+  ): void {
+    if (viewedTaskKind === 'agent' && viewedTaskIdRef.current) {
+      // Over a subagent transcript the composer addresses the subagent
+      // (SendMessage semantics: queued while it runs, auto-resumed when
+      // stopped). Slash commands and images do not apply to that channel.
+      const taskId = viewedTaskIdRef.current
+      void (async () => {
+        if (!taskId) return
+        const outcome = await requestMessageTask(gateway, taskId, text)
+        // The user may have switched views while it was in flight.
+        if (viewedTaskIdRef.current !== taskId) return
+        setViewerError(outcome.ok ? null : outcome.error)
+      })()
+      setFollowSignal(n => n + 1)
+      return
+    }
+    sendSubmit(gateway, {
+      content: text,
+      delivery,
+      images,
+      sessionEpoch: meta?.sessionEpoch ?? 0,
+    })
+    setFollowSignal(n => n + 1)
   }
 
   /**
@@ -571,8 +501,9 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
    */
   function renderTray(request: WebPermissionRequest): React.ReactElement {
     const queued = view.permissions.length
+    const trayKind = getPermissionTrayKind(request.toolName)
 
-    if (request.toolName === 'AskUserQuestion') {
+    if (trayKind === 'question') {
       return (
         <QuestionTray
           request={request}
@@ -590,7 +521,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
       )
     }
 
-    if (request.toolName === 'ExitPlanMode') {
+    if (trayKind === 'plan') {
       return (
         <PlanTray
           request={request}
@@ -599,7 +530,7 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
             // Ordered, not raced: one socket delivers these in sequence, so
             // the mode is in place before the tool runs. An allow cannot
             // carry a permission update, which is how the terminal does it.
-            gateway.send({ kind: 'set_permission_mode', mode })
+            sendPermissionMode(gateway, mode)
             decide(request.requestId, {
               behavior: 'allow',
               updatedInput: approvalInput(request.input),
@@ -696,20 +627,9 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
                   taskId={viewedTaskId}
                   task={viewedTask}
                   state={viewerState}
-                  onInput={data =>
-                    gateway.send({
-                      kind: 'task_input',
-                      taskId: viewedTaskId,
-                      data,
-                    })
-                  }
+                  onInput={data => sendTaskInput(gateway, viewedTaskId, data)}
                   onResize={(cols, rows) =>
-                    gateway.send({
-                      kind: 'task_resize',
-                      taskId: viewedTaskId,
-                      cols,
-                      rows,
-                    })
+                    sendTaskResize(gateway, viewedTaskId, cols, rows)
                   }
                   onKillTask={killTask}
                 />
@@ -773,12 +693,10 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
               tasks={view.tasks}
               models={view.models}
               viewedTaskId={viewedTaskId ?? undefined}
-              onSetMode={mode =>
-                gateway.send({ kind: 'set_permission_mode', mode })
-              }
-              onSetModel={model => gateway.send({ kind: 'set_model', model })}
+              onSetMode={mode => sendPermissionMode(gateway, mode)}
+              onSetModel={model => sendSetModel(gateway, model)}
               onViewTask={taskId => void openTask(taskId)}
-              onKillTask={taskId => gateway.send({ kind: 'kill_task', taskId })}
+              onKillTask={taskId => sendKillTask(gateway, taskId)}
             />
           </InstrumentSheet>
         ) : null}
@@ -791,41 +709,8 @@ export function Shell({ csrf }: { csrf: string }): React.ReactElement {
             busy={busy}
             knownPaths={knownPaths}
             commands={viewedTaskId ? [] : view.commands}
-            onSubmit={(text, delivery, images) => {
-              if (viewedTaskKind === 'agent' && viewedTaskIdRef.current) {
-                // Over a subagent transcript the composer addresses the
-                // subagent (SendMessage semantics: queued while it runs,
-                // auto-resumed when stopped). Slash commands and images do
-                // not apply to that channel.
-                void (async () => {
-                  const taskId = viewedTaskIdRef.current
-                  if (!taskId) return
-                  const answer = await gateway.request({
-                    kind: 'message_task',
-                    taskId,
-                    content: text,
-                    commandId: crypto.randomUUID(),
-                  })
-                  // The user may have switched views while it was in flight.
-                  if (viewedTaskIdRef.current !== taskId) return
-                  if (answer.ok) setViewerError(null)
-                  else
-                    setViewerError(answer.error?.message ?? 'delivery failed')
-                })()
-                setFollowSignal(n => n + 1)
-                return
-              }
-              gateway.send({
-                kind: 'submit',
-                commandId: crypto.randomUUID(),
-                content: text,
-                ...(images.length ? { images } : {}),
-                delivery,
-                sessionEpoch: meta?.sessionEpoch ?? 0,
-              })
-              setFollowSignal(n => n + 1)
-            }}
-            onInterrupt={() => gateway.send({ kind: 'interrupt' })}
+            onSubmit={submitComposer}
+            onInterrupt={() => sendInterrupt(gateway)}
           />
         ) : null}
       </main>

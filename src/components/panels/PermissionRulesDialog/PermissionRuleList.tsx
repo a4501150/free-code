@@ -7,15 +7,9 @@
  * wires the callback.
  */
 
-import chalk from 'chalk'
-import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  applyPermissionUpdate,
-  persistPermissionUpdate,
-} from 'src/utils/permissions/PermissionUpdate.js'
-import type { PermissionUpdateDestination } from 'src/utils/permissions/PermissionUpdateSchema.js'
+import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import type { CommandResultDisplay } from '../../../commands.js'
 import { Select } from '../../../components/CustomSelect/select.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWithKeybindings.js'
@@ -24,25 +18,13 @@ import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text, useTerminalFocus } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
-import {
-  type AutoModeDenial,
-  getAutoModeDenials,
-} from '../../../utils/autoModeDenials.js'
+import type { AutoModeDenial } from '../../../utils/autoModeDenials.js'
 import type {
   PermissionBehavior,
   PermissionRule,
   PermissionRuleValue,
 } from '../../../utils/permissions/PermissionRule.js'
-import { permissionRuleValueToString } from '../../../utils/permissions/permissionRuleParser.js'
-import {
-  deletePermissionRule,
-  getAllowRules,
-  getAskRules,
-  getDenyRules,
-  permissionRuleSourceDisplayString,
-} from '../../../utils/permissions/permissions.js'
 import type { UnreachableRule } from '../../../utils/permissions/shadowedRuleDetection.js'
-import { jsonStringify } from '../../../utils/slowOperations.js'
 import { Pane } from '../../design-system/Pane.js'
 import {
   Tab,
@@ -59,6 +41,21 @@ import { PermissionRuleInput } from '../../permissions/rules/PermissionRuleInput
 import { RecentDenialsTab } from '../../permissions/rules/RecentDenialsTab.js'
 import { RemoveWorkspaceDirectory } from '../../permissions/rules/RemoveWorkspaceDirectory.js'
 import { WorkspaceTab } from '../../permissions/rules/WorkspaceTab.js'
+import {
+  buildAddedDirectoryChangeMessage,
+  buildAddedRulesChangeMessages,
+  buildAddWorkspaceDirectoryUpdate,
+  buildDeletedRuleChangeMessage,
+  buildRemovedDirectoryChangeMessage,
+  buildRuleMaps,
+  buildRulesCancelOutcome,
+  getNextRuleFocusKey,
+  getPermissionRuleDisplayString,
+  getPermissionRuleSourceLabel,
+  getRuleBehaviorLabel,
+  getRulesOptionsForTab,
+  hasRecentAutoModeDenials,
+} from './permissionRuleListModel.js'
 
 export type TabType = 'recent' | 'allow' | 'ask' | 'deny' | 'workspace'
 
@@ -66,22 +63,7 @@ type RuleSourceTextProps = {
   rule: PermissionRule
 }
 function RuleSourceText({ rule }: RuleSourceTextProps): React.ReactNode {
-  return (
-    <Text
-      dimColor
-    >{`From ${permissionRuleSourceDisplayString(rule.source)}`}</Text>
-  )
-}
-
-function getRuleBehaviorLabel(ruleBehavior: PermissionBehavior): string {
-  switch (ruleBehavior) {
-    case 'allow':
-      return 'allowed'
-    case 'deny':
-      return 'denied'
-    case 'ask':
-      return 'ask'
-  }
+  return <Text dimColor>{getPermissionRuleSourceLabel(rule)}</Text>
 }
 
 function RuleDetails({
@@ -98,7 +80,7 @@ function RuleDetails({
 
   const ruleDescription = (
     <Box flexDirection="column" marginX={2}>
-      <Text bold>{permissionRuleValueToString(rule.ruleValue)}</Text>
+      <Text bold>{getPermissionRuleDisplayString(rule)}</Text>
       <PermissionRuleDescription ruleValue={rule.ruleValue} />
       <RuleSourceText rule={rule} />
     </Box>
@@ -249,6 +231,15 @@ export type PermissionRuleListDialogProps = {
    * stores it verbatim as its `toolPermissionContext`.
    */
   onToolPermissionContextChange: (context: ToolPermissionContext) => void
+  /**
+   * Host-side write-back that deletes a persisted rule (settings sources) and
+   * updates the permission context.
+   */
+  onDeleteRule: (rule: PermissionRule) => void
+  /**
+   * Host-side write-back that persists a permission update to its destination.
+   */
+  onPersistPermissionUpdate: (update: PermissionUpdate) => void
 }
 
 export function PermissionRuleList({
@@ -257,8 +248,10 @@ export function PermissionRuleList({
   onRetryDenials,
   toolPermissionContext,
   onToolPermissionContextChange,
+  onDeleteRule,
+  onPersistPermissionUpdate,
 }: PermissionRuleListDialogProps): React.ReactNode {
-  const hasDenials = getAutoModeDenials().length > 0
+  const hasDenials = hasRecentAutoModeDenials()
   const defaultTab: TabType = initialTab ?? (hasDenials ? 'recent' : 'allow')
   const [changes, setChanges] = useState<string[]>([])
   const isTerminalFocused = useTerminalFocus()
@@ -299,89 +292,15 @@ export function PermissionRuleList({
     setHeaderFocused(focused)
   }, [])
 
-  const allowRulesByKey = useMemo(() => {
-    const map = new Map<string, PermissionRule>()
-    getAllowRules(toolPermissionContext).forEach(rule => {
-      map.set(jsonStringify(rule), rule)
-    })
-    return map
-  }, [toolPermissionContext])
-
-  const denyRulesByKey = useMemo(() => {
-    const map = new Map<string, PermissionRule>()
-    getDenyRules(toolPermissionContext).forEach(rule => {
-      map.set(jsonStringify(rule), rule)
-    })
-    return map
-  }, [toolPermissionContext])
-
-  const askRulesByKey = useMemo(() => {
-    const map = new Map<string, PermissionRule>()
-    getAskRules(toolPermissionContext).forEach(rule => {
-      map.set(jsonStringify(rule), rule)
-    })
-    return map
-  }, [toolPermissionContext])
+  const ruleMaps = useMemo(
+    () => buildRuleMaps(toolPermissionContext),
+    [toolPermissionContext],
+  )
 
   const getRulesOptions = useCallback(
-    (tab: TabType, query: string = '') => {
-      const rulesByKey = (() => {
-        switch (tab) {
-          case 'allow':
-            return allowRulesByKey
-          case 'deny':
-            return denyRulesByKey
-          case 'ask':
-            return askRulesByKey
-          case 'workspace':
-          case 'recent':
-            return new Map<string, PermissionRule>()
-        }
-      })()
-
-      const options: Option[] = []
-
-      // Only show "Add a new rule" for allow and deny tabs (and not when searching)
-      if (tab !== 'workspace' && tab !== 'recent' && !query) {
-        options.push({
-          label: `Add a new rule${figures.ellipsis}`,
-          value: 'add-new-rule',
-        })
-      }
-
-      const sortedRuleKeys = Array.from(rulesByKey.keys()).sort((a, b) => {
-        const ruleA = rulesByKey.get(a)
-        const ruleB = rulesByKey.get(b)
-        if (ruleA && ruleB) {
-          const ruleAString = permissionRuleValueToString(
-            ruleA.ruleValue,
-          ).toLowerCase()
-          const ruleBString = permissionRuleValueToString(
-            ruleB.ruleValue,
-          ).toLowerCase()
-          return ruleAString.localeCompare(ruleBString)
-        }
-        return 0
-      })
-
-      const lowerQuery = query.toLowerCase()
-      for (const ruleKey of sortedRuleKeys) {
-        const rule = rulesByKey.get(ruleKey)
-        if (rule) {
-          const ruleString = permissionRuleValueToString(rule.ruleValue)
-          if (query && !ruleString.toLowerCase().includes(lowerQuery)) {
-            continue
-          }
-          options.push({
-            label: ruleString,
-            value: ruleKey,
-          })
-        }
-      }
-
-      return { options, rulesByKey }
-    },
-    [allowRulesByKey, denyRulesByKey, askRulesByKey],
+    (tab: TabType, query: string = '') =>
+      getRulesOptionsForTab(tab, query, ruleMaps),
+    [ruleMaps],
   )
 
   const exitState = useExitOnCtrlCDWithKeybindings()
@@ -471,26 +390,10 @@ export function PermissionRuleList({
   const handleAddRulesSuccess = useCallback(
     (rules: PermissionRule[], unreachable?: UnreachableRule[]) => {
       setValidatedRule(null)
-      for (const rule of rules) {
-        setChanges(prev => [
-          ...prev,
-          `Added ${rule.ruleBehavior} rule ${chalk.bold(permissionRuleValueToString(rule.ruleValue))}`,
-        ])
-      }
-
-      if (unreachable && unreachable.length > 0) {
-        for (const u of unreachable) {
-          const severity = u.shadowType === 'deny' ? 'blocked' : 'shadowed'
-          setChanges(prev => [
-            ...prev,
-            chalk.yellow(
-              `${figures.warning} Warning: ${permissionRuleValueToString(u.rule.ruleValue)} is ${severity}`,
-            ),
-            chalk.dim(`  ${u.reason}`),
-            chalk.dim(`  Fix: ${u.fix}`),
-          ])
-        }
-      }
+      setChanges(prev => [
+        ...prev,
+        ...buildAddedRulesChangeMessages(rules, unreachable),
+      ])
     },
     [],
   )
@@ -508,34 +411,18 @@ export function PermissionRuleList({
     [],
   )
   const handleRulesCancel = useCallback(() => {
-    const s = denialStateRef.current
-    const denialsFor = (set: Set<number>) =>
-      Array.from(set)
-        .map(idx => s.denials[idx])
-        .filter((d): d is AutoModeDenial => d !== undefined)
-
-    const retryDenials = denialsFor(s.retry)
-    if (retryDenials.length > 0) {
-      const commands = retryDenials.map(d => d.display)
-      onRetryDenials?.(commands)
+    const outcome = buildRulesCancelOutcome({
+      denialState: denialStateRef.current,
+      changes,
+    })
+    if (outcome.kind === 'retry') {
+      onRetryDenials?.(outcome.commands)
       onExit(undefined, {
         shouldQuery: true,
-        metaMessages: [
-          `Permission granted for: ${commands.join(', ')}. You may now retry ${commands.length === 1 ? 'this command' : 'these commands'} if you would like.`,
-        ],
+        metaMessages: outcome.metaMessages,
       })
-      return
-    }
-
-    const approvedDenials = denialsFor(s.approved)
-    if (approvedDenials.length > 0 || changes.length > 0) {
-      const approvedMsg =
-        approvedDenials.length > 0
-          ? [
-              `Approved ${approvedDenials.map(d => chalk.bold(d.display)).join(', ')}`,
-            ]
-          : []
-      onExit([...approvedMsg, ...changes].join('\n'))
+    } else if (outcome.kind === 'exit') {
+      onExit(outcome.result)
     } else {
       onExit('Permissions dialog dismissed', {
         display: 'system',
@@ -556,32 +443,11 @@ export function PermissionRuleList({
 
     // Find the adjacent rule to focus on after deletion
     const { options } = getRulesOptions(selectedRule.ruleBehavior as TabType)
-    const selectedKey = jsonStringify(selectedRule)
-    const ruleKeys = options
-      .filter(opt => opt.value !== 'add-new-rule')
-      .map(opt => opt.value)
-    const currentIndex = ruleKeys.indexOf(selectedKey)
+    setLastFocusedRuleKey(getNextRuleFocusKey(options, selectedRule))
 
-    let nextFocusKey: string | undefined
-    if (currentIndex !== -1) {
-      if (currentIndex < ruleKeys.length - 1) {
-        nextFocusKey = ruleKeys[currentIndex + 1]
-      } else if (currentIndex > 0) {
-        nextFocusKey = ruleKeys[currentIndex - 1]
-      }
-    }
-    setLastFocusedRuleKey(nextFocusKey)
+    onDeleteRule(selectedRule)
 
-    void deletePermissionRule({
-      rule: selectedRule,
-      initialContext: toolPermissionContext,
-      setToolPermissionContext: onToolPermissionContextChange,
-    })
-
-    setChanges(prev => [
-      ...prev,
-      `Deleted ${selectedRule.ruleBehavior} rule ${chalk.bold(permissionRuleValueToString(selectedRule.ruleValue))}`,
-    ])
+    setChanges(prev => [...prev, buildDeletedRuleChangeMessage(selectedRule)])
     setSelectedRule(undefined)
   }
 
@@ -626,29 +492,21 @@ export function PermissionRuleList({
     return (
       <AddWorkspaceDirectory
         onAddDirectory={(path, remember) => {
-          const destination: PermissionUpdateDestination = remember
-            ? 'localSettings'
-            : 'session'
-
-          const permissionUpdate = {
-            type: 'addDirectories' as const,
-            directories: [path],
-            destination,
-          }
-
-          const updatedContext = applyPermissionUpdate(
-            toolPermissionContext,
-            permissionUpdate,
-          )
+          const { updatedContext, permissionUpdate } =
+            buildAddWorkspaceDirectoryUpdate({
+              context: toolPermissionContext,
+              path,
+              remember,
+            })
           onToolPermissionContextChange(updatedContext)
 
           if (remember) {
-            persistPermissionUpdate(permissionUpdate)
+            onPersistPermissionUpdate(permissionUpdate)
           }
 
           setChanges(prev => [
             ...prev,
-            `Added directory ${chalk.bold(path)} to workspace${remember ? ' and saved to local settings' : ' for this session'}`,
+            buildAddedDirectoryChangeMessage(path, remember ?? false),
           ])
           setIsAddingWorkspaceDirectory(false)
         }}
@@ -665,7 +523,7 @@ export function PermissionRuleList({
         onRemove={() => {
           setChanges(prev => [
             ...prev,
-            `Removed directory ${chalk.bold(removingDirectory)} from workspace`,
+            buildRemovedDirectoryChangeMessage(removingDirectory),
           ])
           setRemovingDirectory(null)
         }}

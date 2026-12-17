@@ -6,9 +6,6 @@
  */
 
 import figures from 'figures'
-import type { Dirent } from 'fs'
-import * as fs from 'fs/promises'
-import * as path from 'path'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConfigurableShortcutHint } from '../../../components/ConfigurableShortcutHint.js'
@@ -17,12 +14,6 @@ import { MCPRemoteServerMenu } from '../../../components/mcp/MCPRemoteServerMenu
 import { MCPStdioServerMenu } from '../../../components/mcp/MCPStdioServerMenu.js'
 import { MCPToolDetailView } from '../../../components/mcp/MCPToolDetailView.js'
 import { MCPToolListView } from '../../../components/mcp/MCPToolListView.js'
-import type {
-  ClaudeAIServerInfo,
-  HTTPServerInfo,
-  SSEServerInfo,
-  StdioServerInfo,
-} from '../../../components/mcp/types.js'
 import { SearchBox } from '../../../components/SearchBox.js'
 import { useSearchInput } from '../../../hooks/useSearchInput.js'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
@@ -32,68 +23,26 @@ import {
   useKeybinding,
   useKeybindings,
 } from '../../../keybindings/useKeybinding.js'
-import { getBuiltinPluginDefinition } from '../../../plugins/builtinPlugins.js'
 import { useMcpToggleEnabled } from '../../../services/mcp/MCPConnectionManager.js'
-import type {
-  MCPServerConnection,
-  McpClaudeAIProxyServerConfig,
-  McpHTTPServerConfig,
-  McpSSEServerConfig,
-  McpStdioServerConfig,
-} from '../../../services/mcp/types.js'
-import { filterToolsByServer } from '../../../services/mcp/utils.js'
-import {
-  disablePluginOp,
-  enablePluginOp,
-  getPluginInstallationFromV2,
-  isInstallableScope,
-  isPluginEnabledAtProjectScope,
-  uninstallPluginOp,
-  updatePluginOp,
-} from '../../../services/plugins/pluginOperations.js'
+import type { MCPServerConnection } from '../../../services/mcp/types.js'
 import type { Tool } from '../../../Tool.js'
-import type { LoadedPlugin, PluginError } from '../../../types/plugin.js'
-import { count } from '../../../utils/array.js'
-import { openBrowser } from '../../../utils/browser.js'
-import { logForDebugging } from '../../../utils/debug.js'
-import { errorMessage, toError } from '../../../utils/errors.js'
+import type { PluginError } from '../../../types/plugin.js'
+import { toError } from '../../../utils/errors.js'
 import { logError } from '../../../utils/log.js'
-import { clearAllCaches } from '../../../utils/plugins/cacheUtils.js'
-import { loadInstalledPluginsV2 } from '../../../utils/plugins/installedPluginsManager.js'
-import { getMarketplace } from '../../../utils/plugins/marketplaceManager.js'
-import {
-  isMcpbSource,
-  loadMcpbFile,
-  type McpbNeedsConfigResult,
-  type UserConfigValues,
+import type {
+  McpbNeedsConfigResult,
+  UserConfigValues,
 } from '../../../utils/plugins/mcpbHandler.js'
-import {
-  getPluginDataDirSize,
-  pluginDataDirPath,
-} from '../../../utils/plugins/pluginDirectories.js'
-import {
-  getFlaggedPlugins,
-  markFlaggedPluginsSeen,
-  removeFlaggedPlugin,
-} from '../../../utils/plugins/pluginFlagging.js'
-import {
-  type PersistablePluginScope,
-  parsePluginIdentifier,
-} from '../../../utils/plugins/pluginIdentifier.js'
 import type { PluginScope } from '../../../utils/plugins/schemas.js'
-import { loadAllPlugins } from '../../../utils/plugins/pluginLoader.js'
 import {
   loadPluginOptions,
   type PluginOptionSchema,
-  savePluginOptions,
 } from '../../../utils/plugins/pluginOptionsStorage.js'
-import { getPluginEditableScopes } from '../../../utils/plugins/pluginStartupCheck.js'
 import {
-  getSettings_DEPRECATED,
-  getSettingsForSource,
-  updateSettingsForSource,
-} from '../../../utils/settings/settings.js'
-import { jsonParse } from '../../../utils/slowOperations.js'
+  getFlaggedPlugins,
+  markFlaggedPluginsSeen,
+} from '../../../utils/plugins/pluginFlagging.js'
+import { pluginDataDirPath } from '../../../utils/plugins/pluginDirectories.js'
 import { plural } from '../../../utils/stringUtils.js'
 import {
   formatErrorMessage,
@@ -103,11 +52,42 @@ import { PluginOptionsDialog } from '../../../commands/plugin/PluginOptionsDialo
 import { PluginOptionsFlow } from '../../../commands/plugin/PluginOptionsFlow.js'
 import type { ViewState as ParentViewState } from '../../../commands/plugin/types.js'
 import { UnifiedInstalledCell } from '../../../commands/plugin/UnifiedInstalledCell.js'
-import type {
-  UnifiedInstalledItem,
-  UnifiedInstalledItemScope,
-} from '../../../commands/plugin/unifiedTypes.js'
+import type { UnifiedInstalledItem } from '../../../commands/plugin/unifiedTypes.js'
 import { usePagination } from '../../../commands/plugin/usePagination.js'
+import {
+  type FailedPluginInfo,
+  type FlaggedPluginInfo,
+  type MarketplaceInfo,
+  type PendingToggleMap,
+  type PluginComponentsData,
+  type PluginOperation,
+  type PluginState,
+  buildMcpServerInfoForView,
+  checkIfLocalPlugin,
+  detectPluginHasMcpb,
+  disablePluginInLocalSettings,
+  executePluginOperation,
+  filterUnifiedInstalledItems,
+  getFlaggedPluginIds,
+  getManagePluginsScopeLabel,
+  getMcpServerToolsCount,
+  getPluginEnabledInSettings,
+  getPluginErrorsForPlugin,
+  getUnifiedInstalledItems,
+  isBuiltinPluginMarketplace,
+  loadManagePluginsInitialData,
+  loadMcpbConfiguration,
+  loadPluginComponentsData,
+  openPluginUrl,
+  removeFailedPlugin,
+  removeFlaggedPluginById,
+  resolveAutoNavigationTarget,
+  runPluginToggle,
+  saveMcpbConfiguration,
+  savePluginConfiguration,
+  togglePluginInPending,
+  uninstallPluginWithDataOption,
+} from './managePluginsModel.js'
 
 export type ManagePluginsDialogProps = {
   setViewState: (state: ParentViewState) => void
@@ -125,23 +105,6 @@ export type ManagePluginsDialogProps = {
   pluginErrors: PluginError[]
 }
 
-type FlaggedPluginInfo = {
-  id: string
-  name: string
-  marketplace: string
-  reason: string
-  text: string
-  flaggedAt?: string
-}
-
-type FailedPluginInfo = {
-  id: string
-  name: string
-  marketplace: string
-  errors: PluginError[]
-  scope: UnifiedInstalledItemScope
-}
-
 type ViewState =
   | 'plugin-list'
   | 'plugin-details'
@@ -156,218 +119,35 @@ type ViewState =
   | { type: 'mcp-tools'; client: MCPServerConnection }
   | { type: 'mcp-tool-detail'; client: MCPServerConnection; tool: Tool }
 
-type MarketplaceInfo = {
-  name: string
-  installedPlugins: LoadedPlugin[]
-  enabledCount?: number
-  disabledCount?: number
-}
-
-type PluginState = {
-  plugin: LoadedPlugin
-  marketplace: string
-  scope?: 'user' | 'project' | 'local' | 'builtin'
-  pendingEnable?: boolean
-  pendingUpdate?: boolean
-}
-
-async function getBaseFileNames(dirPath: string): Promise<string[]> {
-  try {
-    const entries = await fs.readdir(dirPath, { withFileTypes: true })
-    return entries
-      .filter((entry: Dirent) => entry.isFile() && entry.name.endsWith('.md'))
-      .map((entry: Dirent) => {
-        const baseName = path.basename(entry.name, '.md')
-        return baseName
-      })
-  } catch (error) {
-    const errorMsg = errorMessage(error)
-    logForDebugging(
-      `Failed to read plugin components from ${dirPath}: ${errorMsg}`,
-      { level: 'error' },
-    )
-    logError(toError(error))
-    // Return empty array to allow graceful degradation - plugin details can still be shown
-    return []
-  }
-}
-
-/**
- * Get list of skill directory names from a skills directory
- * Skills are directories containing a SKILL.md file
- * @example
- * // Given directory contains: my-skill/SKILL.md, another-skill/SKILL.md, README.txt
- * await getSkillDirNames('/path/to/skills')
- * // Returns: ['my-skill', 'another-skill']
- */
-async function getSkillDirNames(dirPath: string): Promise<string[]> {
-  try {
-    const entries = await fs.readdir(dirPath, { withFileTypes: true })
-    const skillNames: string[] = []
-
-    for (const entry of entries) {
-      // Symlinks may point to skill directories
-      if (entry.isDirectory() || entry.isSymbolicLink()) {
-        const skillFilePath = path.join(dirPath, entry.name, 'SKILL.md')
-        try {
-          const st = await fs.stat(skillFilePath)
-          if (st.isFile()) {
-            skillNames.push(entry.name)
-          }
-        } catch {}
-      }
-    }
-
-    return skillNames
-  } catch (error) {
-    const errorMsg = errorMessage(error)
-    logForDebugging(
-      `Failed to read skill directories from ${dirPath}: ${errorMsg}`,
-      { level: 'error' },
-    )
-    logError(toError(error))
-    // Return empty array to allow graceful degradation - plugin details can still be shown
-    return []
-  }
-}
-
 function PluginComponentsDisplay({
   plugin,
   marketplace,
 }: {
-  plugin: LoadedPlugin
+  plugin: Parameters<typeof loadPluginComponentsData>[0]['plugin']
   marketplace: string
 }): React.ReactNode {
-  const [components, setComponents] = useState<{
-    commands?: string | string[] | Record<string, unknown> | null
-    agents?: string | string[] | Record<string, unknown> | null
-    skills?: string | string[] | Record<string, unknown> | null
-    hooks?: unknown
-    mcpServers?: unknown
-  } | null>(null)
+  const [components, setComponents] = useState<PluginComponentsData | null>(
+    null,
+  )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let cancelled = false
     async function loadComponents() {
-      try {
-        // Built-in plugins don't have a marketplace entry — read from the
-        // registered definition directly.
-        if (marketplace === 'builtin') {
-          const builtinDef = getBuiltinPluginDefinition(plugin.name)
-          if (builtinDef) {
-            const skillNames = builtinDef.skills?.map(s => s.name) ?? []
-            const hookEvents = builtinDef.hooks
-              ? Object.keys(builtinDef.hooks)
-              : []
-            const mcpServerNames = builtinDef.mcpServers
-              ? Object.keys(builtinDef.mcpServers)
-              : []
-            setComponents({
-              commands: null,
-              agents: null,
-              skills: skillNames.length > 0 ? skillNames : null,
-              hooks: hookEvents.length > 0 ? hookEvents : null,
-              mcpServers: mcpServerNames.length > 0 ? mcpServerNames : null,
-            })
-          } else {
-            setError(`Built-in plugin ${plugin.name} not found`)
-          }
-          setLoading(false)
-          return
-        }
-
-        const marketplaceData = await getMarketplace(marketplace)
-        const pluginEntry = marketplaceData.plugins.find(
-          p => p.name === plugin.name,
-        )
-        if (pluginEntry) {
-          const commandPathList = []
-          if (plugin.commandsPath) {
-            commandPathList.push(plugin.commandsPath)
-          }
-          if (plugin.commandsPaths) {
-            commandPathList.push(...plugin.commandsPaths)
-          }
-
-          const commandList: string[] = []
-          for (const commandPath of commandPathList) {
-            if (typeof commandPath === 'string') {
-              // commandPath is already a full path
-              const baseNames = await getBaseFileNames(commandPath)
-              commandList.push(...baseNames)
-            }
-          }
-
-          const agentPathList = []
-          if (plugin.agentsPath) {
-            agentPathList.push(plugin.agentsPath)
-          }
-          if (plugin.agentsPaths) {
-            agentPathList.push(...plugin.agentsPaths)
-          }
-
-          const agentList: string[] = []
-          for (const agentPath of agentPathList) {
-            if (typeof agentPath === 'string') {
-              // agentPath is already a full path
-              const baseNames = await getBaseFileNames(agentPath)
-              agentList.push(...baseNames)
-            }
-          }
-
-          const skillPathList = []
-          if (plugin.skillsPath) {
-            skillPathList.push(plugin.skillsPath)
-          }
-          if (plugin.skillsPaths) {
-            skillPathList.push(...plugin.skillsPaths)
-          }
-
-          const skillList: string[] = []
-          for (const skillPath of skillPathList) {
-            if (typeof skillPath === 'string') {
-              // skillPath is already a full path to a skills directory
-              const skillDirNames = await getSkillDirNames(skillPath)
-              skillList.push(...skillDirNames)
-            }
-          }
-
-          const hooksList = []
-          if (plugin.hooksConfig) {
-            hooksList.push(Object.keys(plugin.hooksConfig))
-          }
-          if (pluginEntry.hooks) {
-            hooksList.push(pluginEntry.hooks)
-          }
-
-          const mcpServersList = []
-          if (plugin.mcpServers) {
-            mcpServersList.push(Object.keys(plugin.mcpServers))
-          }
-          if (pluginEntry.mcpServers) {
-            mcpServersList.push(pluginEntry.mcpServers)
-          }
-
-          setComponents({
-            commands: commandList.length > 0 ? commandList : null,
-            agents: agentList.length > 0 ? agentList : null,
-            skills: skillList.length > 0 ? skillList : null,
-            hooks: hooksList.length > 0 ? hooksList : null,
-            mcpServers: mcpServersList.length > 0 ? mcpServersList : null,
-          })
-        } else {
-          setError(`Plugin ${plugin.name} not found in marketplace`)
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'Failed to load components',
-        )
-      } finally {
-        setLoading(false)
+      const result = await loadPluginComponentsData({ plugin, marketplace })
+      if (cancelled) return
+      if (result.kind === 'loaded') {
+        setComponents(result.components)
+      } else {
+        setError(result.message)
       }
+      setLoading(false)
     }
     void loadComponents()
+    return () => {
+      cancelled = true
+    }
   }, [
     plugin.name,
     plugin.commandsPath,
@@ -472,24 +252,6 @@ function PluginComponentsDisplay({
   )
 }
 
-/**
- * Check if a plugin is from a local source and cannot be remotely updated
- * @returns Error message if local, null if remote/updatable
- */
-async function checkIfLocalPlugin(
-  pluginName: string,
-  marketplaceName: string,
-): Promise<string | null> {
-  const marketplace = await getMarketplace(marketplaceName)
-  const entry = marketplace?.plugins.find(p => p.name === pluginName)
-
-  if (entry && typeof entry.source === 'string') {
-    return `Local plugins cannot be updated remotely. To update, modify the source at: ${entry.source}`
-  }
-
-  return null
-}
-
 export function ManagePlugins({
   setViewState: setParentViewState,
   setResult,
@@ -533,9 +295,9 @@ export function ManagePlugins({
   const [marketplaces, setMarketplaces] = useState<MarketplaceInfo[]>([])
   const [pluginStates, setPluginStates] = useState<PluginState[]>([])
   const [loading, setLoading] = useState(true)
-  const [pendingToggles, setPendingToggles] = useState<
-    Map<string, 'will-enable' | 'will-disable'>
-  >(new Map())
+  const [pendingToggles, setPendingToggles] = useState<PendingToggleMap>(
+    new Map(),
+  )
 
   // Guard to prevent auto-navigation from re-triggering after the user
   // navigates away (targetPlugin is never cleared by the parent).
@@ -625,281 +387,22 @@ export function ManagePlugins({
       ),
   })
 
-  const getMcpStatus = (
-    client: MCPServerConnection,
-  ): 'connected' | 'disabled' | 'pending' | 'needs-auth' | 'failed' => {
-    if (client.type === 'connected') return 'connected'
-    if (client.type === 'disabled') return 'disabled'
-    if (client.type === 'pending') return 'pending'
-    if (client.type === 'needs-auth') return 'needs-auth'
-    return 'failed'
-  }
-
-  const unifiedItems = useMemo(() => {
-    const mergedSettings = getSettings_DEPRECATED()
-
-    // Build map of plugin name -> child MCPs
-    // Plugin MCPs have names like "plugin:pluginName:serverName"
-    const pluginMcpMap = new Map<
-      string,
-      Array<{ displayName: string; client: MCPServerConnection }>
-    >()
-    for (const client of mcpClients) {
-      if (client.name.startsWith('plugin:')) {
-        const parts = client.name.split(':')
-        if (parts.length >= 3) {
-          const pluginName = parts[1]!
-          const serverName = parts.slice(2).join(':')
-          const existing = pluginMcpMap.get(pluginName) || []
-          existing.push({ displayName: serverName, client })
-          pluginMcpMap.set(pluginName, existing)
-        }
-      }
-    }
-
-    type PluginWithChildren = {
-      item: UnifiedInstalledItem & { type: 'plugin' }
-      originalScope: 'user' | 'project' | 'local' | 'builtin'
-      childMcps: Array<{ displayName: string; client: MCPServerConnection }>
-    }
-    const pluginsWithChildren: PluginWithChildren[] = []
-
-    for (const state of pluginStates) {
-      const pluginId = `${state.plugin.name}@${state.marketplace}`
-      const isEnabled = mergedSettings?.enabledPlugins?.[pluginId] !== false
-      const errors = pluginErrors.filter(
-        e =>
-          ('plugin' in e && e.plugin === state.plugin.name) ||
-          e.source === pluginId ||
-          e.source.startsWith(`${state.plugin.name}@`),
-      )
-
-      // Built-in plugins use 'builtin' scope; others look up from V2 data.
-      const originalScope = state.plugin.isBuiltin
-        ? 'builtin'
-        : state.scope || 'user'
-
-      pluginsWithChildren.push({
-        item: {
-          type: 'plugin',
-          id: pluginId,
-          name: state.plugin.name,
-          description: state.plugin.manifest.description,
-          marketplace: state.marketplace,
-          scope: originalScope,
-          isEnabled,
-          errorCount: errors.length,
-          errors,
-          plugin: state.plugin,
-          pendingEnable: state.pendingEnable,
-          pendingUpdate: state.pendingUpdate,
-          pendingToggle: pendingToggles.get(pluginId),
-        },
-        originalScope,
-        childMcps: pluginMcpMap.get(state.plugin.name) || [],
-      })
-    }
-
-    // Find orphan errors (errors for plugins that failed to load entirely)
-    const matchedPluginIds = new Set(
-      pluginsWithChildren.map(({ item }) => item.id),
-    )
-    const matchedPluginNames = new Set(
-      pluginsWithChildren.map(({ item }) => item.name),
-    )
-    const orphanErrorsBySource = new Map<string, typeof pluginErrors>()
-    for (const error of pluginErrors) {
-      if (
-        matchedPluginIds.has(error.source) ||
-        ('plugin' in error &&
-          typeof error.plugin === 'string' &&
-          matchedPluginNames.has(error.plugin))
-      ) {
-        continue
-      }
-      const existing = orphanErrorsBySource.get(error.source) || []
-      existing.push(error)
-      orphanErrorsBySource.set(error.source, existing)
-    }
-    const pluginScopes = getPluginEditableScopes()
-    const failedPluginItems: UnifiedInstalledItem[] = []
-    for (const [pluginId, errors] of orphanErrorsBySource) {
-      // Skip plugins that are already shown in the flagged section
-      if (pluginId in flaggedPlugins) continue
-      const parsed = parsePluginIdentifier(pluginId)
-      const pluginName = parsed.name || pluginId
-      const marketplace = parsed.marketplace || 'unknown'
-      const rawScope = pluginScopes.get(pluginId)
-      // 'flag' is session-only (from --plugin-dir / flagSettings) and undefined
-      // means the plugin isn't in any settings source. Default both to 'user'
-      // since UnifiedInstalledItem doesn't have a 'flag' scope variant.
-      const scope =
-        rawScope === 'flag' || rawScope === undefined ? 'user' : rawScope
-      failedPluginItems.push({
-        type: 'failed-plugin',
-        id: pluginId,
-        name: pluginName,
-        marketplace,
-        scope,
-        errorCount: errors.length,
-        errors,
-      })
-    }
-
-    const standaloneMcps: UnifiedInstalledItem[] = []
-    for (const client of mcpClients) {
-      if (client.name === 'ide') continue
-      if (client.name.startsWith('plugin:')) continue
-
-      standaloneMcps.push({
-        type: 'mcp',
-        id: `mcp:${client.name}`,
-        name: client.name,
-        description: undefined,
-        scope: client.config.scope,
-        status: getMcpStatus(client),
-        client: client as any,
-      })
-    }
-
-    const scopeOrder: Record<string, number> = {
-      flagged: -1,
-      project: 0,
-      local: 1,
-      user: 2,
-      dynamic: 3,
-      builtin: 4,
-      claudeai: 5,
-    }
-
-    // Build final list by merging plugins (with their child MCPs) and standalone MCPs
-    // Group by scope to avoid duplicate scope headers
-    const unified: UnifiedInstalledItem[] = []
-
-    const itemsByScope = new Map<string, UnifiedInstalledItem[]>()
-
-    for (const { item, originalScope, childMcps } of pluginsWithChildren) {
-      const scope = item.scope
-      if (!itemsByScope.has(scope)) {
-        itemsByScope.set(scope, [])
-      }
-      itemsByScope.get(scope)!.push(item)
-      // Add child MCPs right after the plugin, indented (use original scope, not 'flagged').
-      // Built-in plugins map to 'user' for display since MCP ConfigScope doesn't include 'builtin'.
-      for (const { displayName, client } of childMcps) {
-        const displayScope =
-          originalScope === 'builtin' ? 'user' : originalScope
-        if (!itemsByScope.has(displayScope)) {
-          itemsByScope.set(displayScope, [])
-        }
-        itemsByScope.get(displayScope)!.push({
-          type: 'mcp',
-          id: `mcp:${client.name}`,
-          name: displayName,
-          description: undefined,
-          scope: displayScope,
-          status: getMcpStatus(client),
-          client: client as any,
-          indented: true,
-        })
-      }
-    }
-
-    for (const mcp of standaloneMcps) {
-      const scope = mcp.scope
-      if (!itemsByScope.has(scope)) {
-        itemsByScope.set(scope, [])
-      }
-      itemsByScope.get(scope)!.push(mcp)
-    }
-
-    for (const failedPlugin of failedPluginItems) {
-      const scope = failedPlugin.scope
-      if (!itemsByScope.has(scope)) {
-        itemsByScope.set(scope, [])
-      }
-      itemsByScope.get(scope)!.push(failedPlugin)
-    }
-
-    // Add flagged (delisted) plugins from user settings.
-    // Reason/text are looked up from the cached security messages file.
-    for (const [pluginId, entry] of Object.entries(flaggedPlugins)) {
-      const parsed = parsePluginIdentifier(pluginId)
-      const pluginName = parsed.name || pluginId
-      const marketplace = parsed.marketplace || 'unknown'
-      if (!itemsByScope.has('flagged')) {
-        itemsByScope.set('flagged', [])
-      }
-      itemsByScope.get('flagged')!.push({
-        type: 'flagged-plugin',
-        id: pluginId,
-        name: pluginName,
-        marketplace,
-        scope: 'flagged',
-        reason: 'delisted',
-        text: 'Removed from marketplace',
-        flaggedAt: entry.flaggedAt,
-      })
-    }
-
-    const sortedScopes = [...itemsByScope.keys()].sort(
-      (a, b) => (scopeOrder[a] ?? 99) - (scopeOrder[b] ?? 99),
-    )
-
-    for (const scope of sortedScopes) {
-      const items = itemsByScope.get(scope)!
-
-      // Separate items into plugin groups (with their child MCPs) and standalone MCPs
-      // This preserves parent-child relationships that would be broken by naive sorting
-      const pluginGroups: UnifiedInstalledItem[][] = []
-      const standaloneMcpsInScope: UnifiedInstalledItem[] = []
-
-      let i = 0
-      while (i < items.length) {
-        const item = items[i]!
-        if (
-          item.type === 'plugin' ||
-          item.type === 'failed-plugin' ||
-          item.type === 'flagged-plugin'
-        ) {
-          const group: UnifiedInstalledItem[] = [item]
-          i++
-          let nextItem = items[i]
-          while (nextItem?.type === 'mcp' && nextItem.indented) {
-            group.push(nextItem)
-            i++
-            nextItem = items[i]
-          }
-          pluginGroups.push(group)
-        } else if (item.type === 'mcp' && !item.indented) {
-          standaloneMcpsInScope.push(item)
-          i++
-        } else {
-          // Skip orphaned indented MCPs (shouldn't happen)
-          i++
-        }
-      }
-
-      pluginGroups.sort((a, b) => a[0]!.name.localeCompare(b[0]!.name))
-
-      standaloneMcpsInScope.sort((a, b) => a.name.localeCompare(b.name))
-
-      for (const group of pluginGroups) {
-        unified.push(...group)
-      }
-      unified.push(...standaloneMcpsInScope)
-    }
-
-    return unified
-  }, [pluginStates, mcpClients, pluginErrors, pendingToggles, flaggedPlugins])
+  const unifiedItems = useMemo(
+    () =>
+      getUnifiedInstalledItems({
+        pluginStates,
+        mcpClients,
+        pluginErrors,
+        pendingToggles,
+        flaggedPlugins,
+      }),
+    [pluginStates, mcpClients, pluginErrors, pendingToggles, flaggedPlugins],
+  )
 
   // Mark flagged plugins as seen when the Installed view renders them.
   // After 48 hours from seenAt, they auto-clear on next load.
   const flaggedIds = useMemo(
-    () =>
-      unifiedItems
-        .filter(item => item.type === 'flagged-plugin')
-        .map(item => item.id),
+    () => getFlaggedPluginIds(unifiedItems),
     [unifiedItems],
   )
   useEffect(() => {
@@ -908,16 +411,10 @@ export function ManagePlugins({
     }
   }, [flaggedIds])
 
-  const filteredItems = useMemo(() => {
-    if (!searchQuery) return unifiedItems
-    const lowerQuery = searchQuery.toLowerCase()
-    return unifiedItems.filter(
-      item =>
-        item.name.toLowerCase().includes(lowerQuery) ||
-        ('description' in item &&
-          item.description?.toLowerCase().includes(lowerQuery)),
-    )
-  }, [unifiedItems, searchQuery])
+  const filteredItems = useMemo(
+    () => filterUnifiedInstalledItems(unifiedItems, searchQuery),
+    [unifiedItems, searchQuery],
+  )
 
   const [selectedIndex, setSelectedIndex] = useState(0)
 
@@ -943,117 +440,27 @@ export function ManagePlugins({
       return
     }
 
+    let cancelled = false
     async function detectMcpb() {
-      const mcpServersSpec = selectedPlugin!.plugin.manifest.mcpServers
-      let hasMcpb = false
-
-      if (mcpServersSpec) {
-        hasMcpb =
-          (typeof mcpServersSpec === 'string' &&
-            isMcpbSource(mcpServersSpec)) ||
-          (Array.isArray(mcpServersSpec) &&
-            mcpServersSpec.some(s => typeof s === 'string' && isMcpbSource(s)))
+      const hasMcpb = await detectPluginHasMcpb(selectedPlugin!.plugin)
+      if (!cancelled) {
+        setSelectedPluginHasMcpb(hasMcpb)
       }
-
-      // If not in manifest, read raw marketplace.json directly (bypassing schema validation)
-      // This works even with old cached marketplaces from before MCPB support
-      if (!hasMcpb) {
-        try {
-          const marketplaceDir = path.join(selectedPlugin!.plugin.path, '..')
-          const marketplaceJsonPath = path.join(
-            marketplaceDir,
-            '.claude-plugin',
-            'marketplace.json',
-          )
-
-          const content = await fs.readFile(marketplaceJsonPath, 'utf-8')
-          const marketplace = jsonParse(content)
-
-          const entry = marketplace.plugins?.find(
-            (p: { name: string }) => p.name === selectedPlugin!.plugin.name,
-          )
-
-          if (entry?.mcpServers) {
-            const spec = entry.mcpServers
-            hasMcpb =
-              (typeof spec === 'string' && isMcpbSource(spec)) ||
-              (Array.isArray(spec) &&
-                spec.some(
-                  (s: unknown) => typeof s === 'string' && isMcpbSource(s),
-                ))
-          }
-        } catch (err) {
-          logForDebugging(`Failed to read raw marketplace.json: ${err}`)
-        }
-      }
-
-      setSelectedPluginHasMcpb(hasMcpb)
     }
 
     void detectMcpb()
+    return () => {
+      cancelled = true
+    }
   }, [selectedPlugin])
 
   useEffect(() => {
     async function loadInstalledPlugins() {
       setLoading(true)
       try {
-        const { enabled, disabled } = await loadAllPlugins()
-        const mergedSettings = getSettings_DEPRECATED() // Use merged settings to respect all layers
-
-        const allPlugins = [...enabled, ...disabled]
-
-        const pluginsByMarketplace: Record<string, LoadedPlugin[]> = {}
-        for (const plugin of allPlugins) {
-          const marketplace = plugin.source.split('@')[1] || 'local'
-          if (!pluginsByMarketplace[marketplace]) {
-            pluginsByMarketplace[marketplace] = []
-          }
-          pluginsByMarketplace[marketplace]!.push(plugin)
-        }
-
-        const marketplaceInfos: MarketplaceInfo[] = []
-        for (const [name, plugins] of Object.entries(pluginsByMarketplace)) {
-          const enabledCount = count(plugins, p => {
-            const pluginId = `${p.name}@${name}`
-            return mergedSettings?.enabledPlugins?.[pluginId] !== false
-          })
-          const disabledCount = plugins.length - enabledCount
-
-          marketplaceInfos.push({
-            name,
-            installedPlugins: plugins,
-            enabledCount,
-            disabledCount,
-          })
-        }
-
-        // Sort marketplaces: claude-plugin-directory first, then alphabetically
-        marketplaceInfos.sort((a, b) => {
-          if (a.name === 'claude-plugin-directory') return -1
-          if (b.name === 'claude-plugin-directory') return 1
-          return a.name.localeCompare(b.name)
-        })
-
+        const { marketplaces: marketplaceInfos, pluginStates: allStates } =
+          await loadManagePluginsInitialData()
         setMarketplaces(marketplaceInfos)
-
-        const allStates: PluginState[] = []
-        for (const marketplace of marketplaceInfos) {
-          for (const plugin of marketplace.installedPlugins) {
-            const pluginId = `${plugin.name}@${marketplace.name}`
-            // Built-in plugins don't have V2 install entries — skip the lookup.
-            const scope = plugin.isBuiltin
-              ? 'builtin'
-              : getPluginInstallationFromV2(pluginId).scope
-
-            allStates.push({
-              plugin,
-              marketplace: marketplace.name,
-              scope,
-              pendingEnable: undefined,
-              pendingUpdate: false,
-            })
-          }
-        }
         setPluginStates(allStates)
         setSelectedIndex(0)
       } finally {
@@ -1067,53 +474,23 @@ export function ManagePlugins({
   useEffect(() => {
     if (hasAutoNavigated.current) return
     if (targetPlugin && marketplaces.length > 0 && !loading) {
-      // targetPlugin may be `name` or `name@marketplace` (parseArgs passes the
-      // raw arg through). Parse it so p.name matching works either way.
-      const { name: targetName, marketplace: targetMktFromId } =
-        parsePluginIdentifier(targetPlugin)
-      const effectiveTargetMarketplace = targetMarketplace ?? targetMktFromId
-
-      const marketplacesToSearch = effectiveTargetMarketplace
-        ? marketplaces.filter(m => m.name === effectiveTargetMarketplace)
-        : marketplaces
-
-      for (const marketplace of marketplacesToSearch) {
-        const plugin = marketplace.installedPlugins.find(
-          p => p.name === targetName,
-        )
-        if (plugin) {
-          // Get scope from V2 data for proper operation handling
-          const pluginId = `${plugin.name}@${marketplace.name}`
-          const { scope } = getPluginInstallationFromV2(pluginId)
-
-          const pluginState: PluginState = {
-            plugin,
-            marketplace: marketplace.name,
-            scope,
-            pendingEnable: undefined,
-            pendingUpdate: false,
-          }
-          setSelectedPlugin(pluginState)
-          setViewState('plugin-details')
-          pendingAutoActionRef.current = action
-          hasAutoNavigated.current = true
-          return
-        }
+      const target = resolveAutoNavigationTarget({
+        targetPlugin,
+        targetMarketplace,
+        marketplaces,
+        unifiedItems,
+      })
+      if (target.kind === 'plugin') {
+        setSelectedPlugin(target.plugin)
+        setViewState('plugin-details')
+        pendingAutoActionRef.current = action
+        hasAutoNavigated.current = true
+        return
       }
-
-      const failedItem = unifiedItems.find(
-        item => item.type === 'failed-plugin' && item.name === targetName,
-      )
-      if (failedItem && failedItem.type === 'failed-plugin') {
+      if (target.kind === 'failed') {
         setViewState({
           type: 'failed-plugin-details',
-          plugin: {
-            id: failedItem.id,
-            name: failedItem.name,
-            marketplace: failedItem.marketplace,
-            errors: failedItem.errors,
-            scope: failedItem.scope,
-          },
+          plugin: target.plugin,
         })
         hasAutoNavigated.current = true
       }
@@ -1137,149 +514,53 @@ export function ManagePlugins({
     setResult,
   ])
 
-  const handleSingleOperation = async (
-    operation: 'enable' | 'disable' | 'update' | 'uninstall',
-  ) => {
+  const handleSingleOperation = async (operation: PluginOperation) => {
     if (!selectedPlugin) return
-
-    const pluginScope = (selectedPlugin.scope || 'user') as PluginScope
-    const isBuiltin = (selectedPlugin.scope || 'user') === 'builtin'
-
-    // Built-in plugins can only be enabled/disabled, not updated/uninstalled.
-    if (isBuiltin && (operation === 'update' || operation === 'uninstall')) {
-      setProcessError('Built-in plugins cannot be updated or uninstalled.')
-      return
-    }
 
     setIsProcessing(true)
     setProcessError(null)
 
     try {
-      const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-      let reverseDependents: string[] | undefined
-
-      // enable/disable omit scope — pluginScope is the install scope from
-      // installed_plugins.json (where files are cached), which can diverge
-      // from the settings scope (where enablement lives). Passing it trips
-      // the cross-scope guard. Auto-detect finds the right scope. #38084
-      switch (operation) {
-        case 'enable': {
-          const enableResult = await enablePluginOp(pluginId)
-          if (!enableResult.success) {
-            throw new Error(enableResult.message)
+      const outcome = await executePluginOperation({
+        operation,
+        plugin: selectedPlugin,
+      })
+      switch (outcome.kind) {
+        case 'error':
+          setIsProcessing(false)
+          setProcessError(outcome.message)
+          return
+        case 'confirm-project-uninstall':
+          setIsProcessing(false)
+          setViewState('confirm-project-uninstall')
+          return
+        case 'confirm-data-cleanup':
+          setIsProcessing(false)
+          setViewState({ type: 'confirm-data-cleanup', size: outcome.size })
+          return
+        case 'already-up-to-date':
+          setResult(outcome.message)
+          if (onManageComplete) {
+            await onManageComplete()
           }
-          break
-        }
-        case 'disable': {
-          const disableResult = await disablePluginOp(pluginId)
-          if (!disableResult.success) {
-            throw new Error(disableResult.message)
+          setParentViewState({ type: 'menu' })
+          return
+        case 'plugin-options':
+          setIsProcessing(false)
+          setViewState({ type: 'plugin-options' })
+          return
+        case 'done':
+          setResult(outcome.message)
+          if (onManageComplete) {
+            await onManageComplete()
           }
-          reverseDependents = disableResult.reverseDependents
-          break
-        }
-        case 'uninstall': {
-          if (isBuiltin) break // guarded above
-          // If the plugin is enabled in .freecode/freecode.json (shared with the
-          // team), divert to a confirmation dialog that offers to disable in
-          // freecode.local.json instead. Check the settings file directly —
-          // `pluginScope` (from installed_plugins.json) can be 'user' even when
-          // the plugin is ALSO project-enabled, and uninstalling the user-scope
-          // install would leave the project enablement active.
-          if (isPluginEnabledAtProjectScope(pluginId)) {
-            setIsProcessing(false)
-            setViewState('confirm-project-uninstall')
-            return
-          }
-          // If the plugin has persistent data (${CLAUDE_PLUGIN_DATA}) AND this
-          // is the last scope, prompt before deleting it. For multi-scope
-          // installs, the op's isLastScope check won't delete regardless of
-          // the user's y/n — showing the dialog would mislead ("y" → nothing
-          // happens). Length check mirrors pluginOperations.ts:513.
-          const installs = loadInstalledPluginsV2().plugins[pluginId]
-          const isLastScope = !installs || installs.length <= 1
-          const dataSize = isLastScope
-            ? await getPluginDataDirSize(pluginId)
-            : null
-          if (dataSize) {
-            setIsProcessing(false)
-            setViewState({ type: 'confirm-data-cleanup', size: dataSize })
-            return
-          }
-          const result = await uninstallPluginOp(pluginId, pluginScope)
-          if (!result.success) {
-            throw new Error(result.message)
-          }
-          reverseDependents = result.reverseDependents
-          break
-        }
-        case 'update': {
-          if (isBuiltin) break // guarded above; narrows pluginScope
-          const result = await updatePluginOp(pluginId, pluginScope)
-          if (!result.success) {
-            throw new Error(result.message)
-          }
-          if (result.alreadyUpToDate) {
-            setResult(
-              `${selectedPlugin.plugin.name} is already at the latest version (${result.newVersion}).`,
-            )
-            if (onManageComplete) {
-              await onManageComplete()
-            }
-            setParentViewState({ type: 'menu' })
-            return
-          }
-          break
-        }
+          setParentViewState({ type: 'menu' })
+          return
       }
-
-      // Operations (enable, disable, uninstall, update) now use centralized functions
-      // that handle their own settings updates, so we only need to clear caches here
-      clearAllCaches()
-
-      // Prompt for manifest.userConfig + channel userConfig if the plugin ends
-      // up enabled. Re-read settings rather than keying on `operation ===
-      // 'enable'`: install enables on install, so the menu shows "Disable"
-      // first. PluginOptionsFlow itself checks getUnconfiguredOptions — if
-      // nothing needs filling, it calls onDone('skipped') immediately.
-      const pluginIdNow = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-      const settingsAfter = getSettings_DEPRECATED()
-      const enabledAfter =
-        settingsAfter?.enabledPlugins?.[pluginIdNow] !== false
-      if (enabledAfter) {
-        setIsProcessing(false)
-        setViewState({ type: 'plugin-options' })
-        return
-      }
-
-      const operationName =
-        operation === 'enable'
-          ? 'Enabled'
-          : operation === 'disable'
-            ? 'Disabled'
-            : operation === 'update'
-              ? 'Updated'
-              : 'Uninstalled'
-
-      // Single-line warning — notification timeout is ~8s, multi-line would scroll off.
-      // The persistent record is in the Errors tab (dependency-unsatisfied after reload).
-      const depWarn =
-        reverseDependents && reverseDependents.length > 0
-          ? ` · required by ${reverseDependents.join(', ')}`
-          : ''
-      const message = `✓ ${operationName} ${selectedPlugin.plugin.name}${depWarn}. Run /reload-plugins to apply.`
-      setResult(message)
-
-      if (onManageComplete) {
-        await onManageComplete()
-      }
-
-      setParentViewState({ type: 'menu' })
     } catch (error) {
       setIsProcessing(false)
-      const errorMessage =
-        error instanceof Error ? error.message : String(error)
-      setProcessError(`Failed to ${operation}: ${errorMessage}`)
+      const errorMsg = error instanceof Error ? error.message : String(error)
+      setProcessError(`Failed to ${operation}: ${errorMsg}`)
       logError(toError(error))
     }
   }
@@ -1309,51 +590,19 @@ export function ManagePlugins({
     if (item?.type === 'flagged-plugin') return
     if (item?.type === 'plugin') {
       const pluginId = `${item.plugin.name}@${item.marketplace}`
-      const mergedSettings = getSettings_DEPRECATED()
-      const currentPending = pendingToggles.get(pluginId)
-      const isEnabled = mergedSettings?.enabledPlugins?.[pluginId] !== false
-      const newPending = new Map(pendingToggles)
+      const isEnabled = getPluginEnabledInSettings(pluginId)
       // Omit scope — see handleSingleOperation's enable/disable comment.
-      if (currentPending) {
-        newPending.delete(pluginId)
-        void (async () => {
-          try {
-            if (currentPending === 'will-disable') {
-              await enablePluginOp(pluginId)
-            } else {
-              await disablePluginOp(pluginId)
-            }
-            clearAllCaches()
-          } catch (err) {
-            logError(err)
-          }
-        })()
-      } else {
-        newPending.set(pluginId, isEnabled ? 'will-disable' : 'will-enable')
-        void (async () => {
-          try {
-            if (isEnabled) {
-              await disablePluginOp(pluginId)
-            } else {
-              await enablePluginOp(pluginId)
-            }
-            clearAllCaches()
-          } catch (err) {
-            logError(err)
-          }
-        })()
-      }
-      setPendingToggles(newPending)
+      const { newPendingToggles, operation } = togglePluginInPending({
+        pluginId,
+        pendingToggles,
+        isEnabled,
+      })
+      void runPluginToggle(operation, pluginId)
+      setPendingToggles(newPendingToggles)
     } else if (item?.type === 'mcp') {
       void toggleMcpServer(item.client.name)
     }
-  }, [
-    selectedIndex,
-    filteredItems,
-    pendingToggles,
-    pluginStates,
-    toggleMcpServer,
-  ])
+  }, [selectedIndex, filteredItems, pendingToggles, toggleMcpServer])
 
   const handleAccept = React.useCallback(() => {
     if (selectedIndex >= filteredItems.length) return
@@ -1435,7 +684,7 @@ export function ManagePlugins({
   const handleFlaggedDismiss = React.useCallback(() => {
     if (typeof viewState !== 'object' || viewState.type !== 'flagged-detail')
       return
-    void removeFlaggedPlugin(viewState.plugin.id)
+    removeFlaggedPluginById(viewState.plugin.id)
     setViewState('plugin-list')
   }, [viewState])
 
@@ -1451,10 +700,9 @@ export function ManagePlugins({
   const detailsMenuItems = React.useMemo(() => {
     if (viewState !== 'plugin-details' || !selectedPlugin) return []
 
-    const mergedSettings = getSettings_DEPRECATED()
     const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-    const isEnabled = mergedSettings?.enabledPlugins?.[pluginId] !== false
-    const isBuiltin = selectedPlugin.marketplace === 'builtin'
+    const isEnabled = getPluginEnabledInSettings(pluginId)
+    const isBuiltin = isBuiltinPluginMarketplace(selectedPlugin.marketplace)
 
     const menuItems: Array<{ label: string; action: () => void }> = []
 
@@ -1511,48 +759,17 @@ export function ManagePlugins({
           action: async () => {
             setIsLoadingConfig(true)
             try {
-              const mcpServersSpec = selectedPlugin.plugin.manifest.mcpServers
-
-              let mcpbPath: string | null = null
-              if (
-                typeof mcpServersSpec === 'string' &&
-                isMcpbSource(mcpServersSpec)
-              ) {
-                mcpbPath = mcpServersSpec
-              } else if (Array.isArray(mcpServersSpec)) {
-                for (const spec of mcpServersSpec) {
-                  if (typeof spec === 'string' && isMcpbSource(spec)) {
-                    mcpbPath = spec
-                    break
-                  }
-                }
-              }
-
-              if (!mcpbPath) {
-                setProcessError('No MCPB file found in plugin')
-                setIsLoadingConfig(false)
-                return
-              }
-
               const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-              const result = await loadMcpbFile(
-                mcpbPath,
-                selectedPlugin.plugin.path,
+              const result = await loadMcpbConfiguration({
+                plugin: selectedPlugin.plugin,
                 pluginId,
-                undefined,
-                undefined,
-                true,
-              )
-
-              if ('status' in result && result.status === 'needs-config') {
-                setConfigNeeded(result)
+              })
+              if (result.kind === 'needs-config') {
+                setConfigNeeded(result.result)
                 setViewState('configuring')
               } else {
-                setProcessError('Failed to load MCPB for configuration')
+                setProcessError(result.message)
               }
-            } catch (err) {
-              const errorMsg = errorMessage(err)
-              setProcessError(`Failed to load configuration: ${errorMsg}`)
             } finally {
               setIsLoadingConfig(false)
             }
@@ -1589,8 +806,7 @@ export function ManagePlugins({
     if (selectedPlugin.plugin.manifest.homepage) {
       menuItems.push({
         label: 'Open homepage',
-        action: () =>
-          void openBrowser(selectedPlugin.plugin.manifest.homepage!),
+        action: () => openPluginUrl(selectedPlugin.plugin.manifest.homepage!),
       })
     }
 
@@ -1600,8 +816,7 @@ export function ManagePlugins({
         // Azure DevOps, etc. pluginDetailsHelpers.tsx:74 keeps
         // 'View on GitHub' because that path has an explicit isGitHub check.
         label: 'View repository',
-        action: () =>
-          void openBrowser(selectedPlugin.plugin.manifest.repository!),
+        action: () => openPluginUrl(selectedPlugin.plugin.manifest.repository!),
       })
     }
 
@@ -1653,40 +868,10 @@ export function ManagePlugins({
             setProcessError(null)
             const pluginId = viewState.plugin.id
             const pluginScope = viewState.plugin.scope as PluginScope
-            // Pass scope to uninstallPluginOp so it can find the correct V2
-            // installation record and clean up on-disk files. Fall back to
-            // default scope if not installable
-            // case is guarded by isActive below). deleteDataDir=false: this
-            // is a recovery path for a plugin that failed to load — it may
-            // be reinstallable, so don't nuke ${CLAUDE_PLUGIN_DATA} silently.
-            // The normal uninstall path prompts; this one preserves.
-            const result = isInstallableScope(pluginScope)
-              ? await uninstallPluginOp(pluginId, pluginScope, false)
-              : await uninstallPluginOp(pluginId, 'user', false)
-            let success = result.success
-            if (!success) {
-              // Plugin was never installed (only in enabledPlugins settings).
-              // Remove directly from all editable settings sources.
-              const editableSources = [
-                'userSettings' as const,
-                'projectSettings' as const,
-                'localSettings' as const,
-              ]
-              for (const source of editableSources) {
-                const settings = getSettingsForSource(source)
-                if (settings?.enabledPlugins?.[pluginId] !== undefined) {
-                  updateSettingsForSource(source, {
-                    enabledPlugins: {
-                      ...settings.enabledPlugins,
-                      [pluginId]: undefined,
-                    },
-                  })
-                  success = true
-                }
-              }
-              // Clear memoized caches so next loadAllPlugins() picks up settings changes
-              clearAllCaches()
-            }
+            const { success, message } = await removeFailedPlugin(
+              pluginId,
+              pluginScope,
+            )
             if (success) {
               if (onManageComplete) {
                 await onManageComplete()
@@ -1696,7 +881,7 @@ export function ManagePlugins({
               setViewState('plugin-list')
             } else {
               setIsProcessing(false)
-              setProcessError(result.message)
+              setProcessError(message)
             }
           })()
         }
@@ -1719,21 +904,12 @@ export function ManagePlugins({
         setIsProcessing(true)
         setProcessError(null)
         const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-        // Write `false` directly — disablePluginOp's cross-scope guard would
-        // reject this (plugin isn't in localSettings yet; the override IS the
-        // point).
-        const { error } = updateSettingsForSource('localSettings', {
-          enabledPlugins: {
-            ...getSettingsForSource('localSettings')?.enabledPlugins,
-            [pluginId]: false,
-          },
-        })
-        if (error) {
+        const outcome = disablePluginInLocalSettings(pluginId)
+        if (!outcome.success) {
           setIsProcessing(false)
-          setProcessError(`Failed to write settings: ${error.message}`)
+          setProcessError(outcome.message ?? 'Failed to write settings')
           return
         }
-        clearAllCaches()
         setResult(
           `✓ Disabled ${selectedPlugin.plugin.name} in .freecode/freecode.local.json. Run /reload-plugins to apply.`,
         )
@@ -1773,22 +949,20 @@ export function ManagePlugins({
       const doUninstall = async (deleteDataDir: boolean) => {
         setIsProcessing(true)
         setProcessError(null)
-        try {
-          const result = await uninstallPluginOp(
-            pluginId,
-            pluginScope,
-            deleteDataDir,
-          )
-          if (!result.success) throw new Error(result.message)
-          clearAllCaches()
-          const suffix = deleteDataDir ? '' : ' · data preserved'
-          setResult(`${figures.tick} ${result.message}${suffix}`)
-          if (onManageComplete) void onManageComplete()
-          setParentViewState({ type: 'menu' })
-        } catch (e) {
+        const outcome = await uninstallPluginWithDataOption({
+          pluginId,
+          pluginScope,
+          deleteDataDir,
+        })
+        if (!outcome.success) {
           setIsProcessing(false)
-          setProcessError(e instanceof Error ? e.message : String(e))
+          setProcessError(outcome.message)
+          return
         }
+        const suffix = deleteDataDir ? '' : ' · data preserved'
+        setResult(`${figures.tick} ${outcome.message}${suffix}`)
+        if (onManageComplete) void onManageComplete()
+        setParentViewState({ type: 'menu' })
       }
       if (input === 'y' || input === 'Y') {
         void doUninstall(true)
@@ -1914,16 +1088,17 @@ export function ManagePlugins({
         configSchema={viewState.schema}
         initialValues={loadPluginOptions(pluginId)}
         onSave={values => {
-          try {
-            savePluginOptions(pluginId, values, viewState.schema)
-            clearAllCaches()
+          const outcome = savePluginConfiguration({
+            pluginId,
+            values,
+            schema: viewState.schema,
+          })
+          if (outcome.success) {
             setResult(
               'Configuration saved. Run /reload-plugins for changes to take effect.',
             )
-          } catch (err) {
-            setProcessError(
-              `Failed to save configuration: ${errorMessage(err)}`,
-            )
+          } else {
+            setProcessError(outcome.message ?? 'Failed to save configuration')
           }
           setViewState('plugin-details')
         }}
@@ -1938,47 +1113,21 @@ export function ManagePlugins({
     async function handleSave(config: UserConfigValues) {
       if (!configNeeded || !selectedPlugin) return
 
-      try {
-        const mcpServersSpec = selectedPlugin.plugin.manifest.mcpServers
-        let mcpbPath: string | null = null
+      const outcome = await saveMcpbConfiguration({
+        plugin: selectedPlugin.plugin,
+        pluginId,
+        config,
+      })
 
-        if (
-          typeof mcpServersSpec === 'string' &&
-          isMcpbSource(mcpServersSpec)
-        ) {
-          mcpbPath = mcpServersSpec
-        } else if (Array.isArray(mcpServersSpec)) {
-          for (const spec of mcpServersSpec) {
-            if (typeof spec === 'string' && isMcpbSource(spec)) {
-              mcpbPath = spec
-              break
-            }
-          }
-        }
-
-        if (!mcpbPath) {
-          setProcessError('No MCPB file found')
-          setViewState('plugin-details')
-          return
-        }
-
-        await loadMcpbFile(
-          mcpbPath,
-          selectedPlugin.plugin.path,
-          pluginId,
-          undefined,
-          config,
-        )
-
+      if (outcome.kind === 'saved') {
         setProcessError(null)
         setConfigNeeded(null)
         setViewState('plugin-details')
         setResult(
           'Configuration saved. Run /reload-plugins for changes to take effect.',
         )
-      } catch (err) {
-        const errorMsg = errorMessage(err)
-        setProcessError(`Failed to save configuration: ${errorMsg}`)
+      } else {
+        setProcessError(outcome.message)
         setViewState('plugin-details')
       }
     }
@@ -2134,15 +1283,13 @@ export function ManagePlugins({
   }
 
   if (viewState === 'plugin-details' && selectedPlugin) {
-    const mergedSettings = getSettings_DEPRECATED() // Use merged settings to respect all layers
     const pluginId = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`
-    const isEnabled = mergedSettings?.enabledPlugins?.[pluginId] !== false
+    const isEnabled = getPluginEnabledInSettings(pluginId)
 
-    const filteredPluginErrors = pluginErrors.filter(
-      e =>
-        ('plugin' in e && e.plugin === selectedPlugin.plugin.name) ||
-        e.source === pluginId ||
-        e.source.startsWith(`${selectedPlugin.plugin.name}@`),
+    const filteredPluginErrors = getPluginErrorsForPlugin(
+      pluginErrors,
+      selectedPlugin.plugin,
+      pluginId,
     )
     const pluginErrorsSection =
       filteredPluginErrors.length === 0 ? null : (
@@ -2329,7 +1476,7 @@ export function ManagePlugins({
 
   if (typeof viewState === 'object' && viewState.type === 'mcp-detail') {
     const client = viewState.client
-    const serverToolsCount = filterToolsByServer(mcpTools, client.name).length
+    const serverToolsCount = getMcpServerToolsCount(mcpTools, client.name)
 
     const handleMcpViewTools = () => {
       setViewState({ type: 'mcp-tools', client })
@@ -2346,20 +1493,11 @@ export function ManagePlugins({
       setViewState('plugin-list')
     }
 
-    const scope = client.config.scope
-    const configType = client.config.type
-
-    if (configType === 'stdio') {
-      const server: StdioServerInfo = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'stdio',
-        config: client.config as McpStdioServerConfig,
-      }
+    const info = buildMcpServerInfoForView(client)
+    if (info.kind === 'stdio') {
       return (
         <MCPStdioServerMenu
-          server={server}
+          server={info.server}
           serverToolsCount={serverToolsCount}
           onViewTools={handleMcpViewTools}
           onCancel={handleMcpCancel}
@@ -2367,56 +1505,11 @@ export function ManagePlugins({
           borderless
         />
       )
-    } else if (configType === 'sse') {
-      const server: SSEServerInfo = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'sse',
-        isAuthenticated: undefined,
-        config: client.config as McpSSEServerConfig,
-      }
+    }
+    if (info.kind === 'remote') {
       return (
         <MCPRemoteServerMenu
-          server={server}
-          serverToolsCount={serverToolsCount}
-          onViewTools={handleMcpViewTools}
-          onCancel={handleMcpCancel}
-          onComplete={handleMcpComplete}
-          borderless
-        />
-      )
-    } else if (configType === 'http') {
-      const server: HTTPServerInfo = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'http',
-        isAuthenticated: undefined,
-        config: client.config as McpHTTPServerConfig,
-      }
-      return (
-        <MCPRemoteServerMenu
-          server={server}
-          serverToolsCount={serverToolsCount}
-          onViewTools={handleMcpViewTools}
-          onCancel={handleMcpCancel}
-          onComplete={handleMcpComplete}
-          borderless
-        />
-      )
-    } else if (configType === 'claudeai-proxy') {
-      const server: ClaudeAIServerInfo = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'claudeai-proxy',
-        isAuthenticated: undefined,
-        config: client.config as McpClaudeAIProxyServerConfig,
-      }
-      return (
-        <MCPRemoteServerMenu
-          server={server}
+          server={info.server}
           serverToolsCount={serverToolsCount}
           onViewTools={handleMcpViewTools}
           onCancel={handleMcpCancel}
@@ -2433,50 +1526,8 @@ export function ManagePlugins({
 
   if (typeof viewState === 'object' && viewState.type === 'mcp-tools') {
     const client = viewState.client
-    const scope = client.config.scope
-    const configType = client.config.type
-
-    let server:
-      | StdioServerInfo
-      | SSEServerInfo
-      | HTTPServerInfo
-      | ClaudeAIServerInfo
-    if (configType === 'stdio') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'stdio',
-        config: client.config as McpStdioServerConfig,
-      }
-    } else if (configType === 'sse') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'sse',
-        isAuthenticated: undefined,
-        config: client.config as McpSSEServerConfig,
-      }
-    } else if (configType === 'http') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'http',
-        isAuthenticated: undefined,
-        config: client.config as McpHTTPServerConfig,
-      }
-    } else if (configType === 'claudeai-proxy') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'claudeai-proxy',
-        isAuthenticated: undefined,
-        config: client.config as McpClaudeAIProxyServerConfig,
-      }
-    } else {
+    const info = buildMcpServerInfoForView(client)
+    if (info.kind === 'unsupported') {
       // sdk / sse-ide / ws-ide have no tool-list representation.
       setViewState('plugin-list')
       return null
@@ -2484,7 +1535,7 @@ export function ManagePlugins({
 
     return (
       <MCPToolListView
-        server={server}
+        server={info.server}
         onSelectTool={(tool: Tool) => {
           setViewState({ type: 'mcp-tool-detail', client, tool })
         }}
@@ -2495,50 +1546,8 @@ export function ManagePlugins({
 
   if (typeof viewState === 'object' && viewState.type === 'mcp-tool-detail') {
     const { client, tool } = viewState
-    const scope = client.config.scope
-    const configType = client.config.type
-
-    let server:
-      | StdioServerInfo
-      | SSEServerInfo
-      | HTTPServerInfo
-      | ClaudeAIServerInfo
-    if (configType === 'stdio') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'stdio',
-        config: client.config as McpStdioServerConfig,
-      }
-    } else if (configType === 'sse') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'sse',
-        isAuthenticated: undefined,
-        config: client.config as McpSSEServerConfig,
-      }
-    } else if (configType === 'http') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'http',
-        isAuthenticated: undefined,
-        config: client.config as McpHTTPServerConfig,
-      }
-    } else if (configType === 'claudeai-proxy') {
-      server = {
-        name: client.name,
-        client,
-        scope,
-        transport: 'claudeai-proxy',
-        isAuthenticated: undefined,
-        config: client.config as McpClaudeAIProxyServerConfig,
-      }
-    } else {
+    const info = buildMcpServerInfoForView(client)
+    if (info.kind === 'unsupported') {
       // sdk / sse-ide / ws-ide have no tool-detail representation.
       setViewState('plugin-list')
       return null
@@ -2547,7 +1556,7 @@ export function ManagePlugins({
     return (
       <MCPToolDetailView
         tool={tool}
-        server={server}
+        server={info.server}
         onBack={() => setViewState({ type: 'mcp-tools', client })}
       />
     )
@@ -2594,27 +1603,6 @@ export function ManagePlugins({
           visibleIndex > 0 ? visibleItems[visibleIndex - 1] : null
         const showScopeHeader = !prevItem || prevItem.scope !== item.scope
 
-        const getScopeLabel = (scope: string): string => {
-          switch (scope) {
-            case 'flagged':
-              return 'Flagged'
-            case 'project':
-              return 'Project'
-            case 'local':
-              return 'Local'
-            case 'user':
-              return 'User'
-            case 'builtin':
-              return 'Built-in'
-            case 'dynamic':
-              return 'Built-in'
-            case 'claudeai':
-              return 'Claude.ai'
-            default:
-              return scope
-          }
-        }
-
         return (
           <React.Fragment key={item.id}>
             {showScopeHeader && (
@@ -2624,7 +1612,7 @@ export function ManagePlugins({
                   color={item.scope === 'flagged' ? 'warning' : undefined}
                   bold={item.scope === 'flagged'}
                 >
-                  {getScopeLabel(item.scope)}
+                  {getManagePluginsScopeLabel(item.scope)}
                 </Text>
               </Box>
             )}

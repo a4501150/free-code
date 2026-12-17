@@ -4,7 +4,10 @@
  * Embeddable (no Dialog) so both /login and onboarding can host it.
  */
 import React, { useState } from 'react'
-import { LOGIN_METHODS } from '../services/oauth/logins/index.js'
+import {
+  getLoginMethodOptions,
+  resolveLoginFlowChoice,
+} from './loginChooserModel.js'
 import { Box, Text } from '../ink.js'
 import { ConsoleOAuthFlow } from './ConsoleOAuthFlow.js'
 import { CodexOAuthFlow } from './CodexOAuthFlow.js'
@@ -24,6 +27,7 @@ export function LoginChooser({
   const [flow, setFlow] = useState<
     'select' | 'claude' | 'codex' | 'antigravity'
   >('select')
+  const loginMethods = getLoginMethodOptions()
 
   if (flow === 'claude') {
     return (
@@ -49,7 +53,7 @@ export function LoginChooser({
       <Text>Select login method:</Text>
       <Box>
         <Select
-          options={LOGIN_METHODS.map(method => ({
+          options={loginMethods.map(method => ({
             label: (
               <Text>
                 {method.label} · <Text dimColor>{method.description}</Text>
@@ -58,11 +62,7 @@ export function LoginChooser({
             ),
             value: method.kind,
           }))}
-          onChange={value =>
-            setFlow(
-              value === 'codex' || value === 'antigravity' ? value : 'claude',
-            )
-          }
+          onChange={value => setFlow(resolveLoginFlowChoice(value))}
         />
       </Box>
     </Box>

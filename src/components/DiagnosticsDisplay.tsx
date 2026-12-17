@@ -1,11 +1,9 @@
-import { relative } from 'path'
 import React from 'react'
 import { Box, Text } from '../ink.js'
-import { DiagnosticTrackingService } from '../services/diagnosticTracking.js'
 import type { Attachment } from '../utils/attachments.js'
-import { getCwd } from '../utils/cwd.js'
 import { CtrlOToExpand } from './CtrlOToExpand.js'
 import { MessageResponse } from './MessageResponse.js'
+import { buildDiagnosticsDisplayModel } from './diagnosticsDisplayModel.js'
 
 type DiagnosticsAttachment = Extract<Attachment, { type: 'diagnostics' }>
 
@@ -20,48 +18,27 @@ export function DiagnosticsDisplay({
 }: DiagnosticsDisplayProps): React.ReactNode {
   if (attachment.files.length === 0) return null
 
-  const totalIssues = attachment.files.reduce(
-    (sum, file) => sum + file.diagnostics.length,
-    0,
-  )
-
-  const fileCount = attachment.files.length
+  const { totalIssues, fileCount, files } =
+    buildDiagnosticsDisplayModel(attachment)
 
   if (verbose) {
     return (
       <Box flexDirection="column">
-        {attachment.files.map((file, fileIndex) => (
+        {files.map((file, fileIndex) => (
           <React.Fragment key={fileIndex}>
             <MessageResponse>
               <Text dimColor wrap="wrap">
-                <Text bold>
-                  {relative(
-                    getCwd(),
-                    file.uri
-                      .replace('file://', '')
-                      .replace('_claude_fs_right:', ''),
-                  )}
-                </Text>{' '}
-                <Text dimColor>
-                  {file.uri.startsWith('file://')
-                    ? '(file://)'
-                    : file.uri.startsWith('_claude_fs_right:')
-                      ? '(claude_fs_right)'
-                      : `(${file.uri.split(':')[0]})`}
-                </Text>
-                :
+                <Text bold>{file.pathLabel}</Text>{' '}
+                <Text dimColor>{file.sourceLabel}</Text>:
               </Text>
             </MessageResponse>
             {file.diagnostics.map((diagnostic, diagIndex) => (
               <MessageResponse key={diagIndex}>
                 <Text dimColor wrap="wrap">
                   {'  '}
-                  {DiagnosticTrackingService.getSeveritySymbol(
-                    diagnostic.severity,
-                  )}
+                  {diagnostic.severitySymbol}
                   {' [Line '}
-                  {diagnostic.range.start.line + 1}:
-                  {diagnostic.range.start.character + 1}
+                  {diagnostic.line}:{diagnostic.character}
                   {'] '}
                   {diagnostic.message}
                   {diagnostic.code ? ` [${diagnostic.code}]` : ''}

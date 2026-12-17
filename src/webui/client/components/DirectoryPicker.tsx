@@ -1,30 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchDirectories } from '../api.js'
-import type { DirectoryListing } from '../../gateway/directories.js'
+import {
+  buildDirectoryRows,
+  canAdoptHomeListing,
+  getDirectoryPickerStatus,
+  intoDirectory,
+  type DirectoryRow as Row,
+} from '../directoryPickerModel.js'
+import { useDirectoryListing } from '../hooks/useDirectoryListing.js'
 
-const DEBOUNCE_MS = 180
-
-/** The path to type to browse into `path`. */
-export function intoDirectory(path: string): string {
-  return path.endsWith('/') || path.endsWith('\\') ? path : path + '/'
-}
-
-type Row = { label: string; path: string; note: string }
-
-function rowsOf(listing: DirectoryListing | null): Row[] {
-  if (!listing) return []
-  const parent: Row[] = listing.parent
-    ? [{ label: '..', path: listing.parent, note: 'up' }]
-    : []
-  return [
-    ...parent,
-    ...listing.entries.map(entry => ({
-      label: entry.name,
-      path: entry.path,
-      note: '',
-    })),
-  ]
-}
+export { intoDirectory } from '../directoryPickerModel.js'
 
 /**
  * The host filesystem, one directory at a time.
@@ -45,10 +29,8 @@ export function DirectoryPicker({
   onChange(next: string): void
   disabled: boolean
 }): React.ReactElement {
-  const [listing, setListing] = useState<DirectoryListing | null>(null)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
   const [showHidden, setShowHidden] = useState(true)
+  const { listing, error, loading } = useDirectoryListing(value, showHidden)
   const [selected, setSelected] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const selectedRef = useRef<HTMLButtonElement>(null)
@@ -57,43 +39,16 @@ export function DirectoryPicker({
   const listRef = useRef<HTMLUListElement>(null)
 
   useEffect(() => {
-    const controller = new AbortController()
-    let live = true
     setSelected(-1)
-    setLoading(true)
-    const timer = setTimeout(() => {
-      void fetchDirectories(value, showHidden, controller.signal)
-        .then(result => {
-          // The cleanup already ran, so this answer describes a path the field
-          // no longer holds.
-          if (!live) return
-          setLoading(false)
-          if (result.ok) {
-            setListing(result.listing)
-            setError('')
-          } else {
-            setListing(null)
-            setError(result.error)
-          }
-        })
-        .catch(() => {
-          // An abort is the expected end of a superseded request.
-          if (live) setLoading(false)
-        })
-    }, DEBOUNCE_MS)
-
-    return () => {
-      live = false
-      clearTimeout(timer)
-      controller.abort()
-    }
   }, [value, showHidden])
 
   // With an empty field the gateway falls back to the home directory. Adopt it
   // once, so the field names the directory the rows came from. Only once: a
   // field the user clears on purpose must stay clear for them to type into.
   useEffect(() => {
-    if (adopted.current || !listing || value.trim()) return
+    if (!canAdoptHomeListing(listing, value, adopted.current) || !listing) {
+      return
+    }
     adopted.current = true
     onChange(intoDirectory(listing.base))
   }, [value, listing, onChange])
@@ -121,7 +76,7 @@ export function DirectoryPicker({
     input.scrollLeft = input.scrollWidth
   }, [value])
 
-  const rows = rowsOf(listing)
+  const rows = buildDirectoryRows(listing)
   const firstEntry = listing?.parent ? 1 : 0
   const hasEntries = (listing?.entries.length ?? 0) > 0
 
@@ -164,15 +119,12 @@ export function DirectoryPicker({
     }
   }
 
-  const status = error
-    ? error
-    : loading
-      ? 'reading…'
-      : listing?.truncated
-        ? 'too many to show. Type more of the name.'
-        : listing && !hasEntries
-          ? 'nothing to open in here'
-          : ''
+  const status = getDirectoryPickerStatus({
+    error,
+    loading,
+    listing,
+    hasEntries,
+  })
 
   return (
     <div className="rail__browse">

@@ -1,59 +1,15 @@
-import { basename, sep } from 'path'
 import React, { type ReactNode } from 'react'
-import { getOriginalCwd } from '../../../bootstrap/state.js'
 import { Text } from '../../../ink.js'
-import { getShortcutDisplay } from '../../../keybindings/shortcutFormat.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
-import { getClaudeConfigHomeDir } from '../../../utils/envUtils.js'
-import { expandPath, getDirectoryForPath } from '../../../utils/path.js'
-import {
-  normalizeCaseForComparison,
-  pathInAllowedWorkingPath,
-} from '../../../utils/permissions/filesystem.js'
 import type { OptionWithDescription } from '../../CustomSelect/select.js'
-/**
- * Check if a path is within the project's .claude/ folder.
- * This is used to determine whether to show the special ".claude folder" permission option.
- */
-export function isInClaudeFolder(filePath: string): boolean {
-  const absolutePath = expandPath(filePath)
-  const claudeFolderPath = expandPath(`${getOriginalCwd()}/.claude`)
+import {
+  type FileOperationType,
+  getFilePermissionOptionModel,
+  isInClaudeFolder,
+  isInGlobalClaudeFolder,
+} from './filePermissionOptionsModel.js'
 
-  const normalizedAbsolutePath = normalizeCaseForComparison(absolutePath)
-  const normalizedClaudeFolderPath =
-    normalizeCaseForComparison(claudeFolderPath)
-
-  // Path must start with the .claude folder path (and be inside it, not just the folder itself)
-  return (
-    normalizedAbsolutePath.startsWith(
-      normalizedClaudeFolderPath + sep.toLowerCase(),
-    ) ||
-    // Also match case where sep is / on posix systems
-    normalizedAbsolutePath.startsWith(normalizedClaudeFolderPath + '/')
-  )
-}
-
-/**
- * Check if a path is within the global ~/.freecode/ folder.
- * This is used to determine whether to show the special ".claude folder" permission option
- * for files in the user's home directory.
- */
-export function isInGlobalClaudeFolder(filePath: string): boolean {
-  const absolutePath = expandPath(filePath)
-  const globalClaudeFolderPath = getClaudeConfigHomeDir()
-
-  const normalizedAbsolutePath = normalizeCaseForComparison(absolutePath)
-  const normalizedGlobalClaudeFolderPath = normalizeCaseForComparison(
-    globalClaudeFolderPath,
-  )
-
-  return (
-    normalizedAbsolutePath.startsWith(
-      normalizedGlobalClaudeFolderPath + sep.toLowerCase(),
-    ) ||
-    normalizedAbsolutePath.startsWith(normalizedGlobalClaudeFolderPath + '/')
-  )
-}
+export { type FileOperationType, isInClaudeFolder, isInGlobalClaudeFolder }
 
 export type PermissionOption =
   | { type: 'accept-once' }
@@ -63,8 +19,6 @@ export type PermissionOption =
 export type PermissionOptionWithLabel = OptionWithDescription<string> & {
   option: PermissionOption
 }
-
-export type FileOperationType = 'read' | 'write' | 'create'
 
 export function getFilePermissionOptions({
   filePath,
@@ -84,7 +38,6 @@ export function getFilePermissionOptions({
   noInputMode?: boolean
 }): PermissionOptionWithLabel[] {
   const options: PermissionOptionWithLabel[] = []
-  const modeCycleShortcut = getShortcutDisplay('chat:cycleMode', 'Chat')
 
   if (yesInputMode && onAcceptFeedbackChange) {
     options.push({
@@ -104,31 +57,26 @@ export function getFilePermissionOptions({
     })
   }
 
-  const inAllowedPath = pathInAllowedWorkingPath(
+  const { modeCycleShortcut, session } = getFilePermissionOptionModel({
     filePath,
     toolPermissionContext,
-  )
+    operationType,
+  })
 
-  const inClaudeFolder = isInClaudeFolder(filePath)
-  const inGlobalClaudeFolder = isInGlobalClaudeFolder(filePath)
-
-  // Option 2: For .claude/ folder, show special option instead of generic session option
-  // Note: Session-level options are always shown since they only affect in-memory
-  // state, not persisted settings.
-  if ((inClaudeFolder || inGlobalClaudeFolder) && operationType !== 'read') {
+  if (session.kind === 'claude-folder') {
     options.push({
       label: 'Yes, and allow Claude to edit its own settings for this session',
       value: 'yes-claude-folder',
       option: {
         type: 'accept-session',
-        scope: inGlobalClaudeFolder ? 'global-claude-folder' : 'claude-folder',
+        scope: session.scope,
       },
     })
   } else {
     let sessionLabel: ReactNode
 
-    if (inAllowedPath) {
-      if (operationType === 'read') {
+    if (session.kind === 'allowed') {
+      if (session.operationType === 'read') {
         sessionLabel = 'Yes, during this session'
       } else {
         sessionLabel = (
@@ -139,10 +87,8 @@ export function getFilePermissionOptions({
         )
       }
     } else {
-      const dirPath = getDirectoryForPath(filePath)
-      const dirName = basename(dirPath) || 'this directory'
-
-      if (operationType === 'read') {
+      const dirName = session.directoryName
+      if (session.operationType === 'read') {
         sessionLabel = (
           <Text>
             Yes, allow reading from <Text bold>{dirName}/</Text> during this

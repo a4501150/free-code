@@ -2,15 +2,18 @@ import React, { Suspense, use, useState } from 'react'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 
-import type { Message } from '../../types/message.js'
 import {
-  generatePermissionExplanation,
   isPermissionExplainerEnabled,
   type PermissionExplanation as PermissionExplanationType,
-  type RiskLevel,
 } from '../../utils/permissions/permissionExplainer.js'
 import { ShimmerChar } from '../Spinner/ShimmerChar.js'
 import { useShimmerAnimation } from '../Spinner/useShimmerAnimation.js'
+import {
+  createExplanationPromise,
+  getRiskColor,
+  getRiskLabel,
+  type PermissionExplanationRequest,
+} from './PermissionExplanationModel.js'
 
 const LOADING_MESSAGE = 'Loading explanation…'
 
@@ -39,55 +42,10 @@ function ShimmerLoadingText(): React.ReactNode {
   )
 }
 
-function getRiskColor(riskLevel: RiskLevel): 'success' | 'warning' | 'error' {
-  switch (riskLevel) {
-    case 'LOW':
-      return 'success'
-    case 'MEDIUM':
-      return 'warning'
-    case 'HIGH':
-      return 'error'
-  }
-}
-
-function getRiskLabel(riskLevel: RiskLevel): string {
-  switch (riskLevel) {
-    case 'LOW':
-      return 'Low risk'
-    case 'MEDIUM':
-      return 'Med risk'
-    case 'HIGH':
-      return 'High risk'
-  }
-}
-
-type PermissionExplanationProps = {
-  toolName: string
-  toolInput: unknown
-  toolDescription?: string
-  messages?: Message[]
-}
-
 type ExplainerState = {
   visible: boolean
   enabled: boolean
   promise: Promise<PermissionExplanationType | null> | null
-}
-
-/**
- * Creates an explanation promise that never rejects.
- * Errors are caught and returned as null.
- */
-function createExplanationPromise(
-  props: PermissionExplanationProps,
-): Promise<PermissionExplanationType | null> {
-  return generatePermissionExplanation({
-    toolName: props.toolName,
-    toolInput: props.toolInput,
-    toolDescription: props.toolDescription,
-    messages: props.messages,
-    signal: new AbortController().signal, // Won't abort - request is fast enough
-  }).catch(() => null)
 }
 
 /**
@@ -96,7 +54,7 @@ function createExplanationPromise(
  * to avoid consuming tokens for explanations users never view.
  */
 export function usePermissionExplainerUI(
-  props: PermissionExplanationProps,
+  props: PermissionExplanationRequest,
 ): ExplainerState {
   const enabled = isPermissionExplainerEnabled()
   const [visible, setVisible] = useState(false)

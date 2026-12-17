@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { installOAuthTokens } from '../cli/handlers/auth.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
-import { setClipboard } from '../ink/termio/osc.js'
 import { useTerminalNotification } from '../ink/useTerminalNotification.js'
 import { Box, Link, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
-import { getSSLErrorHint } from '../services/api/errorUtils.js'
-import { sendNotification } from '../services/notifier.js'
-import { OAuthService } from '../services/oauth/index.js'
-import { getOauthAccountInfo } from '../utils/auth.js'
-import { logError } from '../utils/log.js'
 import { Select } from './CustomSelect/select.js'
+import {
+  copyConsoleOAuthUrl,
+  createConsoleOAuthService,
+  getConsoleOAuthAccountEmail,
+  startConsoleOAuth,
+  submitConsoleOAuthManualCode,
+} from './consoleOAuthFlowModel.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { Spinner } from './Spinner.js'
 import TextInput from './TextInput.js'
@@ -53,7 +53,7 @@ export function ConsoleOAuthFlow({
 
   const [pastedCode, setPastedCode] = useState('')
   const [cursorOffset, setCursorOffset] = useState(0)
-  const [oauthService] = useState(() => new OAuthService())
+  const [oauthService] = useState(() => createConsoleOAuthService())
   const [loginWithClaudeAi, setLoginWithClaudeAi] = useState(() => {
     // Use Claude AI auth for setup-token mode to support user:inference scope
     return mode === 'setup-token'
@@ -119,8 +119,7 @@ export function ConsoleOAuthFlow({
       showPastePrompt &&
       !urlCopied
     ) {
-      void setClipboard(oauthStatus.url).then(raw => {
-        if (raw) process.stdout.write(raw)
+      void copyConsoleOAuthUrl(oauthStatus.url).then(() => {
         setUrlCopied(true)
         setTimeout(setUrlCopied, 2000, false)
       })
@@ -129,98 +128,42 @@ export function ConsoleOAuthFlow({
   }, [pastedCode, oauthStatus, showPastePrompt, urlCopied])
 
   async function handleSubmitCode(value: string, url: string) {
-    try {
-      // Expecting format "authorizationCode#state" from the authorization callback URL
-      const [authorizationCode, state] = value.split('#')
-
-      if (!authorizationCode || !state) {
-        setOAuthStatus({
-          state: 'error',
-          message: 'Invalid code. Please make sure the full code was copied',
-          toRetry: { state: 'waiting_for_login', url },
-        })
-        return
-      }
-
-      oauthService.handleManualAuthCodeInput({
-        authorizationCode,
-        state,
-      })
-    } catch (err: unknown) {
-      logError(err)
+    const outcome = submitConsoleOAuthManualCode(oauthService, value)
+    if (!outcome.ok) {
       setOAuthStatus({
         state: 'error',
-        message: (err as Error).message,
+        message: outcome.message,
         toRetry: { state: 'waiting_for_login', url },
       })
     }
   }
 
   const startOAuth = useCallback(async () => {
-    try {
-      const result = await oauthService
-        .startOAuthFlow(
-          async url => {
-            setOAuthStatus({ state: 'waiting_for_login', url })
-            setTimeout(setShowPastePrompt, 3000, true)
-          },
-          {
-            loginWithClaudeAi,
-            inferenceOnly: mode === 'setup-token',
-            expiresIn: mode === 'setup-token' ? 365 * 24 * 60 * 60 : undefined, // 1 year for setup-token
-          },
-        )
-        .catch(err => {
-          const isTokenExchangeError = err.message.includes(
-            'Token exchange failed',
-          )
-          // Enterprise TLS proxies (Zscaler et al.) intercept the token
-          // exchange POST and cause cryptic SSL errors. Surface an
-          // actionable hint so the user isn't stuck in a login loop.
-          const sslHint = getSSLErrorHint(err)
-          setOAuthStatus({
-            state: 'error',
-            message:
-              sslHint ??
-              (isTokenExchangeError
-                ? 'Failed to exchange authorization code for access token. Please try again.'
-                : err.message),
-            toRetry:
-              mode === 'setup-token'
-                ? { state: 'ready_to_start' }
-                : { state: 'idle' },
-          })
-          throw err
-        })
+    const outcome = await startConsoleOAuth({
+      oauthService,
+      loginWithClaudeAi,
+      mode,
+      onAuthorizationUrl: url => {
+        setOAuthStatus({ state: 'waiting_for_login', url })
+        setTimeout(setShowPastePrompt, 3000, true)
+      },
+      terminal,
+    })
 
-      if (mode === 'setup-token') {
-        // For setup-token mode, return the OAuth access token directly (it can be used as an API key)
-        // Don't save to keychain - the token is displayed for manual use with CLAUDE_CODE_OAUTH_TOKEN
-        setOAuthStatus({ state: 'success', token: result.accessToken })
+    if (outcome.kind === 'success') {
+      if (outcome.token !== undefined) {
+        setOAuthStatus({ state: 'success', token: outcome.token })
       } else {
-        await installOAuthTokens(result)
-
         setOAuthStatus({ state: 'success' })
-        void sendNotification(
-          {
-            message: 'Claude Code login successful',
-            notificationType: 'auth_success',
-          },
-          terminal,
-        )
       }
-    } catch (err) {
-      const errorMessage = (err as Error).message
-      const sslHint = getSSLErrorHint(err)
+    } else {
       setOAuthStatus({
         state: 'error',
-        message: sslHint ?? errorMessage,
-        toRetry: {
-          state: mode === 'setup-token' ? 'ready_to_start' : 'idle',
-        },
+        message: outcome.message,
+        toRetry: { state: outcome.retryState },
       })
     }
-  }, [oauthService, setShowPastePrompt, loginWithClaudeAi, mode])
+  }, [oauthService, loginWithClaudeAi, mode, terminal])
 
   const pendingOAuthStartRef = useRef(false)
 
@@ -521,10 +464,9 @@ function OAuthStatusMessage({
         <Box flexDirection="column">
           {mode === 'setup-token' && oauthStatus.token ? null : (
             <>
-              {getOauthAccountInfo()?.emailAddress ? (
+              {getConsoleOAuthAccountEmail() ? (
                 <Text dimColor>
-                  Logged in as{' '}
-                  <Text>{getOauthAccountInfo()?.emailAddress}</Text>
+                  Logged in as <Text>{getConsoleOAuthAccountEmail()}</Text>
                 </Text>
               ) : null}
               <Text color="success">

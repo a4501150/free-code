@@ -1,20 +1,12 @@
-import type {
-  DomainUserContentBlock,
-  DomainUserTextBlock,
-} from '../types/domain.js'
-import { randomUUID, type UUID } from 'crypto'
+import { randomUUID } from 'crypto'
 import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppState } from 'src/state/AppState.js'
-import {
-  type DiffStats,
-  fileHistoryCanRestore,
-  fileHistoryEnabled,
-  fileHistoryGetDiffStats,
-} from 'src/utils/fileHistory.js'
+import { type DiffStats, fileHistoryEnabled } from 'src/utils/fileHistory.js'
 import { logError } from 'src/utils/log.js'
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
+import { useTerminalSize } from 'src/hooks/useTerminalSize.js'
 import { Box, Text } from '../ink.js'
 import { useKeybinding, useKeybindings } from '../keybindings/useKeybinding.js'
 import type {
@@ -22,53 +14,29 @@ import type {
   PartialCompactDirection,
   UserMessage,
 } from '../types/message.js'
-import { stripDisplayTags } from '../utils/displayTags.js'
-import { selectableUserMessagesFilter } from '../utils/messagePredicates.js'
-import {
-  createUserMessage,
-  extractTag,
-  isEmptyMessageText,
-  isToolUseResultMessage,
-} from '../utils/messages.js'
-import { type OptionWithDescription, Select } from './CustomSelect/select.js'
-import { Spinner } from './Spinner.js'
-
-function isTextBlock(
-  block: DomainUserContentBlock,
-): block is DomainUserTextBlock {
-  return block.type === 'text'
-}
-
-import * as path from 'path'
-import { useTerminalSize } from 'src/hooks/useTerminalSize.js'
-import type { FileEditOutput } from 'src/tools/FileEditTool/types.js'
-import type { Output as FileWriteToolOutput } from 'src/tools/FileWriteTool/FileWriteTool.js'
-import {
-  BASH_STDERR_TAG,
-  BASH_STDOUT_TAG,
-  COMMAND_MESSAGE_TAG,
-  LOCAL_COMMAND_STDERR_TAG,
-  LOCAL_COMMAND_STDOUT_TAG,
-  TICK_TAG,
-} from '../constants/xml.js'
-import { count } from '../utils/array.js'
 import { formatRelativeTimeAgo, truncate } from '../utils/format.js'
-import type { Theme } from '../utils/theme.js'
+import { Select } from './CustomSelect/select.js'
 import { Divider } from './design-system/Divider.js'
-
-type RestoreOption =
-  | 'both'
-  | 'conversation'
-  | 'code'
-  | 'summarize'
-  | 'summarize_up_to'
-  | 'nevermind'
-
-function isSummarizeOption(
-  option: RestoreOption | null,
-): option is 'summarize' | 'summarize_up_to' {
-  return option === 'summarize' || option === 'summarize_up_to'
-}
+import {
+  buildMessageOptions,
+  buildRestoreErrorMessage,
+  canRestoreCodeFromStats,
+  getDiffFileSummaryLabel,
+  getFirstVisibleIndex,
+  getRestoreFileLabel,
+  getRestoreOptionConversationText,
+  getRestoreOptions,
+  getSummarizeDirection,
+  getSummarizeFeedback,
+  hasCodeChangesToRestore,
+  isSummarizeOption,
+  loadFileHistoryMetadata,
+  loadRestoreDiffStatsForMessage,
+  parseUserMessageDisplay,
+  type RestoreOption,
+  shouldShowCodeRestore,
+} from './messageSelectorModel.js'
+import { Spinner } from './Spinner.js'
 
 type Props = {
   messages: Message[]
@@ -102,27 +70,17 @@ export function MessageSelector({
 
   const currentUUID = useMemo(randomUUID, [])
   const messageOptions = useMemo(
-    () => [
-      ...messages.filter(selectableUserMessagesFilter),
-      {
-        ...createUserMessage({
-          content: '',
-        }),
-        uuid: currentUUID,
-      } as UserMessage,
-    ],
+    () => buildMessageOptions(messages, currentUUID),
     [messages, currentUUID],
   )
   const [selectedIndex, setSelectedIndex] = useState(messageOptions.length - 1)
 
   // Orient the selected message as the middle of the visible options
-  const firstVisibleIndex = Math.max(
-    0,
-    Math.min(
-      selectedIndex - Math.floor(MAX_VISIBLE_MESSAGES / 2),
-      messageOptions.length - MAX_VISIBLE_MESSAGES,
-    ),
-  )
+  const firstVisibleIndex = getFirstVisibleIndex({
+    selectedIndex,
+    optionCount: messageOptions.length,
+    maxVisibleMessages: MAX_VISIBLE_MESSAGES,
+  })
 
   const hasMessagesToSelect = messageOptions.length > 1
 
@@ -136,11 +94,13 @@ export function MessageSelector({
   useEffect(() => {
     if (!preselectedMessage || !isFileHistoryEnabled) return
     let cancelled = false
-    void fileHistoryGetDiffStats(fileHistory, preselectedMessage.uuid).then(
-      stats => {
-        if (!cancelled) setDiffStatsForRestore(stats)
-      },
-    )
+    void loadRestoreDiffStatsForMessage({
+      fileHistory,
+      messageUUID: preselectedMessage.uuid,
+      isFileHistoryEnabled,
+    }).then(stats => {
+      if (!cancelled) setDiffStatsForRestore(stats)
+    })
     return () => {
       cancelled = true
     }
@@ -156,35 +116,6 @@ export function MessageSelector({
   // per-option text independently, so sharing one variable would desync.
   const [summarizeFromFeedback, setSummarizeFromFeedback] = useState('')
   const [summarizeUpToFeedback, setSummarizeUpToFeedback] = useState('')
-
-  function getRestoreOptions(
-    canRestoreCode: boolean,
-  ): OptionWithDescription<RestoreOption>[] {
-    const baseOptions: OptionWithDescription<RestoreOption>[] = canRestoreCode
-      ? [
-          { value: 'both', label: 'Restore code and conversation' },
-          { value: 'conversation', label: 'Restore conversation' },
-          { value: 'code', label: 'Restore code' },
-        ]
-      : [{ value: 'conversation', label: 'Restore conversation' }]
-
-    const summarizeInputProps = {
-      type: 'input' as const,
-      placeholder: 'add context (optional)',
-      initialValue: '',
-      allowEmptySubmitToCancel: true,
-      showLabelWithValue: true,
-      labelValueSeparator: ': ',
-    }
-    baseOptions.push({
-      value: 'summarize',
-      label: 'Summarize from here',
-      ...summarizeInputProps,
-      onChange: setSummarizeFromFeedback,
-    })
-    baseOptions.push({ value: 'nevermind', label: 'Never mind' })
-    return baseOptions
-  }
 
   useEffect(() => {}, [])
 
@@ -203,9 +134,6 @@ export function MessageSelector({
   }
 
   async function handleSelect(message: UserMessage) {
-    const index = messages.indexOf(message)
-    const indexFromEnd = messages.length - 1 - index
-
     if (!messages.includes(message)) {
       onClose()
       return
@@ -216,7 +144,11 @@ export function MessageSelector({
       return
     }
 
-    const diffStats = await fileHistoryGetDiffStats(fileHistory, message.uuid)
+    const diffStats = await loadRestoreDiffStatsForMessage({
+      fileHistory,
+      messageUUID: message.uuid,
+      isFileHistoryEnabled,
+    })
     setMessageToRestore(message)
     setDiffStatsForRestore(diffStats)
   }
@@ -238,12 +170,12 @@ export function MessageSelector({
       setRestoringOption(option)
       setError(undefined)
       try {
-        const direction = option === 'summarize_up_to' ? 'up_to' : 'from'
-        const feedback =
-          (direction === 'up_to'
-            ? summarizeUpToFeedback
-            : summarizeFromFeedback
-          ).trim() || undefined
+        const direction = getSummarizeDirection(option)
+        const feedback = getSummarizeFeedback({
+          direction,
+          summarizeUpToFeedback,
+          summarizeFromFeedback,
+        })
         await onSummarize(messageToRestore, feedback, direction)
         setIsRestoring(false)
         setRestoringOption(null)
@@ -287,14 +219,12 @@ export function MessageSelector({
     setIsRestoring(false)
     setMessageToRestore(undefined)
 
-    if (conversationError && codeError) {
-      setError(
-        `Failed to restore the conversation and code:\n${conversationError}\n${codeError}`,
-      )
-    } else if (conversationError) {
-      setError(`Failed to restore the conversation:\n${conversationError}`)
-    } else if (codeError) {
-      setError(`Failed to restore the code:\n${codeError}`)
+    const restoreError = buildRestoreErrorMessage({
+      conversationError,
+      codeError,
+    })
+    if (restoreError) {
+      setError(restoreError)
     } else {
       onClose()
     }
@@ -358,51 +288,32 @@ export function MessageSelector({
   >({})
 
   useEffect(() => {
-    async function loadFileHistoryMetadata() {
-      if (!isFileHistoryEnabled) {
-        return
-      }
-      void Promise.all(
-        messageOptions.map(async (userMessage, itemIndex) => {
-          if (userMessage.uuid !== currentUUID) {
-            const canRestore = fileHistoryCanRestore(
-              fileHistory,
-              userMessage.uuid,
-            )
-
-            const nextUserMessage = messageOptions.at(itemIndex + 1)
-            const diffStats = canRestore
-              ? computeDiffStatsBetweenMessages(
-                  messages,
-                  userMessage.uuid,
-                  nextUserMessage?.uuid !== currentUUID
-                    ? nextUserMessage?.uuid
-                    : undefined,
-                )
-              : undefined
-
-            if (diffStats !== undefined) {
-              setFileHistoryMetadata(prev => ({
-                ...prev,
-                [itemIndex]: diffStats,
-              }))
-            } else {
-              setFileHistoryMetadata(prev => ({
-                ...prev,
-                [itemIndex]: undefined,
-              }))
-            }
-          }
-        }),
-      )
+    let cancelled = false
+    void loadFileHistoryMetadata({
+      messageOptions,
+      messages,
+      currentUUID,
+      fileHistory,
+      isFileHistoryEnabled,
+    }).then(entries => {
+      if (cancelled) return
+      setFileHistoryMetadata(prev => {
+        const next = { ...prev }
+        for (const entry of entries) {
+          next[entry.index] = entry.diffStats
+        }
+        return next
+      })
+    })
+    return () => {
+      cancelled = true
     }
-    void loadFileHistoryMetadata()
   }, [messageOptions, messages, currentUUID, fileHistory, isFileHistoryEnabled])
 
-  const canRestoreCode =
-    isFileHistoryEnabled &&
-    diffStatsForRestore?.filesChanged &&
-    diffStatsForRestore.filesChanged.length > 0
+  const canRestoreCode = canRestoreCodeFromStats(
+    isFileHistoryEnabled,
+    diffStatsForRestore,
+  )
   const showPickList =
     !error && !messageToRestore && !preselectedMessage && hasMessagesToSelect
 
@@ -463,7 +374,10 @@ export function MessageSelector({
             ) : (
               <Select
                 isDisabled={isRestoring}
-                options={getRestoreOptions(!!canRestoreCode)}
+                options={getRestoreOptions(
+                  !!canRestoreCode,
+                  setSummarizeFromFeedback,
+                )}
                 defaultFocusValue={canRestoreCode ? 'both' : 'conversation'}
                 onFocus={value =>
                   setSelectedRestoreOption(value as RestoreOption)
@@ -548,10 +462,9 @@ export function MessageSelector({
                                 <Text dimColor={!isSelected} color="inactive">
                                   {numFilesChanged ? (
                                     <>
-                                      {numFilesChanged === 1 &&
-                                      metadata.filesChanged![0]
-                                        ? `${path.basename(metadata.filesChanged![0])} `
-                                        : `${numFilesChanged} files changed `}
+                                      {getDiffFileSummaryLabel(
+                                        metadata.filesChanged,
+                                      )}
                                       <DiffStatsText diffStats={metadata} />
                                     </>
                                   ) : (
@@ -590,21 +503,6 @@ export function MessageSelector({
   )
 }
 
-function getRestoreOptionConversationText(option: RestoreOption): string {
-  switch (option) {
-    case 'summarize':
-      return 'Messages after this point will be summarized.'
-    case 'summarize_up_to':
-      return 'Preceding messages will be summarized. This and subsequent messages will remain unchanged — you will stay at the end of the conversation.'
-    case 'both':
-    case 'conversation':
-      return 'The conversation will be forked.'
-    case 'code':
-    case 'nevermind':
-      return 'The conversation will be unchanged.'
-  }
-}
-
 function RestoreOptionDescription({
   selectedRestoreOption,
   canRestoreCode,
@@ -614,9 +512,10 @@ function RestoreOptionDescription({
   canRestoreCode: boolean
   diffStatsForRestore: DiffStats | undefined
 }): React.ReactNode {
-  const showCodeRestore =
-    canRestoreCode &&
-    (selectedRestoreOption === 'both' || selectedRestoreOption === 'code')
+  const showCodeRestore = shouldShowCodeRestore({
+    canRestoreCode,
+    selectedOption: selectedRestoreOption,
+  })
 
   return (
     <Box flexDirection="column">
@@ -641,28 +540,13 @@ function RestoreCodeConfirmation({
   if (diffStatsForRestore === undefined) {
     return undefined
   }
-  if (
-    !diffStatsForRestore.filesChanged ||
-    !diffStatsForRestore.filesChanged[0]
-  ) {
+  if (!hasCodeChangesToRestore(diffStatsForRestore)) {
     return (
       <Text dimColor>The code has not changed (nothing will be restored).</Text>
     )
   }
 
-  const numFilesChanged = diffStatsForRestore.filesChanged.length
-
-  let fileLabel = ''
-  if (numFilesChanged === 1) {
-    fileLabel = path.basename(diffStatsForRestore.filesChanged[0] || '')
-  } else if (numFilesChanged === 2) {
-    const file1 = path.basename(diffStatsForRestore.filesChanged[0] || '')
-    const file2 = path.basename(diffStatsForRestore.filesChanged[1] || '')
-    fileLabel = `${file1} and ${file2}`
-  } else {
-    const file1 = path.basename(diffStatsForRestore.filesChanged[0] || '')
-    fileLabel = `${file1} and ${diffStatsForRestore.filesChanged.length - 1} other files`
-  }
+  const fileLabel = getRestoreFileLabel(diffStatsForRestore.filesChanged!)
 
   return (
     <>
@@ -698,7 +582,7 @@ function UserMessageOption({
   paddingRight,
 }: {
   userMessage: UserMessage
-  color?: keyof Theme
+  color?: keyof import('../utils/theme.js').Theme
   dimColor?: boolean
   isCurrent: boolean
   paddingRight?: number
@@ -714,20 +598,9 @@ function UserMessageOption({
     )
   }
 
-  const content = userMessage.message.content
-  const lastBlock =
-    typeof content === 'string' ? null : content[content.length - 1]
-  const rawMessageText =
-    typeof content === 'string'
-      ? content.trim()
-      : lastBlock && isTextBlock(lastBlock)
-        ? lastBlock.text.trim()
-        : '(no prompt)'
+  const display = parseUserMessageDisplay(userMessage)
 
-  // Strip display-unfriendly tags (like <ide_opened_file>) before showing in the list
-  const messageText = stripDisplayTags(rawMessageText)
-
-  if (isEmptyMessageText(messageText)) {
+  if (display.kind === 'empty') {
     return (
       <Box flexDirection="row" width="100%">
         <Text italic color={color} dimColor={dimColor}>
@@ -737,113 +610,45 @@ function UserMessageOption({
     )
   }
 
-  if (messageText.includes('<bash-input>')) {
-    const input = extractTag(messageText, 'bash-input')
-    if (input) {
-      return (
-        <Box flexDirection="row" width="100%">
-          <Text color="bashBorder">!</Text>
-          <Text color={color} dimColor={dimColor}>
-            {' '}
-            {input}
-          </Text>
-        </Box>
-      )
-    }
+  if (display.kind === 'bash') {
+    return (
+      <Box flexDirection="row" width="100%">
+        <Text color="bashBorder">!</Text>
+        <Text color={color} dimColor={dimColor}>
+          {' '}
+          {display.input}
+        </Text>
+      </Box>
+    )
   }
 
-  if (messageText.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
-    const commandMessage = extractTag(messageText, COMMAND_MESSAGE_TAG)
-    const args = extractTag(messageText, 'command-args')
-    const isSkillFormat = extractTag(messageText, 'skill-format') === 'true'
-    if (commandMessage) {
-      if (isSkillFormat) {
-        return (
-          <Box flexDirection="row" width="100%">
-            <Text color={color} dimColor={dimColor}>
-              Skill({commandMessage})
-            </Text>
-          </Box>
-        )
-      } else {
-        return (
-          <Box flexDirection="row" width="100%">
-            <Text color={color} dimColor={dimColor}>
-              /{commandMessage} {args}
-            </Text>
-          </Box>
-        )
-      }
-    }
+  if (display.kind === 'skill') {
+    return (
+      <Box flexDirection="row" width="100%">
+        <Text color={color} dimColor={dimColor}>
+          Skill({display.name})
+        </Text>
+      </Box>
+    )
+  }
+
+  if (display.kind === 'command') {
+    return (
+      <Box flexDirection="row" width="100%">
+        <Text color={color} dimColor={dimColor}>
+          /{display.name} {display.args}
+        </Text>
+      </Box>
+    )
   }
 
   return (
     <Box flexDirection="row" width="100%">
       <Text color={color} dimColor={dimColor}>
         {paddingRight
-          ? truncate(messageText, columns - paddingRight, true)
-          : messageText.slice(0, 500).split('\n').slice(0, 4).join('\n')}
+          ? truncate(display.text, columns - paddingRight, true)
+          : display.text.slice(0, 500).split('\n').slice(0, 4).join('\n')}
       </Text>
     </Box>
   )
-}
-
-function computeDiffStatsBetweenMessages(
-  messages: Message[],
-  fromMessageId: UUID,
-  toMessageId: UUID | undefined,
-): DiffStats | undefined {
-  const startIndex = messages.findIndex(msg => msg.uuid === fromMessageId)
-  if (startIndex === -1) {
-    return undefined
-  }
-
-  let endIndex = toMessageId
-    ? messages.findIndex(msg => msg.uuid === toMessageId)
-    : messages.length
-  if (endIndex === -1) {
-    endIndex = messages.length
-  }
-
-  const filesChanged: string[] = []
-  let insertions = 0
-  let deletions = 0
-
-  for (let i = startIndex + 1; i < endIndex; i++) {
-    const msg = messages[i]
-    if (!msg || !isToolUseResultMessage(msg)) {
-      continue
-    }
-
-    const result = msg.toolUseResult as FileEditOutput | FileWriteToolOutput
-    if (!result || !result.filePath || !result.structuredPatch) {
-      continue
-    }
-
-    if (!filesChanged.includes(result.filePath)) {
-      filesChanged.push(result.filePath)
-    }
-
-    try {
-      if ('type' in result && result.type === 'create') {
-        insertions += result.content.split(/\r?\n/).length
-      } else {
-        for (const hunk of result.structuredPatch) {
-          const additions = count(hunk.lines, line => line.startsWith('+'))
-          const removals = count(hunk.lines, line => line.startsWith('-'))
-
-          insertions += additions
-          deletions += removals
-        }
-      }
-    } catch {
-      continue
-    }
-  }
-
-  return {
-    filesChanged,
-    insertions,
-    deletions,
-  }
 }

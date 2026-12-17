@@ -3,10 +3,9 @@ import { useMemo } from 'react'
 import { useTerminalSize } from '../../../hooks/useTerminalSize.js'
 import { Box, NoSelect, Text } from '../../../ink.js'
 import { intersperse } from '../../../utils/array.js'
-import { getPatchFromContents } from '../../../utils/diff.js'
-import { convertLeadingTabsToSpaces } from '../../../utils/file.js'
 import { HighlightedCode } from '../../HighlightedCode.js'
 import { StructuredDiff } from '../../StructuredDiff.js'
+import { computeFileWriteDiffHunks } from './fileWritePermissionModel.js'
 
 type Props = {
   file_path: string
@@ -22,16 +21,16 @@ export function FileWriteToolDiff({
   oldContent,
 }: Props): React.ReactNode {
   const { columns } = useTerminalSize()
-  const hunks = useMemo(() => {
-    if (!fileExists) {
-      return null
-    }
-    return getPatchFromContents({
-      filePath: file_path,
-      oldContent: convertLeadingTabsToSpaces(oldContent),
-      newContent: convertLeadingTabsToSpaces(content),
-    })
-  }, [fileExists, file_path, oldContent, content])
+  const hunks = useMemo(
+    () =>
+      computeFileWriteDiffHunks({
+        filePath: file_path,
+        content,
+        fileExists,
+        oldContent,
+      }),
+    [fileExists, file_path, oldContent, content],
+  )
 
   const firstLine = content.split('\n')[0] ?? null
   const paddingX = 1

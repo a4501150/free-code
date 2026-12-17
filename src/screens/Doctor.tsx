@@ -1,12 +1,7 @@
 import figures from 'figures'
-import { join } from 'path'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { KeybindingWarnings } from 'src/components/KeybindingWarnings.js'
 import { McpParsingWarnings } from 'src/components/mcp/McpParsingWarnings.js'
-import { getClaudeConfigHomeDir } from 'src/utils/envUtils.js'
-import { getProjectConfigPaths } from 'src/utils/projectConfigPaths.js'
-import type { SettingSource } from 'src/utils/settings/constants.js'
-import { getOriginalCwd } from '../bootstrap/state.js'
 import type { CommandResultDisplay } from '../commands.js'
 import { Pane } from '../components/design-system/Pane.js'
 import { PressEnterToContinue } from '../components/PressEnterToContinue.js'
@@ -17,42 +12,22 @@ import { Box, Text } from '../ink.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
 import { useAppState } from '../state/AppState.js'
 import { getPluginErrorMessage } from '../types/plugin.js'
+import { getDoctorDiagnostic } from '../utils/doctorDiagnostic.js'
 import {
+  filterErrorsExcludingMcp,
+  getEnvValidationErrors,
+  loadAgentInfo,
+  loadContextWarnings,
+  type AgentInfo,
   type ContextWarnings,
-  checkContextWarnings,
-} from '../utils/doctorContextWarnings.js'
-import {
   type DiagnosticInfo,
-  getDoctorDiagnostic,
-} from '../utils/doctorDiagnostic.js'
-import { validateBoundedIntEnvVar } from '../utils/envValidation.js'
-import { pathExists } from '../utils/file.js'
-import {
-  BASH_MAX_OUTPUT_DEFAULT,
-  BASH_MAX_OUTPUT_UPPER_LIMIT,
-} from '../utils/shell/outputLimits.js'
-import {
-  TASK_MAX_OUTPUT_DEFAULT,
-  TASK_MAX_OUTPUT_UPPER_LIMIT,
-} from '../utils/task/outputFormatting.js'
+} from './doctorModel.js'
 
 type Props = {
   onDone: (
     result?: string,
     options?: { display?: CommandResultDisplay },
   ) => void
-}
-
-type AgentInfo = {
-  activeAgents: Array<{
-    agentType: string
-    source: SettingSource | 'built-in' | 'plugin'
-  }>
-  userAgentsDir: string
-  projectAgentsDir: string
-  userDirExists: boolean
-  projectDirExists: boolean
-  failedFiles?: Array<{ path: string; error: string }>
 }
 
 export function Doctor({ onDone }: Props): React.ReactNode {
@@ -72,78 +47,21 @@ export function Doctor({ onDone }: Props): React.ReactNode {
     useState<ContextWarnings | null>(null)
   const validationErrors = useSettingsErrors()
 
-  const errorsExcludingMcp = validationErrors.filter(
-    error => error.mcpErrorMetadata === undefined,
-  )
+  const errorsExcludingMcp = filterErrorsExcludingMcp(validationErrors)
 
-  const envValidationErrors = useMemo(() => {
-    const envVars = [
-      {
-        name: 'BASH_MAX_OUTPUT_LENGTH',
-        default: BASH_MAX_OUTPUT_DEFAULT,
-        upperLimit: BASH_MAX_OUTPUT_UPPER_LIMIT,
-      },
-      {
-        name: 'TASK_MAX_OUTPUT_LENGTH',
-        default: TASK_MAX_OUTPUT_DEFAULT,
-        upperLimit: TASK_MAX_OUTPUT_UPPER_LIMIT,
-      },
-    ]
-    return envVars
-      .map(v => {
-        const value = process.env[v.name]
-        const result = validateBoundedIntEnvVar(
-          v.name,
-          value,
-          v.default,
-          v.upperLimit,
-        )
-        return { name: v.name, ...result }
-      })
-      .filter(v => v.status !== 'valid')
-  }, [])
+  const envValidationErrors = useMemo(() => getEnvValidationErrors(), [])
 
   useEffect(() => {
     void getDoctorDiagnostic().then(setDiagnostic)
 
     void (async () => {
-      const userAgentsDir = join(getClaudeConfigHomeDir(), 'agents')
-      const projectAgentsDirs = getProjectConfigPaths(
-        getOriginalCwd(),
-        'agents',
-      )
-      const projectAgentsDir = projectAgentsDirs[projectAgentsDirs.length - 1]!
+      setAgentInfo(await loadAgentInfo(agentDefinitions))
 
-      const { activeAgents, allAgents, failedFiles } = agentDefinitions
-
-      const [userDirExists, projectDirExistsList] = await Promise.all([
-        pathExists(userAgentsDir),
-        Promise.all(projectAgentsDirs.map(pathExists)),
-      ])
-      const projectDirExists = projectDirExistsList.some(Boolean)
-
-      const agentInfoData = {
-        activeAgents: activeAgents.map(a => ({
-          agentType: a.agentType,
-          source: a.source,
-        })),
-        userAgentsDir,
-        projectAgentsDir,
-        userDirExists,
-        projectDirExists,
-        failedFiles,
-      }
-      setAgentInfo(agentInfoData)
-
-      const warnings = await checkContextWarnings(
+      const warnings = await loadContextWarnings({
         tools,
-        {
-          activeAgents,
-          allAgents,
-          failedFiles,
-        },
-        async () => toolPermissionContext,
-      )
+        agentDefinitions,
+        getToolPermissionContext: async () => toolPermissionContext,
+      })
       setContextWarnings(warnings)
     })()
   }, [toolPermissionContext, tools, agentDefinitions])

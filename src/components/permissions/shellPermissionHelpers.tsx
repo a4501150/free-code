@@ -1,9 +1,13 @@
-import { basename, sep } from 'path'
+import { sep } from 'path'
 import React, { type ReactNode } from 'react'
-import { getOriginalCwd } from '../../bootstrap/state.js'
 import { Text } from '../../ink.js'
 import type { PermissionUpdate } from '../../utils/permissions/PermissionUpdateSchema.js'
-import { permissionRuleExtractPrefix } from '../../utils/permissions/shellRuleMatching.js'
+import {
+  getCommandListNames,
+  getSuggestionPathName,
+  isCommandListTruncated,
+  summarizeShellSuggestions,
+} from './shellPermissionModel.js'
 
 function commandListDisplay(commands: string[]): ReactNode {
   switch (commands.length) {
@@ -17,19 +21,19 @@ function commandListDisplay(commands: string[]): ReactNode {
           <Text bold>{commands[0]}</Text> and <Text bold>{commands[1]}</Text>
         </Text>
       )
-    default:
+    default: {
+      const { leading, last } = getCommandListNames(commands)
       return (
         <Text>
-          <Text bold>{commands.slice(0, -1).join(', ')}</Text>, and{' '}
-          <Text bold>{commands.slice(-1)[0]}</Text>
+          <Text bold>{leading.join(', ')}</Text>, and <Text bold>{last}</Text>
         </Text>
       )
+    }
   }
 }
 
 function commandListDisplayTruncated(commands: string[]): ReactNode {
-  const plainText = commands.join(', ')
-  if (plainText.length > 50) {
+  if (isCommandListTruncated(commands)) {
     return 'similar'
   }
   return commandListDisplay(commands)
@@ -38,7 +42,7 @@ function commandListDisplayTruncated(commands: string[]): ReactNode {
 function formatPathList(paths: string[]): ReactNode {
   if (paths.length === 0) return ''
 
-  const names = paths.map(p => basename(p) || p)
+  const names = paths.map(p => getSuggestionPathName(p))
 
   if (names.length === 1) {
     return (
@@ -78,40 +82,21 @@ export function generateShellSuggestionsLabel(
   shellToolName: string,
   commandTransform?: (command: string) => string,
 ): ReactNode | null {
-  const allRules = suggestions
-    .filter(s => s.type === 'addRules')
-    .flatMap(s => s.rules || [])
-
-  const readRules = allRules.filter(r => r.toolName === 'Read')
-  const shellRules = allRules.filter(r => r.toolName === shellToolName)
-
-  const directories = suggestions
-    .filter(s => s.type === 'addDirectories')
-    .flatMap(s => s.directories || [])
-
-  const readPaths = readRules
-    .map(r => r.ruleContent?.replace('/**', '') || '')
-    .filter(p => p)
-
-  const shellCommands = [
-    ...new Set(
-      shellRules.flatMap(rule => {
-        if (!rule.ruleContent) return []
-        const command =
-          permissionRuleExtractPrefix(rule.ruleContent) ?? rule.ruleContent
-        return commandTransform ? commandTransform(command) : command
-      }),
-    ),
-  ]
-
-  const hasDirectories = directories.length > 0
-  const hasReadPaths = readPaths.length > 0
-  const hasCommands = shellCommands.length > 0
+  const {
+    readPaths,
+    directories,
+    shellCommands,
+    allPaths,
+    hasDirectories,
+    hasReadPaths,
+    hasCommands,
+    cwd,
+  } = summarizeShellSuggestions(suggestions, shellToolName, commandTransform)
 
   if (hasReadPaths && !hasDirectories && !hasCommands) {
     if (readPaths.length === 1) {
       const firstPath = readPaths[0]!
-      const dirName = basename(firstPath) || firstPath
+      const dirName = getSuggestionPathName(firstPath)
       return (
         <Text>
           Yes, allow reading from <Text bold>{dirName}</Text>
@@ -130,7 +115,7 @@ export function generateShellSuggestionsLabel(
   if (hasDirectories && !hasReadPaths && !hasCommands) {
     if (directories.length === 1) {
       const firstDir = directories[0]!
-      const dirName = basename(firstDir) || firstDir
+      const dirName = getSuggestionPathName(firstDir)
       return (
         <Text>
           Yes, and always allow access to <Text bold>{dirName}</Text>
@@ -152,14 +137,13 @@ export function generateShellSuggestionsLabel(
       <Text>
         {"Yes, and don't ask again for "}
         {commandListDisplayTruncated(shellCommands)} commands in{' '}
-        <Text bold>{getOriginalCwd()}</Text>
+        <Text bold>{cwd}</Text>
       </Text>
     )
   }
 
   if ((hasDirectories || hasReadPaths) && !hasCommands) {
     // Combine directories and read paths since they're both path access
-    const allPaths = [...directories, ...readPaths]
     if (hasDirectories && hasReadPaths) {
       return (
         <Text>
@@ -171,8 +155,6 @@ export function generateShellSuggestionsLabel(
   }
 
   if ((hasDirectories || hasReadPaths) && hasCommands) {
-    const allPaths = [...directories, ...readPaths]
-
     if (allPaths.length === 1 && shellCommands.length === 1) {
       return (
         <Text>

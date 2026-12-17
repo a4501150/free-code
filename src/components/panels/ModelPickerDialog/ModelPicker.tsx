@@ -2,38 +2,14 @@ import capitalize from 'lodash-es/capitalize.js'
 import * as React from 'react'
 import { useCallback, useMemo, useState } from 'react'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
-import {
-  isFastModeAvailable,
-  isFastModeCooldown,
-  isFastModeSupportedByModel,
-  isFastModeUserEnabledForModel,
-} from 'src/utils/fastMode.js'
 import { Box, Text } from '../../../ink.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
-import {
-  convertEffortValueToLevel,
-  type EffortLevel,
-  getDefaultEffortForModel,
-  getModelEffortLevels,
-  modelSupportsEffort,
-  toPersistableEffort,
-} from '../../../utils/effort.js'
-import {
-  getDefaultMainLoopModel,
-  type ModelSetting,
-  modelDisplayString,
-  parseUserSpecifiedModel,
-} from '../../../utils/model/model.js'
+import type { EffortLevel } from '../../../utils/effort.js'
+import type { ModelSetting } from '../../../utils/model/model.js'
 import {
   getGroupedModelOptions,
   type ModelOptionGroup,
 } from '../../../utils/model/modelOptions.js'
-import { updateProviderModelConfig } from '../../../utils/settings/modelSettings.js'
-import {
-  getProviderRegistry,
-  resetProviderRegistry,
-} from '../../../utils/model/providerRegistry.js'
-import { parseModelString } from '../../../utils/model/parseModelString.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
 import { Select } from '../../CustomSelect/index.js'
 import { Byline } from '../../design-system/Byline.js'
@@ -41,6 +17,24 @@ import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.j
 import { Pane } from '../../design-system/Pane.js'
 import { Tab, Tabs, useTabHeaderFocus } from '../../design-system/Tabs.js'
 import { effortLevelToSymbol } from '../../EffortIndicator.js'
+import {
+  applyModelSelection,
+  buildGroupSelectOptions,
+  cycleEffortLevel,
+  getActiveProvider,
+  getDefaultEffortLevelForOption,
+  getFastModeNoticeKind,
+  getFastModePrefForOption,
+  getFocusedModelName,
+  getFocusedModelState,
+  getInitialFocusValue,
+  getInitialTabIndex,
+  getSessionModelDisplayName,
+  getTabChangeTarget,
+  getVisibleOptionCounts,
+  NO_PREFERENCE,
+  type SelectOption,
+} from './modelPickerModel.js'
 
 export type Props = {
   initial: string | null
@@ -60,15 +54,6 @@ export type Props = {
   skipSettingsWrite?: boolean
   /** Whether fast mode is currently ON (the host's AppState.fastMode). */
   isFastMode: boolean
-}
-
-const NO_PREFERENCE = '__NO_PREFERENCE__'
-
-type SelectOption = {
-  value: string
-  label: string
-  description: string
-  descriptionForModel?: string
 }
 
 export function ModelPicker({
@@ -99,55 +84,15 @@ export function ModelPicker({
   const groups = useMemo(() => getGroupedModelOptions(isFastMode), [isFastMode])
 
   // Build per-group select options (with NO_PREFERENCE sentinel for null values)
-  const groupSelectOptions = useMemo(() => {
-    // The initial value belongs under the tab of the provider that serves
-    // it; unresolvable models fall back to the first group.
-    const ownerProvider =
-      initial !== null
-        ? getProviderRegistry()
-            .getProviderForModel(initialValue)
-            ?.providerName.toLowerCase()
-        : undefined
-    return groups.map(group => {
-      let opts = group.options.map(opt => ({
-        ...opt,
-        value: opt.value === null ? NO_PREFERENCE : (opt.value as string),
-      }))
+  const groupSelectOptions = useMemo(
+    () => buildGroupSelectOptions({ groups, initial, initialValue }),
+    [groups, initial, initialValue],
+  )
 
-      if (
-        initial !== null &&
-        !opts.some(opt => opt.value === initialValue) &&
-        (ownerProvider
-          ? group.provider.toLowerCase() === ownerProvider
-          : group === groups[0])
-      ) {
-        const allOpts = groups.flatMap(g =>
-          g.options.map(o => (o.value === null ? NO_PREFERENCE : o.value)),
-        )
-        if (!allOpts.includes(initialValue)) {
-          opts = [
-            ...opts,
-            {
-              value: initialValue,
-              label: modelDisplayString(initial),
-              description: 'Current model',
-            },
-          ]
-        }
-      }
-
-      return opts
-    })
-  }, [groups, initial, initialValue])
-
-  const initialTabIndex = useMemo(() => {
-    for (let i = 0; i < groupSelectOptions.length; i++) {
-      if (groupSelectOptions[i]!.some(o => o.value === initialValue)) {
-        return i
-      }
-    }
-    return 0
-  }, [groupSelectOptions, initialValue])
+  const initialTabIndex = useMemo(
+    () => getInitialTabIndex(groupSelectOptions, initialValue),
+    [groupSelectOptions, initialValue],
+  )
 
   const [activeTabIndex, setActiveTabIndex] = useState(initialTabIndex)
   const hasMultipleGroups = groups.length > 1
@@ -157,30 +102,18 @@ export function ModelPicker({
     initialValue,
   )
 
-  const focusedModelName = useMemo(() => {
-    for (const opts of groupSelectOptions) {
-      const found = opts.find(opt => opt.value === focusedValue)
-      if (found) return found.label
-    }
-    return undefined
-  }, [groupSelectOptions, focusedValue])
+  const focusedModelName = useMemo(
+    () => getFocusedModelName(groupSelectOptions, focusedValue),
+    [groupSelectOptions, focusedValue],
+  )
 
-  const focusedModel = resolveOptionModel(focusedValue)
-  const focusedSupportsEffort = focusedModel
-    ? modelSupportsEffort(focusedModel)
-    : false
-  const focusedEffortLevels = focusedModel
-    ? getModelEffortLevels(focusedModel)
-    : ['low', 'medium', 'high']
-  const focusedDefaultEffort = getDefaultEffortLevelForOption(focusedValue)
-  const focusedSupportsFastMode = focusedModel
-    ? isFastModeSupportedByModel(focusedModel)
-    : false
-  // Clamp display when effort is not in the focused model's supported levels
-  const displayEffort =
-    effort && !focusedEffortLevels.includes(effort)
-      ? (focusedEffortLevels[focusedEffortLevels.length - 1] as EffortLevel)
-      : effort
+  const {
+    focusedSupportsEffort,
+    focusedEffortLevels,
+    focusedDefaultEffort,
+    focusedSupportsFastMode,
+    displayEffort,
+  } = getFocusedModelState({ focusedValue, effort })
 
   const handleFocus = useCallback(
     (value: string) => {
@@ -227,67 +160,30 @@ export function ModelPicker({
   )
 
   function handleSelect(value: string): void {
-    // Persist selectedEffort per-model in provider config when the user
-    // explicitly toggled effort in the picker. No global effortLevel write —
-    // effort is now strictly per-model.
-    if (!skipSettingsWrite && hasToggledEffort && value !== NO_PREFERENCE) {
-      const resolvedModel = resolveOptionModel(value)
-      if (resolvedModel && modelSupportsEffort(resolvedModel)) {
-        const registry = getProviderRegistry()
-        const providerNames = registry.getProviderNames()
-        const defaultProvider = registry.getDefaultProviderName() ?? ''
-        const parsed = parseModelString(value, providerNames, defaultProvider)
-        const effortToWrite = toPersistableEffort(effort)
-        updateProviderModelConfig(parsed.provider, parsed.modelId, {
-          selectedEffort: effortToWrite,
-        })
-        resetProviderRegistry()
-      }
-    }
-
-    // Persist the per-model fast-mode toggle when the user flipped it in the
-    // picker. Written before onSelect so the host re-reads the fresh entry.
-    if (!skipSettingsWrite && hasToggledFastMode && value !== NO_PREFERENCE) {
-      const toggledModel = resolveOptionModel(value)
-      if (toggledModel && isFastModeSupportedByModel(toggledModel)) {
-        const registry = getProviderRegistry()
-        const parsed = parseModelString(
-          value,
-          registry.getProviderNames(),
-          registry.getDefaultProviderName() ?? '',
-        )
-        updateProviderModelConfig(parsed.provider, parsed.modelId, {
-          fastModeEnabled: fastModeOn ? true : undefined,
-        })
-        resetProviderRegistry()
-      }
-    }
-
-    const selectedModel = resolveOptionModel(value)
-    const selectedEffort =
-      hasToggledEffort && selectedModel && modelSupportsEffort(selectedModel)
-        ? effort
-        : undefined
-    if (value === NO_PREFERENCE) {
-      onSelect(null, selectedEffort)
-      return
-    }
-    onSelect(value, selectedEffort)
+    applyModelSelection({
+      value,
+      hasToggledEffort,
+      effort,
+      hasToggledFastMode,
+      fastModeOn,
+      skipSettingsWrite,
+      onSelect,
+    })
   }
 
   const handleTabChange = useCallback(
     (tabId: string) => {
-      const idx = groups.findIndex(g => g.provider === tabId)
-      if (idx !== -1) {
-        setActiveTabIndex(idx)
-        const firstOpt = groupSelectOptions[idx]?.[0]
-        if (firstOpt) {
-          setFocusedValue(firstOpt.value)
+      const target = getTabChangeTarget(groups, groupSelectOptions, tabId)
+      if (target) {
+        setActiveTabIndex(target.activeTabIndex)
+        if (target.firstOptionValue !== undefined) {
+          const firstOptionValue = target.firstOptionValue
+          setFocusedValue(firstOptionValue)
           if (!hasToggledEffort) {
-            setEffort(getDefaultEffortLevelForOption(firstOpt.value))
+            setEffort(getDefaultEffortLevelForOption(firstOptionValue))
           }
           if (!hasToggledFastMode) {
-            setFastModeOn(getFastModePrefForOption(firstOpt.value))
+            setFastModeOn(getFastModePrefForOption(firstOptionValue))
           }
         }
       }
@@ -332,21 +228,23 @@ export function ModelPicker({
     </Box>
   )
 
-  const fastModeNotice = showFastModeNotice ? (
-    <Box marginBottom={1}>
-      <Text dimColor>
-        Fast mode is <Text bold>ON</Text> and available with supported models
-        only (/fast). Fast mode follows each model&apos;s own setting.
-      </Text>
-    </Box>
-  ) : isFastModeAvailable() && !isFastModeCooldown() ? (
-    <Box marginBottom={1}>
-      <Text dimColor>
-        Use <Text bold>/fast</Text> to turn on Fast mode (supported models
-        only).
-      </Text>
-    </Box>
-  ) : null
+  const fastModeNoticeKind = getFastModeNoticeKind(showFastModeNotice)
+  const fastModeNotice =
+    fastModeNoticeKind === 'explicit' ? (
+      <Box marginBottom={1}>
+        <Text dimColor>
+          Fast mode is <Text bold>ON</Text> and available with supported models
+          only (/fast). Fast mode follows each model&apos;s own setting.
+        </Text>
+      </Box>
+    ) : fastModeNoticeKind === 'available' ? (
+      <Box marginBottom={1}>
+        <Text dimColor>
+          Use <Text bold>/fast</Text> to turn on Fast mode (supported models
+          only).
+        </Text>
+      </Box>
+    ) : null
 
   const footer = isStandaloneCommand ? (
     <Text dimColor italic>
@@ -378,8 +276,8 @@ export function ModelPicker({
           </Text>
           {sessionModel && (
             <Text dimColor>
-              Currently using {modelDisplayString(sessionModel)} for this
-              session (set by plan mode). Selecting a model will undo this.
+              Currently using {getSessionModelDisplayName(sessionModel)} for
+              this session (set by plan mode). Selecting a model will undo this.
             </Text>
           )}
         </Box>
@@ -438,11 +336,11 @@ function SingleModelList({
   onFocus: (value: string) => void
   onCancel: () => void
 }): React.ReactNode {
-  const initialFocusValue = options.some(o => o.value === initialValue)
-    ? initialValue
-    : (options[0]?.value ?? undefined)
-  const visibleCount = Math.min(maxVisible, options.length)
-  const hiddenCount = Math.max(0, options.length - visibleCount)
+  const initialFocusValue = getInitialFocusValue(options, initialValue)
+  const { visibleCount, hiddenCount } = getVisibleOptionCounts(
+    options,
+    maxVisible,
+  )
 
   return (
     <Box flexDirection="column" marginBottom={1}>
@@ -487,7 +385,7 @@ function TabbedModelList({
   onCancel: () => void
   onTabChange: (tabId: string) => void
 }): React.ReactNode {
-  const activeProvider = groups[activeTabIndex]?.provider ?? groups[0]!.provider
+  const activeProvider = getActiveProvider(groups, activeTabIndex)
 
   return (
     <Box flexDirection="column" marginBottom={1}>
@@ -537,11 +435,11 @@ function ProviderTabContent({
     { context: 'Select', isActive: headerFocused },
   )
 
-  const initialFocusValue = options.some(o => o.value === initialValue)
-    ? initialValue
-    : (options[0]?.value ?? undefined)
-  const visibleCount = Math.min(maxVisible, options.length)
-  const hiddenCount = Math.max(0, options.length - visibleCount)
+  const initialFocusValue = getInitialFocusValue(options, initialValue)
+  const { visibleCount, hiddenCount } = getVisibleOptionCounts(
+    options,
+    maxVisible,
+  )
 
   return (
     <Box flexDirection="column">
@@ -565,13 +463,6 @@ function ProviderTabContent({
   )
 }
 
-function resolveOptionModel(value?: string): string | undefined {
-  if (!value) return undefined
-  return value === NO_PREFERENCE
-    ? getDefaultMainLoopModel()
-    : parseUserSpecifiedModel(value)
-}
-
 function EffortLevelIndicator({
   effort,
 }: {
@@ -582,40 +473,4 @@ function EffortLevelIndicator({
       {effortLevelToSymbol(effort ?? 'low')}
     </Text>
   )
-}
-
-function cycleEffortLevel(
-  current: EffortLevel,
-  direction: 'left' | 'right',
-  levels: string[],
-): EffortLevel {
-  const idx = levels.indexOf(current)
-  // If the current level isn't in the model's configured levels, start from
-  // the closest match (last level for too-high, first for too-low).
-  const currentIndex = idx !== -1 ? idx : Math.max(0, levels.length - 2)
-  if (direction === 'right') {
-    return levels[(currentIndex + 1) % levels.length]! as EffortLevel
-  } else {
-    return levels[
-      (currentIndex - 1 + levels.length) % levels.length
-    ]! as EffortLevel
-  }
-}
-
-function getFastModePrefForOption(value?: string): boolean {
-  const resolved = resolveOptionModel(value)
-  return resolved ? isFastModeUserEnabledForModel(resolved) : false
-}
-
-function getDefaultEffortLevelForOption(value?: string): EffortLevel {
-  const resolved = resolveOptionModel(value) ?? getDefaultMainLoopModel()
-  // Check selectedEffort from provider config first (user's persisted preference)
-  const selectedEffort = getProviderRegistry().getModelSelectedEffort(resolved)
-  if (selectedEffort !== undefined) {
-    return convertEffortValueToLevel(selectedEffort as EffortLevel)
-  }
-  const defaultValue = getDefaultEffortForModel(resolved)
-  return defaultValue !== undefined
-    ? convertEffortValueToLevel(defaultValue)
-    : 'high'
 }

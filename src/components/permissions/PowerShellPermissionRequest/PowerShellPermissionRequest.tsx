@@ -1,12 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box, Text, useTheme } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
-import { getInitialSettings } from '../../../utils/settings/settings.js'
-import { getDestructiveCommandWarning } from '../../../tools/PowerShellTool/destructiveCommandWarning.js'
 import { PowerShellTool } from '../../../tools/PowerShellTool/PowerShellTool.js'
-import { isAllowlistedCommand } from '../../../tools/PowerShellTool/readOnlyValidation.js'
-import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
-import { getCompoundCommandPrefixesStatic } from '../../../utils/powershell/staticPrefix.js'
 import { Select } from '../../CustomSelect/select.js'
 import {
   type PermissionRequestEvent,
@@ -21,6 +16,13 @@ import {
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { PermissionRuleExplanation } from '../PermissionRuleExplanation.js'
 import { useShellPermissionFeedback } from '../useShellPermissionFeedback.js'
+import {
+  buildPowerShellPrefixUpdates,
+  getInitialEditablePrefix,
+  getPowerShellDestructiveWarning,
+  loadPowerShellPrefixSuggestion,
+  parsePowerShellInput,
+} from './powershellPermissionRequestModel.js'
 import { powershellToolUseOptions } from './powershellToolUseOptions.js'
 
 export function PowerShellPermissionRequest(
@@ -28,9 +30,7 @@ export function PowerShellPermissionRequest(
 ): React.ReactNode {
   const { toolUseConfirm, toolUseContext, onDone, onReject } = props
 
-  const { command, description } = PowerShellTool.inputSchema.parse(
-    toolUseConfirm.input,
-  )
+  const { command, description } = parsePowerShellInput(toolUseConfirm.input)
 
   const [theme] = useTheme()
   const explainerState = usePermissionExplainerUI({
@@ -58,10 +58,7 @@ export function PowerShellPermissionRequest(
     onReject,
     explainerVisible: explainerState.visible,
   })
-  const destructiveWarning =
-    (getInitialSettings()?.destructiveCommandWarning ?? true)
-      ? getDestructiveCommandWarning(command)
-      : null
+  const destructiveWarning = getPowerShellDestructiveWarning(command)
 
   const [showPermissionDebug, setShowPermissionDebug] = useState(false)
 
@@ -74,23 +71,17 @@ export function PowerShellPermissionRequest(
   // corpus shows 14 multiline rules, zero match twice). For compound commands,
   // computes a prefix per subcommand, excluding subcommands that are already
   // auto-allowed (read-only).
-  const [editablePrefix, setEditablePrefix] = useState<string | undefined>(
-    command.includes('\n') ? undefined : command,
+  const [editablePrefix, setEditablePrefix] = useState<string | undefined>(() =>
+    getInitialEditablePrefix(command),
   )
   const hasUserEditedPrefix = useRef(false)
   useEffect(() => {
     let cancelled = false
-    // Filter receives ParsedCommandElement — isAllowlistedCommand works from
-    // element.name/nameType/args directly. isReadOnlyCommand(text) would need
-    // to reparse (pwsh.exe spawn per subcommand) and returns false without the
-    // full parsed AST, making the filter a no-op.
-    getCompoundCommandPrefixesStatic(command, element =>
-      isAllowlistedCommand(element, element.text),
-    )
-      .then(prefixes => {
+    loadPowerShellPrefixSuggestion(command)
+      .then(suggestion => {
         if (cancelled || hasUserEditedPrefix.current) return
-        if (prefixes.length > 0) {
-          setEditablePrefix(`${prefixes[0]}:*`)
+        if (suggestion) {
+          setEditablePrefix(suggestion)
         }
       })
       .catch(() => {})
@@ -144,24 +135,8 @@ export function PowerShellPermissionRequest(
   function onSelect(value: string) {
     if (value === 'yes-prefix-edited') {
       const trimmedPrefix = (editablePrefix ?? '').trim()
-      if (!trimmedPrefix) {
-        toolUseConfirm.onAllow(toolUseConfirm.input, [])
-      } else {
-        const prefixUpdates: PermissionUpdate[] = [
-          {
-            type: 'addRules',
-            rules: [
-              {
-                toolName: PowerShellTool.name,
-                ruleContent: trimmedPrefix,
-              },
-            ],
-            behavior: 'allow',
-            destination: 'localSettings',
-          },
-        ]
-        toolUseConfirm.onAllow(toolUseConfirm.input, prefixUpdates)
-      }
+      const prefixUpdates = buildPowerShellPrefixUpdates(trimmedPrefix)
+      toolUseConfirm.onAllow(toolUseConfirm.input, prefixUpdates ?? [])
       onDone()
       return
     }

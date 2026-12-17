@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { WebTaskSummary } from '../../protocol/attachSchemas.js'
 import type { ShellOutputState } from './TaskOutputView.js'
+import {
+  ensureXtermCss,
+  loadXtermModules,
+  type AnyTerminal,
+  type FitAddonLike,
+} from '../xtermLoader.js'
 
 /**
  * The browser terminal for an interactive (PTY-backed) task — the web twin
@@ -11,40 +17,6 @@ import type { ShellOutputState } from './TaskOutputView.js'
  */
 export const XTERM_VERSION = '5.5.0'
 export const XTERM_ADDON_FIT_VERSION = '0.10.0'
-
-// Full literal URLs (not template literals) and typed `string` (not a
-// literal) so the bundler keeps `import()` as a runtime fetch instead of
-// inlining the module — and the built artifact contains the complete
-// pinned URLs the bundle guard asserts (mathRender.ts precedent).
-const XTERM_MODULE_URL: string =
-  'https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/+esm'
-const XTERM_FIT_MODULE_URL: string =
-  'https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/+esm'
-const XTERM_CSS_URL: string =
-  'https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css'
-
-let cssInjected = false
-function ensureCss(): void {
-  if (cssInjected || document.querySelector(`link[href="${XTERM_CSS_URL}"]`)) {
-    cssInjected = true
-    return
-  }
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = XTERM_CSS_URL
-  document.head.appendChild(link)
-  cssInjected = true
-}
-
-type AnyTerminal = {
-  write(data: string): void
-  dispose(): void
-  focus(): void
-  onData(cb: (data: string) => void): void
-  onResize(cb: (e: { cols: number; rows: number }) => void): void
-  loadAddon(addon: unknown): void
-  open(el: HTMLElement): void
-}
 
 /**
  * Keys a phone keyboard cannot produce (or produces only through three
@@ -62,8 +34,6 @@ const KEY_ROW: { label: string; seq: string; name: string }[] = [
   { label: '→', seq: '\x1b[C', name: 'Right' },
   { label: '|', seq: '|', name: 'Pipe' },
 ]
-
-type FitAddonLike = { fit(): void }
 
 export function TerminalView({
   taskId,
@@ -100,15 +70,9 @@ export function TerminalView({
   useEffect(() => {
     let disposed = false
     ;(async () => {
-      const [{ Terminal }, { FitAddon }] = (await Promise.all([
-        import(XTERM_MODULE_URL),
-        import(XTERM_FIT_MODULE_URL),
-      ])) as [
-        { Terminal: new (opts: unknown) => AnyTerminal },
-        { FitAddon: new () => FitAddonLike },
-      ]
+      const { Terminal, FitAddon } = await loadXtermModules()
       if (disposed || !containerRef.current) return
-      ensureCss()
+      ensureXtermCss()
       const term = new Terminal({
         fontSize: 13,
         scrollback: 10_000,

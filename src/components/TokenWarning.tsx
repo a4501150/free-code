@@ -1,10 +1,7 @@
 import * as React from 'react'
 import { Box, Text } from '../ink.js'
-import {
-  calculateTokenWarningState,
-  isAutoCompactEnabled,
-} from '../services/compact/autoCompact.js'
 import { useCompactWarningSuppression } from '../services/compact/compactWarningHook.js'
+import { getTokenWarningDisplay } from './tokenWarningModel.js'
 
 type Props = {
   tokenUsage: number
@@ -12,30 +9,22 @@ type Props = {
 }
 
 export function TokenWarning({ tokenUsage, model }: Props): React.ReactNode {
-  const { percentLeft, isAboveWarningThreshold, isAboveErrorThreshold } =
-    calculateTokenWarningState(tokenUsage, model)
-
   const suppressWarning = useCompactWarningSuppression()
+  const display = getTokenWarningDisplay({ tokenUsage, model, suppressWarning })
 
-  if (!isAboveWarningThreshold || suppressWarning) {
+  if (display.kind === 'hidden') {
     return null
   }
 
-  const showAutoCompactWarning = isAutoCompactEnabled()
-  const autocompactLabel = `${percentLeft}% until auto-compact`
-
   return (
     <Box flexDirection="row">
-      {showAutoCompactWarning ? (
+      {display.kind === 'auto-compact' ? (
         <Text dimColor wrap="truncate">
-          {autocompactLabel}
+          {display.label}
         </Text>
       ) : (
-        <Text
-          color={isAboveErrorThreshold ? 'error' : 'warning'}
-          wrap="truncate"
-        >
-          {`Context low (${percentLeft}% remaining) \u00b7 Run /compact to compact & continue`}
+        <Text color={display.color} wrap="truncate">
+          {`Context low (${display.percentLeft}% remaining) \u00b7 Run /compact to compact & continue`}
         </Text>
       )}
     </Box>

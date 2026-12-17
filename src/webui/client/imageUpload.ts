@@ -118,6 +118,11 @@ export async function prepareImage(file: File): Promise<PendingImage> {
   }
 }
 
+/** Releases the thumbnail object URL owned by a pending image. */
+export function releaseImagePreview(image: PendingImage): void {
+  URL.revokeObjectURL(image.previewUrl)
+}
+
 /** Every image file among a drop, a paste or a picker selection. */
 export function imageFilesFrom(
   items: ArrayLike<File> | DataTransferItemList,

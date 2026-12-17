@@ -14,23 +14,46 @@ import { Box, Text, useInput } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { ElicitationRequestEvent } from '../../services/mcp/elicitationHandler.js'
 import { openBrowser } from '../../utils/browser.js'
-import {
-  getEnumLabel,
-  getEnumValues,
-  getMultiSelectLabel,
-  getMultiSelectValues,
-  isDateTimeSchema,
-  isEnumSchema,
-  isMultiSelectEnumSchema,
-  validateElicitationInput,
-  validateElicitationInputAsync,
-} from '../../utils/mcp/elicitationValidation.js'
-import { plural } from '../../utils/stringUtils.js'
+import { validateElicitationInputAsync } from '../../utils/mcp/elicitationValidation.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import TextInput from '../TextInput.js'
+import {
+  buildSchemaFields,
+  computeFieldBudget,
+  computeFieldHeights,
+  computeFieldScrollWindow,
+  ensureOptionSelected,
+  findFirstInvalidFieldIndex,
+  formatDateDisplay,
+  getEnumLabel,
+  getEnumOptionLabelsLower,
+  getEnumStartIndex,
+  getEnumValues,
+  getInitialFormValues,
+  getInitialTextInputValue,
+  getInitialValidationErrors,
+  getMissingRequiredFieldNames,
+  getMultiSelectLabel,
+  getMultiSelectOptionLabelsLower,
+  getMultiSelectValidationError,
+  getMultiSelectValues,
+  getNextFieldNavIndex,
+  getTextFieldValue,
+  getWaitingActionLabel,
+  getWaitingButtons,
+  isDateTimeSchema,
+  isEnumSchema,
+  isMultiSelectEnumSchema,
+  isTextField,
+  parseUrlDisplayParts,
+  REQUIRED_FIELD_ERROR,
+  resolveTextFieldCommit,
+  toggleMultiSelectFieldSelection,
+  validateRequiredFields,
+} from './elicitationDialogModel.js'
 
 type Props = {
   event: ElicitationRequestEvent
@@ -41,9 +64,6 @@ type Props = {
   /** Called when the phase 2 waiting state is dismissed (URL elicitations only). */
   onWaitingDismiss?: (action: 'dismiss' | 'retry' | 'cancel') => void
 }
-
-const isTextField = (s: PrimitiveSchemaDefinition) =>
-  ['string', 'number', 'integer'].includes(s.type)
 
 const RESOLVING_SPINNER_CHARS =
   '\u280B\u2819\u2839\u2838\u283C\u2834\u2826\u2827\u2807\u280F'
@@ -76,47 +96,6 @@ function ResolvingSpinner(): React.ReactNode {
     return () => clearInterval(timer)
   }, [])
   return <Text color="warning">{RESOLVING_SPINNER_CHARS[frame]}</Text>
-}
-
-/** Format an ISO date/datetime for display, keeping the ISO value for submission. */
-function formatDateDisplay(
-  isoValue: string,
-  schema: PrimitiveSchemaDefinition,
-): string {
-  try {
-    const date = new Date(isoValue)
-    if (Number.isNaN(date.getTime())) return isoValue
-    const format = 'format' in schema ? schema.format : undefined
-    if (format === 'date-time') {
-      return date.toLocaleDateString('en-US', {
-        weekday: 'short',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      })
-    }
-    // date-only: parse as local date to avoid timezone shift
-    const parts = isoValue.split('-')
-    if (parts.length === 3) {
-      const local = new Date(
-        Number(parts[0]),
-        Number(parts[1]) - 1,
-        Number(parts[2]),
-      )
-      return local.toLocaleDateString('en-US', {
-        weekday: 'short',
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      })
-    }
-    return isoValue
-  } catch {
-    return isoValue
-  }
 }
 
 export function ElicitationDialog({
@@ -153,42 +132,11 @@ function ElicitationFormDialog({
   >(hasFields ? null : 'accept')
   const [formValues, setFormValues] = useState<
     Record<string, string | number | boolean | string[]>
-  >(() => {
-    const initialValues: Record<string, string | number | boolean | string[]> =
-      {}
-    if (requestedSchema.properties) {
-      for (const [propName, propSchema] of Object.entries(
-        requestedSchema.properties,
-      )) {
-        if (typeof propSchema === 'object' && propSchema !== null) {
-          if (propSchema.default !== undefined) {
-            initialValues[propName] = propSchema.default
-          }
-        }
-      }
-    }
-    return initialValues
-  })
+  >(() => getInitialFormValues(requestedSchema))
 
   const [validationErrors, setValidationErrors] = useState<
     Record<string, string>
-  >(() => {
-    const initialErrors: Record<string, string> = {}
-    for (const [propName, propSchema] of Object.entries(
-      requestedSchema.properties,
-    )) {
-      if (isTextField(propSchema) && propSchema?.default !== undefined) {
-        const validation = validateElicitationInput(
-          String(propSchema.default),
-          propSchema,
-        )
-        if (!validation.isValid && validation.error) {
-          initialErrors[propName] = validation.error
-        }
-      }
-    }
-    return initialErrors
-  })
+  >(() => getInitialValidationErrors(requestedSchema))
 
   useEffect(() => {
     if (!signal) return
@@ -208,27 +156,17 @@ function ElicitationFormDialog({
     }
   }, [signal, onResponse])
 
-  const schemaFields = useMemo(() => {
-    const requiredFields = requestedSchema.required ?? []
-    return Object.entries(requestedSchema.properties).map(([name, schema]) => ({
-      name,
-      schema,
-      isRequired: requiredFields.includes(name),
-    }))
-  }, [requestedSchema])
+  const schemaFields = useMemo(
+    () => buildSchemaFields(requestedSchema),
+    [requestedSchema],
+  )
 
   const [currentFieldIndex, setCurrentFieldIndex] = useState<
     number | undefined
   >(hasFields ? 0 : undefined)
-  const [textInputValue, setTextInputValue] = useState(() => {
-    const firstField = schemaFields[0]
-    if (firstField && isTextField(firstField.schema)) {
-      const val = formValues[firstField.name]
-      if (val === undefined) return ''
-      return String(val)
-    }
-    return ''
-  })
+  const [textInputValue, setTextInputValue] = useState(() =>
+    getInitialTextInputValue(schemaFields, formValues),
+  )
   const [textInputCursorOffset, setTextInputCursorOffset] = useState(
     textInputValue.length,
   )
@@ -294,10 +232,8 @@ function ElicitationFormDialog({
         setTextInputCursorOffset(0)
         return
       }
-      const field = schemaFields[fieldIndex]
-      if (field && isTextField(field.schema) && !isEnumSchema(field.schema)) {
-        const val = formValues[field.name]
-        const text = val !== undefined ? String(val) : ''
+      const text = getTextFieldValue(schemaFields, formValues, fieldIndex)
+      if (text !== undefined) {
         setTextInputValue(text)
         setTextInputCursorOffset(text.length)
       }
@@ -313,26 +249,14 @@ function ElicitationFormDialog({
     const selected = (formValues[fieldName] as string[] | undefined) ?? []
     const fieldRequired =
       schemaFields.find(f => f.name === fieldName)?.isRequired ?? false
-    const min = schema.minItems
-    const max = schema.maxItems
-    // Skip minItems check when field is optional and unset
-    if (
-      min !== undefined &&
-      selected.length < min &&
-      (selected.length > 0 || fieldRequired)
-    ) {
-      updateValidationError(
-        fieldName,
-        `Select at least ${min} ${plural(min, 'item')}`,
-      )
-    } else if (max !== undefined && selected.length > max) {
-      updateValidationError(
-        fieldName,
-        `Select at most ${max} ${plural(max, 'item')}`,
-      )
-    } else {
-      updateValidationError(fieldName)
-    }
+    updateValidationError(
+      fieldName,
+      getMultiSelectValidationError({
+        schema,
+        selected,
+        isRequired: fieldRequired,
+      }),
+    )
   }
 
   function handleNavigation(direction: 'up' | 'down'): void {
@@ -368,18 +292,12 @@ function ElicitationFormDialog({
       }
     }
 
-    const itemCount = schemaFields.length + 2
-    const index =
-      currentFieldIndex ??
-      (focusedButton === 'accept'
-        ? schemaFields.length
-        : focusedButton === 'decline'
-          ? schemaFields.length + 1
-          : undefined)
-    const nextIndex =
-      index !== undefined
-        ? (index + (direction === 'up' ? itemCount - 1 : 1)) % itemCount
-        : 0
+    const nextIndex = getNextFieldNavIndex({
+      currentFieldIndex,
+      focusedButton,
+      fieldCount: schemaFields.length,
+      direction,
+    })
     if (nextIndex < schemaFields.length) {
       setCurrentFieldIndex(nextIndex)
       setFocusedButton(null)
@@ -438,32 +356,20 @@ function ElicitationFormDialog({
     schema: PrimitiveSchemaDefinition,
     value: string,
   ) {
-    const trimmedValue = value.trim()
-
-    // Empty input for non-plain-string types means unset
-    if (
-      trimmedValue === '' &&
-      (schema.type !== 'string' ||
-        ('format' in schema && schema.format !== undefined))
-    ) {
+    const commit = resolveTextFieldCommit({
+      schema,
+      value,
+      hasCurrentValue: formValues[fieldName] !== undefined,
+    })
+    if (commit.kind === 'unset') {
       unsetField(fieldName)
       return
     }
-
-    if (trimmedValue === '') {
-      // Empty plain string — keep or unset depending on whether it was set
-      if (formValues[fieldName] !== undefined) {
-        setField(fieldName, '')
-      }
+    if (commit.kind === 'noop') {
       return
     }
-
-    const validation = validateElicitationInput(value, schema)
-    setField(fieldName, validation.isValid ? validation.value : value)
-    updateValidationError(
-      fieldName,
-      validation.isValid ? undefined : validation.error,
-    )
+    setField(fieldName, commit.value)
+    updateValidationError(fieldName, commit.error)
   }
 
   function resolveFieldAsync(
@@ -649,48 +555,36 @@ function ElicitationFormDialog({
         if (_input === ' ') {
           const optionValue = msValues[accordionOptionIndex]
           if (optionValue !== undefined) {
-            const newSelected = selected.includes(optionValue)
-              ? selected.filter(v => v !== optionValue)
-              : [...selected, optionValue]
-            const newValue = newSelected.length > 0 ? newSelected : undefined
-            setField(currentField.name, newValue)
-            const min = msSchema.minItems
-            const max = msSchema.maxItems
-            if (
-              min !== undefined &&
-              newSelected.length < min &&
-              (newSelected.length > 0 || currentField.isRequired)
-            ) {
-              updateValidationError(
-                currentField.name,
-                `Select at least ${min} ${plural(min, 'item')}`,
-              )
-            } else if (max !== undefined && newSelected.length > max) {
-              updateValidationError(
-                currentField.name,
-                `Select at most ${max} ${plural(max, 'item')}`,
-              )
-            } else {
-              updateValidationError(currentField.name)
-            }
+            const { fieldValue, error } = toggleMultiSelectFieldSelection({
+              selected,
+              optionValue,
+              schema: msSchema,
+              isRequired: currentField.isRequired,
+            })
+            setField(currentField.name, fieldValue)
+            updateValidationError(currentField.name, error)
           }
           return
         }
         if (key.return) {
           // Check (not toggle) the focused item, then collapse and advance
           const optionValue = msValues[accordionOptionIndex]
-          if (optionValue !== undefined && !selected.includes(optionValue)) {
-            setField(currentField.name, [...selected, optionValue])
+          if (optionValue !== undefined) {
+            const nextSelected = ensureOptionSelected(selected, optionValue)
+            if (nextSelected !== selected) {
+              setField(currentField.name, nextSelected)
+            }
           }
           setExpandedAccordion(undefined)
           handleNavigation('down')
           return
         }
         if (_input) {
-          const labels = msValues.map(v =>
-            getMultiSelectLabel(msSchema, v).toLowerCase(),
+          runTypeahead(
+            _input,
+            getMultiSelectOptionLabelsLower(msSchema),
+            setAccordionOptionIndex,
           )
-          runTypeahead(_input, labels, setAccordionOptionIndex)
           return
         }
         return
@@ -745,31 +639,35 @@ function ElicitationFormDialog({
           return
         }
         if (_input) {
-          const labels = enumValues.map(v =>
-            getEnumLabel(enumSchema, v).toLowerCase(),
+          runTypeahead(
+            _input,
+            getEnumOptionLabelsLower(enumSchema),
+            setAccordionOptionIndex,
           )
-          runTypeahead(_input, labels, setAccordionOptionIndex)
           return
         }
         return
       }
 
       if (key.return && focusedButton === 'accept') {
-        if (validateRequired() && Object.keys(validationErrors).length === 0) {
+        if (
+          validateRequiredFields(requestedSchema, formValues) &&
+          Object.keys(validationErrors).length === 0
+        ) {
           onResponse('accept', formValues)
         } else {
-          const requiredFields = requestedSchema.required || []
-          for (const fieldName of requiredFields) {
-            if (formValues[fieldName] === undefined) {
-              updateValidationError(fieldName, 'This field is required')
-            }
+          for (const fieldName of getMissingRequiredFieldNames(
+            requestedSchema,
+            formValues,
+          )) {
+            updateValidationError(fieldName, REQUIRED_FIELD_ERROR)
           }
-          const firstBadIndex = schemaFields.findIndex(
-            f =>
-              (requiredFields.includes(f.name) &&
-                formValues[f.name] === undefined) ||
-              validationErrors[f.name] !== undefined,
-          )
+          const firstBadIndex = findFirstInvalidFieldIndex({
+            schemaFields,
+            requiredFields: requestedSchema.required || [],
+            formValues,
+            validationErrors,
+          })
           if (firstBadIndex !== -1) {
             setCurrentFieldIndex(firstBadIndex)
             setFocusedButton(null)
@@ -836,18 +734,12 @@ function ElicitationFormDialog({
         }
         // Compute option labels + initial focus index for rightArrow expand.
         // Single-select focuses on the current value; multi-select starts at 0.
-        let labels: string[]
-        let startIdx = 0
-        if (isEnumSchema(schema)) {
-          const vals = getEnumValues(schema)
-          labels = vals.map(v => getEnumLabel(schema, v).toLowerCase())
-          if (value !== undefined) {
-            startIdx = Math.max(0, vals.indexOf(value as string))
-          }
-        } else {
-          const vals = getMultiSelectValues(schema)
-          labels = vals.map(v => getMultiSelectLabel(schema, v).toLowerCase())
-        }
+        const labels = isEnumSchema(schema)
+          ? getEnumOptionLabelsLower(schema)
+          : getMultiSelectOptionLabelsLower(schema)
+        const startIdx = isEnumSchema(schema)
+          ? getEnumStartIndex(schema, value)
+          : 0
         if (key.rightArrow) {
           setExpandedAccordion(name)
           setAccordionOptionIndex(startIdx)
@@ -877,63 +769,23 @@ function ElicitationFormDialog({
     { isActive: true },
   )
 
-  function validateRequired(): boolean {
-    const requiredFields = requestedSchema.required || []
-    for (const fieldName of requiredFields) {
-      const value = formValues[fieldName]
-      if (value === undefined || value === null || value === '') {
-        return false
-      }
-      if (Array.isArray(value) && value.length === 0) {
-        return false
-      }
-    }
-    return true
-  }
-
-  // Scroll windowing: pixel-budget the visible field range. A field costs
-  // label + error-spacer lines, +1 when it has a description, +1 per option
-  // row while its enum accordion is expanded. DIALOG_OVERHEAD covers dialog
-  // chrome, buttons and footer.
-  const DIALOG_OVERHEAD = 14
-  const fieldBudget = Math.max(1, rows - DIALOG_OVERHEAD)
+  const fieldBudget = computeFieldBudget(rows)
 
   const fieldHeights = useMemo(
-    () =>
-      schemaFields.map(field => {
-        let h = field.schema.description ? 3 : 2
-        if (expandedAccordion === field.name) {
-          h += isMultiSelectEnumSchema(field.schema)
-            ? getMultiSelectValues(field.schema).length
-            : isEnumSchema(field.schema)
-              ? getEnumValues(field.schema).length
-              : 0
-        }
-        return h
-      }),
+    () => computeFieldHeights({ schemaFields, expandedAccordion }),
     [schemaFields, expandedAccordion],
   )
 
-  const scrollWindow = useMemo(() => {
-    const total = schemaFields.length
-    if (total === 0) return { start: 0, end: 0 }
-    // When buttons are focused (currentFieldIndex undefined), pin to end
-    const focusIdx = currentFieldIndex ?? total - 1
-    let start = focusIdx
-    let end = focusIdx + 1
-    let used = fieldHeights[focusIdx]!
-    // Grow around the focused field, above first, while the budget allows;
-    // a field taller than the whole budget still renders alone.
-    while (start > 0 && used + fieldHeights[start - 1]! <= fieldBudget) {
-      start--
-      used += fieldHeights[start]!
-    }
-    while (end < total && used + fieldHeights[end]! <= fieldBudget) {
-      used += fieldHeights[end]!
-      end++
-    }
-    return { start, end }
-  }, [schemaFields, fieldHeights, currentFieldIndex, fieldBudget])
+  const scrollWindow = useMemo(
+    () =>
+      computeFieldScrollWindow({
+        fieldCount: schemaFields.length,
+        fieldHeights,
+        currentFieldIndex,
+        fieldBudget,
+      }),
+    [schemaFields, fieldHeights, currentFieldIndex, fieldBudget],
+  )
 
   const hasFieldsAbove = scrollWindow.start > 0
   const hasFieldsBelow = scrollWindow.end < schemaFields.length
@@ -1332,18 +1184,7 @@ function ElicitationURLDialog({
     return () => signal.removeEventListener('abort', handleAbort)
   }, [signal, onResponse])
 
-  let domain = ''
-  let urlBeforeDomain = ''
-  let urlAfterDomain = ''
-  try {
-    const parsed = new URL(url)
-    domain = parsed.hostname
-    const domainStart = url.indexOf(domain)
-    urlBeforeDomain = url.slice(0, domainStart)
-    urlAfterDomain = url.slice(domainStart + domain.length)
-  } catch {
-    domain = url
-  }
+  const { domain, urlBeforeDomain, urlAfterDomain } = parseUrlDisplayParts(url)
 
   // Auto-dismiss when the server sends a completion notification (sets completed flag)
   useEffect(() => {
@@ -1375,10 +1216,7 @@ function ElicitationURLDialog({
         }
       }
     } else {
-      type ButtonName = 'accept' | 'decline' | 'open' | 'action' | 'cancel'
-      const waitingButtons: readonly ButtonName[] = showCancel
-        ? ['open', 'action', 'cancel']
-        : ['open', 'action']
+      const waitingButtons = getWaitingButtons(showCancel)
       if (key.leftArrow || key.rightArrow) {
         setFocusedButton(prev => {
           const idx = waitingButtons.indexOf(prev)
@@ -1402,7 +1240,7 @@ function ElicitationURLDialog({
   })
 
   if (phase === 'waiting') {
-    const actionLabel = waitingState?.actionLabel ?? 'Continue without waiting'
+    const actionLabel = getWaitingActionLabel(waitingState)
     return (
       <Dialog
         title={`MCP server \u201c${serverName}\u201d \u2014 waiting for completion`}

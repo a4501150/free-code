@@ -6,21 +6,17 @@ import React, {
   useCallback,
   useSyncExternalStore,
 } from 'react'
-import { randomUUID } from 'crypto'
 import { Box, Text, useApp, useInput } from '../ink.js'
 import { Message } from '../components/Message.js'
 import ScrollBox, { type ScrollBoxHandle } from '../ink/components/ScrollBox.js'
 import { ScrollKeybindingHandler } from '../components/ScrollKeybindingHandler.js'
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
-import {
-  connectAttachSurface,
-  type AttachSurfaceClient,
-  type SurfaceCommandPath,
+import type {
+  AttachSurfaceClient,
+  SurfaceCommandPath,
 } from './attached/attachSurface.js'
 import type {
-  WireImage,
   WirePendingCommand,
-  WireSessionMeta,
   WireTranscriptSnapshot,
 } from '../session/wire.js'
 import type { PastedContent } from '../utils/config.js'
@@ -30,7 +26,6 @@ import {
   type SessionView,
   type ViewStore,
 } from '../session/wireViewStore.js'
-import { toWireItems } from '../session/toWire.js'
 import { draftView } from './attached/itemViews.js'
 import type { LocalDialog, LocalDialogStore } from '../session/localDialogs.js'
 import {
@@ -49,28 +44,19 @@ import {
 } from './attached/AttachedTranscript.js'
 import { TaskIdlePanel, TaskPanelRows } from '../components/TaskLivePanel.js'
 import { TaskList } from '../components/panels/TaskPanel/TaskList.js'
-import type { Task, TaskStatus } from '../utils/taskSchemas.js'
+import type { Task } from '../utils/taskSchemas.js'
 import {
   useAppState,
   useAppStateStore,
   useSetAppState,
 } from '../state/AppState.js'
-import { IDLE_SPECULATION_STATE } from '../state/AppStateStore.js'
 import type { Message as MessageType } from '../types/message.js'
-import {
-  addToHistory as appendHistory,
-  expandPastedTextRefs,
-} from '../history.js'
 import { AssistantThinkingMessage } from '../components/messages/AssistantThinkingMessage.js'
 import { AssistantTextMessage } from '../components/messages/AssistantTextMessage.js'
 import { getAllBaseTools } from '../tools.js'
 import type { ToolPermissionContext, Tools } from '../Tool.js'
-import { exitAgentView } from '../state/agentViewHelpers.js'
-import { isLocalAgentTask } from '../tasks/LocalAgentTask/LocalAgentTask.js'
-import { agentToolInterruptReason } from '../tools/AgentTool/agentPark.js'
 import { BackgroundTasksDialog } from '../components/tasks/BackgroundTasksDialog.js'
 import { ModalContext } from '../context/modalContext.js'
-import { rpcBody } from '../webui/client/composerViews.js'
 import PromptInput from '../components/PromptInput/PromptInput.js'
 import { useReplInput } from '../hooks/repl/useReplInput.js'
 import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js'
@@ -79,13 +65,11 @@ import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js'
 import type { ComposerHost } from '../components/PromptInput/composerHost.js'
 import type { PromptInputHelpers } from '../utils/handlePromptSubmit.js'
 import type { StreamingThinking } from '../utils/messages.js'
-import { getNextPermissionMode } from '../utils/permissions/getNextPermissionMode.js'
 import { logForDebugging } from '../utils/debug.js'
 import { AttachedTrays } from './attached/AttachedTrays.js'
 import { ViewerErrorBoundary } from '../components/ViewerErrorBoundary.js'
 import { Select } from '../components/CustomSelect/index.js'
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
-import { getInitialSettings } from '../utils/settings/settings.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { PromptInputHelpMenu } from '../components/PromptInput/PromptInputHelpMenu.js'
 import { QueuedMessageProvider } from '../context/QueuedMessageContext.js'
@@ -95,12 +79,31 @@ import {
   normalizeMessages,
   type StreamApiMetrics,
 } from '../utils/messages.js'
-import {
-  isBuddyTeaserWindow,
-  RainbowTeaser,
-} from '../buddy/useBuddyNotification.js'
+import { RainbowTeaser } from '../buddy/useBuddyNotification.js'
 import { CompanionFloatingBubble } from '../buddy/CompanionSprite.js'
-import { getGlobalConfig } from '../utils/config.js'
+import {
+  buildAgentTranscriptItems,
+  buildBoardTasks,
+  buildInitialPromptSubmission,
+  buildPromptSubmission,
+  buildTranscriptFacts,
+  buildViewedAgentView,
+  buildViewerCommands,
+  cancelAttachedTurn,
+  classifyComposerSubmit,
+  clearSpeculationForAcceptedPrompt,
+  connectSessionSurface,
+  cycleAttachedPermissionMode,
+  EMPTY_AGENTS,
+  getInitialShowInjectedContext,
+  getViewedLocalAgentTask,
+  handleViewedAgentEscape,
+  markPromptSuggestionShown,
+  recordSubmittedPrompt,
+  resolveViewerPermissionContext,
+  shouldShowBuddyTeaserOnAttach,
+  writeViewerPermissionContext,
+} from './attachedSessionModel.js'
 
 /** Rows of transcript kept visible above a local dialog's ▔ divider —
  *  mirrors FullscreenLayout's MODAL_TRANSCRIPT_PEEK. */
@@ -116,23 +119,11 @@ const NO_BG_PR_INTERCEPT = (_prev: string, _next: string): boolean => false
 // through this sink (no-op unless debug mode is on).
 setViewStoreDebugLog(message => logForDebugging(message))
 
-// The prompt wire's image media-type enum (WireImageSchema in session/wire.ts).
-const WIRE_PROMPT_MEDIA_TYPES: readonly WireImage['mediaType'][] = [
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-]
-
 // The composer's `messages` prop for a wire-fed host: the array is not
 // what the composer reads on this surface — transcriptFacts carries the
 // honest facts (see the mount site) and the footer's message-derived
 // stats (StatusLine cache counters) have no local transcript to walk.
 const NO_MESSAGES: MessageType[] = []
-
-// Stable empty agent list for a remote attach (agents are a palette
-// input; a fresh array identity would churn it every render).
-const EMPTY_AGENTS: AgentDefinition[] = []
 
 type ConnectionState =
   | { status: 'connecting' }
@@ -237,9 +228,7 @@ export function AttachedSession({
   // The /buddy rainbow teaser: classic queues it through the notifications
   // context on REPL mount; the viewer has no such channel, so it runs the
   // same gate (no companion hatched, teaser window) and timeout directly.
-  const [buddyTeaser, setBuddyTeaser] = useState(
-    () => !getGlobalConfig().companion && isBuddyTeaserWindow(),
-  )
+  const [buddyTeaser, setBuddyTeaser] = useState(shouldShowBuddyTeaserOnAttach)
   useEffect(() => {
     if (!buddyTeaser) return
     const timer = setTimeout(() => setBuddyTeaser(false), 15_000)
@@ -400,7 +389,7 @@ export function AttachedSession({
     (inlineToolJSX !== null && mountedDialog?.shouldHidePromptInput === true)
 
   const cancel = useCallback(() => {
-    void clientRef.current?.command('cancel', { kind: 'cancel' })
+    cancelAttachedTurn(clientRef.current)
   }, [])
 
   const doExit = useCallback(() => {
@@ -418,21 +407,20 @@ export function AttachedSession({
         // connectAttachSurface reads and verifies the descriptor and the
         // surface delivers a full snapshot as the stream's first event, so
         // there is nothing to send after the handshake resolves.
-        client = await connectAttachSurface(
+        client = await connectSessionSurface({
           pid,
-          {
-            onEvent(seq, event) {
-              store.apply(seq, event)
-            },
-            onClose(reason) {
-              if (!cancelled) {
-                clientRef.current = null
-                setConnection({ status: 'disconnected', reason })
-              }
-            },
+          sessionId,
+          url,
+          onEvent(seq, event) {
+            store.apply(seq, event)
           },
-          { sessionId, url },
-        )
+          onClose(reason) {
+            if (!cancelled) {
+              clientRef.current = null
+              setConnection({ status: 'disconnected', reason })
+            }
+          },
+        })
 
         if (cancelled) {
           client.close()
@@ -493,13 +481,9 @@ export function AttachedSession({
     scrollRef.current?.scrollToBottom()
     dividerYRef.current = null
     markTurnStarting()
-    void send({
-      kind: 'prompt',
-      content: initialPrompt,
-      delivery: 'next',
-      commandId: randomUUID(),
-      sessionEpoch: view.meta.sessionEpoch ?? 0,
-    } as Record<string, unknown>)
+    void send(
+      buildInitialPromptSubmission(initialPrompt, view.meta.sessionEpoch ?? 0),
+    )
   }, [initialPrompt, connection.status, view.meta, send, markTurnStarting])
 
   // The wire ComposerHost: every REPL-owned closure the classic composer
@@ -521,25 +505,6 @@ export function AttachedSession({
       helpers.resetHistory()
       helpers.setCursorOffset(0)
     }
-    // Pasted images ride the prompt's `images` field (the same route the
-    // browser composer takes); the classic's sidecar has no wire twin.
-    const wirePromptImages = (
-      contents: Record<number, PastedContent>,
-    ): WireImage[] | undefined => {
-      const images = Object.values(contents)
-        .filter(
-          c =>
-            c.type === 'image' &&
-            WIRE_PROMPT_MEDIA_TYPES.includes(
-              c.mediaType as WireImage['mediaType'],
-            ),
-        )
-        .map(c => ({
-          mediaType: c.mediaType as WireImage['mediaType'],
-          data: c.content,
-        }))
-      return images.length ? images : undefined
-    }
     return {
       submit: async (input, helpers, speculationAccept) => {
         if (speculationAccept) {
@@ -548,17 +513,7 @@ export function AttachedSession({
           // (or not at all, when the session discards it). The viewer's
           // half is to stop painting the ghost: clear the store fields
           // that drive it and send the accepted text as a plain prompt.
-          setAppState(prev => ({
-            ...prev,
-            promptSuggestion: {
-              text: null,
-              promptId: null,
-              shownAt: 0,
-              acceptedAt: 0,
-              generationRequestId: null,
-            },
-            speculation: IDLE_SPECULATION_STATE,
-          }))
+          clearSpeculationForAcceptedPrompt(setAppState)
         }
         clearAtAccept(helpers)
         // /tasks is a local dialog, not a turn: when this process IS the
@@ -566,20 +521,14 @@ export function AttachedSession({
         // itself — the session's task state and output files are right
         // here, no wire round-trip (and no dropped JSX) needed. A remote
         // attach falls through to the session, which replies as before.
-        const trimmed = input.trim()
-        const word = trimmed.split(/\s/)[0] ?? ''
-        if (isLocalHost && trimmed === '/tasks') {
+        const classification = classifyComposerSubmit(input, isLocalHost)
+        if (classification.kind === 'tasks-dialog') {
           setTasksDialog(true)
-        } else if (word === '/compact' || word === '/clear') {
+        } else if (classification.kind === 'rpc') {
           // /compact and /clear render nothing when the host runs them,
           // so the viewer sends those two as rpc — the same buttons the
           // browser has.
-          await send(
-            rpcBody(word === '/compact' ? 'compact' : 'clear') as Record<
-              string,
-              unknown
-            >,
-          )
+          await send(classification.body)
         } else {
           // The composer shows pasted multi-line text as a
           // `[Pasted text #N +X lines]` ref and keeps the body in
@@ -587,25 +536,22 @@ export function AttachedSession({
           // handlePromptSubmit. This surface enqueues straight onto the
           // wire, so expand here — or the session sees the placeholder —
           // and record the entry with its contents so up-arrow re-expands.
-          const expanded = expandPastedTextRefs(input, composer.pastedContents)
-          if (trimmed)
-            appendHistory({
-              display: input,
-              pastedContents: composer.pastedContents,
-            })
+          const { body } = buildPromptSubmission({
+            input,
+            pastedContents: composer.pastedContents,
+            sessionEpoch: view.meta?.sessionEpoch ?? 0,
+          })
+          recordSubmittedPrompt({
+            display: input,
+            pastedContents: composer.pastedContents,
+            trimmed: classification.trimmed,
+          })
           // The human-message backstop the classic REPL runs on submit:
           // re-pin the transcript and clear the unseen-divider snapshot.
           repinScroll()
           markTurnStarting()
           composer.setSubmitCount(s => s + 1)
-          await send({
-            kind: 'prompt',
-            content: expanded,
-            images: wirePromptImages(composer.pastedContents),
-            delivery: 'next',
-            commandId: randomUUID(),
-            sessionEpoch: view.meta?.sessionEpoch ?? 0,
-          } as Record<string, unknown>)
+          await send(body)
         }
       },
       submitToAgent: async (input, target, helpers) => {
@@ -615,17 +561,14 @@ export function AttachedSession({
         // task lookup is needed here. Pasted-text refs expand here for
         // the same reason as the leader path above.
         repinScroll()
-        const expanded = expandPastedTextRefs(input, composer.pastedContents)
-        clearAtAccept(helpers)
-        await send({
-          kind: 'prompt',
-          content: expanded,
-          images: wirePromptImages(composer.pastedContents),
-          delivery: 'next',
-          commandId: randomUUID(),
+        const { body } = buildPromptSubmission({
+          input,
+          pastedContents: composer.pastedContents,
           sessionEpoch: view.meta?.sessionEpoch ?? 0,
           agentId: target.id,
         })
+        clearAtAccept(helpers)
+        await send(body)
       },
       prefetchAttachments: () => {
         // The keystroke prefetch of the @-mention/MCP/agent attachment
@@ -640,14 +583,7 @@ export function AttachedSession({
         // shared store and republishes meta — the same route the
         // browser's mode button takes (webui Shell.tsx) — so the viewer
         // never writes the session's permission state directly.
-        logForDebugging(
-          `[attached] cyclePermissionMode: currentMode=${ctx.mode}`,
-        )
-        const nextMode = getNextPermissionMode(ctx)
-        void clientRef.current?.command('mode', {
-          kind: 'mode_set',
-          mode: nextMode,
-        })
+        cycleAttachedPermissionMode(clientRef.current, ctx)
       },
     }
   }, [
@@ -672,7 +608,7 @@ export function AttachedSession({
   // classic pane and defaults to ON (`!== false`), and the pane here must
   // show what it shows. ctrl+O toggles within the session.
   const [showInjectedContext, setShowInjectedContext] = useState<boolean>(
-    () => getInitialSettings().showInjectedContext !== false,
+    getInitialShowInjectedContext,
   )
 
   const isRunning = view.meta?.state === 'running'
@@ -719,17 +655,17 @@ export function AttachedSession({
   // Remote attach: the viewer does not share the session's store, so
   // the wire's permissionMode — the same enum the classic carries in
   // the context — is what the ModeIndicator can honestly show.
-  const toolPermissionContext = isLocalHost
-    ? storeToolPermissionContext
-    : view.meta
-      ? ({ mode: view.meta.permissionMode } as ToolPermissionContext)
-      : storeToolPermissionContext
+  const toolPermissionContext = resolveViewerPermissionContext({
+    isLocalHost,
+    storeContext: storeToolPermissionContext,
+    meta: view.meta,
+  })
   const setToolPermissionContext = useCallback(
     (ctx: ToolPermissionContext) => {
       // The session owns its permission state; cyclePermissionMode
       // routes changes through mode_set and the session republishes.
       // This write only refreshes the viewer's own display copy.
-      setAppState(prev => ({ ...prev, toolPermissionContext: ctx }))
+      writeViewerPermissionContext(setAppState, ctx)
     },
     [setAppState],
   )
@@ -738,15 +674,7 @@ export function AttachedSession({
   // name/aliases/description/argumentHint only, and execution rides the
   // wire submit regardless of what the suggestion object carries.
   const commands = useMemo<Command[]>(
-    () =>
-      commandsProp ??
-      (view.catalog.commands.map(command => ({
-        type: 'local',
-        name: command.name,
-        description: command.description ?? '',
-        argumentHint: command.argHint,
-        aliases: command.aliases,
-      })) as unknown as Command[]),
+    () => buildViewerCommands(commandsProp, view.catalog.commands),
     [commandsProp, view.catalog.commands],
   )
   const agents = agentsProp ?? EMPTY_AGENTS
@@ -755,14 +683,8 @@ export function AttachedSession({
   // here (row count for the Esc-ladder and footer gates, an assistant
   // row for the thinking-toggle, no paste-ids on the wire projection).
   const transcriptFacts = useMemo(
-    () => ({
-      messageCount: view.order.length,
-      maxPasteId: 0,
-      hasAssistantMessage: view.order.some(
-        id => view.items.get(id)?.kind === 'assistant',
-      ),
-    }),
-    [view.order, view.items],
+    () => buildTranscriptFacts(view),
+    [view, view.order, view.items],
   )
   const conversationId = `${sessionId ?? pid}:${view.meta?.sessionEpoch ?? 0}`
 
@@ -792,17 +714,7 @@ export function AttachedSession({
     !turnStarting
   useEffect(() => {
     if (!suggestionVisible) return
-    setAppState(prev =>
-      prev.promptSuggestion.shownAt !== 0 || !prev.promptSuggestion.text
-        ? prev
-        : {
-            ...prev,
-            promptSuggestion: {
-              ...prev.promptSuggestion,
-              shownAt: Date.now(),
-            },
-          },
-    )
+    markPromptSuggestionShown(setAppState)
   }, [suggestionVisible, setAppState])
 
   // ─── Agent drill-down state (the transcript half) ─────────────────────
@@ -814,9 +726,7 @@ export function AttachedSession({
   const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
   // The classic's viewed-agent derivation (REPL.tsx): the local_agent whose
   // transcript is on screen, if any.
-  const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
-  const viewedAgentTask =
-    viewedTask && isLocalAgentTask(viewedTask) ? viewedTask : undefined
+  const viewedAgentTask = getViewedLocalAgentTask(tasks, viewingAgentTaskId)
   const viewedAgentRunning = viewedAgentTask?.status === 'running'
 
   // ─── Agent drill-down: the viewed agent's transcript over the wire ────
@@ -862,32 +772,20 @@ export function AttachedSession({
   // suffix). The live half matters for steering: a queued user row
   // appears in task.messages the moment it is sent but reaches the
   // sidechain JSONL only when the agent's run loop drains it.
-  const agentTranscriptItems = useMemo(() => {
-    const live = toWireItems(viewedAgentTask?.messages ?? [])
-    if (!agentSnapshot) {
-      return live.length > 0 ? live : null
-    }
-    const liveIds = new Set(live.map(item => item.id))
-    const diskOnly = agentSnapshot.items.filter(item => !liveIds.has(item.id))
-    return [...diskOnly, ...live]
-  }, [viewedAgentTask?.messages, agentSnapshot])
-  const agentView = useMemo<SessionView | null>(() => {
-    if (!viewingAgentTaskId || !agentTranscriptItems) return null
-    const items = new Map(agentTranscriptItems.map(item => [item.id, item]))
-    return {
-      ...view,
-      items,
-      order: agentTranscriptItems.map(item => item.id),
-      streamDraft: null,
-      meta: view.meta
-        ? {
-            ...view.meta,
-            state: viewedAgentRunning ? 'running' : 'idle',
-            inProgressToolUseIds: [],
-          }
-        : view.meta,
-    }
-  }, [view, viewingAgentTaskId, agentTranscriptItems, viewedAgentRunning])
+  const agentTranscriptItems = useMemo(
+    () => buildAgentTranscriptItems(viewedAgentTask, agentSnapshot),
+    [viewedAgentTask, agentSnapshot],
+  )
+  const agentView = useMemo<SessionView | null>(
+    () =>
+      buildViewedAgentView({
+        view,
+        viewingAgentTaskId,
+        agentTranscriptItems,
+        viewedAgentRunning,
+      }),
+    [view, viewingAgentTaskId, agentTranscriptItems, viewedAgentRunning],
+  )
   // The classic repins the transcript when the viewed agent changes
   // (useReplTranscript's repinScroll): enter and exit both land on the
   // tail, so the other transcript's scroll offset never bleeds through.
@@ -958,16 +856,7 @@ export function AttachedSession({
   // The mirror keeps its own auto-expand/all-completed-hide rules here
   // because a remote store never receives the session's store writes.
   const boardTasks = useMemo<Task[]>(
-    () =>
-      view.todos.map((todo, at) => ({
-        id: String(at + 1),
-        subject: todo.content,
-        description: '',
-        ...(todo.activeForm ? { activeForm: todo.activeForm } : {}),
-        status: todo.status as TaskStatus,
-        blocks: [],
-        blockedBy: [],
-      })),
+    () => buildBoardTasks(view.todos),
     [view.todos],
   )
   const [boardExpanded, setBoardExpanded] = useState(false)
@@ -1019,17 +908,11 @@ export function AttachedSession({
         // running agent aborts its own work — the leader's turn is never
         // cancelled from a drill-down; a settled agent releases the view.
         if (viewingAgentTaskId) {
-          const task = tasks[viewingAgentTaskId]
-          if (
-            task &&
-            task.type === 'local_agent' &&
-            task.status === 'running' &&
-            !task.parked
-          ) {
-            task.abortController?.abort(agentToolInterruptReason(task.agentId))
-          } else {
-            exitAgentView(setAppState)
-          }
+          handleViewedAgentEscape({
+            viewingAgentTaskId,
+            tasks,
+            setAppState,
+          })
           return
         }
         if (isRunning) {

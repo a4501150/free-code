@@ -11,12 +11,12 @@ import { Byline } from '../../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
+import { isAutoMemoryEnabled } from '../../../../memdir/paths.js'
+import { getMemoryScopeDisplay } from '../../../../tools/AgentTool/agentMemory.js'
+import { validateAgent } from '../../validateAgent.js'
 import {
   getAgentLocationDisplay,
-  getAgentMemoryDisplay,
   getAgentToolsDisplay,
-  getConfirmStepValidation,
-  showAgentMemoryRow,
 } from '../agentWizardModel.js'
 import type { AgentWizardData } from '../types.js'
 import type * as LoadAgentsDirTypes from '../../../../tools/AgentTool/loadAgentsDir.js'
@@ -52,14 +52,14 @@ export function ConfirmStep({
 
   const agent =
     wizardData.finalAgent! as LoadAgentsDirTypes.CustomAgentDefinition
-  const validation = getConfirmStepValidation(agent, tools, existingAgents)
+  const validation = validateAgent(agent, tools, existingAgents)
 
   const systemPromptPreview = truncateToWidth(agent.getSystemPrompt(), 240)
   const whenToUsePreview = truncateToWidth(agent.whenToUse, 240)
 
-  const memoryDisplayElement = showAgentMemoryRow() ? (
+  const memoryDisplayElement = isAutoMemoryEnabled() ? (
     <Text>
-      <Text bold>Memory</Text>: {getAgentMemoryDisplay(agent.memory)}
+      <Text bold>Memory</Text>: {getMemoryScopeDisplay(agent.memory)}
     </Text>
   ) : null
 

@@ -12,25 +12,25 @@ import type { IDESelection } from '../../types/ide.js'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
 import { Box, Text } from '../../ink.js'
 import { useClaudeAiLimits } from '../../services/claudeAiLimitsHook.js'
-import { calculateTokenWarningState } from '../../services/compact/autoCompact.js'
 import type { MCPServerConnection } from '../../services/mcp/types.js'
 import type { Message } from '../../types/message.js'
-import {
-  getApiKeyHelperElapsedMs,
-  getConfiguredApiKeyHelper,
-  getSubscriptionType,
-} from '../../utils/auth.js'
-import { getExternalEditor } from '../../utils/editor.js'
-import { formatDuration } from '../../utils/format.js'
-import { setEnvHookNotifier } from '../../utils/hooks/fileChangedWatcher.js'
-import { toIDEDisplayName } from '../../utils/ide.js'
-import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
-import { tokenCountFromLastAPIResponse } from '../../utils/tokens.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { IdeStatusIndicator } from '../IdeStatusIndicator.js'
 import { MemoryUsageIndicator } from '../MemoryUsageIndicator.js'
 import { SentryErrorBoundary } from '../SentryErrorBoundary.js'
 import { TokenWarning } from '../TokenWarning.js'
+import {
+  canShowNotLoggedIn,
+  canShowTokenUsage,
+  getApiKeyHelperSlowLabel,
+  getExternalEditorHintDescriptor,
+  getExternalEditorHintState,
+  getSubscriptionFlags,
+  getTokenUsage,
+  isApiKeyHelperConfigured,
+  isTokenWarningDisplayed,
+  registerEnvHookNotifications,
+} from './notificationsModel.js'
 
 export const FOOTER_TEMPORARY_STATUS_TIMEOUT = 5000
 
@@ -55,78 +55,62 @@ export function Notifications({
   isInputWrapped = false,
   isNarrow = false,
 }: Props): ReactNode {
-  const tokenUsage = useMemo(() => {
-    const messagesForTokenCount = getMessagesAfterCompactBoundary(messages)
-    return tokenCountFromLastAPIResponse(messagesForTokenCount)
-  }, [messages])
+  const tokenUsage = useMemo(() => getTokenUsage(messages), [messages])
 
   // AppState-sourced model — same source as API requests. getMainLoopModel()
   // re-reads freecode.json on every call, so another session's /model write
   // would leak into this session's display (anthropics/claude-code#37596).
   const mainLoopModel = useMainLoopModel()
-  const isShowingCompactMessage = calculateTokenWarningState(
+  const isShowingCompactMessage = isTokenWarningDisplayed(
     tokenUsage,
     mainLoopModel,
-  ).isAboveWarningThreshold
+  )
   const { status: ideStatus } = useIdeConnectionStatus(mcpClients)
   const notifications = useAppState(s => s.notifications)
   const { addNotification, removeNotification } = useNotifications()
   const claudeAiLimits = useClaudeAiLimits()
 
   // Register env hook notifier for CwdChanged/FileChanged feedback
-  useEffect(() => {
-    setEnvHookNotifier((text, isError) => {
-      addNotification({
-        key: 'env-hook',
-        text,
-        color: isError ? 'error' : undefined,
-        priority: isError ? 'medium' : 'low',
-        timeoutMs: isError ? 8000 : 5000,
-      })
-    })
-    return () => setEnvHookNotifier(null)
-  }, [addNotification])
+  useEffect(
+    () => registerEnvHookNotifications(addNotification),
+    [addNotification],
+  )
 
-  const shouldShowIdeSelection =
-    ideStatus === 'connected' &&
-    (ideSelection?.filePath ||
-      (ideSelection?.text && ideSelection.lineCount > 0))
+  const { isTeamOrEnterprise } = getSubscriptionFlags()
 
   const isInOverageMode = claudeAiLimits.isUsingOverage
-  const subscriptionType = getSubscriptionType()
-  const isTeamOrEnterprise =
-    subscriptionType === 'team' || subscriptionType === 'enterprise'
 
-  const editor = getExternalEditor()
-  const shouldShowExternalEditorHint =
-    isInputWrapped &&
-    !isShowingCompactMessage &&
-    apiKeyStatus !== 'invalid' &&
-    apiKeyStatus !== 'missing' &&
-    editor !== undefined
+  const externalEditorHint = getExternalEditorHintState({
+    isInputWrapped,
+    isShowingCompactMessage,
+    apiKeyStatus,
+  })
 
   useEffect(() => {
-    if (shouldShowExternalEditorHint && editor) {
+    if (externalEditorHint.show && externalEditorHint.editorDisplayName) {
+      const hint = getExternalEditorHintDescriptor(
+        externalEditorHint.editorDisplayName,
+      )
       addNotification({
-        key: 'external-editor-hint',
+        key: hint.key,
         jsx: (
           <Text dimColor>
             <ConfigurableShortcutHint
-              action="chat:externalEditor"
-              context="Chat"
-              description={`edit in ${toIDEDisplayName(editor)}`}
+              action={hint.action}
+              context={hint.context}
+              description={hint.description}
             />
           </Text>
         ),
-        priority: 'immediate',
-        timeoutMs: 5000,
+        priority: hint.priority,
+        timeoutMs: hint.timeoutMs,
       })
     } else {
       removeNotification('external-editor-hint')
     }
   }, [
-    shouldShowExternalEditorHint,
-    editor,
+    externalEditorHint.show,
+    externalEditorHint.editorDisplayName,
     addNotification,
     removeNotification,
   ])
@@ -190,11 +174,10 @@ function NotificationContent({
   // effect is a no-op for them (no interval allocated).
   const [apiKeyHelperSlow, setApiKeyHelperSlow] = useState<string | null>(null)
   useEffect(() => {
-    if (!getConfiguredApiKeyHelper()) return
+    if (!isApiKeyHelperConfigured()) return
     const interval = setInterval(
       (setSlow: React.Dispatch<React.SetStateAction<string | null>>) => {
-        const ms = getApiKeyHelperElapsedMs()
-        const next = ms >= 10_000 ? formatDuration(ms) : null
+        const next = getApiKeyHelperSlowLabel()
         setSlow(prev => (next === prev ? prev : next))
       },
       1000,
@@ -239,7 +222,7 @@ function NotificationContent({
           </Text>
         </Box>
       )}
-      {(apiKeyStatus === 'invalid' || apiKeyStatus === 'missing') && (
+      {canShowNotLoggedIn(apiKeyStatus) && (
         <Box>
           <Text color="error" wrap="truncate">
             Not logged in · Run /login
@@ -253,7 +236,7 @@ function NotificationContent({
           </Text>
         </Box>
       )}
-      {apiKeyStatus !== 'invalid' && apiKeyStatus !== 'missing' && verbose && (
+      {canShowTokenUsage({ apiKeyStatus, verbose }) && (
         <Box>
           <Text dimColor wrap="truncate">
             {tokenUsage} tokens

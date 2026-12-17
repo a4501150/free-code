@@ -9,38 +9,9 @@ import {
   useKeybindings,
 } from '../../keybindings/useKeybinding.js'
 import type { LoadedPlugin } from '../../types/plugin.js'
-import { count } from '../../utils/array.js'
-import { openBrowser } from '../../utils/browser.js'
-import { logForDebugging } from '../../utils/debug.js'
-import { errorMessage } from '../../utils/errors.js'
-import { clearAllCaches } from '../../utils/plugins/cacheUtils.js'
-import {
-  formatInstallCount,
-  getInstallCounts,
-} from '../../utils/plugins/installCounts.js'
-import {
-  isPluginGloballyInstalled,
-  isPluginInstalled,
-} from '../../utils/plugins/installedPluginsManager.js'
-import {
-  createPluginId,
-  formatFailureDetails,
-  formatMarketplaceLoadingErrors,
-  getMarketplaceSourceDisplay,
-  loadMarketplacesWithGracefulDegradation,
-} from '../../utils/plugins/marketplaceHelpers.js'
-import {
-  getMarketplace,
-  loadKnownMarketplacesConfig,
-} from '../../utils/plugins/marketplaceManager.js'
-import { OFFICIAL_MARKETPLACE_NAME } from '../../utils/plugins/officialMarketplace.js'
-import { installPluginFromMarketplace } from '../../utils/plugins/pluginInstallationHelpers.js'
 import { plural } from '../../utils/stringUtils.js'
 import { truncateToWidth } from '../../utils/truncate.js'
-import {
-  findPluginOptionsTarget,
-  PluginOptionsFlow,
-} from './PluginOptionsFlow.js'
+import { PluginOptionsFlow } from './PluginOptionsFlow.js'
 import { PluginTrustWarning } from './PluginTrustWarning.js'
 import {
   buildPluginDetailsMenuOptions,
@@ -49,6 +20,19 @@ import {
   LocalPluginComponents,
   PluginSelectionKeyHint,
 } from './pluginDetailsHelpers.js'
+import {
+  formatPluginOptionsDoneMessage,
+  getPluginDetailsExternalUrl,
+  getPluginDetailsInstallScope,
+  getPluginInstallCountLabel,
+  installSelectedPluginsFromMarketplace,
+  installSinglePluginFromMarketplace,
+  isCommunityManagedPlugin,
+  loadBrowseMarketplaceData,
+  loadMarketplacePlugins,
+  type MarketplaceInfo,
+  openPluginExternalUrl,
+} from './pluginMarketplaceModel.js'
 import type { ViewState as ParentViewState } from './types.js'
 import { usePagination } from './usePagination.js'
 
@@ -68,13 +52,6 @@ type ViewState =
   | 'plugin-list'
   | 'plugin-details'
   | { type: 'plugin-options'; plugin: LoadedPlugin; pluginId: string }
-
-type MarketplaceInfo = {
-  name: string
-  totalPlugins: number
-  installedCount: number
-  source?: string
-}
 
 export function BrowseMarketplace({
   error,
@@ -155,209 +132,53 @@ export function BrowseMarketplace({
   useKeybinding('confirm:no', handleBack, { context: 'Confirmation' })
 
   useEffect(() => {
-    async function loadMarketplaceData() {
-      try {
-        const config = await loadKnownMarketplacesConfig()
-
-        const { marketplaces, failures } =
-          await loadMarketplacesWithGracefulDegradation(config)
-
-        const marketplaceInfos: MarketplaceInfo[] = []
-        for (const {
-          name,
-          config: marketplaceConfig,
-          data: marketplace,
-        } of marketplaces) {
-          if (marketplace) {
-            const installedFromThisMarketplace = count(
-              marketplace.plugins,
-              plugin => isPluginInstalled(createPluginId(plugin.name, name)),
-            )
-
-            marketplaceInfos.push({
-              name,
-              totalPlugins: marketplace.plugins.length,
-              installedCount: installedFromThisMarketplace,
-              source: getMarketplaceSourceDisplay(marketplaceConfig.source),
-            })
-          }
-        }
-
-        // Sort so claude-plugin-directory is always first
-        marketplaceInfos.sort((a, b) => {
-          if (a.name === 'claude-plugin-directory') return -1
-          if (b.name === 'claude-plugin-directory') return 1
-          return 0
-        })
-
-        setMarketplaces(marketplaceInfos)
-
-        const successCount = count(marketplaces, m => m.data !== null)
-        const errorResult = formatMarketplaceLoadingErrors(
-          failures,
-          successCount,
-        )
-        if (errorResult) {
-          if (errorResult.type === 'warning') {
-            setWarning(
-              errorResult.message + '. Showing available marketplaces.',
-            )
-          } else {
-            throw new Error(errorResult.message)
-          }
-        }
-
-        if (
-          marketplaceInfos.length === 1 &&
-          !targetMarketplace &&
-          !targetPlugin
-        ) {
-          const singleMarketplace = marketplaceInfos[0]
-          if (singleMarketplace) {
-            setSelectedMarketplace(singleMarketplace.name)
-            setViewState('plugin-list')
-          }
-        }
-
-        // Handle targetMarketplace and targetPlugin after marketplaces are loaded
-        if (targetPlugin) {
-          let foundPlugin: InstallablePlugin | null = null
-          let foundMarketplace: string | null = null
-
-          for (const [name] of Object.entries(config)) {
-            const marketplace = await getMarketplace(name)
-            if (marketplace) {
-              const plugin = marketplace.plugins.find(
-                p => p.name === targetPlugin,
-              )
-              if (plugin) {
-                const pluginId = createPluginId(plugin.name, name)
-                foundPlugin = {
-                  entry: plugin,
-                  marketplaceName: name,
-                  pluginId,
-                  // isPluginGloballyInstalled: only block when user scope
-                  // exists (nothing to add). Project/local-scope installs don't
-                  // block — user may want to promote to user scope.
-                  isInstalled: isPluginGloballyInstalled(pluginId),
-                }
-                foundMarketplace = name
-                break
-              }
-            }
-          }
-
-          if (foundPlugin && foundMarketplace) {
-            // Block only on global (user) install — project/local scope
-            // means the user might still want to add a user-scope entry so the
-            // plugin is available in other projects.
-            // The plugin-details view offers all three scope options; the backend
-            // (installPluginOp → addInstalledPlugin) already supports multiple
-            // scope entries per plugin.
-            const pluginId = foundPlugin.pluginId
-            const globallyInstalled = isPluginGloballyInstalled(pluginId)
-
-            if (globallyInstalled) {
-              setError(
-                `Plugin '${pluginId}' is already installed globally. Use '/plugin' to manage existing plugins.`,
-              )
-            } else {
-              setSelectedMarketplace(foundMarketplace)
-              setSelectedPlugin(foundPlugin)
-              setViewState('plugin-details')
-            }
-          } else {
-            setError(`Plugin "${targetPlugin}" not found in any marketplace`)
-          }
-        } else if (targetMarketplace) {
-          const marketplaceExists = marketplaceInfos.some(
-            m => m.name === targetMarketplace,
-          )
-          if (marketplaceExists) {
-            setSelectedMarketplace(targetMarketplace)
-            setViewState('plugin-list')
-          } else {
-            setError(`Marketplace "${targetMarketplace}" not found`)
-          }
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'Failed to load marketplaces',
-        )
-      } finally {
-        setLoading(false)
+    let cancelled = false
+    void loadBrowseMarketplaceData({
+      targetMarketplace,
+      targetPlugin,
+    }).then(outcome => {
+      if (cancelled) return
+      setMarketplaces(outcome.marketplaces)
+      if (outcome.warning) {
+        setWarning(outcome.warning)
       }
+      if (outcome.selectedMarketplaceName) {
+        setSelectedMarketplace(outcome.selectedMarketplaceName)
+      }
+      if (outcome.selectedPlugin) {
+        setSelectedPlugin(outcome.selectedPlugin)
+      }
+      if (outcome.viewState) {
+        setViewState(outcome.viewState)
+      }
+      if (outcome.error) {
+        setError(outcome.error)
+      }
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
     }
-    void loadMarketplaceData()
   }, [setError, targetMarketplace, targetPlugin])
 
   useEffect(() => {
     if (!selectedMarketplace) return
-
     let cancelled = false
-
-    async function loadPluginsForMarketplace(marketplaceName: string) {
-      setLoading(true)
-      try {
-        const marketplace = await getMarketplace(marketplaceName)
-        if (cancelled) return
-        if (!marketplace) {
-          throw new Error(`Failed to load marketplace: ${marketplaceName}`)
-        }
-
-        const installablePlugins: InstallablePlugin[] = []
-        for (const entry of marketplace.plugins) {
-          const pluginId = createPluginId(entry.name, marketplaceName)
-          installablePlugins.push({
-            entry,
-            marketplaceName: marketplaceName,
-            pluginId,
-            // Only mark as "installed" when globally scoped (user).
-            // Project/local installs don't block — user can add user scope
-            // via the plugin-details view.
-            isInstalled: isPluginGloballyInstalled(pluginId),
-          })
-        }
-
-        try {
-          const counts = await getInstallCounts()
-          if (cancelled) return
-          setInstallCounts(counts)
-
-          if (counts) {
-            installablePlugins.sort((a, b) => {
-              const countA = counts.get(a.pluginId) ?? 0
-              const countB = counts.get(b.pluginId) ?? 0
-              if (countA !== countB) return countB - countA
-              return a.entry.name.localeCompare(b.entry.name)
-            })
-          } else {
-            installablePlugins.sort((a, b) =>
-              a.entry.name.localeCompare(b.entry.name),
-            )
-          }
-        } catch (error) {
-          if (cancelled) return
-          logForDebugging(
-            `Failed to fetch install counts: ${errorMessage(error)}`,
-          )
-          installablePlugins.sort((a, b) =>
-            a.entry.name.localeCompare(b.entry.name),
-          )
-        }
-
-        setAvailablePlugins(installablePlugins)
+    setLoading(true)
+    void loadMarketplacePlugins(selectedMarketplace).then(outcome => {
+      if (cancelled) return
+      if (outcome.installCounts !== undefined) {
+        setInstallCounts(outcome.installCounts)
+      }
+      setAvailablePlugins(outcome.plugins)
+      if (outcome.error) {
+        setError(outcome.error)
+      } else {
         setSelectedIndex(0)
         setSelectedForInstall(new Set())
-      } catch (err) {
-        if (cancelled) return
-        setError(err instanceof Error ? err.message : 'Failed to load plugins')
-      } finally {
-        setLoading(false)
       }
-    }
-
-    void loadPluginsForMarketplace(selectedMarketplace)
+      setLoading(false)
+    })
     return () => {
       cancelled = true
     }
@@ -372,53 +193,20 @@ export function BrowseMarketplace({
 
     setInstallingPlugins(new Set(pluginsToInstall.map(p => p.pluginId)))
 
-    let successCount = 0
-    let failureCount = 0
-    const newFailedPlugins: Array<{ name: string; reason: string }> = []
-
-    for (const plugin of pluginsToInstall) {
-      const result = await installPluginFromMarketplace({
-        pluginId: plugin.pluginId,
-        entry: plugin.entry,
-        marketplaceName: plugin.marketplaceName,
-        scope: 'user',
-      })
-
-      if (result.success) {
-        successCount++
-      } else {
-        failureCount++
-        newFailedPlugins.push({
-          name: plugin.entry.name,
-          reason: result.error,
-        })
-      }
-    }
+    const outcome =
+      await installSelectedPluginsFromMarketplace(pluginsToInstall)
 
     setInstallingPlugins(new Set())
     setSelectedForInstall(new Set())
-    clearAllCaches()
 
-    if (failureCount === 0) {
-      const message =
-        `✓ Installed ${successCount} ${plural(successCount, 'plugin')}. ` +
-        `Run /reload-plugins to activate.`
-
-      setResult(message)
-    } else if (successCount === 0) {
-      setError(
-        `Failed to install: ${formatFailureDetails(newFailedPlugins, true)}`,
-      )
-    } else {
-      const message =
-        `✓ Installed ${successCount} of ${successCount + failureCount} plugins. ` +
-        `Failed: ${formatFailureDetails(newFailedPlugins, false)}. ` +
-        `Run /reload-plugins to activate successfully installed plugins.`
-
-      setResult(message)
+    if (outcome.resultMessage) {
+      setResult(outcome.resultMessage)
+    }
+    if (outcome.errorMessage) {
+      setError(outcome.errorMessage)
     }
 
-    if (successCount > 0) {
+    if (outcome.successCount > 0) {
       if (onInstallComplete) {
         await onInstallComplete()
       }
@@ -434,32 +222,26 @@ export function BrowseMarketplace({
     setIsInstalling(true)
     setInstallError(null)
 
-    const result = await installPluginFromMarketplace({
-      pluginId: plugin.pluginId,
-      entry: plugin.entry,
-      marketplaceName: plugin.marketplaceName,
-      scope,
-    })
+    const outcome = await installSinglePluginFromMarketplace(plugin, scope)
 
-    if (result.success) {
-      const loaded = await findPluginOptionsTarget(plugin.pluginId)
-      if (loaded) {
+    if (outcome.ok) {
+      if (outcome.loaded) {
         setIsInstalling(false)
         setViewState({
           type: 'plugin-options',
-          plugin: loaded,
+          plugin: outcome.loaded,
           pluginId: plugin.pluginId,
         })
         return
       }
-      setResult(result.message)
+      setResult(outcome.message)
       if (onInstallComplete) {
         await onInstallComplete()
       }
       setParentViewState({ type: 'menu' })
     } else {
       setIsInstalling(false)
-      setInstallError(result.error)
+      setInstallError(outcome.error)
     }
   }
 
@@ -579,21 +361,17 @@ export function BrowseMarketplace({
       'select:accept': () => {
         if (!selectedPlugin) return
         const action = detailsMenuOptions[detailsMenuIndex]?.action
-        const hasHomepage = selectedPlugin.entry.homepage
-        const githubRepo = extractGitHubRepo(selectedPlugin)
-        if (action === 'install-user') {
-          void handleSinglePluginInstall(selectedPlugin, 'user')
-        } else if (action === 'install-project') {
-          void handleSinglePluginInstall(selectedPlugin, 'project')
-        } else if (action === 'install-local') {
-          void handleSinglePluginInstall(selectedPlugin, 'local')
-        } else if (action === 'homepage' && hasHomepage) {
-          void openBrowser(hasHomepage)
-        } else if (action === 'github' && githubRepo) {
-          void openBrowser(`https://github.com/${githubRepo}`)
-        } else if (action === 'back') {
-          setViewState('plugin-list')
-          setSelectedPlugin(null)
+        const scope = getPluginDetailsInstallScope(action)
+        if (scope) {
+          void handleSinglePluginInstall(selectedPlugin, scope)
+        } else {
+          const url = getPluginDetailsExternalUrl(selectedPlugin, action)
+          if (url) {
+            openPluginExternalUrl(url)
+          } else if (action === 'back') {
+            setViewState('plugin-list')
+            setSelectedPlugin(null)
+          }
         }
       },
     },
@@ -617,21 +395,7 @@ export function BrowseMarketplace({
         plugin={plugin}
         pluginId={pluginId}
         onDone={(outcome, detail) => {
-          switch (outcome) {
-            case 'configured':
-              finish(
-                `✓ Installed and configured ${plugin.name}. Run /reload-plugins to apply.`,
-              )
-              break
-            case 'skipped':
-              finish(
-                `✓ Installed ${plugin.name}. Run /reload-plugins to apply.`,
-              )
-              break
-            case 'error':
-              finish(`Installed but failed to save config: ${detail}`)
-              break
-          }
+          finish(formatPluginOptionsDoneMessage(outcome, detail, plugin.name))
         }}
       />
     )
@@ -899,6 +663,10 @@ export function BrowseMarketplace({
         const isSelectedForInstall = selectedForInstall.has(plugin.pluginId)
         const isInstalling = installingPlugins.has(plugin.pluginId)
         const isLast = visibleIndex === visiblePlugins.length - 1
+        const installCountLabel = getPluginInstallCountLabel(
+          plugin,
+          installCounts,
+        )
 
         return (
           <Box
@@ -922,20 +690,16 @@ export function BrowseMarketplace({
                 {plugin.entry.category && (
                   <Text dimColor> [{plugin.entry.category}]</Text>
                 )}
-                {plugin.entry.tags?.includes('community-managed') && (
+                {isCommunityManagedPlugin(plugin) && (
                   <Text dimColor> [Community Managed]</Text>
                 )}
                 {plugin.isInstalled && <Text dimColor> (installed)</Text>}
-                {installCounts &&
-                  selectedMarketplace === OFFICIAL_MARKETPLACE_NAME && (
-                    <Text dimColor>
-                      {' · '}
-                      {formatInstallCount(
-                        installCounts.get(plugin.pluginId) ?? 0,
-                      )}{' '}
-                      installs
-                    </Text>
-                  )}
+                {installCountLabel && (
+                  <Text dimColor>
+                    {' · '}
+                    {installCountLabel}
+                  </Text>
+                )}
               </Text>
             </Box>
             {plugin.entry.description && (

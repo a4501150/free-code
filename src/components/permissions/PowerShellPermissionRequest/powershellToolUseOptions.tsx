@@ -2,6 +2,7 @@ import { POWERSHELL_TOOL_NAME } from '../../../tools/PowerShellTool/toolName.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import type { OptionWithDescription } from '../../CustomSelect/select.js'
 import { generateShellSuggestionsLabel } from '../shellPermissionHelpers.js'
+import { canUseEditableShellPrefix } from '../shellPermissionModel.js'
 
 export type PowerShellToolUseOption =
   | 'yes'
@@ -51,16 +52,14 @@ export function powershellToolUseOptions({
   // directory permissions or Read-tool rules, so fall back to the label when
   // those are present.
   if (suggestions.length > 0) {
-    const hasNonPowerShellSuggestions = suggestions.some(
-      s =>
-        s.type === 'addDirectories' ||
-        (s.type === 'addRules' &&
-          s.rules?.some(r => r.toolName !== POWERSHELL_TOOL_NAME)),
-    )
     if (
-      editablePrefix !== undefined &&
       onEditablePrefixChange &&
-      !hasNonPowerShellSuggestions
+      canUseEditableShellPrefix({
+        suggestions,
+        shellToolName: POWERSHELL_TOOL_NAME,
+        editablePrefix,
+        hasChangeHandler: !!onEditablePrefixChange,
+      })
     ) {
       options.push({
         type: 'input',

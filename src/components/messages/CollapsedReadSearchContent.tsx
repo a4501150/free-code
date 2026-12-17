@@ -5,24 +5,28 @@ import { Ansi, Box, Text, useTheme } from '../../ink.js'
 import { useAppStateMaybeOutsideOfProvider } from '../../state/AppState.js'
 import { findToolByName, type Tools } from '../../Tool.js'
 import type { DomainToolResultBlockParam } from '../../types/domain.js'
-import type {
-  CollapsedReadSearchGroup,
-  NormalizedAssistantMessage,
-} from '../../types/message.js'
-import { uniq } from '../../utils/array.js'
+import type { CollapsedReadSearchGroup } from '../../types/message.js'
 import {
   type CollapsedCategory,
-  getPendingCollapsedCategories,
   getToolUseIdsFromCollapsedGroup,
 } from '../../utils/collapseReadSearch.js'
-import { getDisplayPath } from '../../utils/file.js'
-import { formatDuration, formatSecondsShort } from '../../utils/format.js'
+import { formatSecondsShort } from '../../utils/format.js'
 import type { buildMessageLookups } from '../../utils/messages.js'
 import type { ThemeName } from '../../utils/theme.js'
 import { CtrlOToExpand } from '../CtrlOToExpand.js'
 import { useSelectedMessageBg } from '../messageActions.js'
 import { PrBadge } from '../PrBadge.js'
 import { ToolUseLoader } from '../ToolUseLoader.js'
+import {
+  deriveCollapsedIncomingHint,
+  deriveShellProgressSuffix,
+  getActiveCollapsedCategories,
+  getCollapsedGitParts,
+  getCollapsedGroupCounts,
+  getMcpServerLabel,
+  getVerboseToolUses,
+  hasNonMemoryOps,
+} from './collapsedReadSearchModel.js'
 import { renderToolCallParams } from './ToolCallParams.js'
 import { UserToolErrorMessage } from './UserToolResultMessage/UserToolErrorMessage.js'
 
@@ -182,141 +186,88 @@ export function CollapsedReadSearchContent({
   isActiveGroup,
 }: Props): React.ReactNode {
   const bg = useSelectedMessageBg()
-  const {
-    searchCount: rawSearchCount,
-    readCount: rawReadCount,
-    listCount: rawListCount,
-    memorySearchCount,
-    memoryReadCount,
-    memoryWriteCount,
-    messages: groupMessages,
-  } = message
   const [theme] = useTheme()
   const toolUseIds = getToolUseIdsFromCollapsedGroup(message)
   const anyError = toolUseIds.some(id => lookups.erroredToolUseIDs.has(id))
   // Per-section tense: a finished call renders past tense even while a
   // sibling call in the same group is still running.
-  const pendingCategories = getPendingCollapsedCategories(
+  const catActive = getActiveCollapsedCategories({
     message,
     tools,
-    lookups.resolvedToolUseIDs,
-  )
-  const catActive = (category: CollapsedCategory): boolean =>
-    isActiveGroup === true && pendingCategories.has(category)
+    resolvedToolUseIDs: lookups.resolvedToolUseIDs,
+    isActiveGroup,
+  })
   const hasMemoryOps =
-    memorySearchCount > 0 || memoryReadCount > 0 || memoryWriteCount > 0
+    message.memorySearchCount > 0 ||
+    message.memoryReadCount > 0 ||
+    message.memoryWriteCount > 0
   const hasTeamMemoryOps = teamMemCollapsed.checkHasTeamMemOps(message)
 
   // Track the max seen counts so they only ever increase. The debounce timer
   // causes extra re-renders at arbitrary times; during a brief "invisible window"
   // in the streaming executor the group count can dip, which causes jitter.
-  const maxReadCountRef = useRef(0)
-  const maxSearchCountRef = useRef(0)
-  const maxListCountRef = useRef(0)
-  const maxMcpCountRef = useRef(0)
-  const maxBashCountRef = useRef(0)
-  maxReadCountRef.current = Math.max(maxReadCountRef.current, rawReadCount)
-  maxSearchCountRef.current = Math.max(
-    maxSearchCountRef.current,
-    rawSearchCount,
-  )
-  maxListCountRef.current = Math.max(maxListCountRef.current, rawListCount)
-  maxMcpCountRef.current = Math.max(
-    maxMcpCountRef.current,
-    message.mcpCallCount ?? 0,
-  )
-  maxBashCountRef.current = Math.max(
-    maxBashCountRef.current,
-    message.bashCount ?? 0,
-  )
-  const maxTaskCreateCountRef = useRef(0)
-  const maxTaskUpdateCountRef = useRef(0)
-  const maxTaskListCountRef = useRef(0)
-  maxTaskCreateCountRef.current = Math.max(
-    maxTaskCreateCountRef.current,
-    message.taskCreateCount ?? 0,
-  )
-  maxTaskUpdateCountRef.current = Math.max(
-    maxTaskUpdateCountRef.current,
-    message.taskUpdateCount ?? 0,
-  )
-  maxTaskListCountRef.current = Math.max(
-    maxTaskListCountRef.current,
-    message.taskListCount ?? 0,
-  )
-  const readCount = maxReadCountRef.current
-  const searchCount = maxSearchCountRef.current
-  const listCount = maxListCountRef.current
-  const mcpCallCount = maxMcpCountRef.current
-  const taskCreateCount = maxTaskCreateCountRef.current
-  const taskUpdateCount = maxTaskUpdateCountRef.current
-  const taskListCount = maxTaskListCountRef.current
-  // Subtract commands surfaced as "Committed …" / "Created PR …" so the
-  // same command isn't counted twice. gitOpBashCount is read live (no max-ref
-  // needed — it's 0 until results arrive, then only grows).
-  const gitOpBashCount = message.gitOpBashCount ?? 0
-  const bashCount = Math.max(0, maxBashCountRef.current - gitOpBashCount)
-
-  const hasNonMemoryOps =
-    searchCount > 0 ||
-    readCount > 0 ||
-    listCount > 0 ||
-    mcpCallCount > 0 ||
-    bashCount > 0 ||
-    gitOpBashCount > 0 ||
-    taskCreateCount > 0 ||
-    taskListCount > 0 ||
-    taskUpdateCount > 0
-
-  const readPaths = message.readFilePaths
-  const searchArgs = message.searchArgs
-  let incomingHint = message.latestDisplayHint
-  if (incomingHint === undefined) {
-    const lastSearchRaw = searchArgs?.at(-1)
-    const lastSearch =
-      lastSearchRaw !== undefined ? `"${lastSearchRaw}"` : undefined
-    const lastRead = readPaths?.at(-1)
-    incomingHint =
-      lastRead !== undefined ? getDisplayPath(lastRead) : lastSearch
+  const maxCountsRef = useRef({
+    read: 0,
+    search: 0,
+    list: 0,
+    mcp: 0,
+    bash: 0,
+    taskCreate: 0,
+    taskUpdate: 0,
+    taskList: 0,
+  })
+  maxCountsRef.current = {
+    read: Math.max(maxCountsRef.current.read, message.readCount),
+    search: Math.max(maxCountsRef.current.search, message.searchCount),
+    list: Math.max(maxCountsRef.current.list, message.listCount),
+    mcp: Math.max(maxCountsRef.current.mcp, message.mcpCallCount ?? 0),
+    bash: Math.max(maxCountsRef.current.bash, message.bashCount ?? 0),
+    taskCreate: Math.max(
+      maxCountsRef.current.taskCreate,
+      message.taskCreateCount ?? 0,
+    ),
+    taskUpdate: Math.max(
+      maxCountsRef.current.taskUpdate,
+      message.taskUpdateCount ?? 0,
+    ),
+    taskList: Math.max(
+      maxCountsRef.current.taskList,
+      message.taskListCount ?? 0,
+    ),
   }
+  const {
+    readCount,
+    searchCount,
+    listCount,
+    mcpCallCount,
+    bashCount,
+    taskCreateCount,
+    taskUpdateCount,
+    taskListCount,
+  } = getCollapsedGroupCounts(message, maxCountsRef.current)
+  const hasNonMemory = hasNonMemoryOps({
+    searchCount,
+    readCount,
+    listCount,
+    mcpCallCount,
+    bashCount,
+    gitOpBashCount: message.gitOpBashCount ?? 0,
+    taskCreateCount,
+    taskListCount,
+    taskUpdateCount,
+  })
 
-  // Active REPL calls emit repl_tool_call progress with the current inner
-  // tool's name+input. Virtual messages don't arrive until REPL completes,
-  // so this is the only source of a live hint during execution.
-  if (isActiveGroup) {
-    for (const id of toolUseIds) {
-      if (!inProgressToolUseIDs.has(id)) continue
-      const latest = lookups.progressMessagesByToolUseID.get(id)?.at(-1)
-        ?.data as Record<string, unknown> | undefined
-      if (latest?.type === 'repl_tool_call' && latest.phase === 'start') {
-        const input = latest.toolInput as {
-          command?: string
-          pattern?: string
-          file_path?: string
-        }
-        incomingHint =
-          input.file_path ??
-          (input.pattern ? `"${input.pattern}"` : undefined) ??
-          input.command ??
-          (latest.toolName as string | undefined)
-      }
-    }
-  }
-
+  const incomingHint = deriveCollapsedIncomingHint({
+    message,
+    isActiveGroup,
+    toolUseIds,
+    inProgressToolUseIDs,
+    progressMessagesByToolUseID: lookups.progressMessagesByToolUseID,
+  })
   const displayedHint = useMinDisplayTime(incomingHint, MIN_HINT_DISPLAY_MS)
 
   if (verbose) {
-    const toolUses: NormalizedAssistantMessage[] = []
-    for (const msg of groupMessages) {
-      if (msg.type === 'assistant') {
-        toolUses.push(msg)
-      } else if ((msg as { type: string }).type === 'grouped_tool_use') {
-        toolUses.push(
-          ...(msg as unknown as { messages: NormalizedAssistantMessage[] })
-            .messages,
-        )
-      }
-    }
+    const toolUses = getVerboseToolUses(message.messages)
 
     return (
       <Box flexDirection="column">
@@ -372,40 +323,16 @@ export function CollapsedReadSearchContent({
 
   // Defensive: If all counts are 0, don't render the collapsed group
   // This shouldn't happen in normal operation, but handles edge cases
-  if (!hasMemoryOps && !hasTeamMemoryOps && !hasNonMemoryOps) {
+  if (!hasMemoryOps && !hasTeamMemoryOps && !hasNonMemory) {
     return null
   }
 
-  // Find the slowest in-progress shell command in this group. BashTool yields
-  // progress every second but the collapsed renderer never showed it — long
-  // commands (npm install, tests) looked frozen. Shown after 2s so fast
-  // commands stay clean; the ticking counter reassures that slow ones aren't stuck.
-  let shellProgressSuffix = ''
-  if (isActiveGroup) {
-    let elapsed: number | undefined
-    let lines = 0
-    for (const id of toolUseIds) {
-      if (!inProgressToolUseIDs.has(id)) continue
-      const data = lookups.progressMessagesByToolUseID.get(id)?.at(-1)?.data
-      if (
-        data?.type !== 'bash_progress' &&
-        data?.type !== 'powershell_progress'
-      ) {
-        continue
-      }
-      if (elapsed === undefined || data.elapsedTimeSeconds > elapsed) {
-        elapsed = data.elapsedTimeSeconds
-        lines = data.totalLines
-      }
-    }
-    if (elapsed !== undefined && elapsed >= 2) {
-      const time = formatDuration(elapsed * 1000)
-      shellProgressSuffix =
-        lines > 0
-          ? ` (${time} · ${lines} ${lines === 1 ? 'line' : 'lines'})`
-          : ` (${time})`
-    }
-  }
+  const shellProgressSuffix = deriveShellProgressSuffix({
+    isActiveGroup,
+    toolUseIds,
+    inProgressToolUseIDs,
+    progressMessagesByToolUseID: lookups.progressMessagesByToolUseID,
+  })
 
   // Build non-memory parts first (search, read, repl, mcp, bash) — these render
   // before memory so the line reads "Ran 3 bash commands, recalled 1 memory".
@@ -421,55 +348,32 @@ export function CollapsedReadSearchContent({
       </Text>,
     )
   }
-  if (message.commits?.length) {
-    const byKind = {
-      committed: 'committed',
-      amended: 'amended commit',
-      'cherry-picked': 'cherry-picked',
-    }
-    for (const kind of ['committed', 'amended', 'cherry-picked'] as const) {
-      const shas = message.commits.filter(c => c.kind === kind).map(c => c.sha)
-      if (shas.length) {
-        pushPart(kind, byKind[kind], <Text bold>{shas.join(', ')}</Text>)
-      }
-    }
-  }
-  if (message.pushes?.length) {
-    const branches = uniq(message.pushes.map(p => p.branch))
-    pushPart('push', 'pushed to', <Text bold>{branches.join(', ')}</Text>)
-  }
-  if (message.branches?.length) {
-    const byAction: Record<string, string> = {
-      merged: 'merged',
-      rebased: 'rebased onto',
-    }
-    for (const b of message.branches) {
-      pushPart(
-        `br-${b.action}-${b.ref}`,
-        byAction[b.action] ?? b.action,
-        <Text bold>{b.ref}</Text>,
-      )
-    }
-  }
-  if (message.prs?.length) {
-    const verbs: Record<string, string> = {
-      created: 'created',
-      edited: 'edited',
-      merged: 'merged',
-      commented: 'commented on',
-      closed: 'closed',
-      ready: 'marked ready',
-    }
-    for (const pr of message.prs) {
-      pushPart(
-        `pr-${pr.action}-${pr.number}`,
-        verbs[pr.action] ?? pr.action,
-        pr.url ? (
-          <PrBadge number={pr.number} url={pr.url} bold />
-        ) : (
-          <Text bold>PR #{pr.number}</Text>
-        ),
-      )
+  for (const part of getCollapsedGitParts(message)) {
+    switch (part.kind) {
+      case 'commits':
+        pushPart(part.key, part.verb, <Text bold>{part.shas.join(', ')}</Text>)
+        break
+      case 'push':
+        pushPart(
+          part.key,
+          part.verb,
+          <Text bold>{part.branches.join(', ')}</Text>,
+        )
+        break
+      case 'branch':
+        pushPart(part.key, part.verb, <Text bold>{part.ref}</Text>)
+        break
+      case 'pr':
+        pushPart(
+          part.key,
+          part.verb,
+          part.url ? (
+            <PrBadge number={part.number} url={part.url} bold />
+          ) : (
+            <Text bold>PR #{part.number}</Text>
+          ),
+        )
+        break
     }
   }
 
@@ -534,10 +438,7 @@ export function CollapsedReadSearchContent({
   }
 
   if (mcpCallCount > 0) {
-    const serverLabel =
-      message.mcpServerNames
-        ?.map(n => n.replace(/^claude\.ai /, ''))
-        .join(', ') || 'MCP'
+    const serverLabel = getMcpServerLabel(message.mcpServerNames)
     const isFirst = nonMemParts.length === 0
     const verb = catActive('mcp')
       ? isFirst
@@ -646,7 +547,7 @@ export function CollapsedReadSearchContent({
   const hasPrecedingNonMem = nonMemParts.length > 0
   const memParts: React.ReactNode[] = []
 
-  if (memoryReadCount > 0) {
+  if (message.memoryReadCount > 0) {
     const isFirst = !hasPrecedingNonMem && memParts.length === 0
     const verb = catActive('memRead')
       ? isFirst
@@ -660,13 +561,13 @@ export function CollapsedReadSearchContent({
     }
     memParts.push(
       <Text key="mem-read">
-        {verb} <Text bold>{memoryReadCount}</Text>{' '}
-        {memoryReadCount === 1 ? 'memory' : 'memories'}
+        {verb} <Text bold>{message.memoryReadCount}</Text>{' '}
+        {message.memoryReadCount === 1 ? 'memory' : 'memories'}
       </Text>,
     )
   }
 
-  if (memorySearchCount > 0) {
+  if (message.memorySearchCount > 0) {
     const isFirst = !hasPrecedingNonMem && memParts.length === 0
     const verb = catActive('memSearch')
       ? isFirst
@@ -699,7 +600,7 @@ export function CollapsedReadSearchContent({
     )
   }
 
-  if (memoryWriteCount > 0) {
+  if (message.memoryWriteCount > 0) {
     const isFirst = !hasPrecedingNonMem && memParts.length === 0
     const verb = catActive('memWrite')
       ? isFirst
@@ -713,8 +614,8 @@ export function CollapsedReadSearchContent({
     }
     memParts.push(
       <Text key="mem-write">
-        {verb} <Text bold>{memoryWriteCount}</Text>{' '}
-        {memoryWriteCount === 1 ? 'memory' : 'memories'}
+        {verb} <Text bold>{message.memoryWriteCount}</Text>{' '}
+        {message.memoryWriteCount === 1 ? 'memory' : 'memories'}
       </Text>,
     )
   }

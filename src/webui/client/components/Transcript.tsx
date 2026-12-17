@@ -15,17 +15,13 @@ import { MarkdownBody } from './Markdown.js'
 import { sizeLabel, type WebImageRef } from '../images.js'
 import { NotificationCard } from './NotificationCard.js'
 import { ToolCard } from './ToolCard.js'
-
-type ToolGroup = {
-  kind: 'tool_group'
-  messageId: string
-  toolName: string
-  items: Array<{ item: WebTranscriptItem; result?: WebTranscriptItem }>
-}
-
-type RowEntry =
-  | { kind: 'row'; item: WebTranscriptItem; result?: WebTranscriptItem }
-  | ToolGroup
+import {
+  buildTranscriptEntries,
+  type OpenImage,
+  resolveTranscriptImage,
+  summarizeAgentGroup,
+  type ToolGroup,
+} from '../transcriptViewModel.js'
 
 const Row = memo(function Row({
   item,
@@ -127,31 +123,12 @@ const AgentGroup = memo(function AgentGroup({
   inProgressToolUseIds?: string[]
   onOpenImage(image: WebImageRef): void
 }): React.ReactElement {
-  const running = group.items.filter(
-    ({ item }) =>
-      item.toolUseId && inProgressToolUseIds?.includes(item.toolUseId),
-  ).length
-  const completed = group.items.filter(({ result }) => result).length
-  const errored = group.items.filter(({ result }) => result?.isError).length
-  const total = group.items.length
-
-  let header: string
-  if (running > 0) {
-    header = `Running ${total} agent${total > 1 ? 's' : ''}…`
-  } else if (errored > 0) {
-    header = `${total} agent${total > 1 ? 's' : ''} finished (${errored} error${errored > 1 ? 's' : ''})`
-  } else if (completed === total) {
-    header = `${total} agent${total > 1 ? 's' : ''} finished`
-  } else {
-    header = `${total} agent${total > 1 ? 's' : ''}`
-  }
+  const { header, status } = summarizeAgentGroup(group, inProgressToolUseIds)
 
   return (
     <div className="agent-group">
       <div className="agent-group__header">
-        <span
-          className={`agent-group__dot ${running > 0 ? 'is-running' : errored > 0 ? 'is-error' : 'is-done'}`}
-        />
+        <span className={`agent-group__dot is-${status}`} />
         {header}
       </div>
       {group.items.map(({ item, result }) => (
@@ -170,18 +147,6 @@ const AgentGroup = memo(function AgentGroup({
 
 /** How close to the bottom still counts as following the conversation. */
 const FOLLOW_SLACK_PX = 80
-
-type OpenImage = {
-  label: string
-  state: 'loading' | 'ready' | 'failed'
-  /**
-   * A data URL, which the page's CSP allows through `img-src 'self' data:`.
-   * A blob URL is refused by that directive, and building one would need a
-   * `fetch` that `connect-src` refuses in turn.
-   */
-  url?: string
-  error?: string
-}
 
 export function Transcript({
   items,
@@ -212,76 +177,10 @@ export function Transcript({
   /** Resolves the bytes for one image, which the wire deliberately omits. */
   onFetchImage(itemId: string): Promise<{ mediaType: string; data: string }>
 }): React.ReactElement {
-  const entries = useMemo(() => {
-    const list = order
-      .map(id => items.get(id))
-      .filter((item): item is WebTranscriptItem => Boolean(item))
-
-    // Pair each result with its tool_use so a card owns its output.
-    const resultsByToolUse = new Map<string, WebTranscriptItem>()
-    for (const item of list) {
-      if (item.kind === 'tool_result' && item.toolUseId) {
-        resultsByToolUse.set(item.toolUseId, item)
-      }
-    }
-
-    const entries: RowEntry[] = []
-    let i = 0
-    while (i < list.length) {
-      const item = list[i]!
-      if (
-        item.kind === 'tool_use' &&
-        item.toolName === 'Agent' &&
-        item.messageId
-      ) {
-        const groupItems: Array<{
-          item: WebTranscriptItem
-          result?: WebTranscriptItem
-        }> = []
-        const messageId = item.messageId
-        while (
-          i < list.length &&
-          list[i]!.kind === 'tool_use' &&
-          list[i]!.toolName === 'Agent' &&
-          list[i]!.messageId === messageId
-        ) {
-          const cur = list[i]!
-          groupItems.push({
-            item: cur,
-            result: cur.toolUseId
-              ? resultsByToolUse.get(cur.toolUseId)
-              : undefined,
-          })
-          i++
-        }
-        if (groupItems.length > 1) {
-          entries.push({
-            kind: 'tool_group',
-            messageId,
-            toolName: 'Agent',
-            items: groupItems,
-          })
-        } else {
-          entries.push({
-            kind: 'row',
-            item: groupItems[0]!.item,
-            result: groupItems[0]!.result,
-          })
-        }
-      } else {
-        entries.push({
-          kind: 'row',
-          item,
-          result:
-            item.kind === 'tool_use' && item.toolUseId
-              ? resultsByToolUse.get(item.toolUseId)
-              : undefined,
-        })
-        i++
-      }
-    }
-    return entries
-  }, [items, order])
+  const entries = useMemo(
+    () => buildTranscriptEntries(items, order),
+    [items, order],
+  )
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -326,20 +225,8 @@ export function Transcript({
 
   async function openImage(ref: WebImageRef): Promise<void> {
     setOpen({ label: ref.label, state: 'loading' })
-    try {
-      const image = await onFetchImage(ref.id)
-      setOpen({
-        label: ref.label,
-        state: 'ready',
-        url: `data:${image.mediaType};base64,${image.data}`,
-      })
-    } catch (err) {
-      setOpen({
-        label: ref.label,
-        state: 'failed',
-        error: err instanceof Error ? err.message : String(err),
-      })
-    }
+    const image = await resolveTranscriptImage(ref, onFetchImage)
+    setOpen(image)
   }
 
   return (
