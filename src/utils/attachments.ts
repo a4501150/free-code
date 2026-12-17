@@ -9,7 +9,6 @@ import {
   FileReadTool,
   MaxFileReadTokenExceededError,
   type Output as FileReadToolOutput,
-  readImageWithTokenBudget,
 } from '../tools/FileReadTool/FileReadTool.js'
 import { getCompanionIntroAttachment } from '../buddy/prompt.js'
 import { FileTooLargeError, readFileInRange } from './readFileInRange.js'
@@ -93,7 +92,6 @@ import { prependBullets } from '../constants/prompts.js'
 import { buildAssistantModeBlock } from '../assistant/index.js'
 import { getAssistantDailyLogPath } from '../memdir/memdir.js'
 import { isBriefEnabled } from '../tools/BriefTool/BriefTool.js'
-import { getSnippetForTwoFileDiff } from 'src/tools/FileEditTool/utils.js'
 import { maybeResizeAndDownsampleImageBlock } from './imageResizer.js'
 import type { PastedContent } from './config.js'
 import { getGlobalConfig } from './config.js'
@@ -115,7 +113,7 @@ import {
   FILE_READ_TOOL_NAME,
 } from 'src/tools/FileReadTool/prompt.js'
 import { getDefaultFileReadingLimits } from 'src/tools/FileReadTool/limits.js'
-import { cacheKeys, type FileStateCache } from './fileStateCache.js'
+import type { FileStateCache } from './fileStateCache.js'
 import {
   createAbortController,
   createChildAbortController,
@@ -426,16 +424,6 @@ export type Attachment =
   | PDFReferenceAttachment
   | AlreadyReadFileAttachment
   | {
-      type: 'edited_text_file'
-      filename: string
-      snippet: string
-    }
-  | {
-      type: 'edited_image_file'
-      filename: string
-      content: FileReadToolOutput
-    }
-  | {
       type: 'directory'
       path: string
       content: string
@@ -479,9 +467,7 @@ export type Attachment =
         header?: string
         /**
          * lineCount when the file was truncated by readMemoriesForSurfacing,
-         * else undefined. Threaded to the readFileState write so
-         * getChangedFiles skips truncated memories (partial content would
-         * yield a misleading diff).
+         * else undefined.
          */
         limit?: number
       }[]
@@ -945,7 +931,6 @@ export async function getAttachments(
     maybe('agent_listing_delta', () =>
       Promise.resolve(getAgentListingDeltaAttachment(toolUseContext, messages)),
     ),
-    maybe('changed_files', () => getChangedFiles(context)),
     maybe('nested_memory', () => getNestedMemoryAttachments(context)),
     maybe('dynamic_skill', () => getDynamicSkillAttachments(context)),
     maybe('skill_listing', () => getSkillListingAttachments(context)),
@@ -2299,8 +2284,7 @@ export function memoryFilesToAttachments(
       // When the injected content doesn't match disk (stripped HTML comments,
       // stripped frontmatter, truncated MEMORY.md), cache the RAW disk bytes
       // with `isPartialView: true`. Edit/Write see the flag and require a real
-      // Read first; getChangedFiles sees real content + undefined offset/limit
-      // so mid-session change detection still works.
+      // Read first.
       toolUseContext.readFileState.set(memoryFile.path, {
         content: memoryFile.contentDiffersFromDisk
           ? (memoryFile.rawContent ?? memoryFile.content)
@@ -2570,114 +2554,6 @@ async function processMcpResourceAttachments(
   return results.filter(
     (result): result is NonNullable<typeof result> => result !== null,
   ) as Attachment[]
-}
-
-export async function getChangedFiles(
-  toolUseContext: ToolUseContext,
-): Promise<Attachment[]> {
-  const filePaths = cacheKeys(toolUseContext.readFileState)
-  if (filePaths.length === 0) return []
-
-  const appState = toolUseContext.getAppState()
-  const results = await Promise.all(
-    filePaths.map(async filePath => {
-      const fileState = toolUseContext.readFileState.get(filePath)
-      if (!fileState) return null
-
-      const normalizedPath = expandPath(filePath)
-
-      if (isFileReadDenied(normalizedPath, appState.toolPermissionContext)) {
-        return null
-      }
-
-      try {
-        const mtime = await getFileModificationTimeAsync(normalizedPath)
-        if (mtime <= fileState.timestamp) {
-          return null
-        }
-
-        const fileInput = {
-          file_path: normalizedPath,
-          offset: fileState.offset,
-          limit: fileState.limit,
-        }
-
-        const isValid = await FileReadTool.validateInput(
-          fileInput,
-          toolUseContext,
-        )
-        if (!isValid.result) {
-          return null
-        }
-
-        const result = await FileReadTool.call(fileInput, toolUseContext)
-        if (result.data.type === 'text') {
-          // A ranged read re-reads the SAME window it cached, so compare
-          // like-for-like: the ledger normally holds the whole current file
-          // (see FileReadTool), so slice out the cached window; huge-file
-          // ledgers already hold only the shown slice (contentFirstLine
-          // set) and compare directly. Diffing a window against the full
-          // file would report every line outside the window as deleted.
-          const priorContent =
-            fileState.contentFirstLine === undefined &&
-            fileState.offset !== undefined &&
-            fileState.limit !== undefined
-              ? fileState.content
-                  .split('\n')
-                  .slice(
-                    Math.max(fileState.offset - 1, 0),
-                    fileState.offset - 1 + fileState.limit,
-                  )
-                  .join('\n')
-              : fileState.content
-          const snippet = getSnippetForTwoFileDiff(
-            priorContent,
-            result.data.file.content,
-          )
-
-          if (snippet === '') {
-            return null
-          }
-
-          return {
-            type: 'edited_text_file' as const,
-            filename: normalizedPath,
-            snippet,
-          }
-        }
-
-        if (result.data.type === 'image') {
-          try {
-            const data = await readImageWithTokenBudget(normalizedPath)
-            return {
-              type: 'edited_image_file' as const,
-              filename: normalizedPath,
-              content: data,
-            }
-          } catch (compressionError) {
-            logError(compressionError)
-            return null
-          }
-        }
-
-        // notebook / pdf / parts — no diff representation; explicitly
-        // null so the map callback has no implicit-undefined path.
-        return null
-      } catch (err) {
-        // Evict ONLY on ENOENT (file truly deleted). Transient stat
-        // failures — atomic-save races (editor writes tmp→rename and
-        // stat hits the gap), EACCES churn, network-FS hiccups — must
-        // NOT evict, or the next Edit fails code-6 even though the
-        // file still exists and the model just read it. VS Code
-        // auto-save/format-on-save hits this race especially often.
-        if (isENOENT(err)) {
-          toolUseContext.readFileState.delete(filePath)
-        }
-        return null
-      }
-    }),
-  )
-  return results.filter(result => result != null) as Attachment[]
 }
 
 async function getNestedMemoryAttachments(

@@ -92,7 +92,6 @@ import { handleStopHooks } from './query/stopHooks.js'
 import { buildQueryConfig } from './query/config.js'
 import { productionDeps, type QueryDeps } from './query/deps.js'
 import type { Terminal, Continue } from './query/transitions.js'
-import { count } from './utils/array.js'
 import { isFinishRunToolUse } from './tools/FinishRunTool/constants.js'
 
 const STREAM_RECOVERY_MAX_ATTEMPTS = 25
@@ -1179,12 +1178,6 @@ async function* queryLoop(
       }
       removeFromQueue(consumedCommands)
     }
-
-    const fileChangeAttachmentCount = count(
-      toolResults,
-      tr =>
-        tr.type === 'attachment' && tr.attachment.type === 'edited_text_file',
-    )
 
     // Refresh tools between turns so newly-connected MCP servers become available
     if (updatedToolUseContext.options.refreshTools) {

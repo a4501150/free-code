@@ -124,7 +124,7 @@ export function progressView(
 }
 
 export type AttachmentView = {
-  /** Modifiers for the row's class, e.g. `is-edited_text_file is-add`. */
+  /** Modifiers for the row's class, e.g. `is-file is-add`. */
   cls: string
   label: string
   detail?: string
@@ -132,7 +132,7 @@ export type AttachmentView = {
   mono?: boolean
 }
 
-const MONO_DETAIL = new Set(['edited_text_file', 'directory', 'file'])
+const MONO_DETAIL = new Set(['directory', 'file'])
 
 /** A one-word badge word for the row's gutter. */
 export function attachmentGutter(type: string): string {
@@ -141,8 +141,6 @@ export function attachmentGutter(type: string): string {
     case 'already_read_file':
     case 'compact_file_reference':
       return '◧'
-    case 'edited_text_file':
-      return '✎'
     case 'directory':
       return '▤'
     case 'task_status':
@@ -180,14 +178,6 @@ export function attachmentView(item: WireItem): AttachmentView | null {
           : {}),
       }
     }
-    case 'edited_text_file':
-      return {
-        cls,
-        label: path ? `edited ${path}` : att.display,
-        ...(typeof data.snippet === 'string' && data.snippet
-          ? { detail: data.snippet, mono: true }
-          : {}),
-      }
     case 'directory':
       return {
         cls,

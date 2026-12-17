@@ -985,10 +985,9 @@ function runHeadlessStreaming(
   // snapshots — observes new messages without re-threading a snapshot.
   const mutableMessages: Message[] = initialMessages
 
-  // Seed the readFileState cache from the transcript (content the model saw,
-  // with message timestamps) so getChangedFiles can detect external edits.
-  // This cache instance must persist across ask() calls, since the edit tool
-  // relies on this as a global state.
+  // Seed the readFileState cache from the transcript (content the model saw)
+  // so Edit/Write keep their seen-ledger. This cache instance must persist
+  // across ask() calls, since the edit tool relies on this as a global state.
   let readFileState = extractReadFilesFromMessages(
     initialMessages,
     cwd(),
@@ -2574,13 +2573,10 @@ function runHeadlessStreaming(
             // key — a verbatim client path would miss.
             const normalizedPath = expandPath(message.request.path)
             // Check disk mtime before reading content. If the file changed
-            // since the client's observation, readFile would return C_current
-            // but we'd store it with the client's M_observed — getChangedFiles
-            // then sees disk > cache.timestamp, re-reads, diffs C_current vs
-            // C_current = empty, emits no attachment, and the model is never
-            // told about the C_observed → C_current change. Skipping the seed
-            // makes Edit fail "file not read yet" → forces a fresh Read.
-            // Math.floor matches FileReadTool and getFileModificationTime.
+            // since the client's observation, seeding it with current content
+            // would let Edit/Write treat bytes the model never saw as seen.
+            // Skipping the seed forces a fresh Read. Math.floor matches
+            // FileReadTool and getFileModificationTime.
             const diskMtime = Math.floor((await stat(normalizedPath)).mtimeMs)
             if (diskMtime <= message.request.mtime) {
               const raw = await readFile(normalizedPath, 'utf-8')

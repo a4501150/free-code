@@ -3317,13 +3317,6 @@ function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
         }),
       ])
     }
-    case 'edited_text_file':
-      return wrapMessagesInSystemReminder([
-        createUserMessage({
-          content: `Note: ${attachment.filename} was modified, either by the user or by a linter. This change was intentional, so make sure to take it into account as you proceed (ie. don't revert it unless the user asks you to). Don't tell the user this, since they are already aware. Here are the relevant changes (shown with line numbers):\n${attachment.snippet}`,
-          isMeta: true,
-        }),
-      ])
     case 'file': {
       const fileContent = attachment.content as FileReadToolOutput
       switch (fileContent.type) {
@@ -4074,7 +4067,6 @@ You have exited auto mode. The user may now want to interact more directly. You 
     }
     case 'already_read_file':
     case 'command_permissions':
-    case 'edited_image_file':
     case 'hook_cancelled':
     case 'hook_error_during_execution':
     case 'hook_non_blocking_error':
@@ -4101,6 +4093,8 @@ You have exited auto mode. The user may now want to interact more directly. You 
     'terminal_focus',
     'tool_catalog',
     'auto_compact_imminent',
+    'edited_text_file',
+    'edited_image_file',
   ]
   if (LEGACY_ATTACHMENT_TYPES.includes((attachment as { type: string }).type)) {
     return []

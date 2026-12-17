@@ -65,9 +65,8 @@ export function getFileModificationTime(filePath: string): number {
 
 /**
  * Async variant of getFileModificationTime. Same floor semantics.
- * Use this in async paths (getChangedFiles runs every turn on every readFileState
- * entry — sync statSync there triggers the slow-operation indicator on network/
- * slow disks).
+ * Use this in async paths where a sync statSync would block on network or
+ * slow disks.
  */
 export async function getFileModificationTimeAsync(
   filePath: string,

@@ -34,7 +34,7 @@ export type FileState = {
   // the injected content did not match disk (stripped HTML comments, stripped
   // frontmatter, truncated MEMORY.md). The model has only seen a partial view;
   // Edit/Write must require an explicit Read first. `content` here holds the
-  // RAW disk bytes (for getChangedFiles diffing), not what the model saw.
+  // RAW disk bytes, not what the model saw.
   isPartialView?: boolean
 }
 

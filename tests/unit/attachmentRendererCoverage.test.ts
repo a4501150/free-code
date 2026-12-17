@@ -102,14 +102,6 @@ const VISIBLE_FIXTURES: Array<[Attachment, string]> = [
   ],
   [
     {
-      type: 'edited_text_file',
-      filename: '/p/a.ts',
-      snippet: 'x',
-    },
-    'a.ts',
-  ],
-  [
-    {
       type: 'poll_brake',
       waitedMs: 60_000,
       taskIds: ['b1'],
@@ -179,11 +171,6 @@ const INERT_FIXTURES: Attachment[] = [
   },
   { type: 'command_permissions', allowedTools: ['Bash'] },
   { type: 'end_turn_requested' },
-  {
-    type: 'edited_image_file',
-    filename: '/p/a.png',
-    content: {} as never,
-  },
   {
     type: 'hook_cancelled',
     hookName: 'h',

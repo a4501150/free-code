@@ -260,12 +260,6 @@ function attachmentFieldsFor(att: Record<string, any>): WireAttachmentPayload {
           path: att.displayPath,
         },
       }
-    case 'edited_text_file':
-      return {
-        type,
-        display: String(att.filename ?? ''),
-        data: { path: att.filename, snippet: clip(String(att.snippet ?? '')) },
-      }
     case 'directory':
       return {
         type,

@@ -34,8 +34,6 @@ const TYPES_WITHOUT_SUMMARY_LINE = [
   'agent_mention',
   'budget_usd',
   'critical_system_reminder',
-  'edited_image_file',
-  'edited_text_file',
   'opened_file_in_ide',
   'plan_mode',
   'plan_mode_exit',

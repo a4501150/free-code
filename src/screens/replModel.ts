@@ -78,7 +78,7 @@ export async function initializeReplMemoryFiles(readFileState: {
     // When the injected content doesn't match disk (stripped HTML comments,
     // stripped frontmatter, MEMORY.md truncation), cache the RAW disk bytes
     // with isPartialView so Edit/Write require a real Read first while
-    // getChangedFiles + nested_memory dedup still work.
+    // nested_memory dedup still works.
     readFileState.current.set(file.path, {
       content: file.contentDiffersFromDisk
         ? (file.rawContent ?? file.content)

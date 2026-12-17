@@ -488,8 +488,8 @@ export function extractReadFilesFromMessages(
 
           // Handle Edit tool results — post-edit content isn't in the
           // tool_use input (only old_string/new_string) nor fully in the
-          // result (only a snippet). Read from disk now, using actual mtime
-          // so getChangedFiles's mtime check passes on the next turn.
+          // result (only a snippet). Read from disk now, recording its actual
+          // mtime in the ledger.
           //
           // Callers seed the cache once at process start (print.ts --resume,
           // Cowork cold-restart per turn), so disk content at extraction time
