@@ -2,14 +2,16 @@ import type {
   DomainContentBlock,
   DomainUserContentBlock,
 } from '../types/domain.js'
-import { roughTokenCountEstimation as countTokens } from '../services/tokenEstimation.js'
+import {
+  roughTokenCountEstimation as countTokens,
+  roughTokenCountEstimationForBlock,
+} from '../services/tokenEstimation.js'
 import type {
   AssistantMessage,
   Message,
   UserMessage,
 } from '../types/message.js'
 import { normalizeMessagesForAPI } from './messages.js'
-import { jsonStringify } from './slowOperations.js'
 
 type TokenStats = {
   toolRequests: Map<string, number>
@@ -104,7 +106,7 @@ function processBlock(
   readToolPaths: Map<string, string>,
   fileReads: Map<string, { count: number; totalTokens: number }>,
 ): void {
-  const tokens = countTokens(jsonStringify(block))
+  const tokens = roughTokenCountEstimationForBlock(block)
   stats.total += tokens
 
   switch (block.type) {

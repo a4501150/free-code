@@ -35,13 +35,17 @@ import {
   fromHttpStatus,
   type NormalizedApiError,
 } from '../../../utils/normalizedError.js'
-import { logError } from '../../../utils/log.js'
 import {
   getProviderRegistry,
   type ResolvedProvider,
 } from '../../../utils/model/providerRegistry.js'
 import { requireAntigravityAccessToken } from './antigravityAuth.js'
+import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import { getAntigravityTlsFetch } from './antigravityTlsShim.js'
+import {
+  resolveTokenCountUrl,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
+} from '../adapter.js'
 import {
   ANTIGRAVITY_AICODE_HOST,
   ANTIGRAVITY_API_VERSION,
@@ -1622,100 +1626,132 @@ export const antigravityAdapter: ProviderAdapter = {
 
   async countTokens(
     messages: TokenCountMessageParam[],
-    _tools: TokenCountToolParam[],
+    tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const resolved = getProviderRegistry().getProviderForModel(
-        model,
-      ) as ResolvedProvider | null
-      if (!resolved || resolved.config.type !== 'antigravity') return null
+    const resolved = getProviderRegistry().getProviderForModel(
+      model,
+    ) as ResolvedProvider | null
+    if (!resolved || resolved.config.type !== 'antigravity') return null
 
-      const endpoints = resolveEndpoints(resolved.config)
-      const access = await requireAntigravityAccessToken(resolved.config)
+    const endpoints = resolveEndpoints(resolved.config)
+    const access = await requireAntigravityAccessToken(resolved.config)
 
-      const contents: Array<{ role: string; parts: Array<{ text: string }> }> =
-        []
-      for (const m of messages) {
-        const role = m.role === 'assistant' ? 'model' : 'user'
-        const parts: Array<{ text: string }> = []
-        if (typeof m.content === 'string') {
-          parts.push({ text: m.content })
-        } else if (Array.isArray(m.content)) {
-          for (const block of m.content) {
-            if (block.type === 'text') {
-              parts.push({ text: String(block.text ?? '') })
-            } else if (block.type === 'reasoning') {
-              parts.push({ text: String(block.text ?? '') })
-            } else if (block.type === 'tool_use') {
+    const contents: Array<{
+      role: string
+      parts: Array<Record<string, unknown>>
+    }> = []
+    for (const m of messages) {
+      const role = m.role === 'assistant' ? 'model' : 'user'
+      const parts: Array<Record<string, unknown>> = []
+      if (typeof m.content === 'string') {
+        parts.push({ text: m.content })
+      } else if (Array.isArray(m.content)) {
+        for (const block of m.content) {
+          if (block.type === 'text') {
+            parts.push({ text: String(block.text ?? '') })
+          } else if (block.type === 'reasoning') {
+            parts.push({ text: String(block.text ?? '') })
+          } else if (block.type === 'image') {
+            const source = block.source as
+              | { type?: string; media_type?: string; data?: string }
+              | undefined
+            if (source?.type === 'base64' && source.data) {
               parts.push({
-                text: `${String(block.name ?? '')}(${JSON.stringify(block.input ?? {})})`,
+                inlineData: {
+                  mimeType: source.media_type ?? 'image/png',
+                  data: source.data,
+                },
               })
-            } else if (block.type === 'tool_result') {
-              const content = block.content
-              if (typeof content === 'string') parts.push({ text: content })
-              else if (Array.isArray(content)) {
-                for (const c of content) {
-                  if (c && typeof c === 'object' && 'text' in c) {
-                    parts.push({ text: String(c.text ?? '') })
-                  }
+            }
+          } else if (block.type === 'tool_use') {
+            parts.push({
+              text: `${String(block.name ?? '')}(${JSON.stringify(block.input ?? {})})`,
+            })
+          } else if (block.type === 'tool_result') {
+            const content = block.content
+            if (typeof content === 'string') parts.push({ text: content })
+            else if (Array.isArray(content)) {
+              for (const c of content) {
+                if (c && typeof c === 'object' && 'text' in c) {
+                  parts.push({ text: String(c.text ?? '') })
                 }
               }
             }
           }
         }
-        if (parts.length > 0) contents.push({ role, parts })
       }
-
-      const request: Record<string, unknown> = { contents }
-      if (options?.system) {
-        request.systemInstruction = {
-          role: 'user',
-          parts: [{ text: withOfficialIdentity(options.system) }],
-        }
-      }
-
-      const tlsFetch = await getAntigravityTlsFetch()
-      const projectId = await resolveProjectId(
-        {
-          providerName: model.split(':')[0] ?? 'antigravity',
-          config: resolved.config,
-        },
-        endpoints,
-        access.token,
-        tlsFetch,
-      )
-
-      const envelope = {
-        project: projectId,
-        request,
-        model,
-        userAgent: 'antigravity',
-        requestType: 'agent',
-      }
-
-      const response = await tlsFetch(
-        `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:countTokens`,
-        {
-          method: 'POST',
-          headers: antigravityHeaders(access.token, endpoints),
-          body: JSON.stringify(envelope),
-        },
-      )
-
-      if (!response.ok) return null
-      const json = (await response.json()) as {
-        response?: { totalTokens?: number }
-        totalTokens?: number
-      }
-      const totalTokens = json.response?.totalTokens ?? json.totalTokens
-      if (typeof totalTokens !== 'number') return null
-      return { inputTokens: totalTokens, outputTokens: 0 }
-    } catch (err) {
-      logError(err)
-      return null
+      if (parts.length > 0) contents.push({ role, parts })
     }
+
+    const request: Record<string, unknown> = { contents }
+    if (options?.system) {
+      request.systemInstruction = {
+        role: 'user',
+        parts: [{ text: withOfficialIdentity(options.system) }],
+      }
+    }
+    const namedTools = tools
+      .filter(tool => tool.name)
+      .map(tool => ({
+        name: String(tool.name),
+        description: tool.description ?? undefined,
+        input_schema: tool.input_schema,
+      }))
+    if (namedTools.length > 0) {
+      request.tools = domainToolsToGemini(namedTools as DomainToolDefinition[])
+    }
+
+    const tlsFetch = await getAntigravityTlsFetch()
+    const projectId = await resolveProjectId(
+      {
+        providerName: model.split(':')[0] ?? 'antigravity',
+        config: resolved.config,
+      },
+      endpoints,
+      access.token,
+      tlsFetch,
+    )
+
+    const envelope = {
+      project: projectId,
+      request,
+      model: normalizeModelStringForAPI(model),
+      userAgent: 'antigravity',
+      requestType: 'agent',
+    }
+
+    const defaultUrl = `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:countTokens`
+    const url = resolveTokenCountUrl(
+      endpoints.main,
+      options?.endpoint,
+      defaultUrl,
+    )
+    if (!url) return null
+    const response = await tlsFetch(url, {
+      method: 'POST',
+      headers: antigravityHeaders(access.token, endpoints),
+      body: JSON.stringify(envelope),
+    })
+
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Antigravity token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+    const json = (await response.json()) as {
+      response?: { totalTokens?: number }
+      totalTokens?: number
+    }
+    const totalTokens = json.response?.totalTokens ?? json.totalTokens
+    if (typeof totalTokens !== 'number') {
+      throw new Error(
+        'Antigravity token-count endpoint returned no totalTokens',
+      )
+    }
+    return { inputTokens: totalTokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {

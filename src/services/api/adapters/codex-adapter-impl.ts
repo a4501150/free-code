@@ -1,9 +1,9 @@
 /**
  * Codex (OpenAI Responses API) adapter.
  *
- * Same tokenizer path as OpenAI Chat Completions — Codex uses the o-series
- * encoding (`o200k_base`). `gpt-tokenizer` is dynamic-imported so bundles
- * without a Codex provider don't pay the cost.
+ * Token counting uses the OpenAI Responses `input_tokens` endpoint
+ * (`POST {baseUrl}/responses/input_tokens`), falling back to the calibrated
+ * universal estimator when the endpoint is unavailable.
  */
 import type {
   ProviderAdapter,
@@ -59,8 +59,12 @@ import {
 } from './native-fetch-helpers.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
 
-import type { GptTokenizerModule } from './openai-tokenization.js'
-import { serializeForTokenization } from './openai-tokenization.js'
+import { buildOpenAIResponsesInputTokensBody } from './openai-tokenization.js'
+import {
+  resolveTokenCountUrl,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
+} from '../adapter.js'
+import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 
 const DEFAULT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex'
 const CODEX_STREAM_FIRST_CHUNK_TIMEOUT_MS = 300_000
@@ -1544,22 +1548,47 @@ export const codexAdapter: ProviderAdapter = {
   async countTokens(
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
-    _model: string,
-    options?: { system?: string; betas?: string[] },
+    model: string,
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const enc =
-        (await import('gpt-tokenizer/encoding/o200k_base')) as unknown as GptTokenizerModule
-      const serialized = serializeForTokenization(
-        messages,
-        tools,
-        options?.system,
-      )
-      const tokens = enc.encode(serialized).length
-      return { inputTokens: tokens, outputTokens: 0 }
-    } catch {
-      return null
+    const resolved = getProviderRegistry().getProviderForModel(model)
+    if (!resolved || resolved.config.type !== 'openai-responses') return null
+    const config = resolved.config
+    const auth = await resolveCodexAuth(config)
+    if (!auth) {
+      throw new Error('No Codex credentials resolved for token counting')
     }
+    const url = resolveTokenCountUrl(
+      auth.baseUrl,
+      options?.endpoint,
+      `${auth.baseUrl.replace(/\/$/, '')}/responses/input_tokens`,
+    )
+    if (!url) return null
+    const body = buildOpenAIResponsesInputTokensBody({
+      model: normalizeModelStringForAPI(model),
+      messages,
+      tools,
+      system: options?.system,
+    })
+    const response = await globalThis.fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${auth.accessToken}`,
+      },
+      body: JSON.stringify(body),
+    })
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Codex token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+    const json = (await response.json()) as { input_tokens?: unknown }
+    if (typeof json.input_tokens !== 'number') {
+      throw new Error('Codex token-count endpoint returned no input_tokens')
+    }
+    return { inputTokens: json.input_tokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {

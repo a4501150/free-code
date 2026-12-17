@@ -33,12 +33,9 @@ import {
 } from './compact.js'
 import { getCompactUserSummaryMessage } from './prompt.js'
 
-/**
- * Rough message token estimate with a 33% safety pad; only session-memory
- * thresholds consume it.
- */
+/** Message token estimate for session-memory thresholds. */
 export function estimateMessageTokens(messages: Message[]): number {
-  return Math.ceil(roughTokenCountEstimationForMessages(messages) * (4 / 3))
+  return roughTokenCountEstimationForMessages(messages)
 }
 
 export type SessionMemoryCompactConfig = {

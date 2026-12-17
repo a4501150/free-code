@@ -65,7 +65,9 @@ import type {
 } from '../../../utils/settings/types.js'
 import {
   hasThinkingBlocks,
+  resolveTokenCountUrl,
   TOKEN_COUNT_THINKING_BUDGET,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
   type ProviderAdapter,
   type TokenBreakdown,
   type TokenCountMessageParam,
@@ -462,35 +464,96 @@ async function countTokensViaAnthropicEndpoint({
   model,
   betas,
   system,
+  endpoint,
 }: {
   messages: TokenCountMessageParam[]
   tools: TokenCountToolParam[]
   model: string
   betas: string[]
   system?: string
+  endpoint?: string
 }): Promise<number | null> {
   const containsThinking = hasThinkingBlocks(messages)
+  const wireMessages =
+    messages.length > 0 ? messages : [{ role: 'user', content: 'foo' }]
+
+  if (endpoint) {
+    const provider = resolveProviderForModel(model)
+    const url = resolveTokenCountUrl(provider.config.baseUrl, endpoint, '')
+    if (!url) return null
+    const authHeaders = resolveAuthHeaders(provider)
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'anthropic-version': '2023-06-01',
+      'User-Agent': getUserAgent(),
+      ...authHeaders,
+      ...(betas.length > 0 && { 'anthropic-beta': betas.join(',') }),
+    }
+    const response = await globalThis.fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: normalizeModelStringForAPI(model),
+        messages: wireMessages,
+        tools,
+        ...(system && { system }),
+        ...(containsThinking && {
+          thinking: {
+            type: 'enabled',
+            budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
+          },
+        }),
+      }),
+    })
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Anthropic token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+    const json = (await response.json()) as { input_tokens?: unknown }
+    if (typeof json.input_tokens !== 'number') {
+      throw new Error('Anthropic token-count endpoint returned no input_tokens')
+    }
+    return json.input_tokens
+  }
+
   const anthropic = await getAnthropicClient({
     maxRetries: 1,
     model,
     source: 'count_tokens',
   })
-  const response = await anthropic.beta.messages.countTokens({
-    model: normalizeModelStringForAPI(model),
-    messages:
-      messages.length > 0 ? messages : [{ role: 'user', content: 'foo' }],
-    tools,
-    ...(system && { system }),
-    ...(betas.length > 0 && { betas }),
-    ...(containsThinking && {
-      thinking: {
-        type: 'enabled',
-        budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
-      },
-    }),
-  } as unknown as Parameters<typeof anthropic.beta.messages.countTokens>[0])
+  let response: { input_tokens?: unknown }
+  try {
+    response = (await anthropic.beta.messages.countTokens({
+      model: normalizeModelStringForAPI(model),
+      messages: wireMessages,
+      tools,
+      ...(system && { system }),
+      ...(betas.length > 0 && { betas }),
+      ...(containsThinking && {
+        thinking: {
+          type: 'enabled',
+          budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
+        },
+      }),
+    } as unknown as Parameters<
+      typeof anthropic.beta.messages.countTokens
+    >[0])) as {
+      input_tokens?: unknown
+    }
+  } catch (error) {
+    if (
+      error instanceof APIError &&
+      error.status !== undefined &&
+      TOKEN_COUNT_UNSUPPORTED_STATUSES.has(error.status)
+    ) {
+      return null
+    }
+    throw error
+  }
   if (typeof response.input_tokens !== 'number') {
-    return null
+    throw new Error('Anthropic token-count endpoint returned no input_tokens')
   }
   return response.input_tokens
 }
@@ -598,7 +661,7 @@ export const anthropicAdapter: ProviderAdapter = {
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
     const inputTokens = await countTokensViaAnthropicEndpoint({
       messages: domainMessagesToAnthropicWire(messages),
@@ -606,6 +669,7 @@ export const anthropicAdapter: ProviderAdapter = {
       model,
       betas: options?.betas ?? [],
       system: options?.system,
+      endpoint: options?.endpoint,
     })
     if (inputTokens === null) return null
     return { inputTokens, outputTokens: 0 }

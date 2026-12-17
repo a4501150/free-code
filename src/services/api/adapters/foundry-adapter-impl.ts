@@ -12,7 +12,6 @@ import {
 } from '../../../types/domainConversion.js'
 import { getUserAgent } from '../../../utils/http.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
-import { logError } from '../../../utils/log.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import {
   getProviderRegistry,
@@ -25,6 +24,8 @@ import type {
 } from '../../../utils/settings/types.js'
 import {
   hasThinkingBlocks,
+  resolveTokenCountUrl,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
   TOKEN_COUNT_MAX_TOKENS,
   TOKEN_COUNT_THINKING_BUDGET,
   type ProviderAdapter,
@@ -257,63 +258,70 @@ export const foundryAdapter: ProviderAdapter = {
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const resolved = getProviderRegistry().getProviderForModel(
-        model,
-      ) as ResolvedProvider | null
-      if (!resolved || resolved.config.type !== 'foundry') return null
+    const resolved = getProviderRegistry().getProviderForModel(
+      model,
+    ) as ResolvedProvider | null
+    if (!resolved || resolved.config.type !== 'foundry') return null
 
-      const config = resolved.config
-      const baseUrl = config.baseUrl || ''
-      const { headerName, headerValue } = await getFoundryAuth(config)
+    const config = resolved.config
+    const baseUrl = config.baseUrl || ''
+    const { headerName, headerValue } = await getFoundryAuth(config)
 
-      const betas = options?.betas ?? []
-      const wireMessages = domainMessagesToAnthropicWire(messages)
-      const containsThinking = hasThinkingBlocks(wireMessages)
+    const betas = options?.betas ?? []
+    const wireMessages = domainMessagesToAnthropicWire(messages)
+    const containsThinking = hasThinkingBlocks(wireMessages)
 
-      const url = `${baseUrl.replace(/\/$/, '')}/v1/messages/count_tokens`
-      const body: Record<string, unknown> = {
-        model: normalizeModelStringForAPI(model),
-        messages:
-          wireMessages.length > 0
-            ? wireMessages
-            : [{ role: 'user', content: 'foo' }],
-        tools,
-        ...(options?.system && { system: options.system }),
-        ...(betas.length > 0 && { betas }),
-        ...(containsThinking && {
-          thinking: {
-            type: 'enabled',
-            budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
-          },
-          max_tokens: TOKEN_COUNT_MAX_TOKENS,
-        }),
-      }
-
-      const response = await globalThis.fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // Real Claude Code reaches Foundry through the Anthropic SDK, which
-          // sends the claude-cli UA; match it on this raw-fetch path.
-          'User-Agent': getUserAgent(),
-          'anthropic-version': '2023-06-01',
-          [headerName]: headerValue,
+    const url = resolveTokenCountUrl(
+      config.baseUrl,
+      options?.endpoint,
+      `${baseUrl.replace(/\/$/, '')}/v1/messages/count_tokens`,
+    )
+    if (!url) return null
+    const body: Record<string, unknown> = {
+      model: normalizeModelStringForAPI(model),
+      messages:
+        wireMessages.length > 0
+          ? wireMessages
+          : [{ role: 'user', content: 'foo' }],
+      tools,
+      ...(options?.system && { system: options.system }),
+      ...(betas.length > 0 && { betas }),
+      ...(containsThinking && {
+        thinking: {
+          type: 'enabled',
+          budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
         },
-        body: JSON.stringify(body),
-      })
-
-      if (!response.ok) return null
-
-      const json = (await response.json()) as Record<string, unknown>
-      if (typeof json.input_tokens !== 'number') return null
-      return { inputTokens: json.input_tokens, outputTokens: 0 }
-    } catch (error) {
-      logError(error)
-      return null
+        max_tokens: TOKEN_COUNT_MAX_TOKENS,
+      }),
     }
+
+    const response = await globalThis.fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // Real Claude Code reaches Foundry through the Anthropic SDK, which
+        // sends the claude-cli UA; match it on this raw-fetch path.
+        'User-Agent': getUserAgent(),
+        'anthropic-version': '2023-06-01',
+        [headerName]: headerValue,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Foundry token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+
+    const json = (await response.json()) as Record<string, unknown>
+    if (typeof json.input_tokens !== 'number') {
+      throw new Error('Foundry token-count endpoint returned no input_tokens')
+    }
+    return { inputTokens: json.input_tokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {

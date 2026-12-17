@@ -1,11 +1,13 @@
 import type {
   DomainContentBlock,
+  DomainUsage,
   DomainUserContentBlock,
 } from '../types/domain.js'
 import type {
   TokenCountMessageParam,
   TokenCountToolParam,
 } from './api/adapter.js'
+import type { DomainMessageRequest } from './api/domain-transport.js'
 
 export type { TokenCountMessageParam }
 
@@ -14,73 +16,266 @@ import { getModelBetas } from '../utils/betas.js'
 import { logError } from '../utils/log.js'
 import { normalizeAttachmentForAPI } from '../utils/messages.js'
 import { getMainLoopModel } from '../utils/model/model.js'
+import { getProviderRegistry } from '../utils/model/providerRegistry.js'
 import { jsonStringify } from '../utils/slowOperations.js'
 import { getAdapterForModel } from './api/adapters/index.js'
+import { resolveProviderForModel } from './api/adapters/resolve.js'
 import { withTokenCountVCR } from './vcr.js'
 
-export async function countTokensWithAPI(
-  content: string,
-): Promise<number | null> {
-  // Special case for empty content - API doesn't accept empty messages
-  if (!content) {
-    return 0
-  }
+// ── Universal local estimator ───────────────────────────────────────
+//
+// One content-aware heuristic for every provider. The endpoint path is
+// authoritative when available; this estimator covers the fallback path and
+// the sync/offline call sites. A per-(provider, model) multiplier learned
+// from real response usage corrects the scale after the first request.
 
-  const message: TokenCountMessageParam = {
-    role: 'user',
-    content: content,
-  }
+// ASCII averages ~3 chars/token; non-ASCII (CJK, emoji) is ~1-2 tokens/char.
+// Both constants are deliberately conservative (over-estimate rather than
+// under-estimate) so compaction fires before the provider rejects a request.
+export const ASCII_TOKENS_PER_CHAR = 0.33
+export const NON_ASCII_TOKENS_PER_CHAR = 1.5
 
-  return countMessagesTokensWithAPI([message], [])
+// Structural framing a provider re-serializes around messages and tool calls.
+export const MESSAGE_OVERHEAD_TOKENS = 5
+export const TOOL_CALL_FRAMING_TOKENS = 8
+export const TOOL_DEFINITION_FRAMING_TOKENS = 12
+export const MEDIA_TOKEN_ESTIMATE = 2000
+
+function rawTextTokens(text: string): number {
+  if (!text) return 0
+  let tokens = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code <= 127) {
+      tokens += ASCII_TOKENS_PER_CHAR
+    } else {
+      tokens += NON_ASCII_TOKENS_PER_CHAR
+      // Count a surrogate pair (e.g. emoji) once.
+      if (
+        code >= 0xd800 &&
+        code <= 0xdbff &&
+        i + 1 < text.length &&
+        text.charCodeAt(i + 1) >= 0xdc00 &&
+        text.charCodeAt(i + 1) <= 0xdfff
+      ) {
+        i++
+      }
+    }
+  }
+  return tokens
+}
+
+function rawSystemTokens(
+  system: string | ReadonlyArray<{ type?: string; text?: string }> | undefined,
+): number {
+  if (!system) return 0
+  if (typeof system === 'string') return rawTextTokens(system)
+  let total = 0
+  for (const block of system) {
+    if (typeof block === 'string') total += rawTextTokens(block)
+    else if (block?.text) total += rawTextTokens(block.text)
+  }
+  return total
+}
+
+function rawToolTokens(tool: TokenCountToolParam): number {
+  let total = TOOL_DEFINITION_FRAMING_TOKENS
+  if (tool.name) total += rawTextTokens(String(tool.name))
+  if (tool.description) total += rawTextTokens(String(tool.description))
+  if (tool.input_schema !== undefined) {
+    total += rawTextTokens(jsonStringify(tool.input_schema))
+  }
+  return total
+}
+
+function rawToolsTokens(tools: readonly TokenCountToolParam[]): number {
+  let total = 0
+  for (const tool of tools) total += rawToolTokens(tool)
+  return total
+}
+
+function rawContentTokens(
+  content:
+    | string
+    | ReadonlyArray<DomainContentBlock | DomainUserContentBlock>
+    | undefined,
+): number {
+  if (!content) return 0
+  if (typeof content === 'string') return rawTextTokens(content)
+  let total = 0
+  for (const block of content) {
+    total += rawBlockTokens(
+      block as unknown as { type: string; [k: string]: any },
+    )
+  }
+  return total
+}
+
+function rawBlockTokens(block: { type: string; [key: string]: any }): number {
+  if (typeof block === 'string') return rawTextTokens(block)
+  switch (block.type) {
+    case 'text':
+      return rawTextTokens(block.text ?? '')
+    case 'image':
+    case 'document':
+      // Avoid base64 length math; providers bill media by tile/image, not bytes.
+      return MEDIA_TOKEN_ESTIMATE
+    case 'tool_result':
+      return (
+        TOOL_CALL_FRAMING_TOKENS +
+        rawContentTokens(block.content as string | DomainUserContentBlock[])
+      )
+    case 'tool_use':
+      return (
+        TOOL_CALL_FRAMING_TOKENS +
+        rawTextTokens(block.name ?? '') +
+        rawTextTokens(jsonStringify(block.input ?? {}))
+      )
+    case 'reasoning':
+      return rawTextTokens(block.text ?? '')
+    case 'redacted_reasoning':
+      return rawTextTokens(block.providerState?.anthropic?.redactedData ?? '')
+    case 'thinking':
+      return rawTextTokens(block.thinking ?? '')
+    case 'redacted_thinking':
+      return rawTextTokens(block.data ?? '')
+    default:
+      return rawTextTokens(jsonStringify(block))
+  }
+}
+
+function rawTokenCountMessageTokens(message: TokenCountMessageParam): number {
+  return MESSAGE_OVERHEAD_TOKENS + rawContentTokens(message.content as any)
+}
+
+function rawRequestTokens({
+  messages,
+  tools,
+  system,
+}: {
+  messages?: readonly TokenCountMessageParam[]
+  tools?: readonly TokenCountToolParam[]
+  system?: string | ReadonlyArray<{ type?: string; text?: string }> | undefined
+}): number {
+  let total = rawSystemTokens(system)
+  if (tools) total += rawToolsTokens(tools)
+  if (messages) {
+    for (const message of messages) {
+      total += rawTokenCountMessageTokens(message)
+    }
+  }
+  return total
+}
+
+// ── Online calibration ──────────────────────────────────────────────
+
+const CALIBRATION_ALPHA = 0.2
+const CALIBRATION_MAX_STEP = 0.15
+const CALIBRATION_MIN = 0.3
+const CALIBRATION_MAX = 3.0
+
+const calibrationByKey = new Map<string, number>()
+
+function safeMainLoopModel(): string | undefined {
+  try {
+    return getMainLoopModel()
+  } catch {
+    return undefined
+  }
+}
+
+function calibrationKey(model?: string): string | undefined {
+  const m = model ?? safeMainLoopModel()
+  if (!m) return undefined
+  try {
+    const resolved = getProviderRegistry().getProviderForModel(m)
+    if (resolved) {
+      return `${resolved.providerName}:${resolved.model.id}`.toLowerCase()
+    }
+  } catch {
+    // Registry unavailable (tests, early boot) — fall back to the model string.
+  }
+  return m.toLowerCase()
+}
+
+export function getTokenCalibrationMultiplier(model?: string): number {
+  const key = calibrationKey(model)
+  if (!key) return 1
+  return calibrationByKey.get(key) ?? 1
+}
+
+export function resetTokenCalibration(): void {
+  calibrationByKey.clear()
 }
 
 /**
- * Per-provider token counting, routed through the adapter registry.
+ * Learn a scale multiplier from a real response's prompt usage.
  *
- *
- * Returns `null` on any failure so callers can fall back to rough
- * estimation via {@link roughTokenCountEstimationForMessages}.
+ * `rawEstimatedTokens` must be the uncalibrated estimator output for the
+ * exact request that produced the response (system + tools + messages).
+ * The first valid sample sets the multiplier directly (clamped); later
+ * samples update via an EMA with a per-step cap so one outlier cannot
+ * poison the session.
  */
-export async function countMessagesTokensWithAPI(
-  messages: TokenCountMessageParam[],
-  tools: TokenCountToolParam[],
-  options?: {
-    model?: string
-    system?: string
-  },
-): Promise<number | null> {
-  return withTokenCountVCR(
-    messages,
-    tools,
-    async () => {
-      try {
-        const model = options?.model ?? getMainLoopModel()
-        const adapter = getAdapterForModel(model)
-        const betas = getModelBetas(model)
-        const breakdown = await adapter.countTokens(messages, tools, model, {
-          betas,
-          system: options?.system,
-        })
-        if (!breakdown) return null
-        return (
-          breakdown.inputTokens +
-          (breakdown.cacheReadTokens ?? 0) +
-          (breakdown.cacheWriteTokens ?? 0)
-        )
-      } catch (error) {
-        logError(error)
-        return null
-      }
-    },
-    options,
+export function recordRequestTokenCalibration({
+  model,
+  rawEstimatedTokens,
+  usage,
+}: {
+  model?: string
+  rawEstimatedTokens: number
+  usage: Pick<
+    DomainUsage,
+    'input_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'
+  >
+}): void {
+  if (!(rawEstimatedTokens > 0)) return
+  const actual =
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0)
+  if (!(actual > 0)) return
+
+  const key = calibrationKey(model)
+  if (!key) return
+
+  const rawTarget = Math.min(
+    CALIBRATION_MAX,
+    Math.max(CALIBRATION_MIN, actual / rawEstimatedTokens),
+  )
+  const old = calibrationByKey.get(key)
+  if (old === undefined) {
+    calibrationByKey.set(key, rawTarget)
+    return
+  }
+
+  const dampedTarget = Math.max(old * 0.5, Math.min(rawTarget, old * 2))
+  let next = old * (1 - CALIBRATION_ALPHA) + dampedTarget * CALIBRATION_ALPHA
+  if (next > old + CALIBRATION_MAX_STEP) next = old + CALIBRATION_MAX_STEP
+  if (next < old - CALIBRATION_MAX_STEP) next = old - CALIBRATION_MAX_STEP
+  calibrationByKey.set(
+    key,
+    Math.min(CALIBRATION_MAX, Math.max(CALIBRATION_MIN, next)),
   )
 }
+
+function applyCalibration(rawTokens: number, model?: string): number {
+  if (!(rawTokens > 0)) return 0
+  return rawTokens * getTokenCalibrationMultiplier(model)
+}
+
+// ── Public synchronous estimator API ────────────────────────────────
 
 export function roughTokenCountEstimation(
   content: string,
   bytesPerToken: number = 4,
 ): number {
-  return Math.round(content.length / bytesPerToken)
+  if (bytesPerToken !== 4) {
+    return Math.round(
+      applyCalibration(content.length / bytesPerToken, undefined),
+    )
+  }
+  return Math.round(applyCalibration(rawTextTokens(content), undefined))
 }
 
 /**
@@ -99,14 +294,6 @@ function bytesPerTokenForFileType(fileExtension: string): number {
   }
 }
 
-/**
- * Like {@link roughTokenCountEstimation} but uses a more accurate
- * bytes-per-token ratio when the file type is known.
- *
- * This matters when the API-based token count is unavailable (e.g. on
- * Bedrock) and we fall back to the rough estimate — an underestimate can
- * let an oversized tool result slip into the conversation.
- */
 export function roughTokenCountEstimationForFileType(
   content: string,
   fileExtension: string,
@@ -117,21 +304,37 @@ export function roughTokenCountEstimationForFileType(
   )
 }
 
+export function roughTokenCountEstimationForBlock(
+  block:
+    | string
+    | DomainContentBlock
+    | DomainUserContentBlock
+    | { type: string; [key: string]: any },
+  model?: string,
+): number {
+  const raw =
+    typeof block === 'string'
+      ? rawTextTokens(block)
+      : rawBlockTokens(block as { type: string; [key: string]: any })
+  return Math.round(applyCalibration(raw, model))
+}
+
 export function roughTokenCountEstimationForMessages(
   messages: readonly {
     type: string
     message?: { content?: unknown }
     attachment?: Attachment
   }[],
+  model?: string,
 ): number {
-  let totalTokens = 0
+  let rawTotal = 0
   for (const message of messages) {
-    totalTokens += roughTokenCountEstimationForMessage(message)
+    rawTotal += rawMessageTokens(message)
   }
-  return totalTokens
+  return Math.round(applyCalibration(rawTotal, model))
 }
 
-function roughTokenCountEstimationForMessage(message: {
+function rawMessageTokens(message: {
   type: string
   subtype?: string
   message?: { content?: unknown }
@@ -142,14 +345,15 @@ function roughTokenCountEstimationForMessage(message: {
     (message.type === 'assistant' || message.type === 'user') &&
     message.message?.content
   ) {
-    return roughTokenCountEstimationForContent(
-      message.message?.content as
-        | string
-        | Array<DomainContentBlock>
-        | Array<DomainUserContentBlock>
-        | Array<DomainUserContentBlock>
-        | Array<DomainContentBlock>
-        | undefined,
+    return (
+      MESSAGE_OVERHEAD_TOKENS +
+      rawContentTokens(
+        message.message.content as
+          | string
+          | DomainContentBlock[]
+          | DomainUserContentBlock[]
+          | undefined,
+      )
     )
   }
 
@@ -157,7 +361,9 @@ function roughTokenCountEstimationForMessage(message: {
     const userMessages = normalizeAttachmentForAPI(message.attachment)
     let total = 0
     for (const userMsg of userMessages) {
-      total += roughTokenCountEstimationForContent(userMsg.message.content)
+      total +=
+        MESSAGE_OVERHEAD_TOKENS +
+        rawContentTokens(userMsg.message.content as any)
     }
     return total
   }
@@ -172,95 +378,195 @@ function roughTokenCountEstimationForMessage(message: {
     message.subtype === 'local_command' &&
     typeof message.content === 'string'
   ) {
-    return roughTokenCountEstimation(message.content)
+    return rawTextTokens(message.content)
   }
 
   return 0
 }
 
-function roughTokenCountEstimationForContent(
-  content:
-    | string
-    | Array<DomainContentBlock>
-    | Array<DomainUserContentBlock>
-    | Array<DomainUserContentBlock>
-    | Array<DomainContentBlock>
-    | undefined,
+/**
+ * Estimator over a provider-neutral request shape (system + tools + messages).
+ * Used as the fallback path and by the calibration recorder.
+ */
+export function estimateRequestTokens(
+  request: {
+    messages?: readonly TokenCountMessageParam[]
+    tools?: readonly TokenCountToolParam[]
+    system?:
+      | string
+      | ReadonlyArray<{ type?: string; text?: string }>
+      | undefined
+  },
+  options?: { model?: string; calibrate?: boolean },
 ): number {
+  const raw = rawRequestTokens(request)
+  if (options?.calibrate === false) return raw
+  return Math.round(applyCalibration(raw, options?.model))
+}
+
+/**
+ * Raw (uncalibrated) estimator over the exact outgoing domain request.
+ * Captured right before send so the calibration ratio compares like with like.
+ */
+export function estimateDomainRequestTokensRaw(
+  request: Pick<DomainMessageRequest, 'messages' | 'tools' | 'system'>,
+): number {
+  return rawRequestTokens({
+    messages: request.messages as unknown as TokenCountMessageParam[],
+    tools: request.tools as unknown as TokenCountToolParam[],
+    system: request.system,
+  })
+}
+
+// ── Endpoint counting with negative cache / cooldown ────────────────
+
+const ENDPOINT_COOLDOWN_MS = 60_000
+
+type EndpointState = {
+  unsupported?: boolean
+  cooldownUntil?: number
+}
+
+const endpointStates = new Map<string, EndpointState>()
+const fallbackLogged = new Set<string>()
+
+export function resetTokenCountEndpointState(): void {
+  endpointStates.clear()
+  fallbackLogged.clear()
+}
+
+function endpointStateKey(
+  providerName: string,
+  config: {
+    type: string
+    baseUrl?: string
+    tokenCountEndpoint?: string
+  },
+): string {
+  return [
+    providerName.toLowerCase(),
+    config.type,
+    config.baseUrl ?? '',
+    config.tokenCountEndpoint ?? '',
+  ].join('|')
+}
+
+function fallbackEstimate(
+  messages: TokenCountMessageParam[],
+  tools: TokenCountToolParam[],
+  system: string | undefined,
+  model: string,
+): number {
+  return estimateRequestTokens(
+    { messages, tools, ...(system !== undefined && { system }) },
+    { model },
+  )
+}
+
+export async function countTokensWithAPI(
+  content: string,
+): Promise<number | null> {
   if (!content) {
     return 0
   }
-  if (typeof content === 'string') {
-    return roughTokenCountEstimation(content)
+
+  const message: TokenCountMessageParam = {
+    role: 'user',
+    content: content,
   }
-  let totalTokens = 0
-  for (const block of content) {
-    totalTokens += roughTokenCountEstimationForBlock(block)
-  }
-  return totalTokens
+
+  return countMessagesTokensWithAPI([message], [])
 }
 
-function roughTokenCountEstimationForBlock(
-  block:
-    | string
-    | DomainContentBlock
-    | DomainUserContentBlock
-    | DomainUserContentBlock
-    | DomainContentBlock
-    | { type: string; [key: string]: any },
-): number {
-  if (typeof block === 'string') {
-    return roughTokenCountEstimation(block)
-  }
-  if (block.type === 'text') {
-    return roughTokenCountEstimation(block.text)
-  }
-  if (block.type === 'image' || block.type === 'document') {
-    // https://platform.claude.com/docs/en/build-with-claude/vision#calculate-image-costs
-    // tokens = (width px * height px)/750
-    // Images are resized to max 2000x2000 (5333 tokens). Use a conservative
-    // estimate to avoid underestimating and triggering auto-compact too
-    // late.
-    //
-    // document: base64 PDF in source.data.  Must NOT reach the
-    // jsonStringify catch-all — a 1MB PDF is ~1.33M base64 chars →
-    // ~325k estimated tokens, vs the ~2000 the API actually charges.
-    return 2000
-  }
-  if (block.type === 'tool_result') {
-    return roughTokenCountEstimationForContent(
-      block.content as
-        | string
-        | DomainUserContentBlock[]
-        | DomainUserContentBlock[]
-        | undefined,
-    )
-  }
-  if (block.type === 'tool_use') {
-    // input is the JSON the model generated — arbitrarily large (bash
-    // commands, Edit diffs, file contents).  Stringify once for the
-    // char count; the API re-serializes anyway so this is what it sees.
-    return roughTokenCountEstimation(
-      block.name + jsonStringify(block.input ?? {}),
-    )
-  }
-  if (block.type === 'reasoning') {
-    return roughTokenCountEstimation(block.text)
-  }
-  if (block.type === 'redacted_reasoning') {
-    return roughTokenCountEstimation(
-      block.providerState?.anthropic?.redactedData ?? '',
-    )
-  }
-  if (block.type === 'thinking') {
-    return roughTokenCountEstimation(block.thinking)
-  }
-  if (block.type === 'redacted_thinking') {
-    return roughTokenCountEstimation(block.data)
-  }
-  // server_tool_use, web_search_tool_result, mcp_tool_use, etc. —
-  // text-like payloads (tool inputs, search results, no base64).
-  // Stringify-length tracks the serialized form the API sees; the
-  // key/bracket overhead is single-digit percent on real blocks.
-  return roughTokenCountEstimation(jsonStringify(block))
+/**
+ * Per-provider token counting.
+ *
+ * Tries the provider's count endpoint (configured `tokenCountEndpoint` or
+ * the wire-protocol default). When the endpoint is definitively absent the
+ * provider entry is negative-cached for the session; transient failures use
+ * a short cooldown. Both paths fall back to the calibrated universal
+ * estimator, so this function always returns a usable count.
+ */
+export async function countMessagesTokensWithAPI(
+  messages: TokenCountMessageParam[],
+  tools: TokenCountToolParam[],
+  options?: {
+    model?: string
+    system?: string
+  },
+): Promise<number | null> {
+  return withTokenCountVCR(
+    messages,
+    tools,
+    async () => {
+      let model = options?.model
+      try {
+        model = model ?? getMainLoopModel()
+      } catch (error) {
+        logError(error)
+        model = ''
+      }
+      if (!model) {
+        return null
+      }
+
+      const fallback = () =>
+        fallbackEstimate(messages, tools, options?.system, model)
+
+      let stateKey: string | undefined
+      try {
+        const provider = resolveProviderForModel(model)
+        stateKey = endpointStateKey(provider.providerName, provider.config)
+        const state = endpointStates.get(stateKey)
+        const now = Date.now()
+        if (
+          state?.unsupported ||
+          (state?.cooldownUntil !== undefined && state.cooldownUntil > now)
+        ) {
+          return fallback()
+        }
+
+        const adapter = getAdapterForModel(model)
+        const betas = getModelBetas(model)
+        const breakdown = await adapter.countTokens(messages, tools, model, {
+          betas,
+          system: options?.system,
+          endpoint: provider.config.tokenCountEndpoint,
+        })
+        if (breakdown) {
+          return (
+            breakdown.inputTokens +
+            (breakdown.cacheReadTokens ?? 0) +
+            (breakdown.cacheWriteTokens ?? 0)
+          )
+        }
+
+        // Definitive absence: do not retry for the rest of this session.
+        endpointStates.set(stateKey, { unsupported: true })
+        if (!fallbackLogged.has(stateKey)) {
+          fallbackLogged.add(stateKey)
+          logError(
+            new Error(
+              `Token-count endpoint unavailable for ${stateKey}; using calibrated local estimator`,
+            ),
+          )
+        }
+        return fallback()
+      } catch (error) {
+        if (stateKey) {
+          endpointStates.set(stateKey, {
+            cooldownUntil: Date.now() + ENDPOINT_COOLDOWN_MS,
+          })
+          if (!fallbackLogged.has(stateKey)) {
+            fallbackLogged.add(stateKey)
+            logError(error)
+          }
+        } else {
+          logError(error)
+        }
+        return fallback()
+      }
+    },
+    options,
+  )
 }

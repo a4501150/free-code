@@ -122,6 +122,26 @@ export function hasThinkingBlocks(
   return false
 }
 
+/** HTTP statuses that mean the count endpoint is not implemented/available. */
+export const TOKEN_COUNT_UNSUPPORTED_STATUSES = new Set([404, 405, 501])
+
+/**
+ * Resolve the token-count URL: an explicit `tokenCountEndpoint` wins.
+ * Absolute URLs pass through; relative paths join onto the provider baseUrl.
+ */
+export function resolveTokenCountUrl(
+  baseUrl: string | undefined,
+  configuredEndpoint: string | undefined,
+  defaultUrl: string,
+): string | undefined {
+  if (configuredEndpoint) {
+    if (/^https?:\/\//i.test(configuredEndpoint)) return configuredEndpoint
+    if (!baseUrl) return configuredEndpoint
+    return `${baseUrl.replace(/\/$/, '')}/${configuredEndpoint.replace(/^\//, '')}`
+  }
+  return defaultUrl || undefined
+}
+
 export interface ProviderAdapter {
   readonly providerType: ProviderType
 
@@ -163,18 +183,22 @@ export interface ProviderAdapter {
    *
    * Implementations:
    *   - Anthropic / Vertex / Foundry: `/v1/messages/count_tokens`.
-   *   - OpenAI / Codex: `gpt-tokenizer` local count.
-   *   - Gemini: native `:countTokens` endpoint.
+   *   - OpenAI / Codex: `/responses/input_tokens`.
+   *   - Gemini / Antigravity: native `:countTokens` endpoint.
    *   - Bedrock: `CountTokensCommand`.
+   * A configured `tokenCountEndpoint` overrides the URL where the transport
+   * is HTTP-based.
    *
-   * Return `null` only when the underlying mechanism is unavailable; callers
-   * fall back to rough estimation.
+   * Return `null` only when the endpoint is definitively unavailable
+   * (404/405/501 or nothing to call). Transient failures should throw so
+   * the caller can cool down instead of negative-caching the endpoint.
+   * Callers fall back to the calibrated universal estimator.
    */
   countTokens(
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null>
 
   // ── Error normalization ────────────────────────────────────────

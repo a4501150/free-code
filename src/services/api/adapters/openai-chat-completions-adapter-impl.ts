@@ -5,15 +5,9 @@
  * Chat Completions JSON, makes the HTTP request directly, parses OpenAI SSE
  * events, and yields DomainStreamEvents — no Anthropic SDK intermediary.
  *
- * Token counting uses the `gpt-tokenizer` npm package locally so `/context`
- * and statusline pre-flight counting do not require a live round-trip.
- * `gpt-tokenizer` ships `cl100k_base` (GPT-3.5 / GPT-4 family) and
- * `o200k_base` (GPT-4o / o-series) encodings. We pick based on a small
- * model-family allow-list; unknown models default to `o200k_base`, the
- * encoding for all recently-released OpenAI models.
- *
- * Dynamic import of `gpt-tokenizer` keeps the ~120KB gzipped encoding data
- * out of builds that do not configure an OpenAI provider.
+ * Token counting uses the OpenAI Responses `input_tokens` endpoint
+ * (`POST {baseUrl}/responses/input_tokens`); providers that do not implement
+ * it are negative-cached and fall back to the calibrated local estimator.
  */
 import type {
   ProviderAdapter,
@@ -77,23 +71,15 @@ async function resolveOpenAIChatCompletionsAuthHeaders(
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-// ── Tokenizer ───────────────────────────────────────────────────────
+// ── Token counting ──────────────────────────────────────────────────
 
-import type { GptTokenizerModule } from './openai-tokenization.js'
-import { serializeForTokenization } from './openai-tokenization.js'
-
-async function loadTokenizerForModel(
-  model: string,
-): Promise<GptTokenizerModule> {
-  const isCl100k =
-    /^gpt-4(?:-|$)/i.test(model) ||
-    /^gpt-3\.5-/i.test(model) ||
-    /^text-embedding-/i.test(model)
-  if (isCl100k) {
-    return (await import('gpt-tokenizer/encoding/cl100k_base')) as unknown as GptTokenizerModule
-  }
-  return (await import('gpt-tokenizer/encoding/o200k_base')) as unknown as GptTokenizerModule
-}
+import { buildOpenAIResponsesInputTokensBody } from './openai-tokenization.js'
+import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
+import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
+import {
+  resolveTokenCountUrl,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
+} from '../adapter.js'
 
 // ── OpenAI wire types ───────────────────────────────────────────────
 
@@ -886,20 +872,44 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const enc = await loadTokenizerForModel(model)
-      const serialized = serializeForTokenization(
-        messages,
-        tools,
-        options?.system,
-      )
-      const tokens = enc.encode(serialized).length
-      return { inputTokens: tokens, outputTokens: 0 }
-    } catch {
+    const resolved = getProviderRegistry().getProviderForModel(model)
+    if (!resolved || resolved.config.type !== 'openai-chat-completions') {
       return null
     }
+    const config = resolved.config
+    const baseUrl = config.baseUrl || 'https://api.openai.com/v1'
+    const url = resolveTokenCountUrl(
+      config.baseUrl,
+      options?.endpoint,
+      `${baseUrl.replace(/\/$/, '')}/responses/input_tokens`,
+    )
+    if (!url) return null
+
+    const authHeaders = await resolveOpenAIChatCompletionsAuthHeaders(config)
+    const body = buildOpenAIResponsesInputTokensBody({
+      model: normalizeModelStringForAPI(model),
+      messages,
+      tools,
+      system: options?.system,
+    })
+    const response = await globalThis.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      body: JSON.stringify(body),
+    })
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `OpenAI token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+    const json = (await response.json()) as { input_tokens?: unknown }
+    if (typeof json.input_tokens !== 'number') {
+      throw new Error('OpenAI token-count endpoint returned no input_tokens')
+    }
+    return { inputTokens: json.input_tokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {

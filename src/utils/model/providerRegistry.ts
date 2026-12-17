@@ -21,7 +21,6 @@ const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   authManagedExternally: false,
   credentialRefresh: 'none',
   firstPartyFeatures: false,
-  tokenCountingMethod: 'native',
   opaqueDeploymentIds: false,
   regionPrefixPropagation: false,
   enrichModelIdErrors: false,
@@ -62,7 +61,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     authManagedExternally: false,
     credentialRefresh: 'none',
     firstPartyFeatures: true,
-    tokenCountingMethod: 'native',
     opaqueDeploymentIds: false,
     regionPrefixPropagation: false,
     enrichModelIdErrors: false,
@@ -80,7 +78,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     ...ALL_FALSE_CAPABILITIES,
     authManagedExternally: true,
     credentialRefresh: 'aws',
-    tokenCountingMethod: 'bedrock-custom',
     // Converse rejects Anthropic beta HTTP headers; the accepted ones travel
     // in additionalModelRequestFields.anthropic_beta instead.
     betasInBody: true,
@@ -94,7 +91,6 @@ const PROVIDER_CAPABILITY_DEFAULTS: Record<
     ...ALL_FALSE_CAPABILITIES,
     authManagedExternally: true,
     credentialRefresh: 'gcp',
-    tokenCountingMethod: 'vertex-filtered',
     webSearch: true,
     customSyspromptPrefix: false,
     // Vertex-Anthropic preserves signed thinking blocks across turns.

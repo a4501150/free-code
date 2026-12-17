@@ -4,24 +4,14 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Tool } from '../../src/Tool.js'
 
-// Force the offline path: API count returns null, so the estimate fallback
-// (chars/4) runs deterministically without a provider.
-mock.module('../../src/services/tokenEstimation.js', () => ({
-  countTokensWithAPI: async (content: string) => (content ? null : 0),
-  countMessagesTokensWithAPI: async () => null,
-  roughTokenCountEstimation: (content: string, bytesPerToken: number = 4) =>
-    Math.round(content.length / bytesPerToken),
-  roughTokenCountEstimationForFileType: (content: string) =>
-    Math.round(content.length / 4),
-  roughTokenCountEstimationForMessages: () => 0,
-}))
-
 const { countDeferredToolTokens } =
   await import('../../src/utils/analyzeContext.js')
 const { resetSettingsCache } =
   await import('../../src/utils/settings/settingsCache.js')
 
 const previousConfigDir = process.env.FREECODE_CONFIG_DIR
+const origNodeEnv = process.env.NODE_ENV
+process.env.NODE_ENV = 'development'
 
 async function useSettings(settings: Record<string, unknown>) {
   const dir = await mkdtemp(join(tmpdir(), 'deferred-tools-test-'))
@@ -31,6 +21,7 @@ async function useSettings(settings: Record<string, unknown>) {
 }
 
 afterEach(() => {
+  process.env.NODE_ENV = origNodeEnv
   if (previousConfigDir === undefined) {
     delete process.env.FREECODE_CONFIG_DIR
   } else {

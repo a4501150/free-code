@@ -79,6 +79,10 @@ import {
 } from '../../utils/systemPromptType.js'
 import { tokenCountFromLastAPIResponse } from '../../utils/tokens.js'
 import {
+  estimateDomainRequestTokensRaw,
+  recordRequestTokenCalibration,
+} from '../tokenEstimation.js'
+import {
   extractQuotaStatusFromError,
   extractQuotaStatusFromHeaders,
 } from '../claudeAiLimits.js'
@@ -1141,6 +1145,7 @@ async function* queryModel(
   // Captured per attempt from the adapter-mutated request (see
   // domainParamsFromContext) so we can log and telemetry the final set.
   let lastRequestBetas: string[] | undefined
+  let lastRawRequestTokenEstimate = 0
 
   const domainParamsFromContext = (
     retryContext: RetryContext,
@@ -1261,6 +1266,7 @@ async function* queryModel(
     lastRequestBetas =
       domainRequest.betas ??
       (domainRequest.extraBody?.anthropic_beta as string[] | undefined)
+    lastRawRequestTokenEstimate = estimateDomainRequestTokensRaw(domainRequest)
 
     return domainRequest
   }
@@ -2053,6 +2059,13 @@ async function* queryModel(
         fallbackUsage,
         options.model,
       )
+    }
+    if (lastRawRequestTokenEstimate > 0) {
+      recordRequestTokenCalibration({
+        model: options.model,
+        rawEstimatedTokens: lastRawRequestTokenEstimate,
+        usage,
+      })
     }
   }
 

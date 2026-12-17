@@ -348,18 +348,6 @@ export const PROVIDER_CREDENTIAL_REFRESH_TYPES = [
   'codex',
 ] as const
 
-/**
- * @deprecated Token-counting dispatch now goes through the provider adapter
- * registry (`src/services/api/adapters/`) — each adapter implements
- * `countTokens` using its native mechanism. This enum is retained because
- * beta header gating in `betas.ts` still branches on the hint string.
- */
-export const PROVIDER_TOKEN_COUNTING_METHODS = [
-  'native',
-  'bedrock-custom',
-  'vertex-filtered',
-] as const
-
 export const ProviderCapabilitiesSchema = z.object({
   eagerInputStreaming: z
     .boolean()
@@ -439,11 +427,6 @@ export const ProviderCapabilitiesSchema = z.object({
         'content-block side-channel). False means adapters drop thinking blocks ' +
         'from outbound history entirely.',
     ),
-
-  tokenCountingMethod: z
-    .enum(PROVIDER_TOKEN_COUNTING_METHODS)
-    .optional()
-    .describe('How token counting works for this provider'),
 
   opaqueDeploymentIds: z
     .boolean()
@@ -629,6 +612,12 @@ export const ProviderConfigSchema = z.object({
     .optional()
     .describe(
       'API base URL. Required for most types, optional for cloud providers (derived from auth config)',
+    ),
+  tokenCountEndpoint: z
+    .string()
+    .optional()
+    .describe(
+      'Token-count endpoint URL (or path joined to baseUrl). When omitted, the wire protocol default is attempted once and the calibrated local estimator is used if it is unavailable.',
     ),
   cache: ProviderCacheSchema.optional().describe(
     'Per-provider caching strategy',

@@ -8,7 +8,6 @@ import {
   type WireMessage,
 } from '../../../types/domainConversion.js'
 import { getUserAgent } from '../../../utils/http.js'
-import { logError } from '../../../utils/log.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import {
   getProviderRegistry,
@@ -22,8 +21,10 @@ import type {
 } from '../../../utils/settings/types.js'
 import {
   hasThinkingBlocks,
+  resolveTokenCountUrl,
   TOKEN_COUNT_MAX_TOKENS,
   TOKEN_COUNT_THINKING_BUDGET,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
   type ProviderAdapter,
   type ResolvedProviderTarget,
   type TokenBreakdown,
@@ -249,71 +250,78 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const resolved = getProviderRegistry().getProviderForModel(
-        model,
-      ) as ResolvedProvider | null
-      if (!resolved || resolved.config.type !== 'vertex') return null
+    const resolved = getProviderRegistry().getProviderForModel(
+      model,
+    ) as ResolvedProvider | null
+    if (!resolved || resolved.config.type !== 'vertex') return null
 
-      const config = resolved.config
-      const region = config.auth?.gcp?.region || 'us-east5'
-      const baseUrl = getVertexBaseUrl(config)
-      const authResult = await getVertexAccessToken(config)
-      const projectId =
-        config.auth?.gcp?.projectId || authResult.projectId || ''
+    const config = resolved.config
+    const region = config.auth?.gcp?.region || 'us-east5'
+    const baseUrl = getVertexBaseUrl(config)
+    const authResult = await getVertexAccessToken(config)
+    const projectId = config.auth?.gcp?.projectId || authResult.projectId || ''
 
-      const betas = options?.betas ?? []
-      const filteredBetas = betas.filter(b =>
-        VERTEX_COUNT_TOKENS_ALLOWED_BETAS.has(b),
-      )
-      const wireMessages = domainMessagesToAnthropicWire(messages)
-      const containsThinking = hasThinkingBlocks(wireMessages)
-      const normalizedModel = normalizeModelStringForAPI(model)
+    const betas = options?.betas ?? []
+    const filteredBetas = betas.filter(b =>
+      VERTEX_COUNT_TOKENS_ALLOWED_BETAS.has(b),
+    )
+    const wireMessages = domainMessagesToAnthropicWire(messages)
+    const containsThinking = hasThinkingBlocks(wireMessages)
+    const normalizedModel = normalizeModelStringForAPI(model)
 
-      const body: Record<string, unknown> = {
-        anthropic_version: 'vertex-2023-10-16',
-        messages:
-          wireMessages.length > 0
-            ? wireMessages
-            : [{ role: 'user', content: 'foo' }],
-        model: normalizedModel,
-        tools,
-        ...(options?.system && { system: options.system }),
-        ...(filteredBetas.length > 0 && { anthropic_beta: filteredBetas }),
-        ...(containsThinking && {
-          thinking: {
-            type: 'enabled',
-            budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
-          },
-          max_tokens: TOKEN_COUNT_MAX_TOKENS,
-        }),
-      }
-
-      const countTokensUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/anthropic/models/${normalizedModel}:countTokens`
-
-      const response = await globalThis.fetch(countTokensUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // Real Claude Code reaches Vertex through the Anthropic SDK, which
-          // sends the claude-cli UA; match it on this raw-fetch path.
-          'User-Agent': getUserAgent(),
-          Authorization: `Bearer ${authResult.token}`,
+    const body: Record<string, unknown> = {
+      anthropic_version: 'vertex-2023-10-16',
+      messages:
+        wireMessages.length > 0
+          ? wireMessages
+          : [{ role: 'user', content: 'foo' }],
+      model: normalizedModel,
+      tools,
+      ...(options?.system && { system: options.system }),
+      ...(filteredBetas.length > 0 && { anthropic_beta: filteredBetas }),
+      ...(containsThinking && {
+        thinking: {
+          type: 'enabled',
+          budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
         },
-        body: JSON.stringify(body),
-      })
-
-      if (!response.ok) return null
-
-      const json = (await response.json()) as Record<string, unknown>
-      if (typeof json.input_tokens !== 'number') return null
-      return { inputTokens: json.input_tokens, outputTokens: 0 }
-    } catch (error) {
-      logError(error)
-      return null
+        max_tokens: TOKEN_COUNT_MAX_TOKENS,
+      }),
     }
+
+    const defaultUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/anthropic/models/${normalizedModel}:countTokens`
+    const countTokensUrl = resolveTokenCountUrl(
+      config.baseUrl ?? baseUrl,
+      options?.endpoint,
+      defaultUrl,
+    )
+    if (!countTokensUrl) return null
+
+    const response = await globalThis.fetch(countTokensUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // Real Claude Code reaches Vertex through the Anthropic SDK, which
+        // sends the claude-cli UA; match it on this raw-fetch path.
+        'User-Agent': getUserAgent(),
+        Authorization: `Bearer ${authResult.token}`,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Vertex token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+
+    const json = (await response.json()) as Record<string, unknown>
+    if (typeof json.input_tokens !== 'number') {
+      throw new Error('Vertex token-count endpoint returned no input_tokens')
+    }
+    return { inputTokens: json.input_tokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {

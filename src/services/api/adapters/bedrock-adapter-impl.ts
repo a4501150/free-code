@@ -46,6 +46,7 @@ import {
 import { jsonStringify } from '../../../utils/slowOperations.js'
 import { domainMessagesToAnthropicWire } from './anthropic-wire-body.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/model.js'
+import { VERTEX_COUNT_TOKENS_ALLOWED_BETAS } from '../../../constants/betas.js'
 import type {
   DomainMessageRequest,
   DomainMessageResponse,
@@ -930,45 +931,43 @@ async function countTokensViaBedrock({
   containsThinking: boolean
   system?: string
 }): Promise<number | null> {
-  try {
-    const client = await createBedrockRuntimeClient()
-    const modelId = isFoundationModel(model)
-      ? model
-      : await getInferenceProfileBackingModel(model)
-    if (!modelId) {
-      return null
-    }
-
-    const requestBody = {
-      anthropic_version: 'bedrock-2023-05-31',
-      messages:
-        messages.length > 0 ? messages : [{ role: 'user', content: 'foo' }],
-      max_tokens: containsThinking ? TOKEN_COUNT_MAX_TOKENS : 1,
-      ...(system && { system }),
-      ...(tools.length > 0 && { tools }),
-      ...(betas.length > 0 && { anthropic_beta: betas }),
-      ...(containsThinking && {
-        thinking: {
-          type: 'enabled',
-          budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
-        },
-      }),
-    }
-
-    const input: CountTokensCommandInput = {
-      modelId,
-      input: {
-        invokeModel: {
-          body: new TextEncoder().encode(jsonStringify(requestBody)),
-        },
-      },
-    }
-    const response = await client.send(new CountTokensCommand(input))
-    return response.inputTokens ?? null
-  } catch (error) {
-    logError(error)
+  const client = await createBedrockRuntimeClient()
+  const modelId = isFoundationModel(model)
+    ? model
+    : await getInferenceProfileBackingModel(model)
+  if (!modelId) {
     return null
   }
+
+  const requestBody = {
+    anthropic_version: 'bedrock-2023-05-31',
+    messages:
+      messages.length > 0 ? messages : [{ role: 'user', content: 'foo' }],
+    max_tokens: containsThinking ? TOKEN_COUNT_MAX_TOKENS : 1,
+    ...(system && { system }),
+    ...(tools.length > 0 && { tools }),
+    ...(betas.length > 0 && { anthropic_beta: betas }),
+    ...(containsThinking && {
+      thinking: {
+        type: 'enabled',
+        budget_tokens: TOKEN_COUNT_THINKING_BUDGET,
+      },
+    }),
+  }
+
+  const input: CountTokensCommandInput = {
+    modelId,
+    input: {
+      invokeModel: {
+        body: new TextEncoder().encode(jsonStringify(requestBody)),
+      },
+    },
+  }
+  const response = await client.send(new CountTokensCommand(input))
+  if (typeof response.inputTokens !== 'number') {
+    throw new Error('Bedrock CountTokensCommand returned no inputTokens')
+  }
+  return response.inputTokens
 }
 
 // ── Adapter ────────────────────────────────────────────────────────
@@ -1147,14 +1146,16 @@ export const bedrockAdapter: ProviderAdapter = {
     messages: TokenCountMessageParam[],
     tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
     const wireMessages = domainMessagesToAnthropicWire(messages)
     const inputTokens = await countTokensViaBedrock({
       model: normalizeModelStringForAPI(model),
       messages: wireMessages,
       tools,
-      betas: options?.betas ?? [],
+      betas: (options?.betas ?? []).filter(b =>
+        VERTEX_COUNT_TOKENS_ALLOWED_BETAS.has(b),
+      ),
       containsThinking: hasThinkingBlocks(wireMessages),
       system: options?.system,
     })

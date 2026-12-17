@@ -10,7 +10,10 @@ import {
 import type { TokenCountToolParam } from '../services/api/adapter.js'
 import {
   countMessagesTokensWithAPI,
+  estimateRequestTokens,
   roughTokenCountEstimation,
+  roughTokenCountEstimationForBlock,
+  roughTokenCountEstimationForMessages,
   type TokenCountMessageParam,
 } from '../services/tokenEstimation.js'
 import { estimateSkillFrontmatterTokens } from '../skills/loadSkillsDir.js'
@@ -79,7 +82,7 @@ async function countTokensWithFallback(
   logForDebugging(
     `countTokensWithFallback: API returned null, using rough estimate (${tools.length} tools)`,
   )
-  return roughTokenCountEstimation(jsonStringify({ messages, tools }))
+  return estimateRequestTokens({ messages, tools })
 }
 
 /**
@@ -283,9 +286,10 @@ export async function countToolDefinitionTokens(
     const framing = await placeholderFramingTokens()
     return Math.max(0, result - framing)
   }
-  const roughEstimate = roughTokenCountEstimation(
-    jsonStringify({ messages: [], tools: toolSchemas }),
-  )
+  const roughEstimate = estimateRequestTokens({
+    messages: [],
+    tools: toolSchemas,
+  })
   logForDebugging(
     `countToolDefinitionTokens fell back to rough estimate (${tools.length} tools): ${toolSchemas.length} schemas, estimate ${roughEstimate}`,
   )
@@ -782,8 +786,7 @@ function processAssistantMessage(
   breakdown: MessageBreakdown,
 ): void {
   for (const block of msg.message.content) {
-    const blockStr = jsonStringify(block)
-    const blockTokens = roughTokenCountEstimation(blockStr)
+    const blockTokens = roughTokenCountEstimationForBlock(block)
 
     if ('type' in block && block.type === 'tool_use') {
       breakdown.toolCallTokens += blockTokens
@@ -810,8 +813,7 @@ function processUserMessage(
   }
 
   for (const block of msg.message.content) {
-    const blockStr = jsonStringify(block)
-    const blockTokens = roughTokenCountEstimation(blockStr)
+    const blockTokens = roughTokenCountEstimationForBlock(block)
 
     if ('type' in block && block.type === 'tool_result') {
       breakdown.toolResultTokens += blockTokens
@@ -832,8 +834,7 @@ function processAttachment(
   msg: AttachmentMessage,
   breakdown: MessageBreakdown,
 ): void {
-  const contentStr = jsonStringify(msg.attachment)
-  const tokens = roughTokenCountEstimation(contentStr)
+  const tokens = roughTokenCountEstimationForMessages([msg])
   breakdown.attachmentTokens += tokens
   const attachType = msg.attachment.type || 'unknown'
   breakdown.attachmentsByType.set(

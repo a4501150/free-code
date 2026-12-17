@@ -8,8 +8,9 @@
  * Uses Gemini's native `:countTokens` REST endpoint for token counting.
  * Same GCP auth flow for both transport and counting.
  *
- * If anything fails (auth, network, translation) countTokens returns null
- * so the rough estimator can take over.
+ * Returns null when the endpoint is definitively unavailable; transient
+ * failures throw so the caller can cool down and fall back to the
+ * calibrated universal estimator.
  */
 import type {
   ProviderAdapter,
@@ -26,7 +27,6 @@ import {
   fromHttpStatus,
   type NormalizedApiError,
 } from '../../../utils/normalizedError.js'
-import { logError } from '../../../utils/log.js'
 import {
   getProviderRegistry,
   type ResolvedProvider,
@@ -36,6 +36,10 @@ import {
   resolveGoogleAccessToken,
   requireGoogleAccessToken,
 } from './googleAuth.js'
+import {
+  resolveTokenCountUrl,
+  TOKEN_COUNT_UNSUPPORTED_STATUSES,
+} from '../adapter.js'
 import type {
   DomainMessageRequest,
   DomainMessageResponse,
@@ -68,11 +72,11 @@ import {
  */
 function translateToGeminiContents(
   messages: TokenCountMessageParam[],
-): Array<{ role: string; parts: Array<{ text: string }> }> {
-  const out: Array<{ role: string; parts: Array<{ text: string }> }> = []
+): Array<{ role: string; parts: Array<Record<string, unknown>> }> {
+  const out: Array<{ role: string; parts: Array<Record<string, unknown>> }> = []
   for (const m of messages) {
     const role = m.role === 'assistant' ? 'model' : 'user'
-    const parts: Array<{ text: string }> = []
+    const parts: Array<Record<string, unknown>> = []
     if (typeof m.content === 'string') {
       parts.push({ text: m.content })
     } else if (Array.isArray(m.content)) {
@@ -81,6 +85,18 @@ function translateToGeminiContents(
           parts.push({ text: String(block.text ?? '') })
         } else if (block.type === 'reasoning') {
           parts.push({ text: String(block.text ?? '') })
+        } else if (block.type === 'image') {
+          const source = block.source as
+            | { type?: string; media_type?: string; data?: string }
+            | undefined
+          if (source?.type === 'base64' && source.data) {
+            parts.push({
+              inlineData: {
+                mimeType: source.media_type ?? 'image/png',
+                data: source.data,
+              },
+            })
+          }
         } else if (block.type === 'tool_use') {
           parts.push({
             text: `${String(block.name ?? '')}(${JSON.stringify(block.input ?? {})})`,
@@ -943,52 +959,74 @@ export const geminiAdapter: ProviderAdapter = {
 
   async countTokens(
     messages: TokenCountMessageParam[],
-    _tools: TokenCountToolParam[],
+    tools: TokenCountToolParam[],
     model: string,
-    options?: { system?: string; betas?: string[] },
+    options?: { system?: string; betas?: string[]; endpoint?: string },
   ): Promise<TokenBreakdown | null> {
-    try {
-      const resolved = getProviderRegistry().getProviderForModel(
-        model,
-      ) as ResolvedProvider | null
-      if (!resolved || resolved.config.type !== 'gemini') return null
+    const resolved = getProviderRegistry().getProviderForModel(
+      model,
+    ) as ResolvedProvider | null
+    if (!resolved || resolved.config.type !== 'gemini') return null
 
-      const access = await resolveGoogleAccessToken(resolved.config)
-      if (!access) return null
-
-      const region = resolved.config.auth?.gcp?.region || 'us-central1'
-      const configProjectId =
-        resolved.config.auth?.gcp?.projectId || access.projectId || ''
-      const baseUrl = resolved.config.baseUrl || defaultVertexBaseUrl(region)
-      const apiModel = normalizeModelStringForAPI(model)
-      const url = `${baseUrl.replace(/\/$/, '')}/projects/${configProjectId}/locations/${region}/publishers/google/models/${apiModel}:countTokens`
-
-      const body: Record<string, unknown> = {
-        contents: translateToGeminiContents(messages),
-      }
-      if (options?.system) {
-        body.systemInstruction = {
-          parts: [{ text: options.system }],
-        }
-      }
-
-      const response = await globalThis.fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${access.token}`,
-        },
-        body: JSON.stringify(body),
-      })
-
-      if (!response.ok) return null
-      const json = (await response.json()) as { totalTokens?: number }
-      if (typeof json.totalTokens !== 'number') return null
-      return { inputTokens: json.totalTokens, outputTokens: 0 }
-    } catch (err) {
-      logError(err)
-      return null
+    const access = await resolveGoogleAccessToken(resolved.config)
+    if (!access) {
+      throw new Error(
+        'No Google credentials resolved for gemini token counting',
+      )
     }
+
+    const region = resolved.config.auth?.gcp?.region || 'us-central1'
+    const configProjectId =
+      resolved.config.auth?.gcp?.projectId || access.projectId || ''
+    const baseUrl = resolved.config.baseUrl || defaultVertexBaseUrl(region)
+    const apiModel = normalizeModelStringForAPI(model)
+    const defaultUrl = `${baseUrl.replace(/\/$/, '')}/projects/${configProjectId}/locations/${region}/publishers/google/models/${apiModel}:countTokens`
+    const url = resolveTokenCountUrl(
+      resolved.config.baseUrl ?? baseUrl,
+      options?.endpoint,
+      defaultUrl,
+    )
+    if (!url) return null
+
+    const body: Record<string, unknown> = {
+      contents: translateToGeminiContents(messages),
+    }
+    if (options?.system) {
+      body.systemInstruction = {
+        parts: [{ text: options.system }],
+      }
+    }
+    const namedTools = tools
+      .filter(tool => tool.name)
+      .map(tool => ({
+        name: String(tool.name),
+        description: tool.description ?? undefined,
+        input_schema: tool.input_schema,
+      }))
+    if (namedTools.length > 0) {
+      body.tools = [domainToolsToGemini(namedTools as DomainToolDefinition[])]
+    }
+
+    const response = await globalThis.fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${access.token}`,
+      },
+      body: JSON.stringify(body),
+    })
+
+    if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null
+    if (!response.ok) {
+      throw new Error(
+        `Gemini token-count endpoint failed: ${response.status} ${await response.text()}`,
+      )
+    }
+    const json = (await response.json()) as { totalTokens?: unknown }
+    if (typeof json.totalTokens !== 'number') {
+      throw new Error('Gemini token-count endpoint returned no totalTokens')
+    }
+    return { inputTokens: json.totalTokens, outputTokens: 0 }
   },
 
   normalizeError(raw: unknown, providerType: ProviderType): NormalizedApiError {
