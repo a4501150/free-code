@@ -1190,7 +1190,7 @@ describe('WebUI gateway', () => {
       })
       await takeover.start()
       await takeover.sendKeys('Enter')
-      await takeover.waitForText('Enter to send', 30_000)
+      await takeover.waitForText('for shortcuts', 30_000)
 
       // The terminal sees the transcript from the web session.
       await takeover.waitForText('An answer from the web session', 10_000)
