@@ -1,7 +1,7 @@
 # Excuse-comment backlog
 
 Comments that papered over a hack were deleted by the comment audit
-(`/delete-ai-slop`) instead of left to fossilize. Each deferred hack now
+instead of left to fossilize. Each deferred hack now
 carries a `//TODO:` marker at the site and a row here. Resolve an entry by
 landing the fix, deleting the marker, and deleting its row.
 

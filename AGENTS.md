@@ -5,12 +5,12 @@ Repo layout itself (symlinked CLAUDE.md, git-ignored generated assets, the
 size budget of this file, CDN version locksteps, panels isolation) is
 enforced by `tests/unit/repoHygiene.test.ts` — not restated here.
 
-Only facts that cause an error or a silent bug when missed belong here.
-Everything else must be inferable from the code; file-local gotchas are
-commented IN the file that governs them.
+Only a fact whose omission causes an error or silent bug belongs here;
+otherwise it is inferable from code or commented in the file that governs it.
 
 ## Build and test
 
+- `bun run verify` = typecheck + format check + unit + e2e; `bun run test:unit` is the fast loop.
 - e2e drives the COMPILED binary (each test gets `env -i` + temp HOME and asserts via the mock provider's request log, not the tmux pane). Default binary is `./cli-dev` (`build`) — a `build:prod`-only build silently tests the previous code. Overdrawn mock queue answers 400 (5xx retry backoff hangs). Agent-loop end is implicit on a deliberate text-only final turn (`implicitEndIsDeliberate`, agentPark.ts) — fixtures usually need no FinishRun; a text-less end gets one truncated-turn nudge then `stopped: ended_without_final_message`. FinishRun over running owned tasks is gated — provision two when a fixture abandons tasks.
 - tmux e2e `waitFor` budgets scale with machine load (up to 3x, `loadScaledTimeoutMs`). Rerun failed e2e files in isolation before bisecting — cross-run session-registry holders and paint races move between runs.
 - Unit tests share one process: `mock.module` and module-level `memoize` leak across files.
@@ -48,7 +48,7 @@ commented IN the file that governs them.
 
 - One parser, no fallback: `too-complex` must prompt. `shell-quote` is display/completion only; wrapper resolution (`bash/wrappers.ts`) fails closed. `sourceText` excludes redirects — checking it alone misses `> /tmp/evil`. A false-positive `isReadOnly` executes unprompted.
 - `pipefail` is on (`bashProvider.ts`), so `verify | tail` can't return 0 over a failed verify; `| head`-style truncation can surface exit 141 (SIGPIPE) — expected, not a failure.
-- Output capture rewrites fd1 redirects into `| tee` stages and strips strict trailing `| tail`/`| head`/`| grep` windows before exec (executing them truncates the captured stream). Every rule is commented in `bash/outputCapture.ts` — read it before touching the rewrite.
+- Output capture rewrites fd1 redirects into `| tee` stages and strips strict trailing `| tail`/`| head`/`| grep` windows before exec (executing them truncates the captured stream). Rules are commented in `bash/outputCapture.ts`.
 
 ## Settings
 
@@ -68,12 +68,11 @@ commented IN the file that governs them.
 
 ## WebUI client
 
-- The client bundle stays small: heavy renderers (mermaid, KaTeX) lazy-load from a pinned jsdelivr URL via `import()` of a `string`-typed variable (literal specifiers get inlined and `source="bundled"` blocks them; the loader-shell must stay inside `dist/` or sibling chunks 404). CSP already allows that origin; `style-src` `'unsafe-inline'` exists solely for mermaid's SVG `<style>`.
+- The client bundle stays small: heavy renderers (mermaid, KaTeX) lazy-load from a pinned jsdelivr URL via `import()` of a `string`-typed variable (literal specifiers get inlined and `source="bundled"` blocks them; the loader-shell must stay inside `dist/` or sibling chunks 404). Gateway CSP (`gatewayServer.ts`) already allows jsdelivr — a new CDN needs a CSP bump + test. `style-src` `'unsafe-inline'` exists solely for mermaid's SVG `<style>`.
 - `tests/unit/` has no React/browser environment: client UI code is tested from `tests/e2e/` with the real gateway (`/stream` emits bare `data: {json}` frames; the `event:` line is client-side replay-only).
 
 ## LaTeX math
 
-- Gateway CSP allowlists cdn.jsdelivr.net (script/style/font-src) for CDN-loaded client libs — a new one needs a `gatewayServer.ts` CSP bump plus its test.
 - Same-name marked extension renderers CHAIN (later-registered runs first, falls through on false) — `markedMath.ts` relies on this to override the `<code>` fallback.
 - The webui client keeps a PRIVATE Marked instance: bun tests share the module registry and the global marked carries the TUI renderer registrations.
 - The TUI degradation ladder is a product decision: parse error/too-wide → dim rail; unsupported node → recursive/raw; inline math stays highlighted-raw.
