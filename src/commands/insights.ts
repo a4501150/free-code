@@ -25,14 +25,6 @@ import { escapeXmlAttr as escapeHtml } from '../utils/xml.js'
 
 const INSIGHTS_MAX_TOKENS = 8192
 
-function getAnalysisModel(): string {
-  return getDefaultMainLoopModel()
-}
-
-function getInsightsModel(): string {
-  return getDefaultMainLoopModel()
-}
-
 // ============================================================================
 // Types
 // ============================================================================
@@ -644,7 +636,7 @@ async function summarizeTranscriptChunk(chunk: string): Promise<string> {
       userPrompt: SUMMARIZE_CHUNK_PROMPT + chunk,
       signal: new AbortController().signal,
       options: {
-        model: getAnalysisModel(),
+        model: getDefaultMainLoopModel(),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,
@@ -772,7 +764,7 @@ RESPOND WITH ONLY A VALID JSON OBJECT matching this schema:
       userPrompt: jsonPrompt,
       signal: new AbortController().signal,
       options: {
-        model: getAnalysisModel(),
+        model: getDefaultMainLoopModel(),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,
@@ -1265,7 +1257,7 @@ async function generateSectionInsight(
       userPrompt: section.prompt + '\n\nDATA:\n' + dataContext,
       signal: new AbortController().signal,
       options: {
-        model: getInsightsModel(),
+        model: getDefaultMainLoopModel(),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,
