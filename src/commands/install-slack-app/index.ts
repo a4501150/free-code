@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as installSlackAppImpl from './install-slack-app.js'
 
 const installSlackApp = {
   type: 'local',
@@ -6,10 +7,7 @@ const installSlackApp = {
   description: 'Install the Claude Slack app',
   availability: ['claude-ai'],
   supportsNonInteractive: false,
-  call: (...args) =>
-    import('./install-slack-app.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(installSlackAppImpl.call, undefined, args),
 } satisfies Command
 
 export default installSlackApp

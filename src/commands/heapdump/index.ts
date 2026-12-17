@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as heapdumpImpl from './heapdump.js'
 
 const heapDump = {
   type: 'local',
@@ -6,10 +7,7 @@ const heapDump = {
   description: 'Dump the JS heap to ~/Desktop',
   isHidden: true,
   supportsNonInteractive: true,
-  call: (...args) =>
-    import('./heapdump.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(heapdumpImpl.call, undefined, args),
 } satisfies Command
 
 export default heapDump

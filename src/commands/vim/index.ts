@@ -1,12 +1,12 @@
 import type { Command } from '../../commands.js'
+import * as vimImpl from './vim.js'
 
 const command = {
   name: 'vim',
   description: 'Toggle between Vim and Normal editing modes',
   supportsNonInteractive: false,
   type: 'local',
-  call: (...args) =>
-    import('./vim.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(vimImpl.call, undefined, args),
 } satisfies Command
 
 export default command

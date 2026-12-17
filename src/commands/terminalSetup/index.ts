@@ -1,5 +1,6 @@
 import type { Command } from '../../commands.js'
 import { env } from '../../utils/env.js'
+import * as terminalSetupImpl from './terminalSetup.js'
 
 const NATIVE_CSIU_TERMINALS: Record<string, string> = {
   ghostty: 'Ghostty',
@@ -16,10 +17,7 @@ const terminalSetup = {
       ? 'Enable Option+Enter key binding for newlines and visual bell'
       : 'Install Shift+Enter key binding for newlines',
   isHidden: env.terminal !== null && env.terminal in NATIVE_CSIU_TERMINALS,
-  call: (...args) =>
-    import('./terminalSetup.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(terminalSetupImpl.call, undefined, args),
 } satisfies Command
 
 export default terminalSetup
