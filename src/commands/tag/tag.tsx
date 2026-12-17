@@ -1,7 +1,6 @@
 import chalk from 'chalk'
 import type { UUID } from 'crypto'
 import * as React from 'react'
-import { getSessionId } from '../../bootstrap/state.js'
 import type { CommandResultDisplay } from '../../commands.js'
 import { Select } from '../../components/CustomSelect/select.js'
 import { Dialog } from '../../components/design-system/Dialog.js'
@@ -9,12 +8,11 @@ import { COMMON_HELP_ARGS, COMMON_INFO_ARGS } from '../../constants/xml.js'
 import { Box, Text } from '../../ink.js'
 
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
-import { recursivelySanitizeUnicode } from '../../utils/sanitization.js'
 import {
-  getCurrentSessionTag,
-  getTranscriptPath,
-  saveTag,
-} from '../../utils/sessionStorage.js'
+  applySessionTag,
+  planSessionTagToggle,
+  removeSessionTag,
+} from './sessionTagModel.js'
 
 function ConfirmRemoveTag({
   tagName,
@@ -58,49 +56,39 @@ function ToggleTagAndClose({
 }): React.ReactNode {
   const [showConfirm, setShowConfirm] = React.useState(false)
   const [sessionId, setSessionId] = React.useState<UUID | null>(null)
-  // Sanitize unicode to prevent hidden character attacks and normalize
-  const normalizedTag = recursivelySanitizeUnicode(tagName).trim()
+  const [normalizedTag, setNormalizedTag] = React.useState('')
 
   React.useEffect(() => {
-    const id = getSessionId() as UUID
+    const plan = planSessionTagToggle(tagName)
 
-    if (!id) {
-      onDone('No active session to tag', { display: 'system' })
+    if (plan.kind === 'error') {
+      onDone(plan.message, { display: 'system' })
       return
     }
 
-    if (!normalizedTag) {
-      onDone('Tag name cannot be empty', { display: 'system' })
-      return
-    }
+    setNormalizedTag(plan.normalizedTag)
+    setSessionId(plan.sessionId)
 
-    setSessionId(id)
-    const currentTag = getCurrentSessionTag(id)
-
-    if (currentTag === normalizedTag) {
+    if (plan.kind === 'confirm-remove') {
       setShowConfirm(true)
     } else {
-      const isReplacing = !!currentTag
       void (async () => {
-        const fullPath = getTranscriptPath()
-        await saveTag(id, normalizedTag, fullPath)
-        onDone(`Tagged session with ${chalk.cyan(`#${normalizedTag}`)}`, {
-          display: 'system',
-        })
+        const message = await applySessionTag(
+          plan.sessionId,
+          plan.normalizedTag,
+        )
+        onDone(message, { display: 'system' })
       })()
     }
-  }, [normalizedTag, onDone])
+  }, [tagName, onDone])
 
   if (showConfirm && sessionId) {
     return (
       <ConfirmRemoveTag
         tagName={normalizedTag}
         onConfirm={async () => {
-          const fullPath = getTranscriptPath()
-          await saveTag(sessionId, '', fullPath)
-          onDone(`Removed tag ${chalk.cyan(`#${normalizedTag}`)}`, {
-            display: 'system',
-          })
+          const message = await removeSessionTag(sessionId, normalizedTag)
+          onDone(message, { display: 'system' })
         }}
         onCancel={() => {
           onDone(`Kept tag ${chalk.cyan(`#${normalizedTag}`)}`, {

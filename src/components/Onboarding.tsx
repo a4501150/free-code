@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import {
-  setupTerminal,
-  shouldOfferTerminalSetup,
-} from '../commands/terminalSetup/terminalSetup.js'
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Link, Newline, Text, useTheme } from '../ink.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
-import { getProviderRegistry } from '../utils/model/providerRegistry.js'
-import { env } from '../utils/env.js'
 import { PreflightStep } from '../utils/preflightChecks.js'
 import type { ThemeSetting } from '../utils/theme.js'
 import { LoginChooser } from './LoginChooser.js'
 import { Select } from './CustomSelect/select.js'
 import { WelcomeV2 } from './LogoV2/WelcomeV2.js'
+import {
+  getTerminalSetupHint,
+  isOAuthStepEnabled,
+  runTerminalSetup,
+  shouldShowTerminalSetupStep,
+} from './onboardingModel.js'
 import { PressEnterToContinue } from './PressEnterToContinue.js'
 import { ThemePicker } from './ThemePicker.js'
 import { OrderedList } from './ui/OrderedList.js'
@@ -33,12 +33,8 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
   // The login step is only for fresh installs: with any provider configured,
   // auth is either carried in the provider config or chosen via /login, so
   // there is nothing onboarding must block on.
-  const [oauthEnabled] = useState(
-    () => getProviderRegistry().getAllProviders().size === 0,
-  )
+  const [oauthEnabled] = useState(isOAuthStepEnabled)
   const [theme, setTheme] = useTheme()
-
-  useEffect(() => {}, [oauthEnabled])
 
   function goToNextStep() {
     if (currentStepIndex < steps.length - 1) {
@@ -122,7 +118,7 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
 
   steps.push({ id: 'security', component: securityStep })
 
-  if (shouldOfferTerminalSetup()) {
+  if (shouldShowTerminalSetupStep()) {
     steps.push({
       id: 'terminal-setup',
       component: (
@@ -132,10 +128,7 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
             <Text>
               For the optimal coding experience, enable the recommended settings
               <Newline />
-              for your terminal:{' '}
-              {env.terminal === 'Apple_Terminal'
-                ? 'Option+Enter for newlines and visual bell'
-                : 'Shift+Enter for newlines'}
+              for your terminal: {getTerminalSetupHint()}
             </Text>
             <Select
               options={[
@@ -150,10 +143,7 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
               ]}
               onChange={value => {
                 if (value === 'install') {
-                  // Errors already logged in setupTerminal, just swallow and proceed
-                  void setupTerminal(theme)
-                    .catch(() => {})
-                    .finally(goToNextStep)
+                  void runTerminalSetup(theme).finally(goToNextStep)
                 } else {
                   goToNextStep()
                 }

@@ -1,12 +1,11 @@
 import * as React from 'react'
-import { use } from 'react'
+import { use, useMemo } from 'react'
 import { Box } from '../ink.js'
 import type { AgentDefinitionsResult } from '../tools/AgentTool/loadAgentsDir.js'
-import { getMemoryFiles } from '../utils/claudemd.js'
 import {
-  getActiveNotices,
-  type StatusNoticeContext,
-} from '../utils/statusNoticeDefinitions.js'
+  loadStatusNoticeContext,
+  selectActiveNotices,
+} from './statusNoticesModel.js'
 
 type Props = {
   agentDefinitions?: AgentDefinitionsResult
@@ -20,11 +19,13 @@ type Props = {
 export function StatusNotices({
   agentDefinitions,
 }: Props = {}): React.ReactNode {
-  const context: StatusNoticeContext = {
-    agentDefinitions,
-    memoryFiles: use(getMemoryFiles()),
-  }
-  const activeNotices = getActiveNotices(context)
+  const context = use(
+    useMemo(
+      () => loadStatusNoticeContext(agentDefinitions),
+      [agentDefinitions],
+    ),
+  )
+  const activeNotices = selectActiveNotices(context)
   if (activeNotices.length === 0) {
     return null
   }

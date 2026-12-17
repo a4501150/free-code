@@ -1,18 +1,18 @@
-import * as path from 'path'
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useRegisterOverlay } from '../context/overlayContext.js'
-import { generateFileSuggestions } from '../hooks/fileSuggestions.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { Text } from '../ink.js'
 
-import { getCwd } from '../utils/cwd.js'
-import { openFileInExternalEditor } from '../utils/editor.js'
 import { truncatePathMiddle, truncateToWidth } from '../utils/format.js'
 import { highlightMatch } from '../utils/highlightMatch.js'
-import { readFileInRange } from '../utils/readFileInRange.js'
 import { FuzzyPicker } from './design-system/FuzzyPicker.js'
 import { LoadingState } from './design-system/LoadingState.js'
+import {
+  openQuickOpenFile,
+  readQuickOpenPreview,
+  searchQuickOpenFiles,
+} from './quickOpenModel.js'
 
 type Props = {
   onDone: () => void
@@ -62,18 +62,8 @@ export function QuickOpenDialog({ onDone, onInsert }: Props): React.ReactNode {
       setResults([])
       return
     }
-    void generateFileSuggestions(q, true).then(items => {
+    void searchQuickOpenFiles(q).then(paths => {
       if (gen !== queryGenRef.current) return
-      // Filter out directory entries — they come back with a trailing path.sep
-      // from getTopLevelPaths() and would cause readFileInRange to throw EISDIR,
-      // leaving the preview pane stuck on "Loading preview…".
-      // Normalize separators to '/' so truncatePathMiddle (which uses
-      // lastIndexOf('/')) can find the filename on Windows too.
-      const paths = items
-        .filter(i => i.id.startsWith('file-'))
-        .map(i => i.displayText)
-        .filter(p => !p.endsWith(path.sep))
-        .map(p => p.split(path.sep).join('/'))
       setResults(paths)
     })
   }
@@ -91,12 +81,9 @@ export function QuickOpenDialog({ onDone, onInsert }: Props): React.ReactNode {
       return
     }
     const controller = new AbortController()
-    const absolute = path.resolve(getCwd(), focusedPath)
-    void readFileInRange(
-      absolute,
-      0,
+    void readQuickOpenPreview(
+      focusedPath,
       effectivePreviewLines,
-      undefined,
       controller.signal,
     )
       .then(r => {
@@ -118,7 +105,7 @@ export function QuickOpenDialog({ onDone, onInsert }: Props): React.ReactNode {
     : columns - 6
 
   const handleOpen = (p: string) => {
-    const opened = openFileInExternalEditor(path.resolve(getCwd(), p))
+    openQuickOpenFile(p)
     onDone()
   }
 

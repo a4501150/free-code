@@ -2,9 +2,7 @@ import React, { type ReactNode } from 'react'
 import type { KeyboardEvent } from '../../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
-import { isAutoMemoryEnabled } from '../../../../memdir/paths.js'
 import type { Tools } from '../../../../Tool.js'
-import { getMemoryScopeDisplay } from '../../../../tools/AgentTool/agentMemory.js'
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
 import { truncateToWidth } from '../../../../utils/format.js'
 import { getAgentModelDisplay } from '../../../../utils/model/agent.js'
@@ -13,8 +11,13 @@ import { Byline } from '../../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
-import { getNewRelativeAgentFilePath } from '../../agentFileUtils.js'
-import { validateAgent } from '../../validateAgent.js'
+import {
+  getAgentLocationDisplay,
+  getAgentMemoryDisplay,
+  getAgentToolsDisplay,
+  getConfirmStepValidation,
+  showAgentMemoryRow,
+} from '../agentWizardModel.js'
 import type { AgentWizardData } from '../types.js'
 import type * as LoadAgentsDirTypes from '../../../../tools/AgentTool/loadAgentsDir.js'
 
@@ -49,23 +52,14 @@ export function ConfirmStep({
 
   const agent =
     wizardData.finalAgent! as LoadAgentsDirTypes.CustomAgentDefinition
-  const validation = validateAgent(agent, tools, existingAgents)
+  const validation = getConfirmStepValidation(agent, tools, existingAgents)
 
   const systemPromptPreview = truncateToWidth(agent.getSystemPrompt(), 240)
   const whenToUsePreview = truncateToWidth(agent.whenToUse, 240)
 
-  const getToolsDisplay = (toolNames: string[] | undefined): string => {
-    // undefined means "all tools"
-    if (toolNames === undefined) return 'All tools'
-    if (toolNames.length === 0) return 'None'
-    if (toolNames.length === 1) return toolNames[0] || 'None'
-    if (toolNames.length === 2) return toolNames.join(' and ')
-    return `${toolNames.slice(0, -1).join(', ')}, and ${toolNames[toolNames.length - 1]}`
-  }
-
-  const memoryDisplayElement = isAutoMemoryEnabled() ? (
+  const memoryDisplayElement = showAgentMemoryRow() ? (
     <Text>
-      <Text bold>Memory</Text>: {getMemoryScopeDisplay(agent.memory)}
+      <Text bold>Memory</Text>: {getAgentMemoryDisplay(agent.memory)}
     </Text>
   ) : null
 
@@ -95,13 +89,10 @@ export function ConfirmStep({
         </Text>
         <Text>
           <Text bold>Location</Text>:{' '}
-          {getNewRelativeAgentFilePath({
-            source: wizardData.location!,
-            agentType: agent.agentType,
-          })}
+          {getAgentLocationDisplay(wizardData, agent.agentType)}
         </Text>
         <Text>
-          <Text bold>Tools</Text>: {getToolsDisplay(agent.tools)}
+          <Text bold>Tools</Text>: {getAgentToolsDisplay(agent.tools)}
         </Text>
         <Text>
           <Text bold>Model</Text>: {getAgentModelDisplay(agent.model)}

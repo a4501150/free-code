@@ -5,10 +5,9 @@ import { Dialog } from '../components/design-system/Dialog.js'
 import { Box, Text } from '../ink.js'
 import type { CompanionBones, CompanionSoul } from './types.js'
 import { RARITY_COLORS, RARITY_STARS } from './types.js'
-import { generateSoul } from './soul.js'
+import { generateCompanionSoul, saveHatchedCompanion } from './buddyModel.js'
 import { renderSprite } from './sprites.js'
 import { StatBars } from './BuddyMenu.js'
-import { saveGlobalConfig } from '../utils/config.js'
 import type { LocalJSXCommandOnDone } from '../types/command.js'
 
 // Egg shell with the unborn companion's eyes peeking through.
@@ -49,19 +48,17 @@ export function BuddyHatchDialog({
 
   async function hatch(note: string | undefined): Promise<void> {
     setPhase({ kind: 'wobbling' })
-    const soul = await generateSoul(bones, seed, note, abortRef.current.signal)
+    const soul = await generateCompanionSoul(
+      bones,
+      seed,
+      note,
+      abortRef.current.signal,
+    )
     setPhase({ kind: 'preview', soul })
   }
 
   function confirm(soul: CompanionSoul): void {
-    saveGlobalConfig(prev => ({
-      ...prev,
-      companion: {
-        name: soul.name,
-        personality: soul.personality,
-        hatchedAt: Date.now(),
-      },
-    }))
+    saveHatchedCompanion(soul)
     onDone(
       `${soul.name} the ${bones.species} has hatched! It settled in beside your prompt box.`,
     )

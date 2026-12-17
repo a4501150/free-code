@@ -2,13 +2,11 @@ import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- 'r' is a view-specific key, not a global keybinding
 import { Box, Text, useInput } from '../../../ink.js'
-import {
-  type AutoModeDenial,
-  getAutoModeDenials,
-} from '../../../utils/autoModeDenials.js'
+import type { AutoModeDenial } from '../../../utils/autoModeDenials.js'
 import { Select } from '../../CustomSelect/select.js'
 import { StatusIcon } from '../../design-system/StatusIcon.js'
 import { useTabHeaderFocus } from '../../design-system/Tabs.js'
+import { snapshotAutoModeDenials } from './denialsModel.js'
 
 type Props = {
   onHeaderFocusChange?: (focused: boolean) => void
@@ -31,7 +29,7 @@ export function RecentDenialsTab({
 
   // Snapshot on mount — approved/retry Sets key by index, and the live store
   // prepends. A concurrent denial would shift all indices mid-edit.
-  const [denials] = useState(() => getAutoModeDenials())
+  const [denials] = useState(snapshotAutoModeDenials)
 
   const [approved, setApproved] = useState<Set<number>>(() => new Set())
   const [retry, setRetry] = useState<Set<number>>(() => new Set())

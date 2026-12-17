@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { gracefulShutdown } from 'src/utils/gracefulShutdown.js'
 import { writeToStdout } from 'src/utils/process.js'
 import { Box, color, Text, useTheme } from '../ink.js'
-import { addMcpConfig, getAllMcpConfigs } from '../services/mcp/config.js'
 import type {
   ConfigScope,
   McpServerConfig,
@@ -14,6 +13,11 @@ import { SelectMulti } from './CustomSelect/SelectMulti.js'
 import { Byline } from './design-system/Byline.js'
 import { Dialog } from './design-system/Dialog.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import {
+  findMcpServerCollisions,
+  importMcpServers,
+  loadExistingMcpServerConfigs,
+} from './MCPServerDesktopImportDialogModel.js'
 
 type Props = {
   servers: Record<string, McpServerConfig>
@@ -32,33 +36,18 @@ export function MCPServerDesktopImportDialog({
   >({})
 
   useEffect(() => {
-    void getAllMcpConfigs().then(({ servers }) => setExistingServers(servers))
+    void loadExistingMcpServerConfigs().then(setExistingServers)
   }, [])
 
-  const collisions = serverNames.filter(
-    name => existingServers[name] !== undefined,
-  )
+  const collisions = findMcpServerCollisions(serverNames, existingServers)
 
   async function onSubmit(selectedServers: string[]) {
-    let importedCount = 0
-
-    for (const serverName of selectedServers) {
-      const serverConfig = servers[serverName]
-      if (serverConfig) {
-        // If the server name already exists, find a new name with _1, _2, etc.
-        let finalName = serverName
-        if (existingServers[finalName] !== undefined) {
-          let counter = 1
-          while (existingServers[`${serverName}_${counter}`] !== undefined) {
-            counter++
-          }
-          finalName = `${serverName}_${counter}`
-        }
-
-        await addMcpConfig(finalName, serverConfig, scope)
-        importedCount++
-      }
-    }
+    const importedCount = await importMcpServers({
+      servers,
+      selectedServers,
+      scope,
+      existingServers,
+    })
 
     done(importedCount)
   }

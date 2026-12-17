@@ -5,7 +5,7 @@ import { stringWidth } from '../ink/stringWidth.js'
 import { Box, Text } from '../ink.js'
 import { useAppState, useSetAppState } from '../state/AppState.js'
 import type { AppState } from '../state/AppStateStore.js'
-import { getGlobalConfig } from '../utils/config.js'
+import { isCompanionMuted } from './buddyModel.js'
 import type { Theme } from '../utils/theme.js'
 import { getCompanion } from './companion.js'
 import { renderFace, renderSprite, spriteFrameCount } from './sprites.js'
@@ -152,7 +152,7 @@ export function CompanionSprite(): React.ReactNode {
   }, [reaction, setAppState])
 
   const companion = getCompanion()
-  if (!companion || getGlobalConfig().companionMuted) return null
+  if (!companion || isCompanionMuted()) return null
 
   const color = RARITY_COLORS[companion.rarity]
   const colWidth = spriteColWidth(stringWidth(companion.name))
@@ -293,7 +293,7 @@ export function CompanionFloatingBubble(): React.ReactNode {
 
   if (!reaction) return null
   const companion = getCompanion()
-  if (!companion || getGlobalConfig().companionMuted) return null
+  if (!companion || isCompanionMuted()) return null
 
   return (
     <SpeechBubble

@@ -1,4 +1,3 @@
-import * as path from 'path'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { CommandResultDisplay } from '../../../commands.js'
@@ -11,17 +10,23 @@ import {
   shouldShowDisableAutoConnectDialog,
 } from '../../IdeAutoConnectDialog.js'
 import { Box, Text } from '../../../ink.js'
-import { clearServerCache } from '../../../services/mcp/client.js'
 import type {
   MCPServerConnection,
   ScopedMcpServerConfig,
 } from '../../../services/mcp/types.js'
-import { getCwd } from '../../../utils/cwd.js'
 import {
   type DetectedIDEInfo,
   isSupportedJetBrainsTerminal,
   isSupportedTerminal,
 } from '../../../utils/ide.js'
+import {
+  buildIdeConnectionConfig,
+  buildIdeSelectOptions,
+  disconnectIdeClient,
+  formatWorkspaceFolders,
+} from './ideCommandModel.js'
+
+export { formatWorkspaceFolders } from './ideCommandModel.js'
 
 export type IDECommandFlowProps = {
   availableIDEs: DetectedIDEInfo[]
@@ -82,26 +87,7 @@ function IDEScreen({
     [availableIDEs, onSelect],
   )
 
-  const ideCounts = availableIDEs.reduce<Record<string, number>>((acc, ide) => {
-    acc[ide.name] = (acc[ide.name] || 0) + 1
-    return acc
-  }, {})
-
-  const options = availableIDEs
-    .map(ide => {
-      const hasMultipleInstances = (ideCounts[ide.name] || 0) > 1
-      const showWorkspace =
-        hasMultipleInstances && ide.workspaceFolders.length > 0
-
-      return {
-        label: ide.name,
-        value: ide.port.toString(),
-        description: showWorkspace
-          ? formatWorkspaceFolders(ide.workspaceFolders)
-          : undefined,
-      }
-    })
-    .concat([{ label: 'None', value: 'None', description: undefined }])
+  const options = buildIdeSelectOptions(availableIDEs)
 
   if (showAutoConnectDialog) {
     return (
@@ -241,15 +227,14 @@ export function IDECommandFlow({
         onDone('Error connecting to IDE.')
         return
       }
-      const newConfig = { ...(dynamicMcpConfig || {}) }
-      if (currentIDE) {
-        delete newConfig.ide
-      }
+      const { newConfig, connecting } = buildIdeConnectionConfig({
+        dynamicMcpConfig,
+        currentIDE,
+        selectedIDE,
+      })
       if (!selectedIDE) {
         if (ideClient && ideClient.type === 'connected' && currentIDE) {
-          // Null out onclose to prevent auto-reconnection
-          ideClient.client.onclose = () => {}
-          void clearServerCache('ide', ideClient.config)
+          disconnectIdeClient(ideClient)
           onRemoveIdeClient()
         }
         onChangeDynamicMcpConfig(newConfig)
@@ -260,15 +245,7 @@ export function IDECommandFlow({
         )
         return
       }
-      const url = selectedIDE.url
-      newConfig.ide = {
-        type: url.startsWith('ws:') ? 'ws-ide' : 'sse-ide',
-        url: url,
-        ideName: selectedIDE.name,
-        authToken: selectedIDE.authToken,
-        ideRunningInWindows: selectedIDE.ideRunningInWindows,
-        scope: 'dynamic' as const,
-      } as ScopedMcpServerConfig
+      void connecting
       isFirstCheckRef.current = true
       setConnectingIDE(selectedIDE)
       onChangeDynamicMcpConfig(newConfig)
@@ -296,48 +273,4 @@ export function IDECommandFlow({
       onSelect={handleSelectIDE}
     />
   )
-}
-
-/**
- * Formats workspace folders for display, stripping cwd and showing tail end of paths.
- */
-export function formatWorkspaceFolders(
-  folders: string[],
-  maxLength: number = 100,
-): string {
-  if (folders.length === 0) return ''
-
-  const cwd = getCwd()
-
-  const foldersToShow = folders.slice(0, 2)
-  const hasMore = folders.length > 2
-
-  const ellipsisOverhead = hasMore ? 3 : 0
-
-  // Account for commas and spaces between paths (", " = 2 chars per separator)
-  const separatorOverhead = (foldersToShow.length - 1) * 2
-  const availableLength = maxLength - separatorOverhead - ellipsisOverhead
-
-  const maxLengthPerPath = Math.floor(availableLength / foldersToShow.length)
-
-  const cwdNFC = cwd.normalize('NFC')
-  const formattedFolders = foldersToShow.map(folder => {
-    // Normalize both to NFC for consistent comparison (macOS uses NFD paths)
-    const folderNFC = folder.normalize('NFC')
-    if (folderNFC.startsWith(cwdNFC + path.sep)) {
-      folder = folderNFC.slice(cwdNFC.length + 1)
-    }
-
-    if (folder.length <= maxLengthPerPath) {
-      return folder
-    }
-    return '…' + folder.slice(-(maxLengthPerPath - 1))
-  })
-
-  let result = formattedFolders.join(', ')
-  if (hasMore) {
-    result += ', …'
-  }
-
-  return result
 }

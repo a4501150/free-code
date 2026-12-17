@@ -8,14 +8,14 @@ import React, {
 } from 'react'
 import useStdin from '../../ink/hooks/use-stdin.js'
 import {
-  getInitialSettings,
-  updateSettingsForSource,
-} from '../../utils/settings/settings.js'
-import {
   getSystemThemeName,
   type SystemTheme,
 } from '../../utils/systemTheme.js'
 import type { ThemeName, ThemeSetting } from '../../utils/theme.js'
+import {
+  getInitialThemeSetting,
+  saveThemeSetting,
+} from '../../utils/themeSettings.js'
 
 type ThemeContextValue = {
   /** The saved user preference. May be 'auto'. */
@@ -46,21 +46,13 @@ type Props = {
   onThemeSave?: (setting: ThemeSetting) => void
 }
 
-function defaultInitialTheme(): ThemeSetting {
-  return getInitialSettings().theme ?? 'dark'
-}
-
-function defaultSaveTheme(setting: ThemeSetting): void {
-  updateSettingsForSource('userSettings', { theme: setting })
-}
-
 export function ThemeProvider({
   children,
   initialState,
-  onThemeSave = defaultSaveTheme,
+  onThemeSave = saveThemeSetting,
 }: Props) {
   const [themeSetting, setThemeSetting] = useState(
-    initialState ?? defaultInitialTheme,
+    initialState ?? getInitialThemeSetting,
   )
   const [previewTheme, setPreviewTheme] = useState<ThemeSetting | null>(null)
 

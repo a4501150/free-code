@@ -1,24 +1,21 @@
-import { basename, relative } from 'path'
+import { basename } from 'path'
 import React, { Suspense, use, useMemo } from 'react'
 import { FileEditToolDiff } from 'src/components/FileEditToolDiff.js'
-import { getCwd } from 'src/utils/cwd.js'
-import { isENOENT } from 'src/utils/errors.js'
-import { detectEncodingForResolvedPath } from 'src/utils/fileRead.js'
-import { getFsImplementation } from 'src/utils/fsOperations.js'
 import { Text } from '../../../ink.js'
-import { BashTool } from '../../../tools/BashTool/BashTool.js'
-import {
-  applySedSubstitution,
-  type SedEditInfo,
-} from '../../../tools/BashTool/sedEditParser.js'
+import type { SedEditInfo } from '../../../tools/BashTool/sedEditParser.js'
 import { FilePermissionDialog } from '../FilePermissionDialog/FilePermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
+import {
+  computeSedEditPreview,
+  loadSedFileContent,
+  parseSedPermissionInput,
+  relativeToCwd,
+  type SedFileReadResult,
+} from './sedEditPermissionModel.js'
 
 type SedEditPermissionRequestProps = PermissionRequestProps & {
   sedInfo: SedEditInfo
 }
-
-type FileReadResult = { oldContent: string; fileExists: boolean }
 
 export function SedEditPermissionRequest({
   sedInfo,
@@ -26,25 +23,7 @@ export function SedEditPermissionRequest({
 }: SedEditPermissionRequestProps): React.ReactNode {
   const { filePath } = sedInfo
 
-  // Read file content async so mount doesn't block React commit on disk I/O.
-  // Large files would otherwise hang the dialog before it renders.
-  const contentPromise = useMemo(
-    () =>
-      (async (): Promise<FileReadResult> => {
-        // Detect encoding first (sync 4KB read — negligible) so UTF-16LE BOMs
-        // render correctly.
-        const encoding = detectEncodingForResolvedPath(filePath)
-        const raw = await getFsImplementation().readFile(filePath, { encoding })
-        return {
-          oldContent: raw.replaceAll('\r\n', '\n'),
-          fileExists: true,
-        }
-      })().catch((e: unknown): FileReadResult => {
-        if (!isENOENT(e)) throw e
-        return { oldContent: '', fileExists: false }
-      }),
-    [filePath],
-  )
+  const contentPromise = useMemo(() => loadSedFileContent(filePath), [filePath])
 
   return (
     <Suspense fallback={null}>
@@ -62,36 +41,15 @@ function SedEditPermissionRequestInner({
   contentPromise,
   ...props
 }: SedEditPermissionRequestProps & {
-  contentPromise: Promise<FileReadResult>
+  contentPromise: Promise<SedFileReadResult>
 }): React.ReactNode {
   const { filePath } = sedInfo
   const { oldContent, fileExists } = use(contentPromise)
 
-  const newContent = useMemo(() => {
-    return applySedSubstitution(oldContent, sedInfo)
-  }, [oldContent, sedInfo])
-
-  const hasChanges = oldContent !== newContent
-
-  const noChangesMessage = useMemo(() => {
-    if (!fileExists) {
-      return 'File does not exist'
-    }
-    return 'Pattern did not match any content'
-  }, [fileExists])
-
-  // Parse input and add _simulatedSedEdit to ensure what user previewed
-  // is exactly what gets written (prevents sed/JS regex differences)
-  const parseInput = (input: unknown) => {
-    const parsed = BashTool.inputSchema.parse(input)
-    return {
-      ...parsed,
-      _simulatedSedEdit: {
-        filePath,
-        newContent,
-      },
-    }
-  }
+  const { newContent, hasChanges, noChangesMessage } = useMemo(
+    () => computeSedEditPreview(oldContent, fileExists, sedInfo),
+    [oldContent, fileExists, sedInfo],
+  )
 
   return (
     <FilePermissionDialog
@@ -100,7 +58,7 @@ function SedEditPermissionRequestInner({
       onDone={props.onDone}
       onReject={props.onReject}
       title="Edit file"
-      subtitle={relative(getCwd(), filePath)}
+      subtitle={relativeToCwd(filePath)}
       question={
         <Text>
           Do you want to make this edit to{' '}
@@ -120,7 +78,7 @@ function SedEditPermissionRequestInner({
       }
       path={filePath}
       completionType="str_replace_single"
-      parseInput={parseInput}
+      parseInput={input => parseSedPermissionInput(input, filePath, newContent)}
     />
   )
 }

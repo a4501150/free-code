@@ -1,16 +1,15 @@
-import partition from 'lodash-es/partition.js'
 import React, { useCallback } from 'react'
 
 import { Box, Text } from '../ink.js'
-import {
-  getSettings_DEPRECATED,
-  updateSettingsForSource,
-} from '../utils/settings/settings.js'
 import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { SelectMulti } from './CustomSelect/SelectMulti.js'
 import { Byline } from './design-system/Byline.js'
 import { Dialog } from './design-system/Dialog.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import {
+  recordMcpServerSelection,
+  rejectAllMcpServers,
+} from './MCPServerApprovalDialogModel.js'
 import { MCPServerDialogCopy } from './MCPServerDialogCopy.js'
 
 type Props = {
@@ -23,47 +22,12 @@ export function MCPServerMultiselectDialog({
   onDone,
 }: Props): React.ReactNode {
   function onSubmit(selectedServers: string[]) {
-    const currentSettings = getSettings_DEPRECATED() || {}
-    const enabledServers = currentSettings.enabledMcpjsonServers || []
-    const disabledServers = currentSettings.disabledMcpjsonServers || []
-
-    const [approvedServers, rejectedServers] = partition(serverNames, server =>
-      selectedServers.includes(server),
-    )
-
-    if (approvedServers.length > 0) {
-      const newEnabledServers = [
-        ...new Set([...enabledServers, ...approvedServers]),
-      ]
-      updateSettingsForSource('localSettings', {
-        enabledMcpjsonServers: newEnabledServers,
-      })
-    }
-
-    if (rejectedServers.length > 0) {
-      const newDisabledServers = [
-        ...new Set([...disabledServers, ...rejectedServers]),
-      ]
-      updateSettingsForSource('localSettings', {
-        disabledMcpjsonServers: newDisabledServers,
-      })
-    }
-
+    recordMcpServerSelection(serverNames, selectedServers)
     onDone()
   }
 
   const handleEscRejectAll = useCallback(() => {
-    const currentSettings = getSettings_DEPRECATED() || {}
-    const disabledServers = currentSettings.disabledMcpjsonServers || []
-
-    const newDisabledServers = [
-      ...new Set([...disabledServers, ...serverNames]),
-    ]
-
-    updateSettingsForSource('localSettings', {
-      disabledMcpjsonServers: newDisabledServers,
-    })
-
+    rejectAllMcpServers(serverNames)
     onDone()
   }, [serverNames, onDone])
 

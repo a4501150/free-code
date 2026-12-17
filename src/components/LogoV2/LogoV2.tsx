@@ -1,4 +1,3 @@
-// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import * as React from 'react'
 import { Box, Text, color } from '../../ink.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
@@ -9,12 +8,7 @@ import {
   calculateOptimalLeftWidth,
   formatWelcomeMessage,
   truncatePath,
-  getRecentActivitySync,
-  getRecentReleaseNotesSync,
-  getLogoDisplayData,
 } from '../../utils/logoV2Utils.js'
-import { truncate } from '../../utils/format.js'
-import { getDisplayPath } from '../../utils/file.js'
 import { Clawd } from './Clawd.js'
 import { FeedColumn } from './FeedColumn.js'
 import {
@@ -22,114 +16,53 @@ import {
   createWhatsNewFeed,
   createProjectOnboardingFeed,
 } from './feedConfigs.js'
-import { resolveThemeSetting } from 'src/utils/systemTheme.js'
-import { getInitialSettings } from 'src/utils/settings/settings.js'
-import {
-  isDebugMode,
-  isDebugToStdErr,
-  getDebugLogPath,
-} from 'src/utils/debug.js'
 import { useEffect, useState } from 'react'
-import {
-  getSteps,
-  shouldShowProjectOnboarding,
-  incrementProjectOnboardingSeenCount,
-} from '../../projectOnboardingState.js'
 import { CondensedLogo } from './CondensedLogo.js'
 import { OffscreenFreeze } from '../OffscreenFreeze.js'
-import { checkForReleaseNotesSync } from '../../utils/releaseNotes.js'
-import { isEnvTruthy } from 'src/utils/envUtils.js'
 import { EmergencyTip } from './EmergencyTip.js'
 import { ChannelsNotice } from './ChannelsNotice.js'
-import { plural } from '../../utils/stringUtils.js'
 import { useAppState } from '../../state/AppState.js'
-import { getEffortSuffix } from '../../utils/effort.js'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
-import { renderModelSetting } from '../../utils/model/model.js'
+import {
+  buildLogoViewModel,
+  markProjectOnboardingSeen,
+  pickCompanyAnnouncement,
+} from './logoViewModel.js'
 
 const LEFT_PANEL_MAX_WIDTH = 50
 
 export function LogoV2(): React.ReactNode {
-  const activities = getRecentActivitySync()
   const username = ''
 
   const { columns } = useTerminalSize()
-  const showOnboarding = shouldShowProjectOnboarding()
   const agent = useAppState(s => s.agent)
+  const model = useMainLoopModel()
+  const vm = buildLogoViewModel({ model, agent })
 
-  let changelog: string[]
-  try {
-    changelog = getRecentReleaseNotesSync(3)
-  } catch {
-    changelog = []
-  }
-
-  const [announcement] = useState(() => {
-    const announcements = getInitialSettings().companyAnnouncements
-    if (!announcements || announcements.length === 0) return undefined
-    return announcements[Math.floor(Math.random() * announcements.length)]
-  })
-  const { hasReleaseNotes } = checkForReleaseNotesSync(undefined)
+  const [announcement] = useState(pickCompanyAnnouncement)
 
   useEffect(() => {
-    if (showOnboarding) {
-      incrementProjectOnboardingSeenCount()
+    if (vm.showOnboarding) {
+      markProjectOnboardingSeen()
     }
-  }, [showOnboarding])
+  }, [vm.showOnboarding])
 
-  // In condensed mode (early-return below renders <CondensedLogo/>),
-  // CondensedLogo's own useEffect handles the impression count. Skipping
-  // here avoids double-counting since hooks fire before the early return.
-  const isCondensedMode =
-    !hasReleaseNotes &&
-    !showOnboarding &&
-    !isEnvTruthy(process.env.CLAUDE_CODE_FORCE_FULL_LOGO)
-
-  const model = useMainLoopModel()
-  const fullModelDisplayName = renderModelSetting(model)
-  const {
-    version,
-    cwd,
-    billingType,
-    agentName: agentNameFromSettings,
-  } = getLogoDisplayData()
-  // Prefer AppState.agent (set from --agent CLI flag) over settings
-  const agentName = agent ?? agentNameFromSettings
-  // -20 to account for the max length of subscription name " · Claude Enterprise".
-  const effortSuffix = getEffortSuffix(model)
-  const modelDisplayName = truncate(
-    fullModelDisplayName + effortSuffix,
-    LEFT_PANEL_MAX_WIDTH - 20,
-  )
-
-  if (
-    !hasReleaseNotes &&
-    !showOnboarding &&
-    !isEnvTruthy(process.env.CLAUDE_CODE_FORCE_FULL_LOGO)
-  ) {
+  if (vm.isCondensed) {
     return (
       <>
         <CondensedLogo />
         <ChannelsNotice />
-        {isDebugMode() && (
+        {vm.debug && (
           <Box paddingLeft={2} flexDirection="column">
             <Text color="warning">Debug mode enabled</Text>
-            <Text dimColor>
-              Logging to: {isDebugToStdErr() ? 'stderr' : getDebugLogPath()}
-            </Text>
+            <Text dimColor>Logging to: {vm.debug.logTarget}</Text>
           </Box>
         )}
         <EmergencyTip />
-        {process.env.CLAUDE_CODE_TMUX_SESSION && (
+        {vm.tmux && (
           <Box paddingLeft={2} flexDirection="column">
-            <Text dimColor>
-              tmux session: {process.env.CLAUDE_CODE_TMUX_SESSION}
-            </Text>
-            <Text dimColor>
-              {process.env.CLAUDE_CODE_TMUX_PREFIX_CONFLICTS
-                ? `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} ${process.env.CLAUDE_CODE_TMUX_PREFIX} d (press prefix twice - Claude uses ${process.env.CLAUDE_CODE_TMUX_PREFIX})`
-                : `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} d`}
-            </Text>
+            <Text dimColor>tmux session: {vm.tmux.session}</Text>
+            <Text dimColor>{vm.tmux.detachHint}</Text>
           </Box>
         )}
         {announcement && (
@@ -143,8 +76,8 @@ export function LogoV2(): React.ReactNode {
 
   const layoutMode = getLayoutMode(columns)
 
-  const userTheme = resolveThemeSetting(getInitialSettings().theme ?? 'dark')
-  const borderTitle = ` ${color('claude', userTheme)('Claude Code')} ${color('inactive', userTheme)(`v${version}`)} `
+  const userTheme = vm.userTheme
+  const borderTitle = ` ${color('claude', userTheme)('Claude Code')} ${color('inactive', userTheme)(`v${vm.version}`)} `
   const compactBorderTitle = color('claude', userTheme)(' Claude Code ')
 
   if (layoutMode === 'compact') {
@@ -156,14 +89,14 @@ export function LogoV2(): React.ReactNode {
 
     const separator = ' · '
     const atPrefix = '@'
-    const cwdAvailableWidth = agentName
+    const cwdAvailableWidth = vm.agentName
       ? columns -
         layoutWidth -
         atPrefix.length -
-        stringWidth(agentName) -
+        stringWidth(vm.agentName) -
         separator.length
       : columns - layoutWidth
-    const truncatedCwd = truncatePath(cwd, Math.max(cwdAvailableWidth, 10))
+    const truncatedCwd = truncatePath(vm.cwd, Math.max(cwdAvailableWidth, 10))
     // OffscreenFreeze: logo is the first thing to enter scrollback; useMainLoopModel()
     // subscribes to model changes and getLogoDisplayData() reads cwd/subscription —
     // any change while in scrollback forces a full reset.
@@ -189,10 +122,12 @@ export function LogoV2(): React.ReactNode {
             <Box marginY={1}>
               <Clawd />
             </Box>
-            <Text dimColor>{modelDisplayName}</Text>
-            <Text dimColor>{billingType}</Text>
+            <Text dimColor>{vm.modelDisplayName}</Text>
+            <Text dimColor>{vm.billingType}</Text>
             <Text dimColor>
-              {agentName ? `@${agentName} · ${truncatedCwd}` : truncatedCwd}
+              {vm.agentName
+                ? `@${vm.agentName} · ${truncatedCwd}`
+                : truncatedCwd}
             </Text>
           </Box>
         </OffscreenFreeze>
@@ -202,17 +137,19 @@ export function LogoV2(): React.ReactNode {
   }
 
   const welcomeMessage = formatWelcomeMessage(username)
-  const modelLine = `${modelDisplayName} · ${billingType}`
+  const modelLine = `${vm.modelDisplayName} · ${vm.billingType}`
   const cwdSeparator = ' · '
   const cwdAtPrefix = '@'
-  const cwdAvailableWidth = agentName
+  const cwdAvailableWidth = vm.agentName
     ? LEFT_PANEL_MAX_WIDTH -
       cwdAtPrefix.length -
-      stringWidth(agentName) -
+      stringWidth(vm.agentName) -
       cwdSeparator.length
     : LEFT_PANEL_MAX_WIDTH
-  const truncatedCwd = truncatePath(cwd, Math.max(cwdAvailableWidth, 10))
-  const cwdLine = agentName ? `@${agentName} · ${truncatedCwd}` : truncatedCwd
+  const truncatedCwd = truncatePath(vm.cwd, Math.max(cwdAvailableWidth, 10))
+  const cwdLine = vm.agentName
+    ? `@${vm.agentName} · ${truncatedCwd}`
+    : truncatedCwd
   const optimalLeftWidth = calculateOptimalLeftWidth(
     welcomeMessage,
     cwdLine,
@@ -280,14 +217,14 @@ export function LogoV2(): React.ReactNode {
               >
                 <FeedColumn
                   feeds={
-                    showOnboarding
+                    vm.showOnboarding
                       ? [
-                          createProjectOnboardingFeed(getSteps()),
-                          createRecentActivityFeed(activities),
+                          createProjectOnboardingFeed(vm.onboardingSteps),
+                          createRecentActivityFeed(vm.activities),
                         ]
                       : [
-                          createRecentActivityFeed(activities),
-                          createWhatsNewFeed(changelog),
+                          createRecentActivityFeed(vm.activities),
+                          createWhatsNewFeed(vm.changelog),
                         ]
                   }
                   maxWidth={rightWidth}
@@ -298,25 +235,17 @@ export function LogoV2(): React.ReactNode {
         </Box>
       </OffscreenFreeze>
       <ChannelsNotice />
-      {isDebugMode() && (
+      {vm.debug && (
         <Box paddingLeft={2} flexDirection="column">
           <Text color="warning">Debug mode enabled</Text>
-          <Text dimColor>
-            Logging to: {isDebugToStdErr() ? 'stderr' : getDebugLogPath()}
-          </Text>
+          <Text dimColor>Logging to: {vm.debug.logTarget}</Text>
         </Box>
       )}
       <EmergencyTip />
-      {process.env.CLAUDE_CODE_TMUX_SESSION && (
+      {vm.tmux && (
         <Box paddingLeft={2} flexDirection="column">
-          <Text dimColor>
-            tmux session: {process.env.CLAUDE_CODE_TMUX_SESSION}
-          </Text>
-          <Text dimColor>
-            {process.env.CLAUDE_CODE_TMUX_PREFIX_CONFLICTS
-              ? `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} ${process.env.CLAUDE_CODE_TMUX_PREFIX} d (press prefix twice - Claude uses ${process.env.CLAUDE_CODE_TMUX_PREFIX})`
-              : `Detach: ${process.env.CLAUDE_CODE_TMUX_PREFIX} d`}
-          </Text>
+          <Text dimColor>tmux session: {vm.tmux.session}</Text>
+          <Text dimColor>{vm.tmux.detachHint}</Text>
         </Box>
       )}
       {announcement && (

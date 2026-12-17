@@ -1,11 +1,8 @@
 import React from 'react'
-import {
-  getSettings_DEPRECATED,
-  updateSettingsForSource,
-} from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
 import { MCPServerDialogCopy } from './MCPServerDialogCopy.js'
+import { recordMcpServerApproval } from './MCPServerApprovalDialogModel.js'
 
 type Props = {
   serverName: string
@@ -17,39 +14,8 @@ export function MCPServerApprovalDialog({
   onDone,
 }: Props): React.ReactNode {
   function onChange(value: 'yes' | 'yes_all' | 'no') {
-    switch (value) {
-      case 'yes':
-      case 'yes_all': {
-        const currentSettings = getSettings_DEPRECATED() || {}
-        const enabledServers = currentSettings.enabledMcpjsonServers || []
-
-        if (!enabledServers.includes(serverName)) {
-          updateSettingsForSource('localSettings', {
-            enabledMcpjsonServers: [...enabledServers, serverName],
-          })
-        }
-
-        if (value === 'yes_all') {
-          updateSettingsForSource('localSettings', {
-            enableAllProjectMcpServers: true,
-          })
-        }
-        onDone()
-        break
-      }
-      case 'no': {
-        const currentSettings = getSettings_DEPRECATED() || {}
-        const disabledServers = currentSettings.disabledMcpjsonServers || []
-
-        if (!disabledServers.includes(serverName)) {
-          updateSettingsForSource('localSettings', {
-            disabledMcpjsonServers: [...disabledServers, serverName],
-          })
-        }
-        onDone()
-        break
-      }
-    }
+    recordMcpServerApproval(serverName, value)
+    onDone()
   }
 
   return (

@@ -5,9 +5,13 @@ import { Select } from '../components/CustomSelect/index.js'
 import { Dialog } from '../components/design-system/Dialog.js'
 import { useSetAppState } from '../state/AppState.js'
 import type { LocalJSXCommandOnDone } from '../types/command.js'
-import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js'
 import type { Theme } from '../utils/theme.js'
-import { getCompanion } from './companion.js'
+import {
+  createCompanionPetUpdate,
+  getBuddyCompanion,
+  isCompanionMuted,
+  setCompanionMuted,
+} from './buddyModel.js'
 import { renderSprite } from './sprites.js'
 import { RARITY_COLORS, RARITY_STARS, STAT_NAMES } from './types.js'
 
@@ -46,11 +50,9 @@ export function BuddyMenu({
 }: {
   onDone: LocalJSXCommandOnDone
 }): React.ReactNode {
-  const companion = getCompanion()
+  const companion = getBuddyCompanion()
   const setAppState = useSetAppState()
-  const [muted, setMuted] = useState(
-    () => getGlobalConfig().companionMuted ?? false,
-  )
+  const [muted, setMuted] = useState(isCompanionMuted)
 
   if (!companion) {
     onDone('No companion yet. Run /buddy to see your egg!', {
@@ -66,15 +68,15 @@ export function BuddyMenu({
   function handleAction(action: MenuAction): void {
     switch (action) {
       case 'pet':
-        setAppState(prev => ({ ...prev, companionPetAt: Date.now() }))
+        setAppState(createCompanionPetUpdate())
         onDone(`You pet ${companionName}. ${companionName} seems happy!`)
         return
       case 'mute':
-        saveGlobalConfig(prev => ({ ...prev, companionMuted: true }))
+        setCompanionMuted(true)
         setMuted(true)
         return
       case 'unmute':
-        saveGlobalConfig(prev => ({ ...prev, companionMuted: false }))
+        setCompanionMuted(false)
         setMuted(false)
         return
       case 'close':

@@ -1,12 +1,10 @@
 import type { StructuredPatchHunk } from 'diff'
-import { resolve } from 'path'
 import React, { useMemo } from 'react'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Text } from '../../ink.js'
-import { getCwd } from '../../utils/cwd.js'
-import { readFileSafe } from '../../utils/file.js'
 import { Divider } from '../design-system/Divider.js'
 import { StructuredDiff } from '../StructuredDiff.js'
+import { loadDiffFileContext } from './diffViewModel.js'
 
 type Props = {
   filePath: string
@@ -34,17 +32,10 @@ export function DiffDetailView({
 
   // Read file content for syntax detection and multiline construct handling.
   // Only computed when this component is rendered (detail view mode).
-  const { firstLine, fileContent } = useMemo(() => {
-    if (!filePath) {
-      return { firstLine: null, fileContent: undefined }
-    }
-    const fullPath = resolve(getCwd(), filePath)
-    const content = readFileSafe(fullPath)
-    return {
-      firstLine: content?.split('\n')[0] ?? null,
-      fileContent: content ?? undefined,
-    }
-  }, [filePath])
+  const { firstLine, fileContent } = useMemo(
+    () => loadDiffFileContext(filePath),
+    [filePath],
+  )
 
   if (isUntracked) {
     return (

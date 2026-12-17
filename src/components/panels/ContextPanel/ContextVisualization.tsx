@@ -1,15 +1,17 @@
 import * as React from 'react'
 import { Box, Text } from '../../../ink.js'
 import type { ContextData } from '../../../utils/analyzeContext.js'
-import { generateContextSuggestions } from '../../../utils/contextSuggestions.js'
 import { getDisplayPath } from '../../../utils/file.js'
 import { formatTokens } from '../../../utils/format.js'
-import {
-  getSourceDisplayName,
-  type SettingSource,
-} from '../../../utils/settings/constants.js'
 import { plural } from '../../../utils/stringUtils.js'
 import { ContextSuggestions } from '../../ContextSuggestions.js'
+import {
+  getContextSuggestions,
+  groupContextItemsByServer,
+  groupContextItemsBySource,
+  RESERVED_CONTEXT_CATEGORY_NAME as RESERVED_CATEGORY_NAME,
+  stripMcpToolPrefix,
+} from './contextVisualizationModel.js'
 
 /**
  * Host-agnostic /context output panel: renders a ContextData snapshot with
@@ -17,70 +19,6 @@ import { ContextSuggestions } from '../../ContextSuggestions.js'
  * the data via analyzeContextUsage and emits the rendered string to onDone as
  * a local_command transcript row.
  */
-
-const RESERVED_CATEGORY_NAME = 'Autocompact buffer'
-
-const SOURCE_DISPLAY_ORDER = ['Project', 'User', 'Plugin', 'Built-in']
-
-/** Group items by source type for display, sorted by tokens descending within each group */
-function groupBySource<
-  T extends { source: SettingSource | 'plugin' | 'built-in'; tokens: number },
->(items: T[]): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
-  for (const item of items) {
-    const key = getSourceDisplayName(item.source)
-    const existing = groups.get(key) || []
-    existing.push(item)
-    groups.set(key, existing)
-  }
-  for (const [key, group] of groups.entries()) {
-    groups.set(
-      key,
-      group.sort((a, b) => b.tokens - a.tokens),
-    )
-  }
-  const orderedGroups = new Map<string, T[]>()
-  for (const source of SOURCE_DISPLAY_ORDER) {
-    const group = groups.get(source)
-    if (group) {
-      orderedGroups.set(source, group)
-    }
-  }
-  return orderedGroups
-}
-
-/**
- * Group MCP tools by server name. Tools within each group stay in their
- * original order (alphabetical from the tool registry). Servers are ordered
- * by total token usage, descending.
- */
-function groupByServer<T extends { serverName: string; tokens: number }>(
-  items: T[],
-): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
-  for (const item of items) {
-    const existing = groups.get(item.serverName) || []
-    existing.push(item)
-    groups.set(item.serverName, existing)
-  }
-  const sorted = Array.from(groups.entries()).sort(
-    (a, b) =>
-      b[1].reduce((s, t) => s + t.tokens, 0) -
-      a[1].reduce((s, t) => s + t.tokens, 0),
-  )
-  return new Map(sorted)
-}
-
-/**
- * Strip the `mcp__<server>__` prefix from a tool name. The server-prefixed
- * form (`mcp__<server>`) is shown in the group header so users can copy it
- * for permission config; listing the full prefix on every tool would be
- * redundant.
- */
-function stripToolPrefix(toolName: string, serverName: string): string {
-  const prefix = `mcp__${serverName}__`
-  return toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName
-}
 
 interface Props {
   data: ContextData
@@ -248,7 +186,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               <Text bold>MCP tools</Text>
               <Text dimColor> · /mcp</Text>
             </Box>
-            {Array.from(groupByServer(mcpTools).entries()).map(
+            {Array.from(groupContextItemsByServer(mcpTools).entries()).map(
               ([serverName, serverTools]) => {
                 const serverTotal = serverTools.reduce(
                   (s, t) => s + t.tokens,
@@ -268,7 +206,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
                     {serverTools.map((tool, i) => (
                       <Box key={i}>
                         <Text>
-                          └ {stripToolPrefix(tool.name, serverName)}:{' '}
+                          └ {stripMcpToolPrefix(tool.name, serverName)}:{' '}
                         </Text>
                         <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
                       </Box>
@@ -291,7 +229,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               </Text>
             </Box>
             {Array.from(
-              groupByServer(
+              groupContextItemsByServer(
                 deferredTools.map(t => ({ ...t, serverName: t.group })),
               ).entries(),
             ).map(([serverName, serverTools]) => {
@@ -316,7 +254,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
                         └{' '}
                         {serverName === 'built-ins'
                           ? tool.name
-                          : stripToolPrefix(tool.name, serverName)}
+                          : stripMcpToolPrefix(tool.name, serverName)}
                         :{' '}
                       </Text>
                       <Text dimColor>~{formatTokens(tool.tokens)} tokens</Text>
@@ -334,7 +272,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               <Text bold>Agents</Text>
               <Text dimColor> · /agents</Text>
             </Box>
-            {Array.from(groupBySource(agents).entries()).map(
+            {Array.from(groupContextItemsBySource(agents).entries()).map(
               ([sourceDisplay, sourceAgents]) => (
                 <Box key={sourceDisplay} flexDirection="column" marginTop={1}>
                   <Text dimColor>{sourceDisplay}</Text>
@@ -371,23 +309,23 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               <Text bold>Skills</Text>
               <Text dimColor> · /skills</Text>
             </Box>
-            {Array.from(groupBySource(skills.skillFrontmatter).entries()).map(
-              ([sourceDisplay, sourceSkills]) => (
-                <Box key={sourceDisplay} flexDirection="column" marginTop={1}>
-                  <Text dimColor>{sourceDisplay}</Text>
-                  {sourceSkills.map((skill, i) => (
-                    <Box key={i}>
-                      <Text>└ {skill.name}: </Text>
-                      <Text dimColor>{formatTokens(skill.tokens)} tokens</Text>
-                    </Box>
-                  ))}
-                </Box>
-              ),
-            )}
+            {Array.from(
+              groupContextItemsBySource(skills.skillFrontmatter).entries(),
+            ).map(([sourceDisplay, sourceSkills]) => (
+              <Box key={sourceDisplay} flexDirection="column" marginTop={1}>
+                <Text dimColor>{sourceDisplay}</Text>
+                {sourceSkills.map((skill, i) => (
+                  <Box key={i}>
+                    <Text>└ {skill.name}: </Text>
+                    <Text dimColor>{formatTokens(skill.tokens)} tokens</Text>
+                  </Box>
+                ))}
+              </Box>
+            ))}
           </Box>
         )}
       </Box>
-      <ContextSuggestions suggestions={generateContextSuggestions(data)} />
+      <ContextSuggestions suggestions={getContextSuggestions(data)} />
     </Box>
   )
 }

@@ -3,8 +3,8 @@ import { useCallback } from 'react'
 import { Select } from '../../../components/CustomSelect/select.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
-import { applyPermissionUpdate } from '../../../utils/permissions/PermissionUpdate.js'
 import { Dialog } from '../../design-system/Dialog.js'
+import { removeWorkspaceDirectoryUpdate } from './permissionRuleActions.js'
 
 type Props = {
   directoryPath: string
@@ -22,11 +22,10 @@ export function RemoveWorkspaceDirectory({
   setPermissionContext,
 }: Props): React.ReactNode {
   const handleRemove = useCallback(() => {
-    const updatedContext = applyPermissionUpdate(permissionContext, {
-      type: 'removeDirectories',
-      directories: [directoryPath],
-      destination: 'session',
-    })
+    const updatedContext = removeWorkspaceDirectoryUpdate(
+      permissionContext,
+      directoryPath,
+    )
 
     setPermissionContext(updatedContext)
     onRemove()

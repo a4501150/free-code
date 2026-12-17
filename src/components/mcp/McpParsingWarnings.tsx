@@ -1,26 +1,17 @@
 import React, { useMemo } from 'react'
-import {
-  getMcpConfigsByScope,
-  isMcpServerDisabled,
-} from 'src/services/mcp/config.js'
-import type { ConfigScope } from 'src/services/mcp/types.js'
-import {
-  describeMcpConfigFilePath,
-  getProjectMcpServerStatus,
-  getScopeLabel,
-} from 'src/services/mcp/utils.js'
-import type { ValidationError } from 'src/utils/settings/validation.js'
 import { Box, Link, Text } from '../../ink.js'
+import {
+  buildMcpDiagnosticsModel,
+  type DuplicateServerDiagnostics,
+  type McpScopeDiagnostics,
+} from './mcpDiagnosticsModel.js'
 
 function McpConfigErrorSection({
-  scope,
-  parsingErrors,
-  warnings,
+  section,
 }: {
-  scope: ConfigScope
-  parsingErrors: ValidationError[]
-  warnings: ValidationError[]
+  section: McpScopeDiagnostics
 }): React.ReactNode {
+  const { parsingErrors, warnings } = section
   const hasErrors = parsingErrors.length > 0
   const hasWarnings = warnings.length > 0
 
@@ -36,50 +27,41 @@ function McpConfigErrorSection({
             [{hasErrors ? 'Failed to parse' : 'Contains warnings'}]{' '}
           </Text>
         )}
-        <Text>{getScopeLabel(scope)}</Text>
+        <Text>{section.scopeLabel}</Text>
       </Box>
       <Box>
         <Text dimColor>Location: </Text>
-        <Text dimColor>{describeMcpConfigFilePath(scope)}</Text>
+        <Text dimColor>{section.location}</Text>
       </Box>
       <Box marginLeft={1} flexDirection="column">
-        {parsingErrors.map((error, i) => {
-          const serverName = error.mcpErrorMetadata?.serverName
-          return (
-            <Box key={`error-${i}`}>
-              <Text>
-                <Text dimColor>└ </Text>
-                <Text color="error">[Error]</Text>
-                <Text dimColor>
-                  {' '}
-                  {serverName && `[${serverName}] `}
-                  {error.path && error.path !== '' ? `${error.path}: ` : ''}
-                  {error.message}
-                </Text>
+        {parsingErrors.map((error, i) => (
+          <Box key={`error-${i}`}>
+            <Text>
+              <Text dimColor>└ </Text>
+              <Text color="error">[Error]</Text>
+              <Text dimColor>
+                {' '}
+                {error.serverName && `[${error.serverName}] `}
+                {error.path && error.path !== '' ? `${error.path}: ` : ''}
+                {error.message}
               </Text>
-            </Box>
-          )
-        })}
-        {warnings.map((warning, i) => {
-          const serverName = warning.mcpErrorMetadata?.serverName
-
-          return (
-            <Box key={`warning-${i}`}>
-              <Text>
-                <Text dimColor>└ </Text>
-                <Text color="warning">[Warning]</Text>
-                <Text dimColor>
-                  {' '}
-                  {serverName && `[${serverName}] `}
-                  {warning.path && warning.path !== ''
-                    ? `${warning.path}: `
-                    : ''}
-                  {warning.message}
-                </Text>
+            </Text>
+          </Box>
+        ))}
+        {warnings.map((warning, i) => (
+          <Box key={`warning-${i}`}>
+            <Text>
+              <Text dimColor>└ </Text>
+              <Text color="warning">[Warning]</Text>
+              <Text dimColor>
+                {' '}
+                {warning.serverName && `[${warning.serverName}] `}
+                {warning.path && warning.path !== '' ? `${warning.path}: ` : ''}
+                {warning.message}
               </Text>
-            </Box>
-          )
-        })}
+            </Text>
+          </Box>
+        ))}
       </Box>
     </Box>
   )
@@ -92,20 +74,10 @@ function McpConfigErrorSection({
  * edited" is answerable from this screen alone.
  */
 function DuplicateServerNamesSection({
-  scopes,
+  duplicates,
 }: {
-  scopes: Array<{ scope: ConfigScope; serverNames: string[] }>
+  duplicates: DuplicateServerDiagnostics[]
 }): React.ReactNode {
-  const duplicates = useMemo(() => {
-    const scopesByName = new Map<string, ConfigScope[]>()
-    for (const { scope, serverNames } of scopes) {
-      for (const name of serverNames) {
-        scopesByName.set(name, [...(scopesByName.get(name) ?? []), scope])
-      }
-    }
-    return [...scopesByName].filter(([, definers]) => definers.length > 1)
-  }, [scopes])
-
   if (duplicates.length === 0) {
     return null
   }
@@ -119,22 +91,22 @@ function DuplicateServerNamesSection({
           definition
         </Text>
       </Box>
-      {duplicates.map(([name, definers]) => (
-        <Box key={name} flexDirection="column" marginLeft={1}>
+      {duplicates.map(duplicate => (
+        <Box key={duplicate.name} flexDirection="column" marginLeft={1}>
           <Box flexDirection="column">
             <Text>
               <Text dimColor>└ </Text>
-              <Text>{name}</Text>
-              {isMcpServerDisabled(name) ? (
+              <Text>{duplicate.name}</Text>
+              {duplicate.disabled ? (
                 <Text color="warning"> [disabled]</Text>
               ) : null}
             </Text>
-            {definers.map(scope => (
-              <Box key={scope} marginLeft={2}>
+            {duplicate.definers.map(definer => (
+              <Box key={definer.scope} marginLeft={2}>
                 <Text dimColor>
-                  {getScopeLabel(scope)}: {describeMcpConfigFilePath(scope)}
-                  {scope !== 'user'
-                    ? ` · approval: ${getProjectMcpServerStatus(name)}`
+                  {definer.label}: {definer.location}
+                  {definer.approval !== null
+                    ? ` · approval: ${definer.approval}`
                     : ''}
                 </Text>
               </Box>
@@ -147,35 +119,9 @@ function DuplicateServerNamesSection({
 }
 
 export function McpParsingWarnings(): React.ReactNode {
-  // Config files don't change during dialog lifetime; read once on mount
-  // to avoid blocking file IO on every re-render.
-  const scopes = useMemo(
-    () =>
-      [
-        { scope: 'user', config: getMcpConfigsByScope('user') },
-        { scope: 'project', config: getMcpConfigsByScope('project') },
-        { scope: 'local', config: getMcpConfigsByScope('local') },
-      ] satisfies Array<{
-        scope: ConfigScope
-        config: { errors: ValidationError[] }
-      }>,
-    [],
-  )
+  const model = useMemo(buildMcpDiagnosticsModel, [])
 
-  const hasParsingErrors = scopes.some(
-    ({ config }) => filterErrors(config.errors, 'fatal').length > 0,
-  )
-  const hasWarnings = scopes.some(
-    ({ config }) => filterErrors(config.errors, 'warning').length > 0,
-  )
-  const hasDuplicates =
-    new Set(scopes.flatMap(({ config }) => Object.keys(config.servers))).size <
-    scopes.reduce(
-      (total, { config }) => total + Object.keys(config.servers).length,
-      0,
-    )
-
-  if (!hasParsingErrors && !hasWarnings && !hasDuplicates) {
+  if (!model.hasParsingErrors && !model.hasWarnings && !model.hasDuplicates) {
     return null
   }
 
@@ -190,27 +136,10 @@ export function McpParsingWarnings(): React.ReactNode {
           </Link>
         </Text>
       </Box>
-      {scopes.map(({ scope, config }) => (
-        <McpConfigErrorSection
-          key={scope}
-          scope={scope}
-          parsingErrors={filterErrors(config.errors, 'fatal')}
-          warnings={filterErrors(config.errors, 'warning')}
-        />
+      {model.sections.map(section => (
+        <McpConfigErrorSection key={section.scope} section={section} />
       ))}
-      <DuplicateServerNamesSection
-        scopes={scopes.map(({ scope, config }) => ({
-          scope,
-          serverNames: Object.keys(config.servers),
-        }))}
-      />
+      <DuplicateServerNamesSection duplicates={model.duplicates} />
     </Box>
   )
-}
-
-function filterErrors(
-  errors: ValidationError[],
-  severity: 'fatal' | 'warning',
-): ValidationError[] {
-  return errors.filter(e => e.mcpErrorMetadata?.severity === severity)
 }

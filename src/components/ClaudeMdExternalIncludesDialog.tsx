@@ -2,7 +2,7 @@ import React, { useCallback } from 'react'
 
 import { Box, Link, Text } from '../ink.js'
 import type { ExternalClaudeMdInclude } from '../utils/claudemd.js'
-import { saveCurrentProjectConfig } from '../utils/config.js'
+import { recordClaudeMdExternalIncludesDecision } from './ClaudeMdExternalIncludesDialogModel.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
 
@@ -17,25 +17,9 @@ export function ClaudeMdExternalIncludesDialog({
   isStandaloneDialog,
   externalIncludes,
 }: Props): React.ReactNode {
-  React.useEffect(() => {}, [])
-
   const handleSelection = useCallback(
     (value: 'yes' | 'no') => {
-      if (value === 'no') {
-        // Mark that we've shown the dialog but it was declined
-        saveCurrentProjectConfig(current => ({
-          ...current,
-          hasClaudeMdExternalIncludesApproved: false,
-          hasClaudeMdExternalIncludesWarningShown: true,
-        }))
-      } else {
-        saveCurrentProjectConfig(current => ({
-          ...current,
-          hasClaudeMdExternalIncludesApproved: true,
-          hasClaudeMdExternalIncludesWarningShown: true,
-        }))
-      }
-
+      recordClaudeMdExternalIncludesDecision(value === 'yes')
       onDone()
     },
     [onDone],

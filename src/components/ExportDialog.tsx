@@ -1,12 +1,12 @@
-import { join } from 'path'
 import React, { useCallback, useState } from 'react'
 import type { ExitState } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
-import { setClipboard } from '../ink/termio/osc.js'
 import { Box, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
-import { getCwd } from '../utils/cwd.js'
-import { writeFileSync_DEPRECATED } from '../utils/slowOperations.js'
+import {
+  copyConversationToClipboard,
+  exportConversationToFile,
+} from '../utils/exportModel.js'
 import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { Select } from './CustomSelect/select.js'
 import { Byline } from './design-system/Byline.js'
@@ -42,8 +42,7 @@ export function ExportDialog({
 
   const handleSelectOption = async (value: string): Promise<void> => {
     if (value === 'clipboard') {
-      const raw = await setClipboard(content)
-      if (raw) process.stdout.write(raw)
+      await copyConversationToClipboard(content)
       onDone({ success: true, message: 'Conversation copied to clipboard' })
     } else if (value === 'file') {
       setSelectedOption('file')
@@ -52,26 +51,7 @@ export function ExportDialog({
   }
 
   const handleFilenameSubmit = () => {
-    const finalFilename = filename.endsWith('.txt')
-      ? filename
-      : filename.replace(/\.[^.]+$/, '') + '.txt'
-    const filepath = join(getCwd(), finalFilename)
-
-    try {
-      writeFileSync_DEPRECATED(filepath, content, {
-        encoding: 'utf-8',
-        flush: true,
-      })
-      onDone({
-        success: true,
-        message: `Conversation exported to: ${filepath}`,
-      })
-    } catch (error) {
-      onDone({
-        success: false,
-        message: `Failed to export conversation: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      })
-    }
+    onDone(exportConversationToFile(filename, content))
   }
 
   // Dialog calls onCancel when Escape is pressed. If we are in the filename

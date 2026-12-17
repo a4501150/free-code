@@ -1,9 +1,12 @@
 import React, { useCallback } from 'react'
 
 import { Box, Link, Newline, Text } from '../ink.js'
-import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
-import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
+import {
+  acceptBypassPermissionsMode,
+  declineBypassPermissionsMode,
+  dismissBypassPermissionsMode,
+} from './BypassPermissionsModeDialogModel.js'
 import { Dialog } from './design-system/Dialog.js'
 
 type Props = {
@@ -13,26 +16,22 @@ type Props = {
 export function BypassPermissionsModeDialog({
   onAccept,
 }: Props): React.ReactNode {
-  React.useEffect(() => {}, [])
-
   function onChange(value: 'accept' | 'decline') {
     switch (value) {
       case 'accept': {
-        updateSettingsForSource('userSettings', {
-          skipDangerousModePermissionPrompt: true,
-        })
+        acceptBypassPermissionsMode()
         onAccept()
         break
       }
       case 'decline': {
-        gracefulShutdownSync(1)
+        declineBypassPermissionsMode()
         break
       }
     }
   }
 
   const handleEscape = useCallback(() => {
-    gracefulShutdownSync(0)
+    dismissBypassPermissionsMode()
   }, [])
 
   return (

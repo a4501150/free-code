@@ -1,35 +1,14 @@
 import * as React from 'react'
 import { useEffect, useState } from 'react'
-import { extraUsage as extraUsageCommand } from 'src/commands/extra-usage/index.js'
-import {
-  formatCost,
-  formatModelUsageLine,
-  getModelLatencyStats,
-  getModelUsageRows,
-  getTotalAPIDuration,
-  getTotalCost,
-  getTotalDuration,
-  getTotalLinesAdded,
-  getTotalLinesRemoved,
-  hasUnknownModelCost,
-  type ModelLatencyStats,
-  type ModelUsageRow,
-} from 'src/cost-tracker.js'
+import { formatModelUsageLine, type ModelUsageRow } from 'src/cost-tracker.js'
 import type { Message } from 'src/types/message.js'
-import {
-  computePromptCacheSummary,
-  filterMessagesForModelCache,
-  formatPromptCacheLine,
-} from 'src/services/api/promptCacheStats.js'
-import { getSubscriptionType } from 'src/utils/auth.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import {
-  type ExtraUsage,
-  fetchUtilization,
-  type RateLimit,
-  type Utilization,
+import type {
+  ExtraUsage,
+  RateLimit,
+  Utilization,
 } from '../../services/api/usage.js'
 import {
   formatDuration,
@@ -37,11 +16,16 @@ import {
   formatResetText,
   formatTokensPerSecond,
 } from '../../utils/format.js'
-import { logError } from '../../utils/log.js'
-import { jsonStringify } from '../../utils/slowOperations.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from '../design-system/Byline.js'
 import { ProgressBar } from '../design-system/ProgressBar.js'
+import {
+  buildUsageLimits,
+  getExtraUsageDisplayModel,
+  getModelUsageBlockData,
+  getSessionUsageData,
+  loadUtilizationData,
+} from './usageModel.js'
 
 type LimitBarProps = {
   title: string
@@ -166,25 +150,7 @@ function ModelUsageBlock({
   row: ModelUsageRow
   messages: Message[]
 }): React.ReactNode {
-  const decode = getModelLatencyStats()
-  const stats = row.modelIds
-    .map(id => decode[id])
-    .filter((s): s is ModelLatencyStats => s !== undefined)
-    .reduce(
-      (acc, s) => ({
-        decodeMs: acc.decodeMs + s.decodeMs,
-        outputTokens: acc.outputTokens + s.outputTokens,
-      }),
-      { decodeMs: 0, outputTokens: 0 },
-    )
-  // Cache stats for this block only: main-thread records from this block's
-  // models (plus compaction boundaries), so the line under the header describes
-  // exactly that block without turning compactions into false misses.
-  const blockMessages = filterMessagesForModelCache(messages, row.modelIds)
-  const cacheSummary = computePromptCacheSummary(blockMessages)
-  const cacheLine = cacheSummary
-    ? formatPromptCacheLine(cacheSummary, Date.now(), 'Prompt cache')
-    : null
+  const { stats, cacheLine } = getModelUsageBlockData(row, messages)
 
   return (
     <Box flexDirection="column">
@@ -222,13 +188,19 @@ function SessionSection({
 }: {
   messages: Message[]
 }): React.ReactNode {
-  const linesAdded = getTotalLinesAdded()
-  const linesRemoved = getTotalLinesRemoved()
-  const usageRows = getModelUsageRows()
+  const {
+    linesAdded,
+    linesRemoved,
+    usageRows,
+    totalCostDisplay,
+    hasUnknownModelCost,
+    totalAPIDuration,
+    totalDuration,
+  } = getSessionUsageData()
   const costDisplay = (
     <>
-      {formatCost(getTotalCost())}
-      {hasUnknownModelCost() ? (
+      {totalCostDisplay}
+      {hasUnknownModelCost ? (
         <Text dimColor>
           {' '}
           (costs may be inaccurate due to usage of unknown models)
@@ -243,11 +215,11 @@ function SessionSection({
       <SessionRow label="Total cost" value={costDisplay} />
       <SessionRow
         label="Total duration (API)"
-        value={formatDuration(getTotalAPIDuration())}
+        value={formatDuration(totalAPIDuration)}
       />
       <SessionRow
         label="Total duration (wall)"
-        value={formatDuration(getTotalDuration())}
+        value={formatDuration(totalDuration)}
       />
       <SessionRow
         label="Total code changes"
@@ -283,23 +255,10 @@ export function Usage({ messages }: { messages: Message[] }): React.ReactNode {
   const loadUtilization = React.useCallback(async () => {
     setIsLoading(true)
     setError(null)
-    try {
-      const data = await fetchUtilization()
-      setUtilization(data)
-    } catch (err) {
-      logError(err as Error)
-      const axiosError = err as { response?: { data?: unknown } }
-      const responseBody = axiosError.response?.data
-        ? jsonStringify(axiosError.response.data)
-        : undefined
-      setError(
-        responseBody
-          ? `Failed to load usage data: ${responseBody}`
-          : 'Failed to load usage data',
-      )
-    } finally {
-      setIsLoading(false)
-    }
+    const outcome = await loadUtilizationData()
+    setUtilization(outcome.utilization)
+    setError(outcome.error)
+    setIsLoading(false)
   }, [])
 
   useEffect(() => {
@@ -338,34 +297,7 @@ export function Usage({ messages }: { messages: Message[] }): React.ReactNode {
   } else if (!utilization) {
     subscriptionContent = <Text dimColor>Loading usage data…</Text>
   } else {
-    // Only Max and Team plans have a Sonnet limit that differs from the weekly
-    // limit (see rateLimitMessages.ts). For other plans the bar is redundant.
-    // Show for null (unknown plan) to stay consistent with rateLimitMessages.ts,
-    // which labels it "Sonnet limit" in that case.
-    const subscriptionType = getSubscriptionType()
-    const showSonnetBar =
-      subscriptionType === 'max' ||
-      subscriptionType === 'team' ||
-      subscriptionType === null
-
-    const limits = [
-      {
-        title: 'Current session',
-        limit: utilization.five_hour,
-      },
-      {
-        title: 'Current week (all models)',
-        limit: utilization.seven_day,
-      },
-      ...(showSonnetBar
-        ? [
-            {
-              title: 'Current week (Sonnet only)',
-              limit: utilization.seven_day_sonnet,
-            },
-          ]
-        : []),
-    ]
+    const limits = buildUsageLimits(utilization)
 
     subscriptionContent = (
       <Box flexDirection="column" gap={1}>
@@ -424,15 +356,14 @@ function ExtraUsageSection({
   extraUsage,
   maxWidth,
 }: ExtraUsageSectionProps): React.ReactNode {
-  const subscriptionType = getSubscriptionType()
-  const isProOrMax = subscriptionType === 'pro' || subscriptionType === 'max'
-  if (!isProOrMax) {
-    // Only show to Pro and Max, consistent with claude.ai non-admin usage settings
+  const model = getExtraUsageDisplayModel(extraUsage)
+
+  if (!model.visible) {
     return false
   }
 
-  if (!extraUsage.is_enabled) {
-    if (extraUsageCommand.isEnabled()) {
+  if (model.kind === 'disabled') {
+    if (model.hintEnabled) {
       return (
         <Box flexDirection="column">
           <Text bold>{EXTRA_USAGE_SECTION_TITLE}</Text>
@@ -444,7 +375,7 @@ function ExtraUsageSection({
     return null
   }
 
-  if (extraUsage.monthly_limit === null) {
+  if (model.kind === 'unlimited') {
     return (
       <Box flexDirection="column">
         <Text bold>{EXTRA_USAGE_SECTION_TITLE}</Text>
@@ -453,28 +384,15 @@ function ExtraUsageSection({
     )
   }
 
-  if (
-    typeof extraUsage.used_credits !== 'number' ||
-    typeof extraUsage.utilization !== 'number'
-  ) {
-    return null
-  }
-
-  const formattedUsedCredits = formatCost(extraUsage.used_credits / 100, 2)
-  const formattedMonthlyLimit = formatCost(extraUsage.monthly_limit / 100, 2)
-  const now = new Date()
-  const oneMonthReset = new Date(now.getFullYear(), now.getMonth() + 1, 1)
-
   return (
     <LimitBar
       title={EXTRA_USAGE_SECTION_TITLE}
       limit={{
-        utilization: extraUsage.utilization,
-        // Not applicable for enterprises, but for now we don't render this for them
-        resets_at: oneMonthReset.toISOString(),
+        utilization: model.utilization,
+        resets_at: model.resetsAt,
       }}
       showTimeInReset={false}
-      extraSubtext={`${formattedUsedCredits} / ${formattedMonthlyLimit} spent`}
+      extraSubtext={model.extraSubtext}
       maxWidth={maxWidth}
     />
   )

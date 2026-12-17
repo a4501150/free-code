@@ -20,7 +20,7 @@ import {
 import { useRegisterKeybindingContext } from '../../../keybindings/KeybindingContext.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../../keybindings/useShortcutDisplay.js'
-import { gracefulShutdown } from '../../../utils/gracefulShutdown.js'
+import { exitThemePicker } from './themePickerActions.js'
 
 /**
  * Host-agnostic theme picker panel: renders from neutral props — the current
@@ -137,7 +137,7 @@ export function ThemePicker({
                 }
               : async () => {
                   cancelPreview()
-                  await gracefulShutdown(0)
+                  await exitThemePicker()
                 }
           }
           visibleOptionCount={themeOptions.length}

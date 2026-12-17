@@ -1,4 +1,3 @@
-import { toString as qrToString } from 'qrcode'
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { Pane } from '../../components/design-system/Pane.js'
@@ -6,8 +5,7 @@ import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { BaseText, Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
-import { sendDaemonControl } from '../../webui/daemonControl.js'
-import { readAuthFile } from '../../webui/gateway/auth.js'
+import { resolveMobileSession } from './mobileCommandModel.js'
 
 type Status = 'checking' | 'starting' | 'ready' | 'error'
 
@@ -23,77 +21,14 @@ function MobileQRCode({ onDone }: Props): React.ReactNode {
 
   useEffect(() => {
     void (async () => {
-      try {
-        const probe = await sendDaemonControl({ kind: 'web.status' }, 2000)
-        if (probe?.ok && probe.status.running) {
-          const webUrl = probe.status.publicUrl ?? probe.status.url
-          if (webUrl) {
-            setUrl(webUrl)
-            const qr = await qrToString(webUrl.toUpperCase(), {
-              type: 'utf8',
-              errorCorrectionLevel: 'L',
-              margin: 4,
-            })
-            setQrCode(qr)
-            setStatus('ready')
-            return
-          }
-        }
+      const outcome = await resolveMobileSession(setStatus)
 
-        if (!readAuthFile()) {
-          setErrorMsg(
-            'No password is set. Run `claude web start` first to set one.',
-          )
-          setStatus('error')
-          return
-        }
-
-        setStatus('starting')
-
-        const { daemonMain } = await import('../../daemon/main.js')
-        const daemonProbe = await sendDaemonControl(
-          { kind: 'web.status' },
-          2000,
-        )
-        if (!daemonProbe) {
-          await daemonMain(['start'])
-          for (let attempt = 0; attempt < 50; attempt++) {
-            await Bun.sleep(100)
-            if (await sendDaemonControl({ kind: 'web.status' }, 2000)) break
-          }
-        }
-
-        const startResult = await sendDaemonControl({
-          kind: 'web.start',
-          options: { tunnel: 'cloudflared' },
-        })
-        if (!startResult?.ok) {
-          setErrorMsg(
-            startResult
-              ? `Start failed: ${startResult.error}`
-              : 'The daemon did not respond.',
-          )
-          setStatus('error')
-          return
-        }
-
-        const webUrl = startResult.status.publicUrl ?? startResult.status.url
-        if (!webUrl) {
-          setErrorMsg('The web server started but returned no URL.')
-          setStatus('error')
-          return
-        }
-
-        setUrl(webUrl)
-        const qr = await qrToString(webUrl.toUpperCase(), {
-          type: 'utf8',
-          errorCorrectionLevel: 'L',
-          margin: 4,
-        })
-        setQrCode(qr)
+      if (outcome.status === 'ready') {
+        setUrl(outcome.url)
+        setQrCode(outcome.qrCode)
         setStatus('ready')
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : String(err))
+      } else {
+        setErrorMsg(outcome.message)
         setStatus('error')
       }
     })()

@@ -6,7 +6,6 @@
  * and wires the callbacks.
  */
 
-import chalk from 'chalk'
 import * as React from 'react'
 import { useCallback, useMemo, useState } from 'react'
 import type { SettingSource } from 'src/utils/settings/constants.js'
@@ -15,23 +14,27 @@ import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWi
 import { useMergedTools } from '../../../hooks/useMergedTools.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext, Tools } from '../../../Tool.js'
-import {
-  type ResolvedAgent,
-  resolveAgentOverrides,
-} from '../../../tools/AgentTool/agentDisplay.js'
-import {
-  type AgentDefinition,
-  type AgentDefinitionsResult,
+import type { ResolvedAgent } from '../../../tools/AgentTool/agentDisplay.js'
+import type {
+  AgentDefinition,
+  AgentDefinitionsResult,
 } from '../../../tools/AgentTool/loadAgentsDir.js'
-import { toError } from '../../../utils/errors.js'
-import { logError } from '../../../utils/log.js'
 import { Select } from '../../CustomSelect/select.js'
 import { Dialog } from '../../design-system/Dialog.js'
 import { AgentDetail } from '../../agents/AgentDetail.js'
 import { type AgentEditorChanges, AgentEditor } from './AgentEditor.js'
+import {
+  deleteAgent,
+  findFreshAgent,
+  getAgentDeletedChangeMessage,
+  getAgentMenuItems,
+  getVisibleAgentsForSource,
+  groupAgentsBySource,
+  isAgentEditable,
+  resolveVisibleAgents,
+} from './agentsMenuModel.js'
 import { AgentNavigationFooter } from '../../agents/AgentNavigationFooter.js'
 import { AgentsList } from '../../agents/AgentsList.js'
-import { deleteAgentFromFile } from '../../agents/agentFileUtils.js'
 import { CreateAgentWizard } from '../../agents/new-agent-creation/CreateAgentWizard.js'
 import type { ModeState } from '../../agents/types.js'
 
@@ -86,19 +89,8 @@ export function AgentsMenu({
 
   useExitOnCtrlCDWithKeybindings()
 
-  const agentsBySource: Record<
-    SettingSource | 'all' | 'built-in' | 'plugin',
-    AgentDefinition[]
-  > = useMemo(
-    () => ({
-      'built-in': allAgents.filter(a => a.source === 'built-in'),
-      userSettings: allAgents.filter(a => a.source === 'userSettings'),
-      projectSettings: allAgents.filter(a => a.source === 'projectSettings'),
-      localSettings: allAgents.filter(a => a.source === 'localSettings'),
-      flagSettings: allAgents.filter(a => a.source === 'flagSettings'),
-      plugin: allAgents.filter(a => a.source === 'plugin'),
-      all: allAgents,
-    }),
+  const agentsBySource = useMemo(
+    () => groupAgentsBySource(allAgents),
     [allAgents],
   )
 
@@ -109,38 +101,29 @@ export function AgentsMenu({
 
   const handleAgentDeleted = useCallback(
     async (agent: AgentDefinition) => {
-      try {
-        await deleteAgentFromFile(agent)
-        onAgentDeleted(agent)
+      const outcome = await deleteAgent(agent)
+      if (!outcome.ok) return
 
-        setChanges(prev => [
-          ...prev,
-          `Deleted agent: ${chalk.bold(agent.agentType)}`,
-        ])
-        setModeState({ mode: 'list-agents', source: 'all' })
-      } catch (error) {
-        logError(toError(error))
-      }
+      onAgentDeleted(agent)
+      setChanges(prev => [
+        ...prev,
+        getAgentDeletedChangeMessage(agent.agentType),
+      ])
+      setModeState({ mode: 'list-agents', source: 'all' })
     },
     [onAgentDeleted],
   )
 
   switch (modeState.mode) {
     case 'list-agents': {
-      const agentsToShow =
-        modeState.source === 'all'
-          ? [
-              ...agentsBySource['built-in'],
-              ...agentsBySource['userSettings'],
-              ...agentsBySource['projectSettings'],
-              ...agentsBySource['localSettings'],
-              ...agentsBySource['flagSettings'],
-              ...agentsBySource['plugin'],
-            ]
-          : agentsBySource[modeState.source]
-
-      const allResolved = resolveAgentOverrides(agentsToShow, agents)
-      const resolvedAgents: ResolvedAgent[] = allResolved
+      const agentsToShow = getVisibleAgentsForSource(
+        agentsBySource,
+        modeState.source,
+      )
+      const resolvedAgents: ResolvedAgent[] = resolveVisibleAgents(
+        agentsToShow,
+        agents,
+      )
 
       return (
         <>
@@ -183,27 +166,9 @@ export function AgentsMenu({
       )
 
     case 'agent-menu': {
-      const freshAgent = allAgents.find(
-        a =>
-          a.agentType === modeState.agent.agentType &&
-          a.source === modeState.agent.source,
-      )
-      const agentToUse = freshAgent || modeState.agent
-
-      const isEditable =
-        agentToUse.source !== 'built-in' &&
-        agentToUse.source !== 'plugin' &&
-        agentToUse.source !== 'flagSettings'
-      const menuItems = [
-        { label: 'View agent', value: 'view' },
-        ...(isEditable
-          ? [
-              { label: 'Edit agent', value: 'edit' },
-              { label: 'Delete agent', value: 'delete' },
-            ]
-          : []),
-        { label: 'Back', value: 'back' },
-      ]
+      const agentToUse =
+        findFreshAgent(allAgents, modeState.agent) || modeState.agent
+      const menuItems = getAgentMenuItems(isAgentEditable(agentToUse))
 
       const handleMenuSelect = (value: string): void => {
         switch (value) {
@@ -260,12 +225,8 @@ export function AgentsMenu({
     }
 
     case 'view-agent': {
-      const freshAgent = allAgents.find(
-        a =>
-          a.agentType === modeState.agent.agentType &&
-          a.source === modeState.agent.source,
-      )
-      const agentToDisplay = freshAgent || modeState.agent
+      const agentToDisplay =
+        findFreshAgent(allAgents, modeState.agent) || modeState.agent
 
       return (
         <>
@@ -347,12 +308,8 @@ export function AgentsMenu({
     }
 
     case 'edit-agent': {
-      const freshAgent = allAgents.find(
-        a =>
-          a.agentType === modeState.agent.agentType &&
-          a.source === modeState.agent.source,
-      )
-      const agentToEdit = freshAgent || modeState.agent
+      const agentToEdit =
+        findFreshAgent(allAgents, modeState.agent) || modeState.agent
 
       return (
         <>

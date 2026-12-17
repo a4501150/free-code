@@ -2,26 +2,18 @@ import React, { useEffect, useState } from 'react'
 import type { CommandResultDisplay } from '../commands.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw input for "any key" dismiss and y/n prompt
 import { Box, Text, useInput } from '../ink.js'
-import { openBrowser } from '../utils/browser.js'
-import {
-  getDesktopInstallStatus,
-  openCurrentSessionInDesktop,
-} from '../utils/desktopDeepLink.js'
 import { errorMessage } from '../utils/errors.js'
-import { gracefulShutdown } from '../utils/gracefulShutdown.js'
-import { flushSessionStorage } from '../utils/sessionStorage.js'
 import { LoadingState } from './design-system/LoadingState.js'
+import {
+  DESKTOP_DOCS_URL,
+  checkDesktopInstall,
+  flushSessionForDesktop,
+  openCurrentDesktopSession,
+  openDesktopDownloadPage,
+  shutdownAfterDesktopHandoff,
+} from './DesktopHandoffModel.js'
 
-const DESKTOP_DOCS_URL = 'https://clau.de/desktop'
-
-export function getDownloadUrl(): string {
-  switch (process.platform) {
-    case 'win32':
-      return 'https://claude.ai/api/desktop/win32/x64/exe/latest/redirect'
-    default:
-      return 'https://claude.ai/api/desktop/darwin/universal/dmg/latest/redirect'
-  }
-}
+export { getDownloadUrl } from './DesktopHandoffModel.js'
 
 type DesktopHandoffState =
   | 'checking'
@@ -50,7 +42,7 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
     }
     if (state === 'prompt-download') {
       if (input === 'y' || input === 'Y') {
-        openBrowser(getDownloadUrl()).catch(() => {})
+        openDesktopDownloadPage()
         onDone(
           `Starting download. Re-run /desktop once you\u2019ve installed the app.\nLearn more at ${DESKTOP_DOCS_URL}`,
           { display: 'system' },
@@ -67,29 +59,21 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
   useEffect(() => {
     async function performHandoff(): Promise<void> {
       setState('checking')
-      const installStatus = await getDesktopInstallStatus()
+      const installCheck = await checkDesktopInstall()
 
-      if (installStatus.status === 'not-installed') {
-        setDownloadMessage('Claude Desktop is not installed.')
-        setState('prompt-download')
-        return
-      }
-
-      if (installStatus.status === 'version-too-old') {
-        setDownloadMessage(
-          `Claude Desktop needs to be updated (found v${installStatus.version}, need v1.1.2396+).`,
-        )
+      if (installCheck.kind === 'prompt-download') {
+        setDownloadMessage(installCheck.message)
         setState('prompt-download')
         return
       }
 
       // Flush session storage to ensure transcript is fully written
       setState('flushing')
-      await flushSessionStorage()
+      await flushSessionForDesktop()
 
       // Uses claude-dev:// scheme in dev mode
       setState('opening')
-      const result = await openCurrentSessionInDesktop()
+      const result = await openCurrentDesktopSession()
 
       if (!result.success) {
         setError(result.error ?? 'Failed to open Claude Desktop')
@@ -103,7 +87,7 @@ export function DesktopHandoff({ onDone }: Props): React.ReactNode {
       setTimeout(
         async (onDone: Props['onDone']) => {
           onDone('Session transferred to Claude Desktop', { display: 'system' })
-          await gracefulShutdown(0, 'other')
+          await shutdownAfterDesktopHandoff()
         },
         500,
         onDone,

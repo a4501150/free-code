@@ -1,24 +1,16 @@
 import chalk from 'chalk'
 import figures from 'figures'
 import React, { useEffect } from 'react'
-import {
-  getAdditionalDirectoriesForClaudeMd,
-  setAdditionalDirectoriesForClaudeMd,
-} from '../../bootstrap/state.js'
 import type { LocalJSXCommandContext } from '../../commands.js'
 import { MessageResponse } from '../../components/MessageResponse.js'
 import { AddWorkspaceDirectory } from '../../components/permissions/rules/AddWorkspaceDirectory.js'
 import { Box, Text } from '../../ink.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
 import {
-  applyPermissionUpdate,
-  persistPermissionUpdate,
-} from '../../utils/permissions/PermissionUpdate.js'
-import type { PermissionUpdateDestination } from '../../utils/permissions/PermissionUpdateSchema.js'
-import {
   addDirHelpMessage,
   validateDirectoryForWorkspace,
 } from './validation.js'
+import { addDirectoryToWorkspace } from './workspaceDirectoryModel.js'
 
 function AddDirError({
   message,
@@ -58,49 +50,14 @@ export async function call(
   const appState = context.getAppState()
 
   const handleAddDirectory = async (path: string, remember = false) => {
-    const destination: PermissionUpdateDestination = remember
-      ? 'localSettings'
-      : 'session'
-
-    const permissionUpdate = {
-      type: 'addDirectories' as const,
-      directories: [path],
-      destination,
-    }
-
-    const latestAppState = context.getAppState()
-    const updatedContext = applyPermissionUpdate(
-      latestAppState.toolPermissionContext,
-      permissionUpdate,
+    onDone(
+      addDirectoryToWorkspace({
+        path,
+        remember,
+        getAppState: context.getAppState,
+        setAppState: context.setAppState,
+      }),
     )
-    context.setAppState(prev => ({
-      ...prev,
-      toolPermissionContext: updatedContext,
-    }))
-
-    // Bootstrap state is the source of truth for session-only dirs; persisted
-    // dirs are picked up via the settings subscription, but we set eagerly
-    // here to avoid a race when the user acts immediately.
-    const currentDirs = getAdditionalDirectoriesForClaudeMd()
-    if (!currentDirs.includes(path)) {
-      setAdditionalDirectoriesForClaudeMd([...currentDirs, path])
-    }
-
-    let message: string
-
-    if (remember) {
-      try {
-        persistPermissionUpdate(permissionUpdate)
-        message = `Added ${chalk.bold(path)} as a working directory and saved to local settings`
-      } catch (error) {
-        message = `Added ${chalk.bold(path)} as a working directory. Failed to save to local settings: ${error instanceof Error ? error.message : 'Unknown error'}`
-      }
-    } else {
-      message = `Added ${chalk.bold(path)} as a working directory for this session`
-    }
-
-    const messageWithHint = `${message} ${chalk.dim('· /permissions to manage')}`
-    onDone(messageWithHint)
   }
 
   if (!directoryPath) {

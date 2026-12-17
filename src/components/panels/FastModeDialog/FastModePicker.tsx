@@ -5,13 +5,11 @@ import { Dialog } from '../../design-system/Dialog.js'
 import { FastIcon, getFastIconString } from '../../FastIcon.js'
 import { Box, Link, Text } from '../../../ink.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
-import { getFastModeRuntimeState } from '../../../utils/fastMode.js'
-import { formatDuration } from '../../../utils/format.js'
-import { getModelPricingString } from '../../../utils/modelCost.js'
+import type { ModelSetting } from '../../../utils/model/model.js'
 import {
-  getMainLoopModel,
-  type ModelSetting,
-} from '../../../utils/model/model.js'
+  getFastModeCooldownDisplay,
+  getFastModePickerDisplayModel,
+} from './fastModePickerModel.js'
 
 export type Props = {
   onDone: (
@@ -40,11 +38,9 @@ export function FastModePicker({
 }: Props): React.ReactNode {
   const [enableFastMode, setEnableFastMode] = useState(initialFastMode ?? false)
   const [applyError, setApplyError] = useState<string | null>(null)
-  const runtimeState = getFastModeRuntimeState()
-  const isCooldown = runtimeState.status === 'cooldown'
+  const { runtimeState, isCooldown, pricing } = getFastModePickerDisplayModel()
   const isUnavailable = unavailableReason !== null
-  const pricing =
-    getModelPricingString(getMainLoopModel()) ?? 'pricing unavailable'
+  const cooldownDisplay = getFastModeCooldownDisplay(runtimeState)
 
   function handleConfirm(): void {
     if (isUnavailable) return
@@ -136,16 +132,12 @@ export function FastModePicker({
             </Box>
           </Box>
 
-          {isCooldown && runtimeState.status === 'cooldown' && (
+          {isCooldown && cooldownDisplay && (
             <Box marginLeft={2}>
               <Text color="warning">
-                {runtimeState.reason === 'overloaded'
-                  ? 'Fast mode overloaded and is temporarily unavailable'
-                  : "You've hit your fast limit"}
+                {cooldownDisplay.reasonText}
                 {' · resets in '}
-                {formatDuration(runtimeState.resetAt - Date.now(), {
-                  hideTrailingZeros: true,
-                })}
+                {cooldownDisplay.remainingText}
               </Text>
             </Box>
           )}

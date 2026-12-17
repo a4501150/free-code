@@ -17,17 +17,27 @@ import {
   useMcpReconnect,
   useMcpToggleEnabled,
 } from '../../services/mcp/MCPConnectionManager.js'
-import { applyServerDisconnected } from '../../services/mcp/utils.js'
 import {
   useAppState,
   useAppStateStore,
   useSetAppState,
 } from '../../state/AppState.js'
-import { transitionPlanAutoMode } from '../../utils/permissions/permissionSetup.js'
 import {
   Config as ConfigPanel,
   type AppStateSettingsPatch,
 } from '../panels/SettingsDialog/Config.js'
+import {
+  appStateSettingsPatchUpdate,
+  briefOnlyChangeUpdate,
+  mainModelChangeUpdate,
+  promptSuggestionChangeUpdate,
+  reconcilePlanAutoModeUpdate,
+  revertAppStateUpdate,
+  serverDisconnectedUpdate,
+  snapshotConfigMutableState,
+  thinkingEnabledChangeUpdate,
+  verboseChangeUpdate,
+} from '../settingsConfigActions.js'
 
 type Props = {
   onClose: (
@@ -62,117 +72,67 @@ export function Config({
 
   // AppState fields Config may modify — snapshot once at mount.
   const store = useAppStateStore()
-  const [initialAppState] = useState(() => {
-    const s = store.getState()
-    return {
-      mainLoopModel: s.mainLoopModel,
-      mainLoopModelForSession: s.mainLoopModelForSession,
-      verbose: s.verbose,
-      thinkingEnabled: s.thinkingEnabled,
-      promptSuggestionEnabled: s.promptSuggestionEnabled,
-      isBriefOnly: s.isBriefOnly,
-      settings: s.settings,
-    }
-  })
+  const [initialAppState] = useState(() =>
+    snapshotConfigMutableState(store.getState()),
+  )
 
   // A server whose auth was cleared: mark it needs-auth/failed and drop its
   // tools, commands and resources from the store.
   const onServerDisconnected = useCallback(
     (serverName: string, clientType: 'needs-auth' | 'failed'): void => {
-      setAppState(prev => ({
-        ...prev,
-        mcp: applyServerDisconnected(prev.mcp, serverName, clientType),
-      }))
+      setAppState(serverDisconnectedUpdate(serverName, clientType))
     },
     [setAppState],
   )
 
   const onMainModelChange = useCallback(
     (value: string | null): void => {
-      setAppState(prev => ({
-        ...prev,
-        mainLoopModel: value,
-        mainLoopModelForSession: null,
-      }))
+      setAppState(mainModelChangeUpdate(value))
     },
     [setAppState],
   )
 
   const onVerboseChange = useCallback(
     (value: boolean): void => {
-      setAppState(prev => ({
-        ...prev,
-        verbose: value,
-      }))
+      setAppState(verboseChangeUpdate(value))
     },
     [setAppState],
   )
 
   const onAppStateSettingsPatch = useCallback(
     (patch: AppStateSettingsPatch): void => {
-      setAppState(prev => ({
-        ...prev,
-        settings: { ...prev.settings, ...patch },
-      }))
+      setAppState(appStateSettingsPatchUpdate(patch))
     },
     [setAppState],
   )
 
   const onThinkingEnabledChange = useCallback(
     (enabled: boolean): void => {
-      setAppState(prev => ({ ...prev, thinkingEnabled: enabled }))
+      setAppState(thinkingEnabledChangeUpdate(enabled))
     },
     [setAppState],
   )
 
   const onPromptSuggestionChange = useCallback(
     (enabled: boolean): void => {
-      setAppState(prev => ({
-        ...prev,
-        promptSuggestionEnabled: enabled,
-      }))
+      setAppState(promptSuggestionChangeUpdate(enabled))
     },
     [setAppState],
   )
 
   const onBriefOnlyChange = useCallback(
     (isBriefOnly: boolean): void => {
-      setAppState(prev => {
-        if (prev.isBriefOnly === isBriefOnly) return prev
-        return { ...prev, isBriefOnly }
-      })
+      setAppState(briefOnlyChangeUpdate(isBriefOnly))
     },
     [setAppState],
   )
 
-  // Internal writes suppress the file watcher, so applySettingsChange won't
-  // fire. The panel calls this after toggling useAutoModeDuringPlan so
-  // mid-plan toggles take effect immediately.
   const onReconcilePlanAutoMode = useCallback((): void => {
-    setAppState(prev => {
-      const next = transitionPlanAutoMode(prev.toolPermissionContext)
-      if (next === prev.toolPermissionContext) return prev
-      return { ...prev, toolPermissionContext: next }
-    })
+    setAppState(reconcilePlanAutoModeUpdate())
   }, [setAppState])
 
-  // Escape-revert: batch-restore all possibly-touched fields to the mount-time
-  // snapshot.
   const onRevertAppState = useCallback((): void => {
-    const ia = initialAppState
-    setAppState(prev => ({
-      ...prev,
-      mainLoopModel: ia.mainLoopModel,
-      mainLoopModelForSession: ia.mainLoopModelForSession,
-      verbose: ia.verbose,
-      thinkingEnabled: ia.thinkingEnabled,
-      promptSuggestionEnabled: ia.promptSuggestionEnabled,
-      isBriefOnly: ia.isBriefOnly,
-      settings: ia.settings,
-      // Reconcile auto-mode state after useAutoModeDuringPlan revert —
-      // the onChange handler may have activated/deactivated auto mid-plan.
-      toolPermissionContext: transitionPlanAutoMode(prev.toolPermissionContext),
-    }))
+    setAppState(revertAppStateUpdate(initialAppState))
   }, [setAppState, initialAppState])
 
   return (

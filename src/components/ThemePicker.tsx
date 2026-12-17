@@ -8,7 +8,10 @@
 
 import * as React from 'react'
 import { useAppState, useSetAppState } from '../state/AppState.js'
-import { updateSettingsForSource } from '../utils/settings/settings.js'
+import {
+  applySyntaxHighlightingDisabledToState,
+  saveSyntaxHighlightingDisabledPreference,
+} from '../utils/themeSettings.js'
 import {
   ThemePicker as ThemePickerPanel,
   type ThemePickerProps as PanelThemePickerProps,
@@ -29,13 +32,8 @@ export function ThemePicker(props: ThemePickerProps): React.ReactNode {
       {...props}
       syntaxHighlightingDisabled={syntaxHighlightingDisabled}
       onSetSyntaxHighlightingDisabled={disabled => {
-        updateSettingsForSource('userSettings', {
-          syntaxHighlightingDisabled: disabled,
-        })
-        setAppState(prev => ({
-          ...prev,
-          settings: { ...prev.settings, syntaxHighlightingDisabled: disabled },
-        }))
+        saveSyntaxHighlightingDisabledPreference(disabled)
+        setAppState(applySyntaxHighlightingDisabledToState(disabled))
       }}
     />
   )

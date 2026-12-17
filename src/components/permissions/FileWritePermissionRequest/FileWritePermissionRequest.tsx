@@ -1,62 +1,32 @@
-import { basename, relative } from 'path'
+import { basename } from 'path'
 import React, { useMemo } from 'react'
-import type { z } from 'zod/v4'
 import { Text } from '../../../ink.js'
-import { FileWriteTool } from '../../../tools/FileWriteTool/FileWriteTool.js'
-import { getCwd } from '../../../utils/cwd.js'
-import { isENOENT } from '../../../utils/errors.js'
-import { readFileSync } from '../../../utils/fileRead.js'
 import { FilePermissionDialog } from '../FilePermissionDialog/FilePermissionDialog.js'
-import {
-  createContentDiffConfig,
-  type IDEDiffSupport,
-} from '../FilePermissionDialog/ideDiffConfig.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { FileWriteToolDiff } from './FileWriteToolDiff.js'
-
-type FileWriteToolInput = z.infer<typeof FileWriteTool.inputSchema>
-
-const ideDiffSupport: IDEDiffSupport<FileWriteToolInput> = {
-  getConfig: (input: FileWriteToolInput) => {
-    let oldContent: string
-    try {
-      oldContent = readFileSync(input.file_path)
-    } catch (e) {
-      if (!isENOENT(e)) throw e
-      oldContent = ''
-    }
-
-    return createContentDiffConfig(input.file_path, oldContent, input.content)
-  },
-  applyChanges: (input: FileWriteToolInput, newContent: string) => ({
-    ...input,
-    content: newContent,
-  }),
-}
+import {
+  getFileWriteActionText,
+  ideDiffSupport,
+  parseFileWriteInput,
+  readOldFileState,
+  relativeToCwd,
+} from './fileWritePermissionModel.js'
 
 export function FileWritePermissionRequest(
   props: PermissionRequestProps,
 ): React.ReactNode {
-  const parseInput = (input: unknown): FileWriteToolInput => {
-    return FileWriteTool.inputSchema.parse(input)
-  }
-
-  const parsed = parseInput(props.toolUseConfirm.input)
+  const parsed = parseFileWriteInput(props.toolUseConfirm.input)
   const { file_path, content } = parsed
 
   // Single read drives both UI text ("Create" vs "Overwrite") and the diff
   // shown by FileWriteToolDiff — avoids a redundant existsSync stat that would
   // block first-mount commit on slow/networked filesystems.
-  const { fileExists, oldContent } = useMemo(() => {
-    try {
-      return { fileExists: true, oldContent: readFileSync(file_path) }
-    } catch (e) {
-      if (!isENOENT(e)) throw e
-      return { fileExists: false, oldContent: '' }
-    }
-  }, [file_path])
+  const { fileExists, oldContent } = useMemo(
+    () => readOldFileState(file_path),
+    [file_path],
+  )
 
-  const actionText = fileExists ? 'overwrite' : 'create'
+  const actionText = getFileWriteActionText(fileExists)
 
   return (
     <FilePermissionDialog
@@ -65,7 +35,7 @@ export function FileWritePermissionRequest(
       onDone={props.onDone}
       onReject={props.onReject}
       title={fileExists ? 'Overwrite file' : 'Create file'}
-      subtitle={relative(getCwd(), file_path)}
+      subtitle={relativeToCwd(file_path)}
       question={
         <Text>
           Do you want to {actionText} <Text bold>{basename(file_path)}</Text>?
@@ -81,7 +51,7 @@ export function FileWritePermissionRequest(
       }
       path={file_path}
       completionType="write_file_single"
-      parseInput={parseInput}
+      parseInput={parseFileWriteInput}
       ideDiffSupport={ideDiffSupport}
     />
   )

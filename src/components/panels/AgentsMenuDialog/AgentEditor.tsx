@@ -13,37 +13,20 @@ import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import type { Tools } from '../../../Tool.js'
-import {
-  type AgentColorName,
-  setAgentColor,
-} from '../../../tools/AgentTool/agentColorManager.js'
-import {
-  type AgentDefinition,
-  isCustomAgent,
-  isPluginAgent,
-} from '../../../tools/AgentTool/loadAgentsDir.js'
-import { editFileInEditor } from '../../../utils/promptEditor.js'
-import {
-  getActualAgentFilePath,
-  updateAgentFile,
-} from '../../agents/agentFileUtils.js'
+import type { AgentColorName } from '../../../tools/AgentTool/agentColorManager.js'
+import type { AgentDefinition } from '../../../tools/AgentTool/loadAgentsDir.js'
 import { ColorPicker } from '../../agents/ColorPicker.js'
 import { ModelSelector } from '../../agents/ModelSelector.js'
 import { ToolSelector } from '../../agents/ToolSelector.js'
-import { getAgentSourceDisplayName } from '../../agents/utils.js'
+import {
+  getAgentEditorSourceLabel,
+  openAgentFileInEditor,
+  saveAgentChanges,
+  type AgentEditorChanges,
+  type SaveAgentChanges,
+} from './agentEditorModel.js'
 
-/**
- * The edited fields carried by the write-back callback; `undefined` means
- * "leave the stored value as-is" (except `color`, which carries the final
- * computed color, not a delta).
- */
-export type AgentEditorChanges = {
-  /** Identity of the edited agent — the updater matches on `agentType`. */
-  agentType: string
-  tools?: string[]
-  color?: AgentColorName
-  model?: string
-}
+export type { AgentEditorChanges } from './agentEditorModel.js'
 
 export type AgentEditorDialogProps = {
   agent: AgentDefinition
@@ -58,12 +41,6 @@ export type AgentEditorDialogProps = {
 }
 
 type EditMode = 'menu' | 'edit-tools' | 'edit-color' | 'edit-model'
-
-type SaveChanges = {
-  tools?: string[]
-  color?: AgentColorName
-  model?: string
-}
 
 export function AgentEditor({
   agent,
@@ -80,63 +57,30 @@ export function AgentEditor({
   >(agent.color as AgentColorName | undefined)
 
   const handleOpenInEditor = useCallback(async () => {
-    const filePath = getActualAgentFilePath(agent)
-    const result = await editFileInEditor(filePath)
+    const outcome = await openAgentFileInEditor(agent)
 
-    if (result.error) {
-      setError(result.error)
+    if (!outcome.ok) {
+      setError(outcome.message)
     } else {
-      onSaved(
-        `Opened ${agent.agentType} in editor. If you made edits, restart to load the latest version.`,
-      )
+      onSaved(outcome.message)
     }
   }, [agent, onSaved])
 
   const handleSave = useCallback(
-    async (changes: SaveChanges = {}) => {
-      const { tools: newTools, color: newColor, model: newModel } = changes
-      const finalColor = newColor ?? selectedColor
-      const hasToolsChanged = newTools !== undefined
-      const hasModelChanged = newModel !== undefined
-      const hasColorChanged = finalColor !== agent.color
+    async (changes: SaveAgentChanges = {}) => {
+      const outcome = await saveAgentChanges({ agent, selectedColor, changes })
 
-      if (!hasToolsChanged && !hasModelChanged && !hasColorChanged) {
+      if ('error' in outcome) {
+        setError(outcome.error)
+        return false
+      }
+      if (!outcome.changed) {
         return false
       }
 
-      try {
-        // Only custom/plugin agents can be edited
-        // this is for type safety; the UI shouldn't allow editing otherwise
-        if (!isCustomAgent(agent) && !isPluginAgent(agent)) {
-          return false
-        }
-
-        await updateAgentFile(
-          agent,
-          agent.whenToUse,
-          newTools ?? agent.tools,
-          agent.getSystemPrompt(),
-          finalColor,
-          newModel ?? agent.model,
-        )
-
-        if (hasColorChanged && finalColor) {
-          setAgentColor(agent.agentType, finalColor)
-        }
-
-        onAgentUpdated({
-          agentType: agent.agentType,
-          tools: newTools,
-          color: finalColor,
-          model: newModel,
-        })
-
-        onSaved(`Updated agent: ${chalk.bold(agent.agentType)}`)
-        return true
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to save agent')
-        return false
-      }
+      onAgentUpdated(outcome.changes)
+      onSaved(`Updated agent: ${chalk.bold(agent.agentType)}`)
+      return true
     },
     [agent, selectedColor, onSaved, onAgentUpdated],
   )
@@ -188,7 +132,7 @@ export function AgentEditor({
       autoFocus
       onKeyDown={handleMenuKeyDown}
     >
-      <Text dimColor>Source: {getAgentSourceDisplayName(agent.source)}</Text>
+      <Text dimColor>Source: {getAgentEditorSourceLabel(agent)}</Text>
 
       <Box marginTop={1} flexDirection="column">
         {menuItems.map((item, index) => (

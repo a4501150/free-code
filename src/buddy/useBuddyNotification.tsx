@@ -2,13 +2,14 @@ import React, { useEffect } from 'react'
 import { useNotifications } from '../context/notifications.js'
 import { Box, Text, useAnimationFrame } from '../ink.js'
 import { ShimmerChar } from '../components/Spinner/ShimmerChar.js'
-import { getGlobalConfig } from '../utils/config.js'
 import { getRainbowColor } from '../utils/thinking.js'
-import { getInitialSettings } from '../utils/settings/settings.js'
+import {
+  hasBuddyCompanion,
+  isBuddyTeaserWindow,
+  isReducedMotionPreferred,
+} from './buddyModel.js'
 
-export function isBuddyTeaserWindow(): boolean {
-  return true
-}
+export { isBuddyTeaserWindow } from './buddyModel.js'
 
 // Same shimmer sweep as the /buddy highlight in the prompt input
 // (ShimmeredInput): a bright glimmer travels across the rainbow text at
@@ -17,7 +18,7 @@ const SHIMMER_FRAME_MS = 50
 const SHIMMER_PADDING = 10
 
 export function RainbowText({ text }: { text: string }): React.ReactNode {
-  const reducedMotion = getInitialSettings().prefersReducedMotion ?? false
+  const reducedMotion = isReducedMotionPreferred()
   const [ref, time] = useAnimationFrame(reducedMotion ? null : SHIMMER_FRAME_MS)
   const chars = [...text]
   const cycleLength = chars.length + SHIMMER_PADDING * 2
@@ -66,8 +67,7 @@ export function useBuddyNotification(): void {
   const { addNotification, removeNotification } = useNotifications()
 
   useEffect(() => {
-    const config = getGlobalConfig()
-    if (config.companion || !isBuddyTeaserWindow()) return
+    if (hasBuddyCompanion() || !isBuddyTeaserWindow()) return
     addNotification({
       key: 'buddy-teaser',
       jsx: <RainbowText text="/buddy" />,

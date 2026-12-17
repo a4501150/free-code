@@ -1,37 +1,35 @@
-import { resolve as resolvePath } from 'path'
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useRegisterOverlay } from '../context/overlayContext.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { Text } from '../ink.js'
 
-import { getCwd } from '../utils/cwd.js'
-import { openFileInExternalEditor } from '../utils/editor.js'
 import { truncatePathMiddle, truncateToWidth } from '../utils/format.js'
 import { highlightMatch } from '../utils/highlightMatch.js'
-import { relativePath } from '../utils/permissions/filesystem.js'
-import { readFileInRange } from '../utils/readFileInRange.js'
-import { ripGrepStream } from '../utils/ripgrep.js'
 import { FuzzyPicker } from './design-system/FuzzyPicker.js'
 import { LoadingState } from './design-system/LoadingState.js'
+import {
+  filterSearchMatchesForQuery,
+  getSearchMatchKey,
+  mergeSearchMatches,
+  openSearchMatchInEditor,
+  readGlobalSearchPreview,
+  runGlobalSearch,
+  type SearchMatch,
+} from './globalSearchModel.js'
+
+export { parseRipgrepLine } from './globalSearchModel.js'
 
 type Props = {
   onDone: () => void
   onInsert: (text: string) => void
 }
 
-type Match = {
-  file: string
-  line: number
-  text: string
-}
+type Match = SearchMatch
 
 const VISIBLE_RESULTS = 12
 const DEBOUNCE_MS = 100
 const PREVIEW_CONTEXT_LINES = 4
-// rg -m is per-file; we also cap the parsed array to keep memory bounded.
-const MAX_MATCHES_PER_FILE = 10
-const MAX_TOTAL_MATCHES = 500
 
 /**
  * Global Search dialog (ctrl+shift+f / cmd+shift+f).
@@ -76,13 +74,9 @@ export function GlobalSearchDialog({
       return
     }
     const controller = new AbortController()
-    const absolute = resolvePath(getCwd(), focused.file)
-    const start = Math.max(0, focused.line - PREVIEW_CONTEXT_LINES - 1)
-    void readFileInRange(
-      absolute,
-      start,
-      PREVIEW_CONTEXT_LINES * 2 + 1,
-      undefined,
+    void readGlobalSearchPreview(
+      focused,
+      PREVIEW_CONTEXT_LINES,
       controller.signal,
     )
       .then(r => {
@@ -123,74 +117,34 @@ export function GlobalSearchDialog({
     // screen instead of flashing blank. rg results are merged in (deduped by
     // file:line) rather than replaced, so the count is monotonic within a
     // query: it only grows as rg streams, never dips to the first chunk's
-    // size. Narrowing (new query extends old): filter is exact — any line
-    // that matched the old -F -i literal contains the new one iff its text
-    // includes the new query lowered. Non-narrowing (broadening/different):
-    // filter is best-effort — may briefly show a subset until rg fills in
-    // the rest.
+    // size.
     const queryLower = q.toLowerCase()
     setMatches(m => {
-      const filtered = m.filter(match =>
-        match.text.toLowerCase().includes(queryLower),
-      )
+      const filtered = filterSearchMatchesForQuery(m, queryLower)
       return filtered.length === m.length ? m : filtered
     })
 
     timeoutRef.current = setTimeout(
       (query, controller, setMatches, setTruncated, setIsSearching) => {
-        // ripgrep outputs absolute paths when given an absolute target, so
-        // relativize against cwd to preserve directory context in the truncated
-        // display (otherwise the cwd prefix eats the width budget).
-        // relativePath() returns POSIX-normalized output so truncatePathMiddle
-        // (which uses lastIndexOf('/')) works on Windows too.
-        const cwd = getCwd()
         let collected = 0
-        void ripGrepStream(
-          // -e disambiguates pattern from options when the query starts with '-'
-          // (e.g. searching for "--verbose" or "-rf").
-          [
-            '-n',
-            '--no-heading',
-            '-i',
-            '-m',
-            String(MAX_MATCHES_PER_FILE),
-            '-F',
-            '-e',
-            query,
-          ],
-          cwd,
-          controller.signal,
-          lines => {
-            if (controller.signal.aborted) return
-            const parsed: Match[] = []
-            for (const line of lines) {
-              const m = parseRipgrepLine(line)
-              if (!m) continue
-              const rel = relativePath(cwd, m.file)
-              parsed.push({ ...m, file: rel.startsWith('..') ? m.file : rel })
-            }
-            if (!parsed.length) return
+        void runGlobalSearch({
+          query,
+          controller,
+          onBatch: parsed => {
             collected += parsed.length
             setMatches(prev => {
               // Append+dedupe instead of replace: prev may hold client-
               // filtered results that are valid matches for this query.
               // Replacing would drop the count to this chunk's size then
               // grow it back — visible as a flicker.
-              const seen = new Set(prev.map(matchKey))
-              const fresh = parsed.filter(p => !seen.has(matchKey(p)))
-              if (!fresh.length) return prev
-              const next = prev.concat(fresh)
-              return next.length > MAX_TOTAL_MATCHES
-                ? next.slice(0, MAX_TOTAL_MATCHES)
-                : next
+              return mergeSearchMatches(prev, parsed)
             })
-            if (collected >= MAX_TOTAL_MATCHES) {
-              controller.abort()
-              setTruncated(true)
-              setIsSearching(false)
-            }
           },
-        )
+          onTruncated: () => {
+            setTruncated(true)
+            setIsSearching(false)
+          },
+        })
           .catch(() => {})
           // Stream closed with zero chunks — clear stale results so
           // "No matches" renders instead of the previous query's list.
@@ -219,10 +173,7 @@ export function GlobalSearchDialog({
     : columns - 6
 
   const handleOpen = (m: Match) => {
-    const opened = openFileInExternalEditor(
-      resolvePath(getCwd(), m.file),
-      m.line,
-    )
+    openSearchMatchInEditor(m)
     onDone()
   }
 
@@ -243,7 +194,7 @@ export function GlobalSearchDialog({
       title="Global Search"
       placeholder="Type to search…"
       items={matches}
-      getKey={matchKey}
+      getKey={getSearchMatchKey}
       visibleCount={visibleResults}
       direction="up"
       previewPosition={previewOnRight ? 'right' : 'bottom'}
@@ -290,24 +241,4 @@ export function GlobalSearchDialog({
       }
     />
   )
-}
-
-function matchKey(m: Match): string {
-  return `${m.file}:${m.line}`
-}
-
-/**
- * Parse a ripgrep -n --no-heading output line: "path:line:text".
- * Windows paths may contain a drive letter ("C:\..."), so a simple split on
- * the first colon would mangle the path — use a regex that captures up to
- * the first :<digits>: instead.
- * @internal exported for testing
- */
-export function parseRipgrepLine(line: string): Match | null {
-  const m = /^(.*?):(\d+):(.*)$/.exec(line)
-  if (!m) return null
-  const [, file, lineStr, text] = m
-  const lineNum = Number(lineStr)
-  if (!file || !Number.isFinite(lineNum)) return null
-  return { file, line: lineNum, text: text ?? '' }
 }

@@ -28,13 +28,13 @@ import {
   getSortedMatchersForEvent,
 } from '../../../utils/hooks/hooksConfigManager.js'
 import type { IndividualHookConfig } from '../../../utils/hooks/hooksSettings.js'
-import { getSettings_DEPRECATED } from '../../../utils/settings/settings.js'
 import { plural } from '../../../utils/stringUtils.js'
 import { Dialog } from '../../design-system/Dialog.js'
 import { SelectEventMode } from '../../hooks/SelectEventMode.js'
 import { SelectHookMode } from '../../hooks/SelectHookMode.js'
 import { SelectMatcherMode } from '../../hooks/SelectMatcherMode.js'
 import { ViewHookMode } from '../../hooks/ViewHookMode.js'
+import { areAllHooksDisabled, countHooksByEvent } from './hooksConfigModel.js'
 
 export type HooksConfigMenuDialogProps = {
   /**
@@ -148,22 +148,12 @@ export function HooksConfigMenu({
 
   const hookEventMetadata = getHookEventMetadata(combinedToolNames)
 
-  const settings = getSettings_DEPRECATED()
-  const hooksDisabled = settings?.disableAllHooks === true
+  const hooksDisabled = areAllHooksDisabled()
 
-  const { hooksByEvent, totalHooksCount } = useMemo(() => {
-    const byEvent: Partial<Record<HookEvent, number>> = {}
-    let total = 0
-    for (const [event, matchers] of Object.entries(hooksByEventAndMatcher)) {
-      const eventCount = Object.values(matchers).reduce(
-        (sum, hooks) => sum + hooks.length,
-        0,
-      )
-      byEvent[event as HookEvent] = eventCount
-      total += eventCount
-    }
-    return { hooksByEvent: byEvent, totalHooksCount: total }
-  }, [hooksByEventAndMatcher])
+  const { hooksByEvent, totalHooksCount } = useMemo(
+    () => countHooksByEvent(hooksByEventAndMatcher),
+    [hooksByEventAndMatcher],
+  )
 
   // The menu is read-only, so we don't offer a re-enable button —
   // users can edit freecode.json or ask Claude instead.

@@ -6,36 +6,15 @@ import type {
 import { FastModePicker as FastModePickerPanel } from '../../components/panels/FastModeDialog/FastModePicker.js'
 import { getFastIconString } from '../../components/FastIcon.js'
 import { useAppState, useSetAppState } from '../../state/AppState.js'
-import type { AppState } from '../../state/AppStateStore.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
 import {
-  clearFastModeCooldown,
   getFastModeUnavailableReason,
-  isFastModeSupportedByModel,
   prefetchFastModeStatus,
-  setUserFastModeSetting,
 } from '../../utils/fastMode.js'
-import { getModelPricingString } from '../../utils/modelCost.js'
-import { getMainLoopModel, type ModelSetting } from '../../utils/model/model.js'
-
-/**
- * Persists the current model's fast-mode toggle and updates the session flag.
- * Returns an error string when fast mode is enabled on a model that does not
- * declare `supportsFastMode` — no implicit model switch happens.
- */
-function applyFastMode(
-  enable: boolean,
-  model: ModelSetting,
-  setAppState: (f: (prev: AppState) => AppState) => void,
-): string | null {
-  clearFastModeCooldown()
-  if (enable && !isFastModeSupportedByModel(model)) {
-    return 'Current model does not support fast mode'
-  }
-  setUserFastModeSetting(model, enable)
-  setAppState(prev => ({ ...prev, fastMode: enable }))
-  return null
-}
+import {
+  applyFastMode,
+  handleFastModeShortcut,
+} from './fastModeCommandModel.js'
 
 /**
  * REPL host adapter for the fast mode picker: reads the model and fast mode
@@ -71,32 +50,6 @@ export function FastModePicker({
   )
 }
 
-async function handleFastModeShortcut(
-  enable: boolean,
-  getAppState: () => AppState,
-  setAppState: (f: (prev: AppState) => AppState) => void,
-): Promise<string> {
-  const unavailableReason = getFastModeUnavailableReason()
-  if (unavailableReason) {
-    return `Fast mode unavailable: ${unavailableReason}`
-  }
-
-  const { mainLoopModel } = getAppState()
-  const error = applyFastMode(enable, mainLoopModel, setAppState)
-  if (error) {
-    return error
-  }
-
-  if (enable) {
-    const fastIcon = getFastIconString(true)
-    const pricing =
-      getModelPricingString(getMainLoopModel()) ?? 'pricing unavailable'
-    return `${fastIcon} Fast mode ON · ${pricing}`
-  } else {
-    return `Fast mode OFF`
-  }
-}
-
 export async function call(
   onDone: LocalJSXCommandOnDone,
   context: LocalJSXCommandContext,
@@ -109,11 +62,19 @@ export async function call(
 
   const arg = args?.trim().toLowerCase()
   if (arg === 'on' || arg === 'off') {
-    const result = await handleFastModeShortcut(
+    const outcome = await handleFastModeShortcut(
       arg === 'on',
       context.getAppState,
       context.setAppState,
     )
+    let result: string
+    if (!outcome.ok) {
+      result = outcome.message
+    } else if (outcome.enabled) {
+      result = `${getFastIconString(true)} Fast mode ON · ${outcome.pricing}`
+    } else {
+      result = 'Fast mode OFF'
+    }
     onDone(result)
     return null
   }

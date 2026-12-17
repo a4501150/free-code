@@ -6,19 +6,17 @@
  * ConfirmStepWrapper.tsx) wires the callback to AppState.
  */
 
-import chalk from 'chalk'
 import React, { type ReactNode, useCallback, useState } from 'react'
 import type { Tools } from '../../../../Tool.js'
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
-import { editFileInEditor } from '../../../../utils/promptEditor.js'
 import { useWizard } from '../../../wizard/index.js'
-import {
-  getNewAgentFilePath,
-  saveAgentToFile,
-} from '../../../agents/agentFileUtils.js'
 import type { AgentWizardData } from '../../../agents/new-agent-creation/types.js'
 import { ConfirmStep } from '../../../agents/new-agent-creation/wizard-steps/ConfirmStep.js'
-import type * as LoadAgentsDirTypes from '../../../../tools/AgentTool/loadAgentsDir.js'
+import {
+  getAgentCreatedMessage,
+  openNewAgentInEditor,
+  saveWizardAgentToFile,
+} from './agentCreationModel.js'
 
 export type ConfirmStepWrapperDialogProps = {
   tools: Tools
@@ -46,35 +44,15 @@ export function ConfirmStepWrapper({
       if (!wizardData?.finalAgent) return
 
       try {
-        await saveAgentToFile(
-          wizardData.location!,
-          wizardData.finalAgent.agentType,
-          wizardData.finalAgent.whenToUse,
-          wizardData.finalAgent.tools,
-          (
-            wizardData.finalAgent as LoadAgentsDirTypes.CustomAgentDefinition
-          ).getSystemPrompt(),
-          true,
-          wizardData.finalAgent.color,
-          wizardData.finalAgent.model,
-          wizardData.finalAgent.memory,
-        )
+        const { agent, filePath } = await saveWizardAgentToFile(wizardData)
 
-        onAgentCreated(wizardData.finalAgent)
+        onAgentCreated(agent)
 
         if (openInEditor) {
-          const filePath = getNewAgentFilePath({
-            source: wizardData.location!,
-            agentType: wizardData.finalAgent.agentType,
-          })
-          await editFileInEditor(filePath)
+          await openNewAgentInEditor(filePath)
         }
 
-        const message = openInEditor
-          ? `Created agent: ${chalk.bold(wizardData.finalAgent.agentType)} and opened in editor. ` +
-            `If you made edits, restart to load the latest version.`
-          : `Created agent: ${chalk.bold(wizardData.finalAgent.agentType)}`
-        onComplete(message)
+        onComplete(getAgentCreatedMessage(agent.agentType, openInEditor))
       } catch (err) {
         setSaveError(
           err instanceof Error ? err.message : 'Failed to save agent',

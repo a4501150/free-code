@@ -1,8 +1,12 @@
 import React, { useCallback } from 'react'
 import type { ChannelEntry } from '../bootstrap/state.js'
 import { Box, Text } from '../ink.js'
-import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import { Select } from './CustomSelect/index.js'
+import {
+  dismissDevChannelsDialog,
+  exitDevChannelsDialog,
+  formatChannelList,
+} from './DevChannelsDialogModel.js'
 import { Dialog } from './design-system/Dialog.js'
 
 type Props = {
@@ -20,13 +24,13 @@ export function DevChannelsDialog({
         onAccept()
         break
       case 'exit':
-        gracefulShutdownSync(1)
+        exitDevChannelsDialog()
         break
     }
   }
 
   const handleEscape = useCallback(() => {
-    gracefulShutdownSync(0)
+    dismissDevChannelsDialog()
   }, [])
 
   return (
@@ -42,16 +46,7 @@ export function DevChannelsDialog({
           downloaded off the internet.
         </Text>
         <Text>Please use --channels to run a list of approved channels.</Text>
-        <Text dimColor>
-          Channels:{' '}
-          {channels
-            .map(c =>
-              c.kind === 'plugin'
-                ? `plugin:${c.name}@${c.marketplace}`
-                : `server:${c.name}`,
-            )
-            .join(', ')}
-        </Text>
+        <Text dimColor>Channels: {formatChannelList(channels)}</Text>
       </Box>
 
       <Select

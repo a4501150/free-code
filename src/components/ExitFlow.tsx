@@ -1,13 +1,9 @@
-import sample from 'lodash-es/sample.js'
 import React from 'react'
-import { gracefulShutdown } from '../utils/gracefulShutdown.js'
+import {
+  getRandomGoodbyeMessage,
+  shutdownForPromptExit,
+} from '../utils/exitFlow.js'
 import { WorktreeExitDialog } from './WorktreeExitDialog.js'
-
-const GOODBYE_MESSAGES = ['Goodbye!', 'See ya!', 'Bye!', 'Catch you later!']
-
-function getRandomGoodbyeMessage(): string {
-  return sample(GOODBYE_MESSAGES) ?? 'Goodbye!'
-}
 
 type Props = {
   onDone: (message?: string) => void
@@ -22,7 +18,7 @@ export function ExitFlow({
 }: Props): React.ReactNode {
   async function onExit(resultMessage?: string) {
     onDone(resultMessage ?? getRandomGoodbyeMessage())
-    await gracefulShutdown(0, 'prompt_input_exit')
+    await shutdownForPromptExit()
   }
 
   if (showWorktree) {

@@ -1,12 +1,13 @@
 import React, { useCallback } from 'react'
 import { Text } from '../ink.js'
-import { isSupportedTerminal } from '../utils/ide.js'
-import {
-  getInitialSettings,
-  updateSettingsForSource,
-} from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { setIdeAutoConnectEnabled } from './IdeAutoConnectDialogModel.js'
+
+export {
+  shouldShowAutoConnectDialog,
+  shouldShowDisableAutoConnectDialog,
+} from './IdeAutoConnectDialogModel.js'
 
 type IdeAutoConnectDialogProps = {
   onComplete: () => void
@@ -17,10 +18,7 @@ export function IdeAutoConnectDialog({
 }: IdeAutoConnectDialogProps): React.ReactNode {
   const handleSelect = useCallback(
     async (value: string) => {
-      const autoConnect = value === 'yes'
-
-      updateSettingsForSource('userSettings', { autoConnectIde: autoConnect })
-
+      setIdeAutoConnectEnabled(value === 'yes')
       onComplete()
     },
     [onComplete],
@@ -45,10 +43,6 @@ export function IdeAutoConnectDialog({
   )
 }
 
-export function shouldShowAutoConnectDialog(): boolean {
-  return false
-}
-
 type IdeDisableAutoConnectDialogProps = {
   onComplete: (disableAutoConnect: boolean) => void
 }
@@ -61,7 +55,7 @@ export function IdeDisableAutoConnectDialog({
       const disableAutoConnect = value === 'yes'
 
       if (disableAutoConnect) {
-        updateSettingsForSource('userSettings', { autoConnectIde: false })
+        setIdeAutoConnectEnabled(false)
       }
 
       onComplete(disableAutoConnect)
@@ -88,8 +82,4 @@ export function IdeDisableAutoConnectDialog({
       <Select options={options} onChange={handleSelect} defaultValue={'no'} />
     </Dialog>
   )
-}
-
-export function shouldShowDisableAutoConnectDialog(): boolean {
-  return !isSupportedTerminal() && getInitialSettings().autoConnectIde === true
 }

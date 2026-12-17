@@ -1,31 +1,16 @@
-import { homedir } from 'os'
 import React from 'react'
 
-import { setSessionTrustAccepted } from '../../bootstrap/state.js'
 import type { Command } from '../../commands.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Link, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import { getMcpConfigsByScope } from '../../services/mcp/config.js'
-import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
-import {
-  checkHasTrustDialogAccepted,
-  saveCurrentProjectConfig,
-} from '../../utils/config.js'
-import { getCwd } from '../../utils/cwd.js'
-import { getFsImplementation } from '../../utils/fsOperations.js'
-import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js'
 import { Select } from '../CustomSelect/index.js'
 import { PermissionDialog } from '../permissions/PermissionDialog.js'
 import {
-  getApiKeyHelperSources,
-  getAwsCommandsSources,
-  getBashPermissionSources,
-  getDangerousEnvVarsSources,
-  getGcpCommandsSources,
-  getHooksSources,
-  getOtelHeadersHelperSources,
-} from './utils.js'
+  acceptWorkspaceTrust,
+  buildTrustDialogModel,
+  shutdownTrustDialog,
+} from './trustDialogModel.js'
 
 type Props = {
   onDone(): void
@@ -33,97 +18,15 @@ type Props = {
 }
 
 export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
-  const { servers: projectServers } = getMcpConfigsByScope('project')
-
-  // In all cases, we generally check only the project-level and
-  // project-local-level settings, which we assume that users do not configure
-  // directly compared to user-level settings.
-
-  const hasMcpServers = Object.keys(projectServers).length > 0
-  const hooksSettingSources = getHooksSources()
-  const hasHooks = hooksSettingSources.length > 0
-  const bashSettingSources = getBashPermissionSources()
-  const apiKeyHelperSources = getApiKeyHelperSources()
-  const hasApiKeyHelper = apiKeyHelperSources.length > 0
-  const awsCommandsSources = getAwsCommandsSources()
-  const hasAwsCommands = awsCommandsSources.length > 0
-  const gcpCommandsSources = getGcpCommandsSources()
-  const hasGcpCommands = gcpCommandsSources.length > 0
-  const otelHeadersHelperSources = getOtelHeadersHelperSources()
-  const hasOtelHeadersHelper = otelHeadersHelperSources.length > 0
-  const dangerousEnvVarsSources = getDangerousEnvVarsSources()
-  const hasDangerousEnvVars = dangerousEnvVarsSources.length > 0
-
-  const hasSlashCommandBash =
-    commands?.some(
-      command =>
-        command.type === 'prompt' &&
-        command.loadedFrom === 'commands_DEPRECATED' &&
-        (command.source === 'projectSettings' ||
-          command.source === 'localSettings') &&
-        command.allowedTools?.some(
-          (tool: string) =>
-            tool === BASH_TOOL_NAME || tool.startsWith(BASH_TOOL_NAME + '('),
-        ),
-    ) ?? false
-
-  const hasSkillsBash =
-    commands?.some(
-      command =>
-        command.type === 'prompt' &&
-        (command.loadedFrom === 'skills' || command.loadedFrom === 'plugin') &&
-        (command.source === 'projectSettings' ||
-          command.source === 'localSettings' ||
-          command.source === 'plugin') &&
-        command.allowedTools?.some(
-          (tool: string) =>
-            tool === BASH_TOOL_NAME || tool.startsWith(BASH_TOOL_NAME + '('),
-        ),
-    ) ?? false
-
-  const hasAnyBashExecution =
-    bashSettingSources.length > 0 || hasSlashCommandBash || hasSkillsBash
-
-  const hasTrustDialogAccepted = checkHasTrustDialogAccepted()
-
-  React.useEffect(() => {
-    const isHomeDir = homedir() === getCwd()
-  }, [
-    hasMcpServers,
-    hasHooks,
-    hasAnyBashExecution,
-    hasApiKeyHelper,
-    hasAwsCommands,
-    hasGcpCommands,
-    hasOtelHeadersHelper,
-    hasDangerousEnvVars,
-  ])
+  const model = buildTrustDialogModel(commands)
 
   function onChange(value: 'enable_all' | 'exit') {
     if (value === 'exit') {
-      gracefulShutdownSync(1)
+      shutdownTrustDialog(1)
       return
     }
 
-    const isHomeDir = homedir() === getCwd()
-
-    if (isHomeDir) {
-      // For home directory, store trust in session memory only (not persisted to disk)
-      // This allows hooks and other trust-requiring features to work during this session
-      // while preserving the security intent of not permanently trusting home dir
-      setSessionTrustAccepted(true)
-    } else {
-      saveCurrentProjectConfig(current => ({
-        ...current,
-        hasTrustDialogAccepted: true,
-      }))
-    }
-
-    // Do NOT write MCP server settings here. handleMcpjsonServerApprovals in
-    // interactiveHelpers.tsx runs right after this dialog and shows the per-server approval
-    // UI. Writing enabledMcpjsonServers/enableAllProjectMcpServers here would
-    // mark every server 'approved' and silently skip that dialog.
-
+    acceptWorkspaceTrust()
     onDone()
   }
 
@@ -133,19 +36,19 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
   // so the default would hang the await forever. With keybinding
   // customization enabled, the chokidar watcher (persistent: true) keeps the
   // event loop alive and the process freezes. Explicitly exit 1 like "No".
-  const exitState = useExitOnCtrlCDWithKeybindings(() =>
-    gracefulShutdownSync(1),
-  )
+  const exitState = useExitOnCtrlCDWithKeybindings(() => {
+    shutdownTrustDialog(1)
+  })
 
   useKeybinding(
     'confirm:no',
     () => {
-      gracefulShutdownSync(0)
+      shutdownTrustDialog(0)
     },
     { context: 'Confirmation' },
   )
 
-  if (hasTrustDialogAccepted) {
+  if (model.hasTrustDialogAccepted) {
     setTimeout(onDone)
     return null
   }
@@ -157,7 +60,7 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
       title="Accessing workspace:"
     >
       <Box flexDirection="column" gap={1} paddingTop={1}>
-        <Text bold>{getFsImplementation().cwd()}</Text>
+        <Text bold>{model.cwd}</Text>
 
         <Text>
           Quick safety check: Is this a project you created or one you trust?

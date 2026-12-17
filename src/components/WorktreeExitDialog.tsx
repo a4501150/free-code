@@ -1,25 +1,20 @@
 import React, { useEffect, useState } from 'react'
 import type { CommandResultDisplay } from 'src/commands.js'
 
-import { logForDebugging } from 'src/utils/debug.js'
 import { Box, Text } from '../ink.js'
-import { execFileNoThrow } from '../utils/execFileNoThrow.js'
-import { getPlansDirectory } from '../utils/plans.js'
-import { saveWorktreeState } from '../utils/sessionStorage.js'
-import { setCwd } from '../utils/Shell.js'
-import {
-  cleanupWorktree,
-  getCurrentWorktreeSession,
-  keepWorktree,
-  killTmuxSession,
-} from '../utils/worktree.js'
 import { Select } from './CustomSelect/select.js'
 import { Dialog } from './design-system/Dialog.js'
 import { Spinner } from './Spinner.js'
-
-function recordWorktreeExit(): void {
-  saveWorktreeState(null)
-}
+import {
+  getActiveWorktreeSession,
+  getWorktreeExitOptions,
+  getWorktreeExitSubtitle,
+  getWorktreeKeptMessage,
+  getWorktreeRemovedMessage,
+  keepWorktreeSession,
+  loadWorktreeChanges,
+  removeWorktreeSession,
+} from './WorktreeExitDialogModel.js'
 
 type Props = {
   onDone: (
@@ -39,41 +34,25 @@ export function WorktreeExitDialog({
   const [changes, setChanges] = useState<string[]>([])
   const [commitCount, setCommitCount] = useState<number>(0)
   const [resultMessage, setResultMessage] = useState<string | undefined>()
-  const worktreeSession = getCurrentWorktreeSession()
+  const worktreeSession = getActiveWorktreeSession()
 
   useEffect(() => {
     async function loadChanges() {
-      let changeLines: string[] = []
-      const gitStatus = await execFileNoThrow('git', ['status', '--porcelain'])
-      if (gitStatus.stdout) {
-        changeLines = gitStatus.stdout.split('\n').filter(_ => _.trim() !== '')
-        setChanges(changeLines)
-      }
+      const { changes: changeLines, commitCount: count } =
+        await loadWorktreeChanges(worktreeSession)
+      setChanges(changeLines)
+      setCommitCount(count)
 
       if (worktreeSession) {
-        const { stdout: commitsStr } = await execFileNoThrow('git', [
-          'rev-list',
-          '--count',
-          `${worktreeSession.originalHeadCommit}..HEAD`,
-        ])
-        const count = parseInt(commitsStr.trim()) || 0
-        setCommitCount(count)
-
         if (changeLines.length === 0 && count === 0) {
           setStatus('removing')
-          void cleanupWorktree()
-            .then(() => {
-              process.chdir(worktreeSession.originalCwd)
-              setCwd(worktreeSession.originalCwd)
-              recordWorktreeExit()
-              getPlansDirectory.cache.clear?.()
-              setResultMessage('Worktree removed (no changes)')
-            })
-            .catch(error => {
-              logForDebugging(`Failed to clean up worktree: ${error}`, {
-                level: 'error',
-              })
-              setResultMessage('Worktree cleanup failed, exiting anyway')
+          void removeWorktreeSession(worktreeSession)
+            .then(outcome => {
+              setResultMessage(
+                outcome.ok
+                  ? 'Worktree removed (no changes)'
+                  : 'Worktree cleanup failed, exiting anyway',
+              )
             })
             .then(() => {
               setStatus('done')
@@ -107,74 +86,37 @@ export function WorktreeExitDialog({
   async function handleSelect(value: string) {
     if (!worktreeSession) return
 
-    const hasTmux = Boolean(worktreeSession.tmuxSessionName)
-
     if (value === 'keep' || value === 'keep-with-tmux') {
       setStatus('keeping')
-      await keepWorktree()
-      process.chdir(worktreeSession.originalCwd)
-      setCwd(worktreeSession.originalCwd)
-      recordWorktreeExit()
-      getPlansDirectory.cache.clear?.()
-      if (hasTmux) {
-        setResultMessage(
-          `Worktree kept. Your work is saved at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}. Reattach to tmux session with: tmux attach -t ${worktreeSession.tmuxSessionName}`,
-        )
-      } else {
-        setResultMessage(
-          `Worktree kept. Your work is saved at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}`,
-        )
-      }
+      await keepWorktreeSession(worktreeSession)
+      setResultMessage(
+        getWorktreeKeptMessage(worktreeSession, { killTmux: false }),
+      )
       setStatus('done')
     } else if (value === 'keep-kill-tmux') {
       setStatus('keeping')
-      if (worktreeSession.tmuxSessionName) {
-        await killTmuxSession(worktreeSession.tmuxSessionName)
-      }
-      await keepWorktree()
-      process.chdir(worktreeSession.originalCwd)
-      setCwd(worktreeSession.originalCwd)
-      recordWorktreeExit()
-      getPlansDirectory.cache.clear?.()
+      await keepWorktreeSession(worktreeSession, { killTmux: true })
       setResultMessage(
-        `Worktree kept at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}. Tmux session terminated.`,
+        getWorktreeKeptMessage(worktreeSession, { killTmux: true }),
       )
       setStatus('done')
     } else if (value === 'remove' || value === 'remove-with-tmux') {
       setStatus('removing')
-      if (worktreeSession.tmuxSessionName) {
-        await killTmuxSession(worktreeSession.tmuxSessionName)
-      }
-      try {
-        await cleanupWorktree()
-        process.chdir(worktreeSession.originalCwd)
-        setCwd(worktreeSession.originalCwd)
-        recordWorktreeExit()
-        getPlansDirectory.cache.clear?.()
-      } catch (error) {
-        logForDebugging(`Failed to clean up worktree: ${error}`, {
-          level: 'error',
-        })
+      const outcome = await removeWorktreeSession(worktreeSession, {
+        killTmux: true,
+      })
+      if (!outcome.ok) {
         setResultMessage('Worktree cleanup failed, exiting anyway')
         setStatus('done')
         return
       }
-      const tmuxNote = hasTmux ? ' Tmux session terminated.' : ''
-      if (commitCount > 0 && changes.length > 0) {
-        setResultMessage(
-          `Worktree removed. ${commitCount} ${commitCount === 1 ? 'commit' : 'commits'} and uncommitted changes were discarded.${tmuxNote}`,
-        )
-      } else if (commitCount > 0) {
-        setResultMessage(
-          `Worktree removed. ${commitCount} ${commitCount === 1 ? 'commit' : 'commits'} on ${worktreeSession.worktreeBranch} ${commitCount === 1 ? 'was' : 'were'} discarded.${tmuxNote}`,
-        )
-      } else if (changes.length > 0) {
-        setResultMessage(
-          `Worktree removed. Uncommitted changes were discarded.${tmuxNote}`,
-        )
-      } else {
-        setResultMessage(`Worktree removed.${tmuxNote}`)
-      }
+      setResultMessage(
+        getWorktreeRemovedMessage(worktreeSession, {
+          commitCount,
+          changeCount: changes.length,
+          hasTmux: Boolean(worktreeSession.tmuxSessionName),
+        }),
+      )
       setStatus('done')
     }
   }
@@ -197,21 +139,13 @@ export function WorktreeExitDialog({
     )
   }
 
-  const branchName = worktreeSession.worktreeBranch
   const hasUncommitted = changes.length > 0
   const hasCommits = commitCount > 0
 
-  let subtitle = ''
-  if (hasUncommitted && hasCommits) {
-    subtitle = `You have ${changes.length} uncommitted ${changes.length === 1 ? 'file' : 'files'} and ${commitCount} ${commitCount === 1 ? 'commit' : 'commits'} on ${branchName}. All will be lost if you remove.`
-  } else if (hasUncommitted) {
-    subtitle = `You have ${changes.length} uncommitted ${changes.length === 1 ? 'file' : 'files'}. These will be lost if you remove the worktree.`
-  } else if (hasCommits) {
-    subtitle = `You have ${commitCount} ${commitCount === 1 ? 'commit' : 'commits'} on ${branchName}. The branch will be deleted if you remove the worktree.`
-  } else {
-    subtitle =
-      'You are working in a worktree. Keep it to continue working there, or remove it to clean up.'
-  }
+  const subtitle = getWorktreeExitSubtitle(worktreeSession, {
+    changeCount: changes.length,
+    commitCount,
+  })
 
   function handleCancel() {
     if (onCancel) {
@@ -221,45 +155,10 @@ export function WorktreeExitDialog({
     void handleSelect('keep')
   }
 
-  const removeDescription =
-    hasUncommitted || hasCommits
-      ? 'All changes and commits will be lost.'
-      : 'Clean up the worktree directory.'
-
-  const hasTmuxSession = Boolean(worktreeSession.tmuxSessionName)
-
-  const options = hasTmuxSession
-    ? [
-        {
-          label: 'Keep worktree and tmux session',
-          value: 'keep-with-tmux',
-          description: `Stays at ${worktreeSession.worktreePath}. Reattach with: tmux attach -t ${worktreeSession.tmuxSessionName}`,
-        },
-        {
-          label: 'Keep worktree, kill tmux session',
-          value: 'keep-kill-tmux',
-          description: `Keeps worktree at ${worktreeSession.worktreePath}, terminates tmux session.`,
-        },
-        {
-          label: 'Remove worktree and tmux session',
-          value: 'remove-with-tmux',
-          description: removeDescription,
-        },
-      ]
-    : [
-        {
-          label: 'Keep worktree',
-          value: 'keep',
-          description: `Stays at ${worktreeSession.worktreePath}`,
-        },
-        {
-          label: 'Remove worktree',
-          value: 'remove',
-          description: removeDescription,
-        },
-      ]
-
-  const defaultValue = hasTmuxSession ? 'keep-with-tmux' : 'keep'
+  const { options, defaultValue } = getWorktreeExitOptions(worktreeSession, {
+    hasUncommitted,
+    hasCommits,
+  })
 
   return (
     <Dialog

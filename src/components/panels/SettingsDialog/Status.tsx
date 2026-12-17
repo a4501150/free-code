@@ -7,27 +7,20 @@
 import figures from 'figures'
 import * as React from 'react'
 import { Suspense, use } from 'react'
-import { getSessionId } from '../../../bootstrap/state.js'
 import type { LocalJSXCommandContext } from '../../../commands.js'
 import { useIsInsideModal } from '../../../context/modalContext.js'
 import { Box, Text, useTheme } from '../../../ink.js'
 import type { MCPServerConnection } from '../../../services/mcp/types.js'
-import { getCwd } from '../../../utils/cwd.js'
-import { getCurrentSessionTitle } from '../../../utils/sessionStorage.js'
-import {
-  buildAccountProperties,
-  buildAPIProviderProperties,
-  buildIDEProperties,
-  buildMcpProperties,
-  buildMemoryDiagnostics,
-  buildSettingSourcesProperties,
-  type Diagnostic,
-  getModelDisplayLabel,
-  type Property,
-} from '../../../utils/status.js'
+import type { Diagnostic, Property } from '../../../utils/status.js'
 import type { ModelSetting } from '../../../utils/model/model.js'
-import type { ThemeName } from '../../../utils/theme.js'
 import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
+import {
+  buildStatusPrimaryProperties,
+  buildStatusSecondaryProperties,
+  getStatusSessionFacts,
+} from './statusModel.js'
+
+export { buildStatusDiagnostics as buildDiagnostics } from './statusModel.js'
 
 type Props = {
   context: LocalJSXCommandContext
@@ -35,50 +28,6 @@ type Props = {
   mainLoopModel: ModelSetting
   /** The raw MCP client connections — the only mcp slice Status reads. */
   mcpClients: MCPServerConnection[]
-}
-
-function buildPrimarySection(): Property[] {
-  const sessionId = getSessionId()
-  const customTitle = getCurrentSessionTitle(sessionId)
-  const nameValue = customTitle ?? <Text dimColor>/rename to add a name</Text>
-
-  return [
-    { label: 'Version', value: MACRO.VERSION },
-    { label: 'Session name', value: nameValue },
-    { label: 'Session ID', value: sessionId },
-    { label: 'cwd', value: getCwd() },
-    ...buildAccountProperties(),
-    ...buildAPIProviderProperties(),
-  ]
-}
-
-function buildSecondarySection({
-  mainLoopModel,
-  mcpClients,
-  theme,
-  context,
-}: {
-  mainLoopModel: ModelSetting
-  mcpClients: MCPServerConnection[]
-  theme: ThemeName
-  context: LocalJSXCommandContext
-}): Property[] {
-  const modelLabel = getModelDisplayLabel(mainLoopModel)
-
-  return [
-    { label: 'Model', value: modelLabel },
-    ...buildIDEProperties(
-      mcpClients,
-      context.options.ideInstallationStatus,
-      theme,
-    ),
-    ...buildMcpProperties(mcpClients, theme),
-    ...buildSettingSourcesProperties(),
-  ]
-}
-
-export async function buildDiagnostics(): Promise<Diagnostic[]> {
-  return [...(await buildMemoryDiagnostics())]
 }
 
 function PropertyValue({
@@ -120,13 +69,24 @@ export function Status({
   // diagnosticsPromise is created once in Settings.tsx so it resolves once
   // per pane invocation instead of re-fetching on every tab switch (Tab
   // unmounts children when not selected).
-  const sections = React.useMemo(
-    () => [
-      buildPrimarySection(),
-      buildSecondarySection({ mainLoopModel, mcpClients, theme, context }),
-    ],
-    [mainLoopModel, mcpClients, theme, context],
-  )
+  const sections = React.useMemo(() => {
+    const facts = getStatusSessionFacts()
+    return [
+      buildStatusPrimaryProperties({
+        sessionId: facts.sessionId,
+        sessionNameValue: facts.customTitle ?? (
+          <Text dimColor>/rename to add a name</Text>
+        ),
+        cwd: facts.cwd,
+      }),
+      buildStatusSecondaryProperties({
+        mainLoopModel,
+        mcpClients,
+        theme,
+        context,
+      }),
+    ]
+  }, [mainLoopModel, mcpClients, theme, context])
 
   // flexGrow so the "Esc to cancel" footer pins to the bottom of the
   // Modal's inner ScrollBox when content is short. The ScrollBox content

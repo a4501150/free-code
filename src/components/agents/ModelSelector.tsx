@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Box, Text } from '../../ink.js'
-import { getProviderRegistry } from '../../utils/model/providerRegistry.js'
 import { Select } from '../CustomSelect/select.js'
+import { buildAgentModelOptions } from './agentModelOptions.js'
 
 interface ModelSelectorProps {
   initialModel?: string
@@ -14,28 +14,10 @@ export function ModelSelector({
   onComplete,
   onCancel,
 }: ModelSelectorProps): React.ReactNode {
-  const modelOptions = React.useMemo(() => {
-    const registry = getProviderRegistry()
-    const allModels = registry.getAllModels()
-    const options = allModels.map(({ providerName, model }) => ({
-      value: `${providerName}:${model.id}`,
-      label: model.label || model.id,
-      description: model.description || model.id,
-    }))
-    options.push({
-      value: 'inherit',
-      label: 'Inherit from parent',
-      description: 'Use the same model as the main conversation',
-    })
-    if (initialModel && !options.some(o => o.value === initialModel)) {
-      options.unshift({
-        value: initialModel,
-        label: initialModel,
-        description: 'Current model (custom ID)',
-      })
-    }
-    return options
-  }, [initialModel])
+  const modelOptions = React.useMemo(
+    () => buildAgentModelOptions(initialModel),
+    [initialModel],
+  )
 
   const defaultModel = initialModel ?? 'inherit'
 

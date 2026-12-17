@@ -6,14 +6,7 @@ import { KeyboardShortcutHint } from '../../components/design-system/KeyboardSho
 import { Spinner } from '../../components/Spinner.js'
 import TextInput from '../../components/TextInput.js'
 import { Box, Text } from '../../ink.js'
-import { toError } from '../../utils/errors.js'
-import { logError } from '../../utils/log.js'
-import { clearAllCaches } from '../../utils/plugins/cacheUtils.js'
-import {
-  addMarketplaceSource,
-  saveMarketplaceToSettings,
-} from '../../utils/plugins/marketplaceManager.js'
-import { parseMarketplaceInput } from '../../utils/plugins/parseMarketplaceInput.js'
+import { addMarketplaceFromInput } from './marketplaceCommandModel.js'
 import type { ViewState } from './types.js'
 
 type Props = {
@@ -54,62 +47,37 @@ export function AddMarketplace({
       return
     }
 
-    const parsed = await parseMarketplaceInput(input)
-    if (!parsed) {
-      setError(
-        'Invalid marketplace source format. Try: owner/repo, https://..., or ./path',
-      )
-      return
-    }
-
-    if ('error' in parsed) {
-      setError(parsed.error)
-      return
-    }
-
     setError(null)
+    setLoading(true)
+    setProgressMessage('')
 
-    try {
-      setLoading(true)
-      setProgressMessage('')
-      const { name, resolvedSource } = await addMarketplaceSource(
-        parsed,
-        message => {
-          setProgressMessage(message)
-        },
-      )
-      saveMarketplaceToSettings(name, { source: resolvedSource })
-      clearAllCaches()
-
-      let sourceType: string = parsed.source
-      if (parsed.source === 'github') {
-        sourceType = parsed.repo
-      }
-
-      if (onAddComplete) {
-        await onAddComplete()
-      }
-
+    const outcome = await addMarketplaceFromInput(input, setProgressMessage)
+    if (!outcome.ok) {
+      setError(outcome.message)
       setProgressMessage('')
       setLoading(false)
-
       if (cliMode) {
-        setResult(`Successfully added marketplace: ${name}`)
-      } else {
-        setViewState({ type: 'browse-marketplace', targetMarketplace: name })
-      }
-    } catch (err) {
-      const error = toError(err)
-      logError(error)
-      setError(error.message)
-      setProgressMessage('')
-      setLoading(false)
-
-      if (cliMode) {
-        setResult(`Error: ${error.message}`)
+        setResult(`Error: ${outcome.message}`)
       } else {
         setResult(null)
       }
+      return
+    }
+
+    if (onAddComplete) {
+      await onAddComplete()
+    }
+
+    setProgressMessage('')
+    setLoading(false)
+
+    if (cliMode) {
+      setResult(`Successfully added marketplace: ${outcome.name}`)
+    } else {
+      setViewState({
+        type: 'browse-marketplace',
+        targetMarketplace: outcome.name,
+      })
     }
   }
 

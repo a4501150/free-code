@@ -1,15 +1,14 @@
 import * as React from 'react'
-import { handlePlanModeTransition } from '../../bootstrap/state.js'
 import type { LocalJSXCommandContext } from '../../commands.js'
 import { Box, Text } from '../../ink.js'
 import type { LocalJSXCommandOnDone } from '../../types/command.js'
-import { getExternalEditor } from '../../utils/editor.js'
-import { toIDEDisplayName } from '../../utils/ide.js'
-import { applyPermissionUpdate } from '../../utils/permissions/PermissionUpdate.js'
-import { prepareContextForPlanMode } from '../../utils/permissions/permissionSetup.js'
-import { getPlan, getPlanFilePath } from '../../utils/plans.js'
-import { editFileInEditor } from '../../utils/promptEditor.js'
 import { renderToString } from '../../utils/staticRender.js'
+import {
+  enterPlanMode,
+  getPlanEditorName,
+  getPlanSnapshot,
+  openPlanInEditor,
+} from './planCommandModel.js'
 
 function PlanDisplay({
   planContent,
@@ -50,14 +49,7 @@ export async function call(
   const currentMode = appState.toolPermissionContext.mode
 
   if (currentMode !== 'plan') {
-    handlePlanModeTransition(currentMode, 'plan')
-    setAppState(prev => ({
-      ...prev,
-      toolPermissionContext: applyPermissionUpdate(
-        prepareContextForPlanMode(prev.toolPermissionContext),
-        { type: 'setMode', mode: 'plan', destination: 'session' },
-      ),
-    }))
+    enterPlanMode(getAppState, setAppState)
     const description = args.trim()
     if (description && description !== 'open') {
       onDone('Enabled plan mode', { shouldQuery: true })
@@ -67,8 +59,7 @@ export async function call(
     return null
   }
 
-  const planContent = getPlan()
-  const planPath = getPlanFilePath()
+  const { planContent, planPath } = getPlanSnapshot()
 
   if (!planContent) {
     onDone('Already in plan mode. No plan written yet.')
@@ -77,23 +68,16 @@ export async function call(
 
   const argList = args.trim().split(/\s+/)
   if (argList[0] === 'open') {
-    const result = await editFileInEditor(planPath)
-    if (result.error) {
-      onDone(`Failed to open plan in editor: ${result.error}`)
-    } else {
-      onDone(`Opened plan in editor: ${planPath}`)
-    }
+    const result = await openPlanInEditor(planPath)
+    onDone(result.message)
     return null
   }
-
-  const editor = getExternalEditor()
-  const editorName = editor ? toIDEDisplayName(editor) : undefined
 
   const display = (
     <PlanDisplay
       planContent={planContent}
       planPath={planPath}
-      editorName={editorName}
+      editorName={getPlanEditorName()}
     />
   )
 

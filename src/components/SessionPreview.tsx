@@ -1,20 +1,18 @@
-import type { UUID } from 'crypto'
 import React, { useCallback } from 'react'
 import { Box, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
-import { getAllBaseTools } from '../tools.js'
 import type { LogOption } from '../types/logs.js'
 import { formatRelativeTimeAgo } from '../utils/format.js'
-import {
-  getSessionIdFromLog,
-  isLiteLog,
-  loadFullLog,
-} from '../utils/sessionStorage.js'
 import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { Byline } from './design-system/Byline.js'
 import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { LoadingState } from './design-system/LoadingState.js'
 import { Messages } from './Messages.js'
+import {
+  buildSessionPreviewModel,
+  loadPreviewFullLog,
+  needsFullLog,
+} from './sessionPreviewModel.js'
 
 type Props = {
   log: LogOption
@@ -34,17 +32,13 @@ export function SessionPreview({
 
   React.useEffect(() => {
     setFullLog(null)
-    if (isLiteLog(log)) {
-      void loadFullLog(log).then(setFullLog)
+    if (needsFullLog(log)) {
+      void loadPreviewFullLog(log).then(setFullLog)
     }
   }, [log])
 
-  const isLoading = isLiteLog(log) && fullLog === null
-  const displayLog = fullLog ?? log
-  const conversationId = getSessionIdFromLog(displayLog) || ('' as UUID)
-
-  // No permissions needed for the read-only view.
-  const tools = getAllBaseTools()
+  const { isLoading, displayLog, conversationId, tools } =
+    buildSessionPreviewModel(log, fullLog)
 
   useKeybinding('confirm:no', onExit, { context: 'Confirmation' })
 

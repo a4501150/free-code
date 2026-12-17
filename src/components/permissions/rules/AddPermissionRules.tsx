@@ -3,55 +3,26 @@ import { useCallback } from 'react'
 import { Select } from '../../../components/CustomSelect/select.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
-import { globalConfigFile } from '../../../utils/envUtils.js'
 import type {
   PermissionBehavior,
   PermissionRule,
   PermissionRuleValue,
 } from '../../../utils/permissions/PermissionRule.js'
-import {
-  applyPermissionUpdate,
-  persistPermissionUpdate,
-} from '../../../utils/permissions/PermissionUpdate.js'
 import { permissionRuleValueToString } from '../../../utils/permissions/permissionRuleParser.js'
-import {
-  detectUnreachableRules,
-  type UnreachableRule,
-} from '../../../utils/permissions/shadowedRuleDetection.js'
+import type { UnreachableRule } from '../../../utils/permissions/shadowedRuleDetection.js'
 import {
   type EditableSettingSource,
   SOURCES,
 } from '../../../utils/settings/constants.js'
-import { getRelativeSettingsFilePathForSource } from '../../../utils/settings/settings.js'
 import { plural } from '../../../utils/stringUtils.js'
-import type { OptionWithDescription } from '../../CustomSelect/select.js'
 import { Dialog } from '../../design-system/Dialog.js'
 import { PermissionRuleDescription } from './PermissionRuleDescription.js'
+import {
+  addPermissionRulesToDestination,
+  optionForPermissionSaveDestination,
+} from './permissionRuleActions.js'
 
-export function optionForPermissionSaveDestination(
-  saveDestination: EditableSettingSource,
-): OptionWithDescription {
-  switch (saveDestination) {
-    case 'localSettings':
-      return {
-        label: 'Project settings (local)',
-        description: `Saved in ${getRelativeSettingsFilePathForSource('localSettings')}`,
-        value: saveDestination,
-      }
-    case 'projectSettings':
-      return {
-        label: 'Project settings',
-        description: `Checked in at ${getRelativeSettingsFilePathForSource('projectSettings')}`,
-        value: saveDestination,
-      }
-    case 'userSettings':
-      return {
-        label: 'User settings',
-        description: `Saved in ${globalConfigFile()}`,
-        value: saveDestination,
-      }
-  }
-}
+export { optionForPermissionSaveDestination } from './permissionRuleActions.js'
 
 type Props = {
   onAddRules: (rules: PermissionRule[], unreachable?: UnreachableRule[]) => void
@@ -80,42 +51,15 @@ export function AddPermissionRules({
       } else if ((SOURCES as readonly string[]).includes(selectedValue)) {
         const destination = selectedValue as EditableSettingSource
 
-        const updatedContext = applyPermissionUpdate(initialContext, {
-          type: 'addRules',
-          rules: ruleValues,
-          behavior: ruleBehavior,
-          destination,
-        })
-
-        persistPermissionUpdate({
-          type: 'addRules',
-          rules: ruleValues,
-          behavior: ruleBehavior,
-          destination,
-        })
-
-        setToolPermissionContext(updatedContext)
-
-        const rules: PermissionRule[] = ruleValues.map(ruleValue => ({
-          ruleValue,
+        const result = addPermissionRulesToDestination({
+          initialContext,
+          ruleValues,
           ruleBehavior,
-          source: destination,
-        }))
+          destination,
+        })
 
-        const allUnreachable = detectUnreachableRules(updatedContext)
-
-        const newUnreachable = allUnreachable.filter(u =>
-          ruleValues.some(
-            rv =>
-              rv.toolName === u.rule.ruleValue.toolName &&
-              rv.ruleContent === u.rule.ruleValue.ruleContent,
-          ),
-        )
-
-        onAddRules(
-          rules,
-          newUnreachable.length > 0 ? newUnreachable : undefined,
-        )
+        setToolPermissionContext(result.updatedContext)
+        onAddRules(result.rules, result.unreachable)
       }
     },
     [

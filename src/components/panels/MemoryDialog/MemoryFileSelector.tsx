@@ -1,52 +1,27 @@
-import chalk from 'chalk'
-import { mkdir } from 'fs/promises'
-import { join } from 'path'
 import * as React from 'react'
-import { use, useEffect, useState } from 'react'
-import { getOriginalCwd } from '../../../bootstrap/state.js'
+import { use, useEffect, useMemo, useState } from 'react'
 import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Text } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
-import { getAutoMemPath, isAutoMemoryEnabled } from '../../../memdir/paths.js'
-
-import { isAutoDreamEnabled } from '../../../services/autoDream/config.js'
-import { readLastConsolidatedAt } from '../../../services/autoDream/consolidationLock.js'
-import {
-  getAgentMemoryDir,
-  type AgentMemoryScope,
-} from '../../../tools/AgentTool/agentMemory.js'
-import { openPath } from '../../../utils/browser.js'
-import { getMemoryFiles, type MemoryFileInfo } from '../../../utils/claudemd.js'
-import {
-  getClaudeConfigHomeDir,
-  globalConfigDir,
-} from '../../../utils/envUtils.js'
-import { getDisplayPath } from '../../../utils/file.js'
-import { formatRelativeTimeAgo } from '../../../utils/format.js'
-import { projectIsInGitRepo } from '../../../utils/memory/versions.js'
-import {
-  getInitialSettings,
-  updateSettingsForSource,
-} from '../../../utils/settings/settings.js'
 import { Select } from '../../CustomSelect/index.js'
 import { ListItem } from '../../design-system/ListItem.js'
-
-import * as teamMemPaths from '../../../memdir/teamMemPaths.js'
-
-interface ExtendedMemoryFileInfo extends MemoryFileInfo {
-  isNested?: boolean
-  exists: boolean
-}
+import {
+  formatDreamStatus,
+  getInitialMemoryToggleState,
+  loadLastDreamAt,
+  loadMemoryDialogOptions,
+  OPEN_FOLDER_PREFIX,
+  openMemoryFolder,
+  resolveInitialMemoryPath,
+  setAutoDreamPreference,
+  setAutoMemoryPreference,
+  setSessionMemoryPreference,
+  type MemoryDialogAgent,
+} from './memoryDialogModel.js'
 
 let lastSelectedPath: string | undefined
 
-const OPEN_FOLDER_PREFIX = '__open_folder__'
-
-/** The subset of an agent definition used to list agent-memory folders. */
-export type MemoryDialogAgent = {
-  agentType: string
-  memory?: AgentMemoryScope
-}
+export type { MemoryDialogAgent } from './memoryDialogModel.js'
 
 export type MemoryFileSelectorProps = {
   onSelect: (path: string) => void
@@ -67,168 +42,32 @@ export function MemoryFileSelector({
   agentDefinitions,
   isDreamRunning,
 }: MemoryFileSelectorProps): React.ReactNode {
-  const existingMemoryFiles = use(getMemoryFiles())
-
-  // Create entries for User and Project CLAUDE.md even if they don't exist
-  const userMemoryPath = join(getClaudeConfigHomeDir(), 'CLAUDE.md')
-  const projectMemoryPath = join(getOriginalCwd(), 'CLAUDE.md')
-
-  const hasUserMemory = existingMemoryFiles.some(f => f.path === userMemoryPath)
-  const hasProjectMemory = existingMemoryFiles.some(
-    f => f.path === projectMemoryPath,
+  const optionsPromise = useMemo(
+    () => loadMemoryDialogOptions(agentDefinitions),
+    [agentDefinitions],
   )
+  const memoryOptions = use(optionsPromise)
 
-  // Filter out AutoMem/TeamMem entrypoints: these are MEMORY.md files, and
-  // /memory already surfaces "Open auto-memory folder" / "Open team memory
-  // folder" options below. Listing the entrypoint file separately is redundant.
-  const allMemoryFiles: ExtendedMemoryFileInfo[] = [
-    ...existingMemoryFiles
-      .filter(f => f.type !== 'AutoMem' && f.type !== 'TeamMem')
-      .map(f => ({ ...f, exists: true })),
-    ...(hasUserMemory
-      ? []
-      : [
-          {
-            path: userMemoryPath,
-            type: 'User' as const,
-            content: '',
-            exists: false,
-          },
-        ]),
-    ...(hasProjectMemory
-      ? []
-      : [
-          {
-            path: projectMemoryPath,
-            type: 'Project' as const,
-            content: '',
-            exists: false,
-          },
-        ]),
-  ]
-
-  const depths = new Map<string, number>()
-
-  const memoryOptions = allMemoryFiles.map(file => {
-    const displayPath = getDisplayPath(file.path)
-    const existsLabel = file.exists ? '' : ' (new)'
-
-    const depth = file.parent ? (depths.get(file.parent) ?? 0) + 1 : 0
-    depths.set(file.path, depth)
-    const indent = depth > 0 ? '  '.repeat(depth - 1) : ''
-
-    let label: string
-    if (
-      file.type === 'User' &&
-      !file.isNested &&
-      file.path === userMemoryPath
-    ) {
-      label = `User memory`
-    } else if (
-      file.type === 'Project' &&
-      !file.isNested &&
-      file.path === projectMemoryPath
-    ) {
-      label = `Project memory`
-    } else if (depth > 0) {
-      label = `${indent}L ${displayPath}${existsLabel}`
-    } else {
-      label = `${displayPath}`
-    }
-
-    let description: string
-    const isGit = projectIsInGitRepo(getOriginalCwd())
-
-    if (file.type === 'User' && !file.isNested) {
-      description = `Saved in ${globalConfigDir()}/CLAUDE.md`
-    } else if (
-      file.type === 'Project' &&
-      !file.isNested &&
-      file.path === projectMemoryPath
-    ) {
-      description = `${isGit ? 'Checked in at' : 'Saved in'} ./CLAUDE.md`
-    } else if (file.parent) {
-      description = '@-imported'
-    } else if (file.isNested) {
-      description = 'dynamically loaded'
-    } else {
-      description = ''
-    }
-
-    return {
-      label,
-      value: file.path,
-      description,
-    }
-  })
-
-  const folderOptions: Array<{
-    label: string
-    value: string
-    description: string
-  }> = []
-
-  if (isAutoMemoryEnabled()) {
-    folderOptions.push({
-      label: 'Open auto-memory folder',
-      value: `${OPEN_FOLDER_PREFIX}${getAutoMemPath()}`,
-      description: '',
-    })
-
-    // Team memory directly below auto-memory (team dir is a subdir of auto dir)
-    if (teamMemPaths.isTeamMemoryEnabled()) {
-      folderOptions.push({
-        label: 'Open team memory folder',
-        value: `${OPEN_FOLDER_PREFIX}${teamMemPaths.getTeamMemPath()}`,
-        description: '',
-      })
-    }
-
-    for (const agent of agentDefinitions.activeAgents) {
-      if (agent.memory) {
-        const agentDir = getAgentMemoryDir(agent.agentType, agent.memory)
-        folderOptions.push({
-          label: `Open ${chalk.bold(agent.agentType)} agent memory`,
-          value: `${OPEN_FOLDER_PREFIX}${agentDir}`,
-          description: `${agent.memory} scope`,
-        })
-      }
-    }
-  }
-
-  memoryOptions.push(...folderOptions)
-
-  const initialPath =
-    lastSelectedPath &&
-    memoryOptions.some(opt => opt.value === lastSelectedPath)
-      ? lastSelectedPath
-      : memoryOptions[0]?.value || ''
+  const initialPath = resolveInitialMemoryPath(memoryOptions, lastSelectedPath)
 
   // Toggle state (local copy of settings so the UI updates immediately)
-  const [autoMemoryOn, setAutoMemoryOn] = useState(isAutoMemoryEnabled)
-  const [sessionMemoryOn, setSessionMemoryOn] = useState(
-    () => getInitialSettings()?.sessionMemory ?? false,
+  const [initialToggleState] = useState(getInitialMemoryToggleState)
+  const [autoMemoryOn, setAutoMemoryOn] = useState(
+    initialToggleState.autoMemoryOn,
   )
-  const [autoDreamOn, setAutoDreamOn] = useState(isAutoDreamEnabled)
-
-  // Dream row is only meaningful when auto-memory is on (dream consolidates
-  // that dir). Snapshot at mount so the row doesn't vanish mid-navigation
-  // if the user toggles auto-memory off.
-  const [showDreamRow] = useState(isAutoMemoryEnabled)
+  const [sessionMemoryOn, setSessionMemoryOn] = useState(
+    initialToggleState.sessionMemoryOn,
+  )
+  const [autoDreamOn, setAutoDreamOn] = useState(initialToggleState.autoDreamOn)
+  const showDreamRow = initialToggleState.showDreamRow
 
   const [lastDreamAt, setLastDreamAt] = useState<number | null>(null)
   useEffect(() => {
     if (!showDreamRow) return
-    void readLastConsolidatedAt().then(setLastDreamAt)
+    void loadLastDreamAt().then(setLastDreamAt)
   }, [showDreamRow, isDreamRunning])
 
-  const dreamStatus = isDreamRunning
-    ? 'running'
-    : lastDreamAt === null
-      ? '' // stat in flight
-      : lastDreamAt === 0
-        ? 'never'
-        : `last ran ${formatRelativeTimeAgo(new Date(lastDreamAt))}`
+  const dreamStatus = formatDreamStatus(isDreamRunning, lastDreamAt)
 
   // null = Select has focus, 0 = auto-memory, 1 = session-memory,
   // 2 = auto-dream (if showDreamRow)
@@ -238,21 +77,19 @@ export function MemoryFileSelector({
 
   function handleToggleAutoMemory(): void {
     const newValue = !autoMemoryOn
-    updateSettingsForSource('userSettings', { autoMemoryEnabled: newValue })
+    setAutoMemoryPreference(newValue)
     setAutoMemoryOn(newValue)
   }
 
   function handleToggleSessionMemory(): void {
     const newValue = !sessionMemoryOn
-    updateSettingsForSource('userSettings', {
-      sessionMemory: newValue,
-    })
+    setSessionMemoryPreference(newValue)
     setSessionMemoryOn(newValue)
   }
 
   function handleToggleAutoDream(): void {
     const newValue = !autoDreamOn
-    updateSettingsForSource('userSettings', { autoDreamEnabled: newValue })
+    setAutoDreamPreference(newValue)
     setAutoDreamOn(newValue)
   }
 
@@ -315,11 +152,7 @@ export function MemoryFileSelector({
         onChange={value => {
           if (value.startsWith(OPEN_FOLDER_PREFIX)) {
             const folderPath = value.slice(OPEN_FOLDER_PREFIX.length)
-            // Ensure folder exists before opening (idempotent; swallow
-            // permission errors)
-            void mkdir(folderPath, { recursive: true })
-              .catch(() => {})
-              .then(() => openPath(folderPath))
+            void openMemoryFolder(folderPath)
             return
           }
           lastSelectedPath = value

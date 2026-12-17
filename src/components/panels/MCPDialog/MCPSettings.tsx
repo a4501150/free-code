@@ -7,20 +7,11 @@
 
 import React, { useEffect, useMemo } from 'react'
 import type { Command, CommandResultDisplay } from '../../../commands.js'
-import { ClaudeAuthProvider } from '../../../services/mcp/auth.js'
 import type { McpActions } from '../../../services/mcp/mcpActions.js'
 import type {
-  McpClaudeAIProxyServerConfig,
-  McpHTTPServerConfig,
-  McpSSEServerConfig,
-  McpStdioServerConfig,
   MCPServerConnection,
   ServerResource,
 } from '../../../services/mcp/types.js'
-import {
-  extractAgentMcpServers,
-  filterToolsByServer,
-} from '../../../services/mcp/utils.js'
 import type { AgentDefinition } from '../../../tools/AgentTool/loadAgentsDir.js'
 import type { Tool } from '../../../Tool.js'
 import { MCPAgentServerMenu } from '../../mcp/MCPAgentServerMenu.js'
@@ -34,6 +25,14 @@ import { MCPToolDetailView } from '../../mcp/MCPToolDetailView.js'
 import { MCPToolListView as MCPToolListViewPanel } from './MCPToolListView.js'
 import { MCPRemoteServerMenu as MCPRemoteServerMenuPanel } from './MCPRemoteServerMenu.js'
 import { MCPStdioServerMenu as MCPStdioServerMenuPanel } from './MCPStdioServerMenu.js'
+import {
+  buildMcpServerInfos,
+  getAgentMcpServers,
+  getDefaultMcpServerMenuTab,
+  getMcpServerTools,
+  NO_MCP_SERVERS_MESSAGE,
+  sortMcpClientsForSettings,
+} from './mcpSettingsModel.js'
 
 type Props = {
   mcpClients: MCPServerConnection[]
@@ -72,80 +71,19 @@ export function MCPSettings({
   const [servers, setServers] = React.useState<ServerInfo[]>([])
 
   const agentMcpServers = useMemo(
-    () => extractAgentMcpServers(agentDefinitions),
+    () => getAgentMcpServers(agentDefinitions),
     [agentDefinitions],
   )
 
   const filteredClients = React.useMemo(
-    () =>
-      mcpClients
-        .filter(client => client.name !== 'ide')
-        .sort((a, b) => a.name.localeCompare(b.name)),
+    () => sortMcpClientsForSettings(mcpClients),
     [mcpClients],
   )
 
   React.useEffect(() => {
     let cancelled = false
     async function prepareServers() {
-      const serverInfos = await Promise.all(
-        filteredClients.map(async client => {
-          const scope = client.config.scope
-          const isSSE = client.config.type === 'sse'
-          const isHTTP = client.config.type === 'http'
-          const isClaudeAIProxy = client.config.type === 'claudeai-proxy'
-          let isAuthenticated: boolean | undefined = undefined
-
-          if (isSSE || isHTTP) {
-            const authProvider = new ClaudeAuthProvider(
-              client.name,
-              client.config as McpSSEServerConfig | McpHTTPServerConfig,
-            )
-            const tokens = await authProvider.tokens()
-            // Server is authenticated if:
-            // 1. It has OAuth tokens, OR
-            // 2. It's connected and has tools (meaning it's working, regardless of auth method)
-            const hasToolsAndConnected =
-              client.type === 'connected' &&
-              filterToolsByServer(mcpTools, client.name).length > 0
-            isAuthenticated = Boolean(tokens) || hasToolsAndConnected
-          }
-
-          const baseInfo = {
-            name: client.name,
-            client,
-            scope,
-          }
-
-          if (isClaudeAIProxy) {
-            return {
-              ...baseInfo,
-              transport: 'claudeai-proxy' as const,
-              isAuthenticated: false,
-              config: client.config as McpClaudeAIProxyServerConfig,
-            }
-          } else if (isSSE) {
-            return {
-              ...baseInfo,
-              transport: 'sse' as const,
-              isAuthenticated,
-              config: client.config as McpSSEServerConfig,
-            }
-          } else if (isHTTP) {
-            return {
-              ...baseInfo,
-              transport: 'http' as const,
-              isAuthenticated,
-              config: client.config as McpHTTPServerConfig,
-            }
-          } else {
-            return {
-              ...baseInfo,
-              transport: 'stdio' as const,
-              config: client.config as McpStdioServerConfig,
-            }
-          }
-        }),
-      )
+      const serverInfos = await buildMcpServerInfos(filteredClients, mcpTools)
 
       if (cancelled) return
       setServers(serverInfos)
@@ -163,9 +101,7 @@ export function MCPSettings({
     }
 
     if (servers.length === 0 && agentMcpServers.length === 0) {
-      onComplete(
-        'No MCP servers configured. Please run /doctor if this is unexpected. Otherwise, run `claude mcp --help` or visit https://code.claude.com/docs/en/mcp to learn more.',
-      )
+      onComplete(NO_MCP_SERVERS_MESSAGE)
     }
   }, [
     servers.length,
@@ -192,12 +128,8 @@ export function MCPSettings({
       )
 
     case 'server-menu': {
-      const serverTools = filterToolsByServer(mcpTools, viewState.server.name)
-
-      const defaultTab =
-        viewState.server.transport === 'claudeai-proxy'
-          ? 'claude.ai'
-          : 'Claude Code'
+      const serverTools = getMcpServerTools(mcpTools, viewState.server.name)
+      const defaultTab = getDefaultMcpServerMenuTab(viewState.server)
 
       if (viewState.server.transport === 'stdio') {
         return (
@@ -254,7 +186,7 @@ export function MCPSettings({
       )
 
     case 'server-tool-detail': {
-      const serverTools = filterToolsByServer(mcpTools, viewState.server.name)
+      const serverTools = getMcpServerTools(mcpTools, viewState.server.name)
       const tool = serverTools[viewState.toolIndex]
       if (!tool) {
         setViewState({ type: 'server-tools', server: viewState.server })

@@ -7,9 +7,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
 import { Box, Link, Text } from '../ink.js'
-import { startCodexLogin } from '../services/oauth/logins/codex.js'
-import { errorMessage } from '../utils/errors.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
+import { performCodexOAuth, type OAuthFlowStatus } from './oauthFlowModel.js'
 import { Spinner } from './Spinner.js'
 import TextInput from './TextInput.js'
 
@@ -18,19 +17,13 @@ type Props = {
   startingMessage?: string
 }
 
-type CodexFlowStatus =
-  | { state: 'starting' }
-  | { state: 'waiting'; url: string }
-  | { state: 'success' }
-  | { state: 'error'; message: string }
-
 const PASTE_HERE_MSG = 'Paste code here if prompted > '
 
 export function CodexOAuthFlow({
   onDone,
   startingMessage,
 }: Props): React.ReactNode {
-  const [status, setStatus] = useState<CodexFlowStatus>({ state: 'starting' })
+  const [status, setStatus] = useState<OAuthFlowStatus>({ state: 'starting' })
   const [pastedCode, setPastedCode] = useState('')
   const [cursorOffset, setCursorOffset] = useState(0)
   const resolveManualRef = useRef<((input: string) => void) | null>(null)
@@ -57,23 +50,18 @@ export function CodexOAuthFlow({
     if (status.state !== 'starting' || runningRef.current) return
     runningRef.current = true
     void (async () => {
-      try {
-        await startCodexLogin(
-          async url => setStatus({ state: 'waiting', url }),
-          () =>
-            new Promise<string>(resolve => {
-              resolveManualRef.current = resolve
-            }),
-        )
-        setStatus({ state: 'success' })
-      } catch (err) {
-        setStatus({ state: 'error', message: errorMessage(err) })
-      } finally {
-        runningRef.current = false
-        // Release a manual-paste promise that never received input.
-        resolveManualRef.current?.('')
-        resolveManualRef.current = null
-      }
+      const outcome = await performCodexOAuth(
+        async url => setStatus({ state: 'waiting', url }),
+        () =>
+          new Promise<string>(resolve => {
+            resolveManualRef.current = resolve
+          }),
+      )
+      setStatus(outcome)
+      runningRef.current = false
+      // Release a manual-paste promise that never received input.
+      resolveManualRef.current?.('')
+      resolveManualRef.current = null
     })()
   }, [status.state])
 
