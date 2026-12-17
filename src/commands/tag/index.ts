@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as tagImpl from './tag.js'
 
 const tag = {
   type: 'local-jsx',
@@ -6,8 +7,7 @@ const tag = {
   description: 'Toggle a searchable tag on the current session',
   isEnabled: () => true,
   argumentHint: '<tag-name>',
-  call: (...args) =>
-    import('./tag.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(tagImpl.call, undefined, args),
 } satisfies Command
 
 export default tag

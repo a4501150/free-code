@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as btwImpl from './btw.js'
 
 const btw = {
   type: 'local-jsx',
@@ -7,8 +8,7 @@ const btw = {
     'Ask a quick side question without interrupting the main conversation',
   immediate: true,
   argumentHint: '<question>',
-  call: (...args) =>
-    import('./btw.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(btwImpl.call, undefined, args),
 } satisfies Command
 
 export default btw

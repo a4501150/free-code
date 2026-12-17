@@ -1,8 +1,5 @@
-/**
- * Color command - minimal metadata only.
- * Implementation is lazy-loaded from color.ts to reduce startup time.
- */
 import type { Command } from '../../commands.js'
+import * as colorImpl from './color.js'
 
 const color = {
   type: 'local-jsx',
@@ -10,8 +7,7 @@ const color = {
   description: 'Set the prompt bar color for this session',
   immediate: true,
   argumentHint: '<color|default>',
-  call: (...args) =>
-    import('./color.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(colorImpl.call, undefined, args),
 } satisfies Command
 
 export default color

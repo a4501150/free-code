@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as renameImpl from './rename.js'
 
 const rename = {
   type: 'local-jsx',
@@ -6,8 +7,7 @@ const rename = {
   description: 'Rename the current conversation',
   immediate: true,
   argumentHint: '[name]',
-  call: (...args) =>
-    import('./rename.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(renameImpl.call, undefined, args),
 } satisfies Command
 
 export default rename

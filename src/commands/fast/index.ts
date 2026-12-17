@@ -1,6 +1,7 @@
 import type { Command } from '../../commands.js'
 import { isFastModeAvailable } from '../../utils/fastMode.js'
 import { shouldInferenceConfigCommandBeImmediate } from '../../utils/immediateCommand.js'
+import * as fastImpl from './fast.js'
 
 const fast = {
   type: 'local-jsx',
@@ -12,8 +13,7 @@ const fast = {
   get immediate() {
     return shouldInferenceConfigCommandBeImmediate()
   },
-  call: (...args) =>
-    import('./fast.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(fastImpl.call, undefined, args),
 } satisfies Command
 
 export default fast

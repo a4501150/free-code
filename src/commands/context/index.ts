@@ -1,15 +1,14 @@
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import type { Command } from '../../commands.js'
+import * as contextImpl from './context.js'
+import * as contextNoninteractiveImpl from './context-noninteractive.js'
 
 export const context: Command = {
   name: 'context',
   description: 'Visualize current context usage as a colored grid',
   isEnabled: () => !getIsNonInteractiveSession(),
   type: 'local-jsx',
-  call: (...args) =>
-    import('./context.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(contextImpl.call, undefined, args),
 }
 
 export const contextNonInteractive: Command = {
@@ -24,7 +23,5 @@ export const contextNonInteractive: Command = {
     return getIsNonInteractiveSession()
   },
   call: (...args) =>
-    import('./context-noninteractive.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+    Reflect.apply(contextNoninteractiveImpl.call, undefined, args),
 }

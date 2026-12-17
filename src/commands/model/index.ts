@@ -1,6 +1,7 @@
 import type { Command } from '../../commands.js'
 import { shouldInferenceConfigCommandBeImmediate } from '../../utils/immediateCommand.js'
 import { getMainLoopModel, renderModelName } from '../../utils/model/model.js'
+import * as modelImpl from './model.js'
 
 export default {
   type: 'local-jsx',
@@ -12,6 +13,5 @@ export default {
   get immediate() {
     return shouldInferenceConfigCommandBeImmediate()
   },
-  call: (...args) =>
-    import('./model.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(modelImpl.call, undefined, args),
 } satisfies Command

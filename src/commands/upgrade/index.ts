@@ -1,6 +1,7 @@
 import type { Command } from '../../commands.js'
 import { getSubscriptionType } from '../../utils/auth.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
+import * as upgradeImpl from './upgrade.js'
 
 const upgrade = {
   type: 'local-jsx',
@@ -10,10 +11,7 @@ const upgrade = {
   isEnabled: () =>
     !isEnvTruthy(process.env.DISABLE_UPGRADE_COMMAND) &&
     getSubscriptionType() !== 'enterprise',
-  call: (...args) =>
-    import('./upgrade.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(upgradeImpl.call, undefined, args),
 } satisfies Command
 
 export default upgrade

@@ -1,5 +1,6 @@
 import type { Command } from '../../commands.js'
 import { shouldInferenceConfigCommandBeImmediate } from '../../utils/immediateCommand.js'
+import * as effortImpl from './effort.js'
 
 export default {
   type: 'local-jsx',
@@ -9,6 +10,5 @@ export default {
   get immediate() {
     return shouldInferenceConfigCommandBeImmediate()
   },
-  call: (...args) =>
-    import('./effort.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(effortImpl.call, undefined, args),
 } satisfies Command

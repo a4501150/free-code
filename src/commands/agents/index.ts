@@ -1,11 +1,11 @@
 import type { Command } from '../../commands.js'
+import * as agentsImpl from './agents.js'
 
 const agents = {
   type: 'local-jsx',
   name: 'agents',
   description: 'Manage agent configurations',
-  call: (...args) =>
-    import('./agents.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(agentsImpl.call, undefined, args),
 } satisfies Command
 
 export default agents

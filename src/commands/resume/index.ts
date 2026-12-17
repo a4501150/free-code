@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as resumeImpl from './resume.js'
 
 const resume: Command = {
   type: 'local-jsx',
@@ -6,8 +7,7 @@ const resume: Command = {
   description: 'Resume a previous conversation',
   aliases: ['continue'],
   argumentHint: '[conversation id or search term]',
-  call: (...args) =>
-    import('./resume.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(resumeImpl.call, undefined, args),
 }
 
 export default resume

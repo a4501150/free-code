@@ -1,5 +1,6 @@
 import type { Command } from '../../commands.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
+import * as compactImpl from './compact.js'
 
 const compact = {
   type: 'local',
@@ -9,10 +10,7 @@ const compact = {
   isEnabled: () => !isEnvTruthy(process.env.DISABLE_COMPACT),
   supportsNonInteractive: true,
   argumentHint: '<optional custom summarization instructions>',
-  call: (...args) =>
-    import('./compact.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(compactImpl.call, undefined, args),
 } satisfies Command
 
 export default compact

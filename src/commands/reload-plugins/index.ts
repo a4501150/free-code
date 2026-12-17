@@ -1,8 +1,9 @@
 /**
  * /reload-plugins — Layer-3 refresh. Applies pending plugin changes to the
- * running session. Implementation lazy-loaded.
+ * running session.
  */
 import type { Command } from '../../commands.js'
+import * as reloadPluginsImpl from './reload-plugins.js'
 
 const reloadPlugins = {
   type: 'local',
@@ -12,10 +13,7 @@ const reloadPlugins = {
   // sending this as a text prompt — that returns structured data
   // (commands, agents, plugins, mcpServers) for UI updates.
   supportsNonInteractive: false,
-  call: (...args) =>
-    import('./reload-plugins.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(reloadPluginsImpl.call, undefined, args),
 } satisfies Command
 
 export default reloadPlugins

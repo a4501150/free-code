@@ -1,11 +1,11 @@
 import type { Command } from '../../commands.js'
+import * as memoryImpl from './memory.js'
 
 const memory: Command = {
   type: 'local-jsx',
   name: 'memory',
   description: 'Edit Claude memory files',
-  call: (...args) =>
-    import('./memory.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(memoryImpl.call, undefined, args),
 }
 
 export default memory

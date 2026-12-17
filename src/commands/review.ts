@@ -1,6 +1,7 @@
 import type { DomainUserContentBlock } from '../types/domain.js'
 import type { Command } from '../commands.js'
 import { isUltrareviewEnabled } from './review/ultrareviewEnabled.js'
+import * as ultrareviewCommandImpl from './review/ultrareviewCommand.js'
 
 // Legal wants the explicit surface name plus a docs link visible before the
 // user triggers, so the description carries "Claude Code on the web" + URL.
@@ -50,9 +51,7 @@ const ultrareview: Command = {
   description: `~10–20 min · Finds and verifies bugs in your branch. Runs in Claude Code on the web. See ${CCR_TERMS_URL}`,
   isEnabled: () => isUltrareviewEnabled(),
   call: (...args) =>
-    import('./review/ultrareviewCommand.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+    Reflect.apply(ultrareviewCommandImpl.call, undefined, args),
 }
 
 export default review

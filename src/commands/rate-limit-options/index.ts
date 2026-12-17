@@ -1,5 +1,6 @@
 import type { Command } from '../../commands.js'
 import { isClaudeAISubscriber } from '../../utils/auth.js'
+import * as rateLimitOptionsImpl from './rate-limit-options.js'
 
 const rateLimitOptions = {
   type: 'local-jsx',
@@ -13,10 +14,7 @@ const rateLimitOptions = {
     return true
   },
   isHidden: true,
-  call: (...args) =>
-    import('./rate-limit-options.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(rateLimitOptionsImpl.call, undefined, args),
 } satisfies Command
 
 export default rateLimitOptions

@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as pluginImpl from './plugin.js'
 
 const plugin = {
   type: 'local-jsx',
@@ -6,8 +7,7 @@ const plugin = {
   aliases: ['plugins', 'marketplace'],
   description: 'Manage Claude Code plugins',
   immediate: true,
-  call: (...args) =>
-    import('./plugin.js').then(mod => Reflect.apply(mod.call, undefined, args)),
+  call: (...args) => Reflect.apply(pluginImpl.call, undefined, args),
 } satisfies Command
 
 export default plugin

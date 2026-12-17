@@ -1,4 +1,5 @@
 import type { Command } from '../../commands.js'
+import * as desktopImpl from './desktop.js'
 
 function isSupportedPlatform(): boolean {
   if (process.platform === 'darwin') {
@@ -20,10 +21,7 @@ const desktop = {
   get isHidden() {
     return !isSupportedPlatform()
   },
-  call: (...args) =>
-    import('./desktop.js').then(mod =>
-      Reflect.apply(mod.call, undefined, args),
-    ),
+  call: (...args) => Reflect.apply(desktopImpl.call, undefined, args),
 } satisfies Command
 
 export default desktop
