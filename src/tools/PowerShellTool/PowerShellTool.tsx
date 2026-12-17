@@ -182,41 +182,6 @@ function isAutobackgroundingAllowed(command: string): boolean {
   return !DISALLOWED_AUTO_BACKGROUND_COMMANDS.includes(canonical)
 }
 
-/**
- * PS-flavored port of BashTool's detectBlockedSleepPattern.
- * Catches `Start-Sleep N`, `Start-Sleep -Seconds N`, `sleep N` (built-in alias)
- * as the first statement. Does NOT block `Start-Sleep -Milliseconds` (sub-second
- * pacing is fine) or float seconds (legit rate limiting).
- */
-export function detectBlockedSleepPattern(command: string): string | null {
-  // First statement only — split on PS statement separators: `;`, `|`,
-  // `&`/`&&`/`||` (pwsh 7+), and newline (PS's primary separator). This is
-  // intentionally shallow — sleep inside script blocks, subshells, or later
-  // pipeline stages is fine. Matches BashTool's splitCommandWithOperators
-  // intent (src/utils/bash/commands.ts) without a full PS parser.
-  const first =
-    command
-      .trim()
-      .split(/[;|&\r\n]/)[0]
-      ?.trim() ?? ''
-  // Match: Start-Sleep N, Start-Sleep -Seconds N, Start-Sleep -s N, sleep N
-  // (case-insensitive; -Seconds can be abbreviated to -s per PS convention)
-  const m = /^(?:start-sleep|sleep)(?:\s+-s(?:econds)?)?\s+(\d+)\s*$/i.exec(
-    first,
-  )
-  if (!m) return null
-  const secs = parseInt(m[1]!, 10)
-  if (secs < 2) return null // sub-2s sleeps are fine (rate limiting, pacing)
-
-  const rest = command
-    .trim()
-    .slice(first.length)
-    .replace(/^[\s;|&]+/, '')
-  return rest
-    ? `Start-Sleep ${secs} followed by: ${rest}`
-    : `standalone Start-Sleep ${secs}`
-}
-
 // Check if background tasks are disabled at module load time (settings are
 // snapshot-cached; the schema must be defined at module load)
 const isBackgroundTasksDisabled = !isBackgroundTasksEnabled()

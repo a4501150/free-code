@@ -8,7 +8,6 @@ import { getExternalEditor } from '../../../utils/editor.js'
 import { truncateToWidth } from '../../../utils/format.js'
 import { toIDEDisplayName } from '../../../utils/ide.js'
 import { stringWidth } from '../../../ink/stringWidth.js'
-import type { QuestionState } from './use-multiple-choice-state.js'
 
 export function getExternalEditorDisplayName(): string | null {
   const editor = getExternalEditor()
@@ -120,11 +119,4 @@ export function isQuestionAnswered(
   answers: Record<string, string>,
 ): boolean {
   return !!(question?.question && answers[question.question])
-}
-
-export function getQuestionStateTextInput(
-  questionStates: Record<string, QuestionState>,
-  questionText: string,
-): string | undefined {
-  return questionStates[questionText]?.textInputValue
 }

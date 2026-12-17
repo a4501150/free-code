@@ -30,10 +30,6 @@ export function hasConsoleBillingAccess(): boolean {
 // Mock billing access for /mock-limits testing (set by mockRateLimits.ts)
 let mockBillingAccessOverride: boolean | null = null
 
-export function setMockBillingAccessOverride(value: boolean | null): void {
-  mockBillingAccessOverride = value
-}
-
 export function hasClaudeAiBillingAccess(): boolean {
   if (mockBillingAccessOverride !== null) {
     return mockBillingAccessOverride

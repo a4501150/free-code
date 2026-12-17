@@ -14,12 +14,6 @@ import {
 export type ExtendedPluginScope = PluginScope | 'flag'
 
 /**
- * Scopes that are persisted to installed_plugins.json.
- * Excludes 'flag' which is session-only.
- */
-export type PersistablePluginScope = Exclude<ExtendedPluginScope, 'flag'>
-
-/**
  * Map from SettingSource to plugin scope.
  * Note: flagSettings maps to 'flag' which is session-only and not persisted.
  */

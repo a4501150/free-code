@@ -1118,49 +1118,6 @@ export async function pushTeamMemory(
   }
 }
 
-/**
- * Bidirectional sync: pull from server, merge with local, push back.
- * Server entries take precedence on conflict (last-write-wins by the server).
- * Push uses conflict resolution (retries on 412) via pushTeamMemory.
- */
-export async function syncTeamMemory(state: SyncState): Promise<{
-  success: boolean
-  filesPulled: number
-  filesPushed: number
-  error?: string
-}> {
-  const pullResult = await pullTeamMemory(state, { skipEtagCache: true })
-  if (!pullResult.success) {
-    return {
-      success: false,
-      filesPulled: 0,
-      filesPushed: 0,
-      error: pullResult.error,
-    }
-  }
-
-  const pushResult = await pushTeamMemory(state)
-  if (!pushResult.success) {
-    return {
-      success: false,
-      filesPulled: pullResult.filesWritten,
-      filesPushed: 0,
-      error: pushResult.error,
-    }
-  }
-
-  logForDebugging(
-    `team-memory-sync: synced (pulled ${pullResult.filesWritten}, pushed ${pushResult.filesUploaded})`,
-    { level: 'info' },
-  )
-
-  return {
-    success: true,
-    filesPulled: pullResult.filesWritten,
-    filesPushed: pushResult.filesUploaded,
-  }
-}
-
 function logPull(
   startTime: number,
   outcome: {

@@ -17,10 +17,3 @@ async function isCommandAvailable(command: string): Promise<boolean> {
 export const checkGitAvailable = memoize(async (): Promise<boolean> => {
   return isCommandAvailable('git')
 })
-
-// Call when git exists on PATH but cannot run (macOS xcrun shim:
-// `xcrun: error: invalid active developer path`), so downstream guards skip
-// cleanly. lodash memoize uses a no-arg cache key of undefined.
-export function markGitUnavailable(): void {
-  checkGitAvailable.cache?.set?.(undefined, Promise.resolve(false))
-}

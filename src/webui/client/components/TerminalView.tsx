@@ -16,7 +16,6 @@ import {
  * static import would blow the embedded bundle budget).
  */
 export const XTERM_VERSION = '5.5.0'
-export const XTERM_ADDON_FIT_VERSION = '0.10.0'
 
 /**
  * Keys a phone keyboard cannot produce (or produces only through three

@@ -17,7 +17,6 @@ import type { MCPServerConnection } from '../mcp/types.js'
 
 const CATALOG_DIR = 'tool-catalog'
 const PROJECTS_DIR = 'projects'
-const STATE_FILE = 'tool-catalog.json'
 
 /** Filesystem-safe directory key for a project root path. */
 export function catalogKeyForPath(path: string): string {
@@ -34,14 +33,6 @@ export function catalogKeyForPath(path: string): string {
 export const projectCatalogKey = memoize((): string =>
   catalogKeyForPath(findCanonicalGitRoot(getOriginalCwd()) ?? getOriginalCwd()),
 )
-
-export function userCatalogDir(): string {
-  return join(getClaudeConfigHomeDir(), CATALOG_DIR)
-}
-
-export function userCatalogStatePath(): string {
-  return join(getClaudeConfigHomeDir(), STATE_FILE)
-}
 
 export function projectCatalogDir(): string {
   return join(

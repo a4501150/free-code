@@ -79,16 +79,3 @@ export function useSetPromptOverlay(data: PromptOverlayData | null): void {
     return () => set(null)
   }, [set, data])
 }
-
-/**
- * Register a dialog node to float above the prompt. Clears on unmount.
- * No-op outside the provider (non-fullscreen renders inline instead).
- */
-export function useSetPromptOverlayDialog(node: ReactNode): void {
-  const set = useContext(SetDialogContext)
-  useEffect(() => {
-    if (!set) return
-    set(node)
-    return () => set(null)
-  }, [set, node])
-}

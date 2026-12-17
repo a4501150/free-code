@@ -57,9 +57,6 @@ export type SessionView = {
   lastSeq: number
 }
 
-/** A permission request, which is the kind the trays render. */
-export type PermissionEntry = Extract<WireRequest, { kind: 'permission' }>
-
 const EMPTY_CATALOG: WireCatalog = {
   models: [],
   commands: [],

@@ -5,7 +5,6 @@ import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
 import { parseGitRemote } from './detectRepository.js'
 import { logForDiagnosticsNoPII } from './diagLogs.js'
-import { execFileNoThrow } from './execFileNoThrow.js'
 import { getFsImplementation } from './fsOperations.js'
 import {
   getCachedBranch,
@@ -240,21 +239,6 @@ export const getDefaultBranch = async (): Promise<string> => {
 
 export const getRemoteUrl = async (): Promise<string | null> => {
   return getCachedRemoteUrl()
-}
-
-export const getChangedFiles = async (): Promise<string[]> => {
-  const { stdout } = await execFileNoThrow(
-    gitExe(),
-    ['--no-optional-locks', 'status', '--porcelain'],
-    {
-      preserveOutputOnError: false,
-    },
-  )
-  return stdout
-    .trim()
-    .split('\n')
-    .map(line => line.trim().split(' ', 2)[1]?.trim())
-    .filter(line => typeof line === 'string')
 }
 
 export const getWorktreeCount = async (): Promise<number> => {

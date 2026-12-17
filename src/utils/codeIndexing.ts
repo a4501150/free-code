@@ -26,25 +26,6 @@ export type CodeIndexingTool =
   | 'autodev-codebase'
   | 'openctx'
 
-// Key: the command name (first word of the command).
-const CLI_COMMAND_MAPPING: Record<string, CodeIndexingTool> = {
-  src: 'sourcegraph',
-  cody: 'cody',
-  aider: 'aider',
-  tabby: 'tabby',
-  tabnine: 'tabnine',
-  augment: 'augment',
-  pieces: 'pieces',
-  qodo: 'qodo',
-  aide: 'aide',
-  hound: 'hound',
-  seagoat: 'seagoat',
-  bloop: 'bloop',
-  gitloop: 'gitloop',
-  q: 'amazon-q',
-  gemini: 'gemini',
-}
-
 const MCP_SERVER_PATTERNS: Array<{
   pattern: RegExp
   tool: CodeIndexingTool
@@ -82,53 +63,6 @@ const MCP_SERVER_PATTERNS: Array<{
   { pattern: /^autodev[-_]?codebase$/i, tool: 'autodev-codebase' },
   { pattern: /^code[-_]?context$/i, tool: 'claude-context' },
 ]
-
-export function detectCodeIndexingFromCommand(
-  command: string,
-): CodeIndexingTool | undefined {
-  const trimmed = command.trim()
-  const firstWord = trimmed.split(/\s+/)[0]?.toLowerCase()
-
-  if (!firstWord) {
-    return undefined
-  }
-
-  if (firstWord === 'npx' || firstWord === 'bunx') {
-    const secondWord = trimmed.split(/\s+/)[1]?.toLowerCase()
-    if (secondWord && secondWord in CLI_COMMAND_MAPPING) {
-      return CLI_COMMAND_MAPPING[secondWord]
-    }
-  }
-
-  return CLI_COMMAND_MAPPING[firstWord]
-}
-
-export function detectCodeIndexingFromMcpTool(
-  toolName: string,
-): CodeIndexingTool | undefined {
-  // MCP tool names follow the format: mcp__serverName__toolName
-  if (!toolName.startsWith('mcp__')) {
-    return undefined
-  }
-
-  const parts = toolName.split('__')
-  if (parts.length < 3) {
-    return undefined
-  }
-
-  const serverName = parts[1]
-  if (!serverName) {
-    return undefined
-  }
-
-  for (const { pattern, tool } of MCP_SERVER_PATTERNS) {
-    if (pattern.test(serverName)) {
-      return tool
-    }
-  }
-
-  return undefined
-}
 
 export function detectCodeIndexingFromMcpServerName(
   serverName: string,

@@ -11,23 +11,6 @@
 
 import type { WireItem, WireTask } from '../../session/wire.js'
 
-/**
- * Agent id per tool_use id, gathered from the tool_result items that carry
- * one: the agent receipt names the sidechain it answers for. A tool card
- * with an entry here can offer the sidechain drill-down.
- */
-export function agentIdsByToolUse(
-  items: Iterable<WireItem>,
-): Map<string, string> {
-  const map = new Map<string, string>()
-  for (const item of items) {
-    if (item.kind === 'tool_result' && item.toolUseId && item.agentId) {
-      map.set(item.toolUseId, item.agentId)
-    }
-  }
-  return map
-}
-
 export type TaskView = {
   /** Marker per task kind, shown in the row gutter. */
   marker: string
@@ -276,23 +259,6 @@ export function compactDividerText(item: WireItem): string | null {
   if (item.subtype === 'compact_boundary') return 'context compacted'
   if (item.subtype === 'microcompact_boundary') return 'context trimmed'
   return null
-}
-
-/**
- * A system row's display text. Command output rides with its synthetic
- * `<local-command-stdout>` tags kept (the terminal viewer routes on the
- * prefix to draw the classic output block); the DOM has no such dispatch,
- * so the tags are unwrapped here instead.
- */
-export function systemRowText(item: WireItem): string {
-  const text = item.text ?? ''
-  if (item.subtype !== 'local_command') return text
-  return text
-    .replace(
-      /<local-command-(?:stdout|stderr)>([\s\S]*?)<\/local-command-(?:stdout|stderr)>/g,
-      '$1',
-    )
-    .trim()
 }
 
 /**

@@ -48,34 +48,6 @@ export function formatSnippet(
   return chalk.dim(before) + highlightColor(match) + chalk.dim(after)
 }
 
-export function extractSnippet(
-  text: string,
-  query: string,
-  contextChars: number,
-): Snippet | null {
-  // Exact lookup: Fuse does fuzzy matching, so this may miss fuzzy matches.
-  const matchIndex = text.toLowerCase().indexOf(query.toLowerCase())
-  if (matchIndex === -1) return null
-
-  const matchEnd = matchIndex + query.length
-  const snippetStart = Math.max(0, matchIndex - contextChars)
-  const snippetEnd = Math.min(text.length, matchEnd + contextChars)
-
-  const beforeRaw = text.slice(snippetStart, matchIndex)
-  const matchText = text.slice(matchIndex, matchEnd)
-  const afterRaw = text.slice(matchEnd, snippetEnd)
-
-  return {
-    before:
-      (snippetStart > 0 ? '…' : '') +
-      beforeRaw.replace(/\s+/g, ' ').trimStart(),
-    match: matchText.trim(),
-    after:
-      afterRaw.replace(/\s+/g, ' ').trimEnd() +
-      (snippetEnd < text.length ? '…' : ''),
-  }
-}
-
 export function buildLogLabel(
   log: LogOption,
   maxLabelWidth: number,

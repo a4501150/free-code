@@ -1,7 +1,4 @@
-import type {
-  DomainAssistantContent,
-  DomainStopReason,
-} from '../../types/domain.js'
+import type { DomainStopReason } from '../../types/domain.js'
 import { AFK_MODE_BETA_HEADER } from 'src/constants/betas.js'
 import {
   DomainTransportError,
@@ -114,40 +111,6 @@ export function getPromptTooLongTokenGap(
   return gap > 0 ? gap : undefined
 }
 
-/**
- * Is this raw API error text a media-size rejection that stripImagesFromMessages
- * can fix? Compact-summary retries use this to decide whether to strip and
- * retry (media error) or bail (anything else).
- *
- * Patterns MUST stay in sync with the getAssistantMessageFromError branches
- * that populate errorDetails (~L523 PDF, ~L560 image, ~L573 many-image) and
- * the classifyAPIError branches (~L929-946). The closed loop: errorDetails is
- * only set after those branches already matched these same substrings, so
- * isMediaSizeError(errorDetails) is tautologically true for that path. API
- * wording drift causes graceful degradation (errorDetails stays undefined,
- * caller short-circuits), not a false negative.
- */
-export function isMediaSizeError(raw: string): boolean {
-  return (
-    (raw.includes('image exceeds') && raw.includes('maximum')) ||
-    (raw.includes('image dimensions exceed') && raw.includes('many-image')) ||
-    /maximum of \d+ PDF pages/.test(raw)
-  )
-}
-
-/**
- * Message-level predicate: is this assistant message a media-size rejection?
- * Parallel to isPromptTooLongMessage. Checks errorDetails (the raw API error
- * string populated by the getAssistantMessageFromError branches at ~L523/560/573)
- * rather than content text, since media errors have per-variant content strings.
- */
-export function isMediaSizeErrorMessage(msg: AssistantMessage): boolean {
-  return (
-    msg.isApiErrorMessage === true &&
-    msg.errorDetails !== undefined &&
-    isMediaSizeError(msg.errorDetails)
-  )
-}
 export const CREDIT_BALANCE_TOO_LOW_ERROR_MESSAGE = 'Credit balance is too low'
 export const INVALID_API_KEY_ERROR_MESSAGE = 'Not logged in · Please run /login'
 export const INVALID_API_KEY_ERROR_MESSAGE_EXTERNAL =
@@ -342,21 +305,6 @@ function logToolUseToolResultMismatch(
       }
     }
   } catch (_) {}
-}
-
-export function isValidAPIMessage(
-  value: unknown,
-): value is DomainAssistantContent {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'content' in value &&
-    'model' in value &&
-    'usage' in value &&
-    Array.isArray((value as DomainAssistantContent).content) &&
-    typeof (value as DomainAssistantContent).model === 'string' &&
-    typeof (value as DomainAssistantContent).usage === 'object'
-  )
 }
 
 export function getAssistantMessageFromError(

@@ -53,14 +53,6 @@ function clearIdleTimer(): void {
   }
 }
 
-export function registerSessionActivityCallback(cb: () => void): void {
-  activityCallback = cb
-  // Restart timer if work is already in progress (e.g. reconnect during streaming)
-  if (refcount > 0 && heartbeatTimer === null) {
-    startHeartbeatTimer()
-  }
-}
-
 export function sendSessionActivitySignal(): void {
   activityCallback?.()
 }

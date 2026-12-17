@@ -39,15 +39,9 @@ import type {
   SDKAssistantMessageSchema,
   SDKCompactBoundaryMessageSchema,
   SDKMessageSchema,
-  SDKPartialAssistantMessageSchema,
   SDKPermissionDenialSchema,
   SDKRateLimitInfoSchema,
-  SDKResultMessageSchema,
-  SDKSessionInfoSchema,
-  SDKStatusMessageSchema,
   SDKStatusSchema,
-  SDKSystemMessageSchema,
-  SDKToolProgressMessageSchema,
   SDKUserMessageReplaySchema,
   SDKUserMessageSchema,
   SessionEndHookInputSchema,
@@ -59,8 +53,6 @@ import type {
   SubagentStopHookInputSchema,
   SyncHookJSONOutputSchema,
   UserPromptSubmitHookInputSchema,
-  WorktreeCreateHookInputSchema,
-  WorktreeRemoveHookInputSchema,
 } from './coreSchemas.js'
 
 // ---------------------------------------------------------------------------
@@ -84,7 +76,6 @@ export type PermissionUpdate = z.infer<typeof PermissionUpdateSchema>
 export type SDKAssistantErrorReason = z.infer<
   typeof SDKAssistantMessageErrorSchema
 >
-export type SDKAssistantMessageError = SDKAssistantErrorReason
 
 // ---------------------------------------------------------------------------
 // SDK message variants
@@ -96,31 +87,15 @@ export type SDKRateLimitInfo = z.infer<typeof SDKRateLimitInfoSchema>
 
 export type SDKAssistantMessage = z.infer<typeof SDKAssistantMessageSchema>
 
-export type SDKPartialAssistantMessage = z.infer<
-  typeof SDKPartialAssistantMessageSchema
->
-
 export type SDKUserMessage = z.infer<typeof SDKUserMessageSchema>
 
 export type SDKUserMessageReplay = z.infer<typeof SDKUserMessageReplaySchema>
-
-export type SDKResultMessage = z.infer<typeof SDKResultMessageSchema>
-
-export type SDKSystemMessage = z.infer<typeof SDKSystemMessageSchema>
 
 export type SDKCompactBoundaryMessage = z.infer<
   typeof SDKCompactBoundaryMessageSchema
 >
 
-export type SDKStatusMessage = z.infer<typeof SDKStatusMessageSchema>
-
-export type SDKToolProgressMessage = z.infer<
-  typeof SDKToolProgressMessageSchema
->
-
 export type SDKPermissionDenial = z.infer<typeof SDKPermissionDenialSchema>
-
-export type SDKSessionInfo = z.infer<typeof SDKSessionInfoSchema>
 
 export type SDKMessage = z.infer<typeof SDKMessageSchema>
 
@@ -162,12 +137,6 @@ export type ConfigChangeHookInput = z.infer<typeof ConfigChangeHookInputSchema>
 export type InstructionsLoadedHookInput = z.infer<
   typeof InstructionsLoadedHookInputSchema
 >
-export type WorktreeCreateHookInput = z.infer<
-  typeof WorktreeCreateHookInputSchema
->
-export type WorktreeRemoveHookInput = z.infer<
-  typeof WorktreeRemoveHookInputSchema
->
 export type CwdChangedHookInput = z.infer<typeof CwdChangedHookInputSchema>
 export type FileChangedHookInput = z.infer<typeof FileChangedHookInputSchema>
 
@@ -205,11 +174,3 @@ export type RewindFilesResult = z.infer<typeof RewindFilesResultSchema>
 // Legacy shapes retained for type-only consumers that hit `[key: string]`
 // escape hatches. Runtime validation uses the Zod schemas above.
 // ---------------------------------------------------------------------------
-
-export type SDKBaseMessage = {
-  type: string
-  subtype?: string
-  uuid?: string
-  session_id?: string
-  [key: string]: unknown
-}

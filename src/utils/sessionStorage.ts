@@ -3405,64 +3405,6 @@ export async function loadMessageLogs(limit?: number): Promise<LogOption[]> {
   return sorted
 }
 
-/**
- * Loads message logs from all project directories.
- * @param limit Optional limit on number of session files to load per project (used when no index exists)
- */
-export async function loadAllProjectsMessageLogs(
-  limit?: number,
-  options?: { skipIndex?: boolean; initialEnrichCount?: number },
-): Promise<LogOption[]> {
-  if (options?.skipIndex) {
-    return loadAllProjectsMessageLogsFull(limit)
-  }
-  const result = await loadAllProjectsMessageLogsProgressive(
-    limit,
-    options?.initialEnrichCount ?? INITIAL_ENRICH_COUNT,
-  )
-  return result.logs
-}
-
-async function loadAllProjectsMessageLogsFull(
-  limit?: number,
-): Promise<LogOption[]> {
-  const projectsDir = getProjectsDir()
-
-  let dirents: Dirent[]
-  try {
-    dirents = await readdir(projectsDir, { withFileTypes: true })
-  } catch {
-    return []
-  }
-
-  const projectDirs = dirents
-    .filter(dirent => dirent.isDirectory())
-    .map(dirent => join(projectsDir, dirent.name))
-
-  const logsPerProject = await Promise.all(
-    projectDirs.map(projectDir => getLogsWithoutIndex(projectDir, limit)),
-  )
-  const allLogs = logsPerProject.flat()
-
-  // Deduplicate — same session+leaf can appear in multiple project dirs.
-  // This path creates one LogOption per leaf, so use sessionId+leafUuid key.
-  const deduped = new Map<string, LogOption>()
-  for (const log of allLogs) {
-    const key = `${log.sessionId ?? ''}:${log.leafUuid ?? ''}`
-    const existing = deduped.get(key)
-    if (!existing || log.modified.getTime() > existing.modified.getTime()) {
-      deduped.set(key, log)
-    }
-  }
-
-  // deduped values are fresh from getLogsWithoutIndex — safe to mutate
-  const sorted = sortLogs([...deduped.values()])
-  sorted.forEach((log, i) => {
-    log.value = i
-  })
-  return sorted
-}
-
 export async function loadAllProjectsMessageLogsProgressive(
   limit?: number,
   initialEnrichCount: number = INITIAL_ENRICH_COUNT,
@@ -3916,40 +3858,6 @@ export async function loadAllLogsFromSessionFile(
       ),
       contentReplacements: contentReplacements.get(sessionId) ?? [],
     })
-  }
-
-  return logs
-}
-
-/**
- * Gets logs by loading all session files fully, bypassing the session index.
- * Use this when you need full message data (e.g., for /insights analysis).
-
- */
-async function getLogsWithoutIndex(
-  projectDir: string,
-  limit?: number,
-): Promise<LogOption[]> {
-  const sessionFilesMap = await getSessionFilesWithMtime(projectDir)
-  if (sessionFilesMap.size === 0) return []
-
-  let filesToProcess: Array<{ path: string; mtime: number }>
-  if (limit && sessionFilesMap.size > limit) {
-    filesToProcess = [...sessionFilesMap.values()]
-      .sort((a, b) => b.mtime - a.mtime)
-      .slice(0, limit)
-  } else {
-    filesToProcess = [...sessionFilesMap.values()]
-  }
-
-  const logs: LogOption[] = []
-  for (const fileInfo of filesToProcess) {
-    try {
-      const fileLogOptions = await loadAllLogsFromSessionFile(fileInfo.path)
-      logs.push(...fileLogOptions)
-    } catch {
-      logForDebugging(`Failed to load session file: ${fileInfo.path}`)
-    }
   }
 
   return logs

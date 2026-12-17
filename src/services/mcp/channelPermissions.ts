@@ -50,20 +50,6 @@ export type ChannelPermissionCallbacks = {
   ): boolean
 }
 
-/**
- * Reply format spec for channel servers to implement:
- *   /^\s*(y|yes|n|no)\s+([a-km-z]{5})\s*$/i
- *
- * 5 lowercase letters, no 'l' (looks like 1/I). Case-insensitive (phone
- * autocorrect). No bare yes/no (conversational). No prefix/suffix chatter.
- *
- * CC generates the ID and sends the prompt. The SERVER parses the user's
- * reply and emits notifications/claude/channel/permission with {request_id,
- * behavior} — CC doesn't regex-match text anymore. Exported so plugins can
- * import the exact regex rather than hand-copying it.
- */
-export const PERMISSION_REPLY_RE = /^\s*(y|yes|n|no)\s+([a-km-z]{5})\s*$/i
-
 // 25-letter alphabet: a-z minus 'l' (looks like 1/I). 25^5 ≈ 9.8M space.
 const ID_ALPHABET = 'abcdefghijkmnopqrstuvwxyz'
 

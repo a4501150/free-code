@@ -8,13 +8,6 @@ type CacheEntry<T> = {
   refreshing: boolean
 }
 
-type MemoizedFunction<Args extends unknown[], Result> = {
-  (...args: Args): Result
-  cache: {
-    clear: () => void
-  }
-}
-
 type LRUMemoizedFunction<Args extends unknown[], Result> = {
   (...args: Args): Result
   cache: {
@@ -24,77 +17,6 @@ type LRUMemoizedFunction<Args extends unknown[], Result> = {
     get: (key: string) => Result | undefined
     has: (key: string) => boolean
   }
-}
-
-/**
- * Creates a memoized function that returns cached values while refreshing in parallel.
- * This implements a write-through cache pattern:
- * - If cache is fresh, return immediately
- * - If cache is stale, return the stale value but refresh it in the background
- * - If no cache exists, block and compute the value
- */
-export function memoizeWithTTL<Args extends unknown[], Result>(
-  f: (...args: Args) => Result,
-  cacheLifetimeMs: number = 5 * 60 * 1000,
-): MemoizedFunction<Args, Result> {
-  const cache = new Map<string, CacheEntry<Result>>()
-
-  const memoized = (...args: Args): Result => {
-    const key = jsonStringify(args)
-    const cached = cache.get(key)
-    const now = Date.now()
-
-    if (!cached) {
-      const value = f(...args)
-      cache.set(key, {
-        value,
-        timestamp: now,
-        refreshing: false,
-      })
-      return value
-    }
-
-    if (
-      cached &&
-      now - cached.timestamp > cacheLifetimeMs &&
-      !cached.refreshing
-    ) {
-      cached.refreshing = true
-
-      // Schedule async refresh (non-blocking). Both .then and .catch are
-      // identity-guarded: a concurrent cache.clear() + cold-miss stores a
-      // newer entry while this microtask is queued. .then overwriting with
-      // the stale refresh's result is worse than .catch deleting (persists
-      // wrong data for full TTL vs. self-correcting on next call).
-      Promise.resolve()
-        .then(() => {
-          const newValue = f(...args)
-          if (cache.get(key) === cached) {
-            cache.set(key, {
-              value: newValue,
-              timestamp: Date.now(),
-              refreshing: false,
-            })
-          }
-        })
-        .catch(e => {
-          logError(e)
-          if (cache.get(key) === cached) {
-            cache.delete(key)
-          }
-        })
-
-      return cached.value
-    }
-
-    return cache.get(key)!.value
-  }
-
-  memoized.cache = {
-    clear: () => cache.clear(),
-  }
-
-  return memoized
 }
 
 // Async counterpart of memoizeWithTTL — same write-through semantics.

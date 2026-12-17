@@ -34,17 +34,12 @@ export const ANTIGRAVITY_SCOPES = [
   'https://www.googleapis.com/auth/experimentsandconfigs',
 ].join(' ')
 
-/** Downscoped single-scope grant for the aicode.googleapis.com endpoints. */
-export const ANTIGRAVITY_AICODE_SCOPE = 'https://www.googleapis.com/auth/aicode'
-
 // ── Code Assist backend hosts ────────────────────────────────────────────────
 
 export const ANTIGRAVITY_MAIN_HOST = 'https://cloudcode-pa.googleapis.com'
 export const ANTIGRAVITY_DAILY_HOST =
   'https://daily-cloudcode-pa.googleapis.com'
 export const ANTIGRAVITY_AICODE_HOST = 'https://aicode.googleapis.com'
-export const ANTIGRAVITY_BUSINESS_AICODE_HOST =
-  'https://businessaicode.googleapis.com'
 export const ANTIGRAVITY_API_VERSION = 'v1internal'
 
 /**

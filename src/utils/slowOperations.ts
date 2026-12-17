@@ -5,8 +5,6 @@ import {
   fsyncSync,
   openSync,
 } from 'fs'
-// biome-ignore lint: This file IS the cloneDeep wrapper - it must import the original
-import lodashCloneDeep from 'lodash-es/cloneDeep.js'
 
 // Extended WriteFileOptions to include 'flush' which is available in Node.js 20.1.0+
 // but not yet in @types/node
@@ -63,11 +61,6 @@ export const jsonParse: typeof JSON.parse = (text, reviver) => {
 export function clone<T>(value: T, options?: StructuredSerializeOptions): T {
   using _ = slowLogging`structuredClone(${value})`
   return structuredClone(value, options)
-}
-
-export function cloneDeep<T>(value: T): T {
-  using _ = slowLogging`cloneDeep(${value})`
-  return lodashCloneDeep(value)
 }
 
 /**

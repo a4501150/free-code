@@ -8,7 +8,6 @@
 import type { AppState } from '../state/AppStateStore.js'
 import type { AgentId } from '../types/ids.js'
 import type { Message } from '../types/message.js'
-import { isTerminalTaskStatus } from '../Task.js'
 import type { TaskState } from '../tasks/types.js'
 import { stopTask } from '../tasks/stopTask.js'
 import { getAgentTranscript } from '../utils/sessionStorage.js'
@@ -110,12 +109,6 @@ export async function getTaskTranscriptMessages(
     includePreCompactHistory: true,
   })
   return disk ? { messages: disk.messages } : { messages: [] }
-}
-
-/** True once the task will not transition further. */
-export function isTaskDone(appState: AppState, taskId: string): boolean {
-  const task = appState.tasks?.[taskId]
-  return task ? isTerminalTaskStatus(task.status) : true
 }
 
 /**

@@ -178,18 +178,6 @@ export const PermissionUpdateSchema = z.discriminatedUnion('type', [
   }),
 ])
 
-export const PermissionDecisionClassificationSchema = z
-  .enum(['user_temporary', 'user_permanent', 'user_reject'])
-  .describe(
-    'Classification of this permission decision for telemetry. Structured hosts ' +
-      'that prompt users (desktop apps, IDEs) should set this to reflect ' +
-      'what actually happened: user_temporary for allow-once, user_permanent ' +
-      'for always-allow (both the click and later cache hits), user_reject ' +
-      'for deny. If unset, the CLI infers conservatively (temporary for ' +
-      'allow, reject for deny). The vocabulary matches tool_decision OTel ' +
-      'events (monitoring-usage docs).',
-  )
-
 export const PermissionModeSchema = z
   .enum(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk'])
   .describe(
@@ -1331,44 +1319,6 @@ export const SDKPromptSuggestionMessageSchema = z
   .describe(
     'Predicted next user prompt, emitted after each turn when promptSuggestions is enabled.',
   )
-
-export const SDKSessionInfoSchema = z
-  .object({
-    sessionId: z.string().describe('Unique session identifier (UUID).'),
-    summary: z
-      .string()
-      .describe(
-        'Display title for the session: custom title, auto-generated summary, or first prompt.',
-      ),
-    lastModified: z
-      .number()
-      .describe('Last modified time in milliseconds since epoch.'),
-    fileSize: z
-      .number()
-      .optional()
-      .describe('File size in bytes. Only populated for local JSONL storage.'),
-    customTitle: z
-      .string()
-      .optional()
-      .describe('User-set session title via /rename.'),
-    firstPrompt: z
-      .string()
-      .optional()
-      .describe('First meaningful user prompt in the session.'),
-    gitBranch: z
-      .string()
-      .optional()
-      .describe('Git branch at the end of the session.'),
-    cwd: z.string().optional().describe('Working directory for the session.'),
-    tag: z.string().optional().describe('User-set session tag.'),
-    createdAt: z
-      .number()
-      .optional()
-      .describe(
-        "Creation time in milliseconds since epoch, extracted from the first entry's timestamp.",
-      ),
-  })
-  .describe('Session metadata returned by listSessions and getSessionInfo.')
 
 export const SDKMessageSchema = z.union([
   SDKAssistantMessageSchema,

@@ -331,24 +331,6 @@ export async function getTaskOutput(
   }
 }
 
-export async function cleanupTaskOutput(taskId: string): Promise<void> {
-  const output = outputs.get(taskId)
-  if (output) {
-    output.cancel()
-    outputs.delete(taskId)
-  }
-
-  try {
-    await unlink(getTaskOutputPath(taskId))
-  } catch (e) {
-    const code = getErrnoCode(e)
-    if (code === 'ENOENT') {
-      return
-    }
-    logError(e)
-  }
-}
-
 export function initTaskOutput(taskId: string): Promise<string> {
   return track(
     (async () => {

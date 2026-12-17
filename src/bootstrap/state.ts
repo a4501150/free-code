@@ -1,4 +1,4 @@
-import type { Attributes, Meter, MetricOptions } from '@opentelemetry/api'
+import type { Attributes, Meter } from '@opentelemetry/api'
 import type { logs } from '@opentelemetry/api-logs'
 import type { LoggerProvider } from '@opentelemetry/sdk-logs'
 import type { MeterProvider } from '@opentelemetry/sdk-metrics'
@@ -429,10 +429,6 @@ export function regenerateSessionId(
   return S().sessionId
 }
 
-export function getParentSessionId(): SessionId | undefined {
-  return S().parentSessionId
-}
-
 /**
  * Atomically switch the active session. `sessionId` and `sessionProjectDir`
  * always change together — there is no separate setter for either, so they
@@ -577,12 +573,6 @@ export function getModelLatencyStats(): {
   return STATE.modelLatencyStats
 }
 
-export function resetTotalDurationStateAndCost_FOR_TESTS_ONLY(): void {
-  S().totalAPIDuration = 0
-  S().totalAPIDurationWithoutRetries = 0
-  S().totalCostUSD = 0
-}
-
 const costUpdated = createSignal<[sessionId: SessionId]>()
 
 /**
@@ -630,10 +620,6 @@ export function addToToolDuration(duration: number): void {
   S().turnToolCount++
 }
 
-export function getTurnHookDurationMs(): number {
-  return S().turnHookDurationMs
-}
-
 export function addToTurnHookDuration(duration: number): void {
   S().turnHookDurationMs += duration
   S().turnHookCount++
@@ -644,25 +630,9 @@ export function resetTurnHookDuration(): void {
   S().turnHookCount = 0
 }
 
-export function getTurnHookCount(): number {
-  return S().turnHookCount
-}
-
-export function getTurnToolDurationMs(): number {
-  return S().turnToolDurationMs
-}
-
 export function resetTurnToolDuration(): void {
   S().turnToolDurationMs = 0
   S().turnToolCount = 0
-}
-
-export function getTurnToolCount(): number {
-  return S().turnToolCount
-}
-
-export function getTurnClassifierDurationMs(): number {
-  return S().turnClassifierDurationMs
 }
 
 export function addToTurnClassifierDuration(duration: number): void {
@@ -673,10 +643,6 @@ export function addToTurnClassifierDuration(duration: number): void {
 export function resetTurnClassifierDuration(): void {
   S().turnClassifierDurationMs = 0
   S().turnClassifierCount = 0
-}
-
-export function getTurnClassifierCount(): number {
-  return S().turnClassifierCount
 }
 
 export function getStatsStore(): {
@@ -968,54 +934,6 @@ export function resetStateForTests(): void {
   costUpdated.clear()
 }
 
-export function setMeter(
-  meter: Meter,
-  createCounter: (name: string, options: MetricOptions) => AttributedCounter,
-): void {
-  STATE.meter = meter
-
-  STATE.sessionCounter = createCounter('claude_code.session.count', {
-    description: 'Count of CLI sessions started',
-  })
-  STATE.locCounter = createCounter('claude_code.lines_of_code.count', {
-    description:
-      "Count of lines of code modified, with the 'type' attribute indicating whether lines were added or removed",
-  })
-  STATE.prCounter = createCounter('claude_code.pull_request.count', {
-    description: 'Number of pull requests created',
-  })
-  STATE.commitCounter = createCounter('claude_code.commit.count', {
-    description: 'Number of git commits created',
-  })
-  STATE.costCounter = createCounter('claude_code.cost.usage', {
-    description: 'Cost of the Claude Code session',
-    unit: 'USD',
-  })
-  STATE.tokenCounter = createCounter('claude_code.token.usage', {
-    description: 'Number of tokens used',
-    unit: 'tokens',
-  })
-  STATE.codeEditToolDecisionCounter = createCounter(
-    'claude_code.code_edit_tool.decision',
-    {
-      description:
-        'Count of code editing tool permission decisions (accept/reject) for Edit and Write tools',
-    },
-  )
-  STATE.activeTimeCounter = createCounter('claude_code.active_time.total', {
-    description: 'Total active time in seconds',
-    unit: 's',
-  })
-}
-
-export function getMeter(): Meter | null {
-  return STATE.meter
-}
-
-export function getSessionCounter(): AttributedCounter | null {
-  return STATE.sessionCounter
-}
-
 export function getLocCounter(): AttributedCounter | null {
   return STATE.locCounter
 }
@@ -1044,38 +962,6 @@ export function getActiveTimeCounter(): AttributedCounter | null {
   return STATE.activeTimeCounter
 }
 
-export function getLoggerProvider(): LoggerProvider | null {
-  return STATE.loggerProvider
-}
-
-export function setLoggerProvider(provider: LoggerProvider | null): void {
-  STATE.loggerProvider = provider
-}
-
-export function getEventLogger(): ReturnType<typeof logs.getLogger> | null {
-  return STATE.eventLogger
-}
-
-export function setEventLogger(
-  logger: ReturnType<typeof logs.getLogger> | null,
-): void {
-  STATE.eventLogger = logger
-}
-
-export function getMeterProvider(): MeterProvider | null {
-  return STATE.meterProvider
-}
-
-export function setMeterProvider(provider: MeterProvider | null): void {
-  STATE.meterProvider = provider
-}
-export function getTracerProvider(): BasicTracerProvider | null {
-  return STATE.tracerProvider
-}
-export function setTracerProvider(provider: BasicTracerProvider | null): void {
-  STATE.tracerProvider = provider
-}
-
 export function getIsNonInteractiveSession(): boolean {
   return !STATE.isInteractive
 }
@@ -1086,10 +972,6 @@ export function getIsInteractive(): boolean {
 
 export function setIsInteractive(value: boolean): void {
   STATE.isInteractive = value
-}
-
-export function getClientType(): string {
-  return STATE.clientType
 }
 
 export function setClientType(type: string): void {
@@ -1116,10 +998,6 @@ export function getStrictToolResultPairing(): boolean {
   return STATE.strictToolResultPairing
 }
 
-export function setStrictToolResultPairing(value: boolean): void {
-  STATE.strictToolResultPairing = value
-}
-
 // Field name 'userMsgOptIn' avoids excluded-string substrings ('BriefTool',
 // 'SendUserMessage' — case-insensitive). All callers are inside feature()
 // guards so these accessors don't need their own (matches getAssistantActive).
@@ -1129,10 +1007,6 @@ export function getUserMsgOptIn(): boolean {
 
 export function setUserMsgOptIn(value: boolean): void {
   S().userMsgOptIn = value
-}
-
-export function getSessionSource(): string | undefined {
-  return S().sessionSource
 }
 
 export function setSessionSource(source: string): void {
@@ -1191,10 +1065,6 @@ export function setLastAPIRequest(
   S().lastAPIRequest = params
 }
 
-export function getLastAPIRequest(): CapturedAPIRequestParams | null {
-  return S().lastAPIRequest
-}
-
 export function setCachedClaudeMdContent(content: string | null): void {
   S().cachedClaudeMdContent = content
 }
@@ -1246,10 +1116,6 @@ export function getUseCoworkPlugins(): boolean {
 
 export function setSessionBypassPermissionsMode(enabled: boolean): void {
   S().sessionBypassPermissionsMode = enabled
-}
-
-export function getSessionBypassPermissionsMode(): boolean {
-  return S().sessionBypassPermissionsMode
 }
 
 export function setScheduledTasksEnabled(enabled: boolean): void {
@@ -1404,10 +1270,6 @@ export function getRegisteredHooks(): Partial<
   return S().registeredHooks
 }
 
-export function clearRegisteredHooks(): void {
-  S().registeredHooks = null
-}
-
 export function clearRegisteredPluginHooks(): void {
   // `S()` re-evaluates per call, so the null check must capture the reference
   // or narrowing cannot carry into the loop.
@@ -1460,10 +1322,6 @@ export function addInvokedSkill(
     invokedAt: Date.now(),
     agentId,
   })
-}
-
-export function getInvokedSkills(): Map<string, InvokedSkillInfo> {
-  return S().invokedSkills
 }
 
 export function getInvokedSkillsForAgent(

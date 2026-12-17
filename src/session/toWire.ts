@@ -44,7 +44,6 @@ import type {
   WireItem,
   WireTaskNotification,
 } from './wire.js'
-import type * as WireTypes from './wire.js'
 
 const MAX_TEXT_BYTES = 64 * 1024
 
@@ -824,54 +823,4 @@ export function toWireItems(messages: readonly Message[]): WireItem[] {
   }
 
   return items
-}
-
-function isPrefix(prefix: readonly string[], full: readonly string[]): boolean {
-  if (prefix.length > full.length) return false
-  for (let i = 0; i < prefix.length; i++) {
-    if (prefix[i] !== full[i]) return false
-  }
-  return true
-}
-
-/**
- * Diffs two item lists (same append fast-path reasoning as v1: resending the
- * whole order on every streaming delta is the difference between a few
- * hundred bytes and tens of kilobytes on a long transcript).
- */
-export function wireSnapshot(items: WireItem[]): {
-  items: WireItem[]
-  order: string[]
-} {
-  return { items, order: items.map(i => i.id) }
-}
-
-export function diffWireSnapshots(
-  previous: { items: WireItem[]; order: string[] },
-  next: { items: WireItem[]; order: string[] },
-): WireTypes.WireTranscriptPatch | null {
-  const previousById = new Map(previous.items.map(item => [item.id, item]))
-  const nextById = new Map(next.items.map(item => [item.id, item]))
-
-  const upsert = next.items.filter(item => {
-    const before = previousById.get(item.id)
-    return !before || before.rev !== item.rev
-  })
-  const remove = previous.order.filter(id => !nextById.has(id))
-
-  const appended = isPrefix(previous.order, next.order)
-  const orderChanged = !appended || next.order.length !== previous.order.length
-
-  if (!upsert.length && !remove.length && !orderChanged) return null
-
-  return {
-    type: 'delta',
-    upsert,
-    remove,
-    ...(appended
-      ? next.order.length > previous.order.length
-        ? { orderAppend: next.order.slice(previous.order.length) }
-        : {}
-      : { order: next.order }),
-  }
 }

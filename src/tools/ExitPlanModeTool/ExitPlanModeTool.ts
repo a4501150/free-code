@@ -30,22 +30,6 @@ import {
 const inputSchema = z.strictObject({}).passthrough()
 type InputSchema = typeof inputSchema
 
-/**
- * SDK-facing input schema - includes fields injected by normalizeToolInput.
- * The internal inputSchema doesn't have these fields because plan is read from disk,
- * but the SDK/hooks see the normalized version with plan and file path included.
- */
-export const _sdkInputSchema = inputSchema.extend({
-  plan: z
-    .string()
-    .optional()
-    .describe('The plan content (injected by normalizeToolInput from disk)'),
-  planFilePath: z
-    .string()
-    .optional()
-    .describe('The plan file path (injected by normalizeToolInput)'),
-})
-
 export const outputSchema = z.object({
   plan: z
     .string()

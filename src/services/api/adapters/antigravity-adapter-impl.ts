@@ -1358,45 +1358,6 @@ function parseAntigravityParts(parts: AntigravityPart[]): {
 
 // ── Model catalog helper ─────────────────────────────────────────────────────
 
-/**
- * Fetch the account's model catalog. Direct mode calls
- * `v1internal:fetchAvailableModels`; proxied mode uses the llm-proxy
- * convenience endpoint `GET <baseUrl>/models`.
- */
-export async function fetchAntigravityModels(
-  config: ProviderConfig,
-  opts?: { fetchOverride?: typeof globalThis.fetch },
-): Promise<unknown> {
-  const endpoints = resolveEndpoints(config)
-  const fetch =
-    opts?.fetchOverride ??
-    (endpoints.isProxied ? globalThis.fetch : await getAntigravityTlsFetch())
-  const auth = await requireAntigravityAccessToken(config)
-
-  if (endpoints.isProxied) {
-    const response = await fetch(`${endpoints.main}/models`, {
-      headers: { Authorization: `Bearer ${auth.token}` },
-    })
-    if (!response.ok) {
-      throw new Error(`fetchAvailableModels returned status ${response.status}`)
-    }
-    return response.json()
-  }
-
-  const response = await fetch(
-    `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`,
-    {
-      method: 'POST',
-      headers: antigravityHeaders(auth.token, endpoints),
-      body: JSON.stringify({ project: '' }),
-    },
-  )
-  if (!response.ok) {
-    throw new Error(`fetchAvailableModels returned status ${response.status}`)
-  }
-  return response.json()
-}
-
 // ── Adapter ──────────────────────────────────────────────────────────────────
 
 // Antigravity reports prompt-size overflow via INVALID_ARGUMENT like Gemini.
