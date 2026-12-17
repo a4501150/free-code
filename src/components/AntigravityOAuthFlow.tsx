@@ -30,7 +30,9 @@ export function AntigravityOAuthFlow({
   onDone,
   startingMessage,
 }: Props): React.ReactNode {
-  const [status, setStatus] = useState<AntigravityFlowStatus>({ state: 'starting' })
+  const [status, setStatus] = useState<AntigravityFlowStatus>({
+    state: 'starting',
+  })
   const [pastedCode, setPastedCode] = useState('')
   const [cursorOffset, setCursorOffset] = useState(0)
   const resolveManualRef = useRef<((input: string) => void) | null>(null)

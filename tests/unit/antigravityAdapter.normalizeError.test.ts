@@ -70,9 +70,7 @@ describe('Antigravity adapter: normalizeError', () => {
     )
     expect(normalized.kind).toBe('auth')
     expect(normalized.message).toContain('banned')
-    expect(normalized.message).toContain(
-      'https://forms.gle/hGzM9MEUv2azZsrb9',
-    )
+    expect(normalized.message).toContain('https://forms.gle/hGzM9MEUv2azZsrb9')
   })
 
   test('recognizes VALIDATION_REQUIRED as re-verification, not a ban', () => {

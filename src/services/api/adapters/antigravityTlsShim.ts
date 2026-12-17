@@ -79,10 +79,8 @@ async function defaultProvision(): Promise<string | null> {
   try {
     // Non-literal specifier: tsc must not resolve the scripts module (it is
     // not part of the compiled release binary; there the import just fails).
-    const specifier = new URL(
-      '../../../../scripts/agTls.ts',
-      import.meta.url,
-    ).href
+    const specifier = new URL('../../../../scripts/agTls.ts', import.meta.url)
+      .href
     mod = (await import(specifier)) as typeof mod
   } catch {
     // Not a source checkout (release binary) — no on-demand provisioning.

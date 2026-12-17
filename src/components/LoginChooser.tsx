@@ -59,7 +59,9 @@ export function LoginChooser({
             value: method.kind,
           }))}
           onChange={value =>
-            setFlow(value === 'codex' || value === 'antigravity' ? value : 'claude')
+            setFlow(
+              value === 'codex' || value === 'antigravity' ? value : 'claude',
+            )
           }
         />
       </Box>
