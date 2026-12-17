@@ -1,5 +1,5 @@
 import { getSystemPrompt } from 'src/constants/prompts.js'
-import { getCommandName } from '../commands.js'
+import { getCommandName } from '../types/command.js'
 import { getEnvContext, getSystemContext } from '../context.js'
 import {
   getAutoCompactThreshold,

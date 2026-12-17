@@ -5,9 +5,9 @@ import {
   type Command,
   type CommandBase,
   type CommandResultDisplay,
-  getCommandName,
   type PromptCommand,
 } from '../../commands.js'
+import { getCommandName } from '../../types/command.js'
 import { Box, Text } from '../../ink.js'
 import { globalConfigDir } from '../../utils/envUtils.js'
 import {

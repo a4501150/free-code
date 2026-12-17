@@ -1,4 +1,4 @@
-import { getSkillToolCommands } from '../../commands.js'
+import { getSkillToolCommands } from '../../commands/commandRuntime.js'
 import { getCharBudget } from '../../tools/SkillTool/prompt.js'
 
 /**

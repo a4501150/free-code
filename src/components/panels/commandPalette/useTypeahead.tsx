@@ -8,7 +8,8 @@ import {
 } from 'react'
 
 import { useDebounceCallback } from 'usehooks-ts'
-import { type Command, getCommandName } from '../../../commands.js'
+import { type Command } from '../../../commands.js'
+import { getCommandName } from '../../../types/command.js'
 import {
   getModeFromInput,
   getValueFromInput,

@@ -53,9 +53,9 @@ import {
   type Command,
   type CommandResultDisplay,
   type ResumeEntrypoint,
-  buildWebSlashCommands,
-  isCommandEnabled,
 } from '../commands.js'
+import { buildWebSlashCommands } from '../commands/commandHelpers.js'
+import { isCommandEnabled } from '../types/command.js'
 import type {
   PromptInputMode,
   QueuedCommand,

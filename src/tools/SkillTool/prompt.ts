@@ -1,6 +1,7 @@
 import { memoize } from 'lodash-es'
 import type { Command } from 'src/commands.js'
-import { getCommandName, getSkillToolCommands } from 'src/commands.js'
+import { getCommandName } from '../../types/command.js'
+import { getSkillToolCommands } from '../../commands/commandRuntime.js'
 import { COMMAND_NAME_TAG } from '../../constants/xml.js'
 import { stringWidth } from '../../ink/stringWidth.js'
 import { count } from '../../utils/array.js'

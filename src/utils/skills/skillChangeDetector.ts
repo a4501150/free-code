@@ -4,7 +4,7 @@ import { getAdditionalDirectoriesForClaudeMd } from '../../bootstrap/state.js'
 import {
   clearCommandMemoizationCaches,
   clearCommandsCache,
-} from '../../commands.js'
+} from '../../commands/commandRuntime.js'
 import {
   clearSkillCaches,
   getSkillsPath,

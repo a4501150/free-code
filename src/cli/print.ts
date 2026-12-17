@@ -2,11 +2,9 @@
 import { readFile, stat } from 'fs/promises'
 import { dirname } from 'path'
 import { StructuredIO } from 'src/cli/structuredIO.js'
-import {
-  type Command,
-  formatDescriptionWithSource,
-  getCommandName,
-} from 'src/commands.js'
+import { type Command } from 'src/commands.js'
+import { formatDescriptionWithSource } from '../commands/commandHelpers.js'
+import { getCommandName } from '../types/command.js'
 import { createStreamlinedTransformer } from 'src/utils/streamlinedTransform.js'
 import { installStreamJsonStdoutGuard } from 'src/utils/streamJsonStdoutGuard.js'
 import type { ToolPermissionContext, CanUseToolFn } from 'src/Tool.js'
@@ -288,11 +286,8 @@ import {
 import { asSessionId } from 'src/types/ids.js'
 import { jsonStringify } from '../utils/slowOperations.js'
 import { skillChangeDetector } from '../utils/skills/skillChangeDetector.js'
-import {
-  getCommands,
-  clearCommandsCache,
-  buildWebSlashCommands,
-} from '../commands.js'
+import { getCommands, clearCommandsCache } from '../commands.js'
+import { buildWebSlashCommands } from '../commands/commandHelpers.js'
 import { isBareMode, isEnvTruthy } from '../utils/envUtils.js'
 import { installPluginsForHeadless } from '../utils/plugins/headlessPluginInstall.js'
 import { refreshActivePlugins } from '../utils/plugins/refresh.js'

@@ -1,10 +1,10 @@
 import Fuse from 'fuse.js'
+import { type Command } from '../../commands.js'
 import {
-  type Command,
   formatDescriptionWithSource,
   getCommand,
-  getCommandName,
-} from '../../commands.js'
+} from '../../commands/commandHelpers.js'
+import { getCommandName } from '../../types/command.js'
 import type { SuggestionItem } from '../../components/PromptInput/PromptInputFooterSuggestions.js'
 
 // Treat these characters as word separators for command search

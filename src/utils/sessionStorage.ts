@@ -23,7 +23,7 @@ import {
   setPromptCache1hEligible,
   switchSession,
 } from '../bootstrap/state.js'
-import { getBuiltInCommandNames as builtInCommandNames } from './commandRegistry.js'
+import { builtInCommandNames } from '../commands/commandRuntime.js'
 import { COMMAND_NAME_TAG, TICK_TAG } from '../constants/xml.js'
 import { type AgentId, asAgentId, type SessionId } from '../types/ids.js'
 import {

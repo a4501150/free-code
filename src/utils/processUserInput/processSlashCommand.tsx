@@ -5,15 +5,17 @@ import type {
   DomainUserTextBlock,
 } from '../../types/domain.js'
 import {
-  builtInCommandNames,
   type Command,
   type CommandBase,
-  findCommand,
-  getCommand,
-  getCommandName,
-  hasCommand,
   type PromptCommand,
 } from 'src/commands.js'
+import { builtInCommandNames } from '../../commands/commandRuntime.js'
+import {
+  findCommand,
+  getCommand,
+  hasCommand,
+} from '../../commands/commandHelpers.js'
+import { getCommandName } from '../../types/command.js'
 import { NO_CONTENT_MESSAGE } from 'src/constants/messages.js'
 import type { SetToolJSXFn, ToolUseContext, CanUseToolFn } from 'src/Tool.js'
 import type {

@@ -1,12 +1,12 @@
 import type { DomainToolResultBlockParam } from '../../types/domain.js'
 import { SkillPermissionRequest } from '../../components/permissions/SkillPermissionRequest/SkillPermissionRequest.js'
 import { getProjectRoot } from 'src/bootstrap/state.js'
+import { type PromptCommand } from 'src/commands.js'
 import {
   builtInCommandNames,
-  findCommand,
   getCommands,
-  type PromptCommand,
-} from 'src/commands.js'
+} from '../../commands/commandRuntime.js'
+import { findCommand } from '../../commands/commandHelpers.js'
 import type {
   Tool,
   ToolCallProgress,

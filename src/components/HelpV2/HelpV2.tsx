@@ -1,11 +1,8 @@
 import * as React from 'react'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
 import { useShortcutDisplay } from 'src/keybindings/useShortcutDisplay.js'
-import {
-  builtInCommandNames,
-  type Command,
-  type CommandResultDisplay,
-} from '../../commands.js'
+import { type Command, type CommandResultDisplay } from '../../commands.js'
+import { builtInCommandNames } from '../../commands/commandRuntime.js'
 import { useIsInsideModal } from '../../context/modalContext.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Link, Text } from '../../ink.js'

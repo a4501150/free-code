@@ -34,7 +34,8 @@ import stripAnsi from 'strip-ansi'
 import { FastModePicker } from '../../commands/fast/fast.js'
 import { isUltrareviewEnabled } from '../../commands/review/ultrareviewEnabled.js'
 import { getNativeCSIuTerminalDisplayName } from '../../commands/terminalSetup/terminalSetup.js'
-import { type Command, hasCommand } from '../../commands.js'
+import { type Command } from '../../commands.js'
+import { hasCommand } from '../../commands/commandHelpers.js'
 import { useIsModalOverlayActive } from '../../context/overlayContext.js'
 import {
   formatImageRef,

@@ -98,7 +98,7 @@ import { maybeResizeAndDownsampleImageBlock } from './imageResizer.js'
 import type { PastedContent } from './config.js'
 import { getGlobalConfig } from './config.js'
 import { type ReadResourceResult } from '@modelcontextprotocol/client'
-import { getSkillToolCommands } from '../commands.js'
+import { getSkillToolCommands } from '../commands/commandRuntime.js'
 import type { Command } from '../types/command.js'
 import {
   getProjectRoot,

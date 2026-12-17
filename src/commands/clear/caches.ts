@@ -6,7 +6,7 @@ import {
   clearInvokedSkills,
   setLastEmittedDate,
 } from '../../bootstrap/state.js'
-import { clearCommandsCache } from '../../commands.js'
+import { clearCommandsCache } from '../commandRuntime.js'
 import { clearAgentDefinitionsCache } from '../../tools/AgentTool/loadAgentsDir.js'
 import { clearPromptCache } from '../../tools/SkillTool/prompt.js'
 import { getSessionStartDate } from '../../constants/common.js'

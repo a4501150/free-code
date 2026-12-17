@@ -41,13 +41,9 @@ import {
   appendMessageToLocalAgent,
 } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
 import { resumeAgentBackground } from '../../tools/AgentTool/resumeAgent.js'
-import {
-  findCommand,
-  getCommandName,
-  isCommandEnabled,
-  type Command,
-  type CommandResultDisplay,
-} from '../../commands.js'
+import { type Command, type CommandResultDisplay } from '../../commands.js'
+import { findCommand } from '../../commands/commandHelpers.js'
+import { getCommandName, isCommandEnabled } from '../../types/command.js'
 import { parseSlashCommand } from '../../utils/slashCommandParsing.js'
 import type {
   PromptInputMode,

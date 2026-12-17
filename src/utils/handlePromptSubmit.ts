@@ -1,7 +1,8 @@
 import type { UUID } from 'crypto'
 import type { AgentId } from '../types/ids.js'
 
-import { type Command, getCommandName, isCommandEnabled } from '../commands.js'
+import { type Command } from '../commands.js'
+import { getCommandName, isCommandEnabled } from '../types/command.js'
 import { selectableUserMessagesFilter } from './messagePredicates.js'
 import type { SpinnerMode } from '../components/Spinner/types.js'
 import type { QuerySource } from '../constants/querySource.js'
