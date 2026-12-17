@@ -55,6 +55,7 @@ import {
 import { sleep } from './sleep.js'
 import { jsonParse } from './slowOperations.js'
 import { clearToolSchemaCache } from './toolSchemaCache.js'
+import type * as TypesTypes from '../services/oauth/types.js'
 
 type AccountInfo = {
   accountUuid: string
@@ -1114,7 +1115,7 @@ export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null>
     if (!oauthData?.accessToken) {
       return null
     }
-    return oauthData as import('../services/oauth/types.js').OAuthTokens
+    return oauthData as TypesTypes.OAuthTokens
   } catch (error) {
     logError(error)
     return null

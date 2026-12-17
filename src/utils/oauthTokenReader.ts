@@ -12,6 +12,7 @@ import { getOAuthTokenFromFileDescriptor } from './authFileDescriptor.js'
 import { isBareMode } from './envUtils.js'
 import { logError } from './log.js'
 import { getSecureStorage } from './secureStorage/index.js'
+import type * as TypesTypes from '../services/oauth/types.js'
 
 export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
   // --bare: API-key-only. No OAuth env tokens, no keychain, no credentials file.
@@ -51,7 +52,7 @@ export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
       return null
     }
 
-    return oauthData as import('../services/oauth/types.js').OAuthTokens
+    return oauthData as TypesTypes.OAuthTokens
   } catch (error) {
     logError(error)
     return null

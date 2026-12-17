@@ -78,6 +78,7 @@ import { isSettingSourceEnabled } from './settings/constants.js'
 import { getInitialSettings } from './settings/settings.js'
 
 import * as teamMemPaths from '../memdir/teamMemPaths.js'
+import type * as FsTypes from 'fs'
 
 let hasLoggedInitialLoad = false
 
@@ -702,7 +703,7 @@ export async function processMdRules({
     }
 
     const result: MemoryFileInfo[] = []
-    let entries: import('fs').Dirent[]
+    let entries: FsTypes.Dirent[]
     try {
       entries = await fs.readdir(resolvedRulesDir)
     } catch (e: unknown) {

@@ -16,6 +16,7 @@ import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { getNewRelativeAgentFilePath } from '../../agentFileUtils.js'
 import { validateAgent } from '../../validateAgent.js'
 import type { AgentWizardData } from '../types.js'
+import type * as LoadAgentsDirTypes from '../../../../tools/AgentTool/loadAgentsDir.js'
 
 type Props = {
   tools: Tools
@@ -47,7 +48,7 @@ export function ConfirmStep({
   }
 
   const agent =
-    wizardData.finalAgent! as import('../../../../tools/AgentTool/loadAgentsDir.js').CustomAgentDefinition
+    wizardData.finalAgent! as LoadAgentsDirTypes.CustomAgentDefinition
   const validation = validateAgent(agent, tools, existingAgents)
 
   const systemPromptPreview = truncateToWidth(agent.getSystemPrompt(), 240)

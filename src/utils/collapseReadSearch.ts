@@ -33,6 +33,7 @@ import {
 } from './memoryFileDetection.js'
 
 import * as teamMemOps from './teamMemoryOps.js'
+import type * as MessageTypes from '../types/message.js'
 
 const TASK_TOOL_NAMES: ReadonlySet<string> = new Set([
   TASK_CREATE_TOOL_NAME,
@@ -572,11 +573,10 @@ export function getPendingCollapsedCategories(
 export function getDisplayMessageFromCollapsed(
   message: CollapsedReadSearchGroup,
 ): Exclude<CollapsibleMessage, { type: 'grouped_tool_use' }> {
-  const firstMsg =
-    message.displayMessage as import('../types/message.js').NormalizedMessage & {
-      type?: string
-      displayMessage?: unknown
-    }
+  const firstMsg = message.displayMessage as MessageTypes.NormalizedMessage & {
+    type?: string
+    displayMessage?: unknown
+  }
   if ((firstMsg as { type: string }).type === 'grouped_tool_use') {
     return (
       firstMsg as {
@@ -801,9 +801,8 @@ function createCollapsedGroup(
     readFilePaths: nonMemReadFilePaths,
     searchArgs: group.nonMemSearchArgs,
     latestDisplayHint: group.latestDisplayHint,
-    messages:
-      group.messages as unknown as import('../types/message.js').NormalizedMessage[],
-    displayMessage: firstMsg as import('../types/message.js').NormalizedMessage,
+    messages: group.messages as unknown as MessageTypes.NormalizedMessage[],
+    displayMessage: firstMsg as MessageTypes.NormalizedMessage,
     uuid: `collapsed-${firstToolUseId(firstMsg)}` as UUID,
     timestamp: firstMsg.timestamp,
   }

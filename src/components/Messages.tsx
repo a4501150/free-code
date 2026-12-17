@@ -99,6 +99,8 @@ const LogoHeader = React.memo(function LogoHeader({
 import { BRIEF_TOOL_NAME } from '../tools/BriefTool/prompt.js'
 import { SEND_USER_FILE_TOOL_NAME } from '../tools/SendUserFileTool/prompt.js'
 import { VirtualMessageList } from './VirtualMessageList.js'
+import type * as DomTypes from '../ink/dom.js'
+import type * as RenderToScreenTypes from '../ink/render-to-screen.js'
 
 /**
  * In brief-only mode, filter messages to show ONLY Brief tool_use blocks,
@@ -271,14 +273,12 @@ type Props = {
   onSearchMatchesChange?: (count: number, current: number) => void
   /** Paint an existing DOM subtree to fresh Screen, scan. Element comes
    *  from the main tree (all real providers). Message-relative positions. */
-  scanElement?: (
-    el: import('../ink/dom.js').DOMElement,
-  ) => import('../ink/render-to-screen.js').MatchPosition[]
+  scanElement?: (el: DomTypes.DOMElement) => RenderToScreenTypes.MatchPosition[]
   /** Position-based CURRENT highlight. positions stable (msg-relative),
    *  rowOffset tracks scroll. null clears. */
   setPositions?: (
     state: {
-      positions: import('../ink/render-to-screen.js').MatchPosition[]
+      positions: RenderToScreenTypes.MatchPosition[]
       rowOffset: number
       currentIdx: number
     } | null,

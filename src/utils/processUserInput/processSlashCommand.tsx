@@ -79,6 +79,7 @@ import type {
   ProcessUserInputBaseResult,
   ProcessUserInputContext,
 } from './processUserInput.js'
+import type * as MessageTypes from '../../types/message.js'
 
 type SlashCommandResult = ProcessUserInputBaseResult & {
   command: Command
@@ -233,7 +234,7 @@ async function executeForkedSlashCommand(
     return {
       type: 'progress',
       data: {
-        message: message as import('../../types/message.js').NormalizedMessage,
+        message: message as MessageTypes.NormalizedMessage,
         type: 'agent_progress',
         prompt: skillContent,
         agentId,

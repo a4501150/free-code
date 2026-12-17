@@ -33,6 +33,7 @@ import {
   stripSystemReminders,
   toolCallOf,
 } from './messageActions.js'
+import type * as MessageActionsTypes from './messageActions.js'
 
 // Fallback extractor: lower + cache here for callers without the
 // Messages.tsx tool-lookup path (tests, static contexts). Messages.tsx
@@ -306,7 +307,7 @@ export function VirtualMessageList({
     const select = (m: NavigableMessage) =>
       setCursor?.({
         uuid: m.uuid,
-        msgType: m.type as import('./messageActions.js').NavigableType,
+        msgType: m.type as MessageActionsTypes.NavigableType,
         expanded: false,
         toolName: toolCallOf(m)?.name,
       })

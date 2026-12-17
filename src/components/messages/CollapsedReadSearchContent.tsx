@@ -27,6 +27,8 @@ import { renderToolCallParams } from './ToolCallParams.js'
 import { UserToolErrorMessage } from './UserToolResultMessage/UserToolErrorMessage.js'
 
 import * as teamMemCollapsed from './teamMemCollapsed.js'
+import type * as MessageTypes from '../../types/message.js'
+import type * as ToolsTypes from '../../types/tools.js'
 
 // Hold each ⤿ hint for a minimum duration so fast-completing tool calls
 // (bash commands, file reads, search patterns) are actually readable instead
@@ -123,9 +125,7 @@ function VerboseToolUse({
       {isInProgress &&
         tool.renderToolUseProgressMessage?.(
           (lookups.progressMessagesByToolUseID.get(content.id) ??
-            []) as import('../../types/message.js').ProgressMessage<
-            import('../../types/tools.js').ToolProgressData
-          >[],
+            []) as MessageTypes.ProgressMessage<ToolsTypes.ToolProgressData>[],
           { tools, verbose: true },
         )}
       {isResolved && !isError && toolResult !== undefined && (

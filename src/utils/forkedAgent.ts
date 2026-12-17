@@ -41,6 +41,7 @@ import {
   cloneContentReplacementState,
 } from './toolResultStorage.js'
 import { createAgentId } from './uuid.js'
+import type * as EffortTypes from './effort.js'
 
 /**
  * Parameters that must be identical between the fork and parent API requests
@@ -288,7 +289,7 @@ export type SubagentContextOverrides = {
   /** Per-execution-context effort override (skill/agent frontmatter).
    * When provided, takes precedence over parent's effortOverride.
    * Otherwise the parent's value propagates so nested subagents inherit. */
-  effortOverride?: import('./effort.js').EffortValue
+  effortOverride?: EffortTypes.EffortValue
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 } from '../../../agents/agentFileUtils.js'
 import type { AgentWizardData } from '../../../agents/new-agent-creation/types.js'
 import { ConfirmStep } from '../../../agents/new-agent-creation/wizard-steps/ConfirmStep.js'
+import type * as LoadAgentsDirTypes from '../../../../tools/AgentTool/loadAgentsDir.js'
 
 export type ConfirmStepWrapperDialogProps = {
   tools: Tools
@@ -51,7 +52,7 @@ export function ConfirmStepWrapper({
           wizardData.finalAgent.whenToUse,
           wizardData.finalAgent.tools,
           (
-            wizardData.finalAgent as import('../../../../tools/AgentTool/loadAgentsDir.js').CustomAgentDefinition
+            wizardData.finalAgent as LoadAgentsDirTypes.CustomAgentDefinition
           ).getSystemPrompt(),
           true,
           wizardData.finalAgent.color,

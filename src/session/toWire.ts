@@ -44,6 +44,7 @@ import type {
   WireItem,
   WireTaskNotification,
 } from './wire.js'
+import type * as WireTypes from './wire.js'
 
 const MAX_TEXT_BYTES = 64 * 1024
 
@@ -854,7 +855,7 @@ export function wireSnapshot(items: WireItem[]): {
 export function diffWireSnapshots(
   previous: { items: WireItem[]; order: string[] },
   next: { items: WireItem[]; order: string[] },
-): import('./wire.js').WireTranscriptPatch | null {
+): WireTypes.WireTranscriptPatch | null {
   const previousById = new Map(previous.items.map(item => [item.id, item]))
   const nextById = new Map(next.items.map(item => [item.id, item]))
 

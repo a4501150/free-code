@@ -4,6 +4,7 @@ import type {
   WebTranscriptSnapshot,
 } from './transcriptWire.js'
 import type { WireCatalog, WireStreamDraft } from '../../session/wire.js'
+import type * as TranscriptWireTypes from './transcriptWire.js'
 
 export const ATTACH_PROTOCOL_VERSION = 1
 
@@ -323,7 +324,7 @@ export type WebTaskSummary = {
 
 /** The `get_task_transcript` answer. `done` means the task is terminal. */
 export type WebTaskTranscript = {
-  items: import('./transcriptWire.js').WebTranscriptItem[]
+  items: TranscriptWireTypes.WebTranscriptItem[]
   done: boolean
 }
 

@@ -39,6 +39,7 @@ import {
 } from '../../utils/powershell/parser.js'
 import { COMMON_SWITCHES, COMMON_VALUE_PARAMS } from './commonParameters.js'
 import { resolveToCanonical } from './readOnlyValidation.js'
+import type * as PermissionResultTypes from '../../utils/permissions/PermissionResult.js'
 
 const MAX_DIRS_TO_LIST = 5
 // PowerShell wildcards are only * ? [ ] — braces are LITERAL characters
@@ -50,7 +51,7 @@ type FileOperationType = 'read' | 'write' | 'create'
 
 type PathCheckResult = {
   allowed: boolean
-  decisionReason?: import('../../utils/permissions/PermissionResult.js').PermissionDecisionReason
+  decisionReason?: PermissionResultTypes.PermissionDecisionReason
 }
 
 type ResolvedPathCheckResult = PathCheckResult & {

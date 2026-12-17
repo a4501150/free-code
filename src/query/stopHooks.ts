@@ -32,6 +32,7 @@ import {
   createCacheSafeParams,
   saveCacheSafeParams,
 } from '../utils/forkedAgent.js'
+import type * as MessageTypes from '../types/message.js'
 
 type StopHookResult = {
   blockingErrors: Message[]
@@ -207,7 +208,7 @@ export async function* handleStopHooks(
         preventedContinuation,
         stopReason,
         hasOutput,
-        'suggestion' as import('../types/message.js').SystemMessageLevel,
+        'suggestion' as MessageTypes.SystemMessageLevel,
         stopHookToolUseID,
       )
 

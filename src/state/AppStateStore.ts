@@ -29,6 +29,7 @@ import { getInitialSettings } from '../utils/settings/settings.js'
 import type { SettingsJson } from '../utils/settings/types.js'
 import { shouldEnableThinkingByDefault } from '../utils/thinking.js'
 import type { Store } from './store.js'
+import type * as VmTypes from 'vm'
 
 export type CompletionBoundary =
   | { type: 'complete'; completedAt: number; outputTokens: number }
@@ -187,7 +188,7 @@ export type AppState = DeepImmutable<{
   bagelPanelVisible?: boolean
   // REPL tool VM context - persists across REPL calls for state sharing
   replContext?: {
-    vmContext: import('vm').Context
+    vmContext: VmTypes.Context
     registeredTools: Map<
       string,
       {

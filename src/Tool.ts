@@ -117,6 +117,7 @@ export type SetToolJSXFn = (
 ) => void
 
 import type { ToolPermissionRulesBySource } from './types/permissions.js'
+import type * as PermissionRequestTypes from './components/permissions/PermissionRequest.js'
 
 export type { ToolPermissionRulesBySource }
 
@@ -699,9 +700,7 @@ export type Tool<
    * can point at permission components that import the tool back — the
    * cycle stays deferred until render time.
    */
-  renderPermissionRequest?(): React.ComponentType<
-    import('./components/permissions/PermissionRequest.js').PermissionRequestProps
-  >
+  renderPermissionRequest?(): React.ComponentType<PermissionRequestTypes.PermissionRequestProps>
 
   /**
    * Renders multiple tool uses as a group (non-verbose mode only).

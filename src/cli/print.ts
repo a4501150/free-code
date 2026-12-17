@@ -320,6 +320,9 @@ import { createCronScheduler } from '../utils/cronScheduler.js'
 import { getCronJitterConfig } from '../utils/cronJitterConfig.js'
 import { isAssistantCronEnabled } from '../tools/ScheduleCronTool/prompt.js'
 import { drainPendingExtraction } from '../services/extractMemories/extractMemories.js'
+import type * as CronSchedulerTypes from '../utils/cronScheduler.js'
+import type * as ClientTypes from '@modelcontextprotocol/client'
+import type * as CoreTypesGeneratedTypes from 'src/structuredProtocol/coreTypes.generated.js'
 
 const MAX_RECEIVED_UUIDS = 10_000
 const receivedMessageUuids = new Set<UUID>()
@@ -2302,8 +2305,7 @@ function runHeadlessStreaming(
   // that drains on enqueue while idle. The run() mutex makes this safe
   // during an active turn: the call no-ops and the post-run recheck at
   // the end of run() picks up the queued command.
-  let cronScheduler: import('../utils/cronScheduler.js').CronScheduler | null =
-    null
+  let cronScheduler: CronSchedulerTypes.CronScheduler | null = null
   if (isAssistantCronEnabled()) {
     cronScheduler = createCronScheduler({
       onFire: prompt => {
@@ -2541,7 +2543,7 @@ function runHeadlessStreaming(
             sdkClient.client?.transport?.onmessage
           ) {
             sdkClient.client.transport.onmessage(
-              mcpRequest.message as import('@modelcontextprotocol/client').JSONRPCMessage,
+              mcpRequest.message as ClientTypes.JSONRPCMessage,
             )
           }
           sendControlResponseSuccess(message)
@@ -4404,7 +4406,7 @@ export async function handleOrphanedPermissionResponse({
       value: [],
       orphanedPermission: {
         permissionResult:
-          permissionResult as unknown as import('src/structuredProtocol/coreTypes.generated.js').PermissionResult,
+          permissionResult as unknown as CoreTypesGeneratedTypes.PermissionResult,
         assistantMessage,
       },
     })

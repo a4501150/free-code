@@ -1,3 +1,5 @@
+import type * as ThemeTypes from '../utils/theme.js'
+
 export const RARITIES = [
   'common',
   'uncommon',
@@ -145,4 +147,4 @@ export const RARITY_COLORS = {
   rare: 'permission',
   epic: 'autoAccept',
   legendary: 'warning',
-} as const satisfies Record<Rarity, keyof import('../utils/theme.js').Theme>
+} as const satisfies Record<Rarity, keyof ThemeTypes.Theme>

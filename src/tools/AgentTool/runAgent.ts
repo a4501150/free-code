@@ -135,6 +135,7 @@ import type { ContentReplacementState } from '../../utils/toolResultStorage.js'
 import { createAgentId } from '../../utils/uuid.js'
 import { resolveAgentTools } from './agentToolUtils.js'
 import { type AgentDefinition, isBuiltInAgent } from './loadAgentsDir.js'
+import type * as AttachmentsTypes from '../../utils/attachments.js'
 
 /**
  * Initialize agent-specific MCP servers
@@ -261,7 +262,7 @@ type QueryMessage =
  * in sessionStorage.ts, which gates transcript LOGGING.
  */
 const NON_CARRIED_ATTACHMENT_TYPES: ReadonlySet<
-  import('../../utils/attachments.js').Attachment['type']
+  AttachmentsTypes.Attachment['type']
 > = new Set(['max_turns_reached', 'structured_output'])
 
 function isRecordableMessage(
