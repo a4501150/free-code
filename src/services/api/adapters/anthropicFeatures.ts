@@ -10,15 +10,12 @@
 import {
   AFK_MODE_BETA_HEADER,
   BODY_ONLY_BETAS,
-  EFFORT_BETA_HEADER,
   FAST_MODE_BETA_HEADER,
-  STRUCTURED_OUTPUTS_BETA_HEADER,
   TASK_BUDGETS_BETA_HEADER,
 } from 'src/constants/betas.js'
 import {
   getBodyBetas,
   getMergedBetas,
-  modelSupportsStructuredOutputs,
   shouldIncludeFirstPartyOnlyBetas,
 } from 'src/utils/betas.js'
 import {
@@ -26,7 +23,6 @@ import {
   isFastModeCooldown,
   isFastModeSupportedByModel,
 } from 'src/utils/fastMode.js'
-import { modelSupportsEffort } from 'src/utils/effort.js'
 import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
 import type { DomainMessageRequest } from '../domain-transport.js'
 
@@ -34,8 +30,6 @@ export type RequestFeatureIntent = {
   isAgenticQuery: boolean
   afkModeActive: boolean
   fastModeWanted: boolean
-  hasOutputFormat: boolean
-  hasTaskBudget: boolean
 }
 
 let fastModeHeaderLatched = false
@@ -77,12 +71,6 @@ function computeFeatureBetas(
     isAgenticQuery: intent.isAgenticQuery,
   })
 
-  // Effort: the beta accompanies any request built for an effort-capable
-  // model (explicit tier in output_config or server-default tier request).
-  if (modelSupportsEffort(model) && !betas.includes(EFFORT_BETA_HEADER)) {
-    betas.push(EFFORT_BETA_HEADER)
-  }
-
   if (
     request.outputConfig &&
     'task_budget' in request.outputConfig &&
@@ -90,15 +78,6 @@ function computeFeatureBetas(
     !betas.includes(TASK_BUDGETS_BETA_HEADER)
   ) {
     betas.push(TASK_BUDGETS_BETA_HEADER)
-  }
-
-  if (
-    request.outputConfig &&
-    'format' in request.outputConfig &&
-    modelSupportsStructuredOutputs(model) &&
-    !betas.includes(STRUCTURED_OUTPUTS_BETA_HEADER)
-  ) {
-    betas.push(STRUCTURED_OUTPUTS_BETA_HEADER)
   }
 
   if (mutateLatches && request.speed === 'fast') {

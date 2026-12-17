@@ -29,10 +29,7 @@ export function modelSupports1M(model: string): boolean {
   return false
 }
 
-export function getContextWindowForModel(
-  model: string,
-  _betas?: string[],
-): number {
+export function getContextWindowForModel(model: string): number {
   // Per-model contextWindow from freecode.json takes priority
   const resolved = getProviderRegistry().getProviderForModel(model)
   if (resolved?.model.contextWindow && resolved.model.contextWindow > 0) {

@@ -1,7 +1,6 @@
 import { feature } from 'bun:bundle'
 import type { UUID } from 'crypto'
 import {
-  getSdkBetas,
   getSessionId,
   isSessionPersistenceDisabled,
   setHasExitedPlanMode,
@@ -135,10 +134,7 @@ export function getPlanContextUsedPercent(
     mainLoopModel: getMainLoopModel(),
     exceeds200kTokens: false,
   })
-  const contextWindowSize = getContextWindowForModel(
-    runtimeModel,
-    getSdkBetas(),
-  )
+  const contextWindowSize = getContextWindowForModel(runtimeModel)
   const { used } = calculateContextPercentages(
     {
       input_tokens: usage.input_tokens,

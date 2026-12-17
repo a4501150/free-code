@@ -79,6 +79,8 @@ function translateToGeminiContents(
       for (const block of m.content) {
         if (block.type === 'text') {
           parts.push({ text: String(block.text ?? '') })
+        } else if (block.type === 'reasoning') {
+          parts.push({ text: String(block.text ?? '') })
         } else if (block.type === 'tool_use') {
           parts.push({
             text: `${String(block.name ?? '')}(${JSON.stringify(block.input ?? {})})`,

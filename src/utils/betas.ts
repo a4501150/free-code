@@ -1,78 +1,19 @@
 import memoize from 'lodash-es/memoize.js'
-import { getIsNonInteractiveSession, getSdkBetas } from '../bootstrap/state.js'
+import { getIsNonInteractiveSession } from '../bootstrap/state.js'
 import {
   BODY_ONLY_BETAS,
   CLAUDE_CODE_20250219_BETA_HEADER,
-  CONTEXT_1M_BETA_HEADER,
   CONTEXT_MANAGEMENT_BETA_HEADER,
   INTERLEAVED_THINKING_BETA_HEADER,
   REDACT_THINKING_BETA_HEADER,
-  STRUCTURED_OUTPUTS_BETA_HEADER,
-  WEB_SEARCH_BETA_HEADER,
 } from '../constants/betas.js'
 import { OAUTH_BETA_HEADER } from '../constants/oauth.js'
 import { isClaudeAISubscriber } from './auth.js'
-import { modelSupports1M } from './context.js'
 import { isEnvTruthy } from './envUtils.js'
 
 import { getProviderRegistry } from './model/providerRegistry.js'
 import { getInitialSettings } from './settings/settings.js'
-
-/**
- * SDK-provided betas that are allowed for API key users.
- * Only betas in this list can be passed via SDK options.
- */
-const ALLOWED_SDK_BETAS = [CONTEXT_1M_BETA_HEADER]
-
-/**
- * Filter betas to only include those in the allowlist.
- * Returns allowed and disallowed betas separately.
- */
-function partitionBetasByAllowlist(betas: string[]): {
-  allowed: string[]
-  disallowed: string[]
-} {
-  const allowed: string[] = []
-  const disallowed: string[] = []
-  for (const beta of betas) {
-    if (ALLOWED_SDK_BETAS.includes(beta)) {
-      allowed.push(beta)
-    } else {
-      disallowed.push(beta)
-    }
-  }
-  return { allowed, disallowed }
-}
-
-/**
- * Filter SDK betas to only include allowed ones.
- * Warns about disallowed betas and subscriber restrictions.
- * Returns undefined if no valid betas remain or if user is a subscriber.
- */
-export function filterAllowedSdkBetas(
-  sdkBetas: string[] | undefined,
-): string[] | undefined {
-  if (!sdkBetas || sdkBetas.length === 0) {
-    return undefined
-  }
-
-  if (isClaudeAISubscriber()) {
-    // biome-ignore lint/suspicious/noConsole: intentional warning
-    console.warn(
-      'Warning: Custom betas are only available for API key users. Ignoring provided betas.',
-    )
-    return undefined
-  }
-
-  const { allowed, disallowed } = partitionBetasByAllowlist(sdkBetas)
-  for (const beta of disallowed) {
-    // biome-ignore lint/suspicious/noConsole: intentional warning
-    console.warn(
-      `Warning: Beta header '${beta}' is not allowed. Only the following betas are supported: ${ALLOWED_SDK_BETAS.join(', ')}`,
-    )
-  }
-  return allowed.length > 0 ? allowed : undefined
-}
+import { modelSupportsAdaptiveThinking } from './thinking.js'
 
 export function modelSupportsISP(model: string): boolean {
   const configured = getProviderRegistry().getModelFlag(
@@ -82,22 +23,10 @@ export function modelSupportsISP(model: string): boolean {
   return configured ?? false
 }
 
-function providerSupportsWebSearch(model: string): boolean {
-  return getProviderRegistry().getCapability(model, 'webSearch')
-}
-
 export function modelSupportsContextManagement(model: string): boolean {
   const configured = getProviderRegistry().getModelFlag(
     model,
     'serverContextManagement',
-  )
-  return configured ?? false
-}
-
-export function modelSupportsStructuredOutputs(model: string): boolean {
-  const configured = getProviderRegistry().getModelFlag(
-    model,
-    'structuredOutputs',
   )
   return configured ?? false
 }
@@ -133,12 +62,16 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   if (isClaudeAISubscriber() && providerType === 'anthropic') {
     betaHeaders.push(OAUTH_BETA_HEADER)
   }
-  if (modelSupports1M(model)) {
-    betaHeaders.push(CONTEXT_1M_BETA_HEADER)
-  }
+  // The interleaved-thinking beta is only needed for manual (enabled)
+  // thinking on models without adaptive thinking; adaptive thinking
+  // interleaves automatically.
+  const usesManualThinking =
+    !modelSupportsAdaptiveThinking(model) ||
+    getInitialSettings().adaptiveThinkingEnabled === false
   if (
     !isEnvTruthy(process.env.DISABLE_INTERLEAVED_THINKING) &&
-    modelSupportsISP(model)
+    modelSupportsISP(model) &&
+    usesManualThinking
   ) {
     betaHeaders.push(INTERLEAVED_THINKING_BETA_HEADER)
   }
@@ -162,26 +95,6 @@ export const getAllModelBetas = memoize((model: string): string[] => {
 
   if (shouldIncludeFirstPartyOnlyBetas(model) && thinkingPreservationEnabled) {
     betaHeaders.push(CONTEXT_MANAGEMENT_BETA_HEADER)
-  }
-  // The `structured-outputs-2025-12-15` beta on Anthropic-wire providers
-  // enables structured response `output_format` (set in claude.ts only
-  // when the caller asks for it; that path adds the header on demand).
-  if (includeFirstPartyOnlyBetas && modelSupportsStructuredOutputs(model)) {
-    betaHeaders.push(STRUCTURED_OUTPUTS_BETA_HEADER)
-  }
-
-  // Add web search beta for Anthropic-compatible providers that support it
-  // server-side via the same `web_search_20250305` tool spec but require an
-  // explicit beta header (vertex, foundry). 1P Anthropic handles web search
-  // without a beta header. Native-translation providers (openai-responses)
-  // don't need this header — the codex adapter swaps the Anthropic tool for
-  // OpenAI's native `web_search` hosted tool and synthesizes the Anthropic
-  // result blocks itself.
-  if (
-    providerSupportsWebSearch(model) &&
-    (providerType === 'vertex' || providerType === 'foundry')
-  ) {
-    betaHeaders.push(WEB_SEARCH_BETA_HEADER)
   }
 
   // Explicit user opt-in beta headers, honored regardless of model.
@@ -209,10 +122,7 @@ export const getBodyBetas = memoize((model: string): string[] => {
 export const getBedrockExtraBodyParamsBetas = getBodyBetas
 
 /**
- * Merge SDK-provided betas with auto-detected model betas.
- * SDK betas are read from global state (set via setSdkBetas in main.tsx).
- * The betas are pre-filtered by filterAllowedSdkBetas which handles
- * subscriber checks and allowlist validation with warnings.
+ * Beta set for a model request.
  *
  * @param options.isAgenticQuery - When true, ensures the beta headers needed
  *   for agentic queries are present.
@@ -229,14 +139,7 @@ export function getMergedBetas(
     }
   }
 
-  const sdkBetas = getSdkBetas()
-
-  if (!sdkBetas || sdkBetas.length === 0) {
-    return baseBetas
-  }
-
-  // Merge SDK betas without duplicates (already filtered by filterAllowedSdkBetas)
-  return [...baseBetas, ...sdkBetas.filter(b => !baseBetas.includes(b))]
+  return baseBetas
 }
 
 export function clearBetasCaches(): void {

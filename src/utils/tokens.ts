@@ -304,9 +304,15 @@ export function tokenCountWithEstimation(messages: readonly Message[]): number {
           j--
         }
       }
+      const pending = messages.slice(i + 1)
+      // Sibling assistant records from the same response are already covered
+      // by that response's usage (their content is a split of its output).
+      const pendingMessages = responseId
+        ? pending.filter(m => getAssistantMessageId(m) !== responseId)
+        : pending
       return (
         getTokenCountFromUsage(usage) +
-        roughTokenCountEstimationForMessages(messages.slice(i + 1))
+        roughTokenCountEstimationForMessages(pendingMessages)
       )
     }
     i--

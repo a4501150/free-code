@@ -404,8 +404,6 @@ export async function verifyApiKey(
             isAgenticQuery: false,
             afkModeActive: false,
             fastModeWanted: false,
-            hasOutputFormat: false,
-            hasTaskBudget: false,
           })
 
           await adapter.createMessage(
@@ -1088,8 +1086,6 @@ async function* queryModel(
     isAgenticQuery,
     afkModeActive: isAutoModeActive(),
     fastModeWanted: !!options.fastMode,
-    hasOutputFormat: !!options.outputFormat,
-    hasTaskBudget: !!options.taskBudget,
   }
 
   const effort = resolveAppliedEffort(options.model, options.effortValue)

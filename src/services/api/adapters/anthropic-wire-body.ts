@@ -33,6 +33,45 @@ function domainMessageToWireParam(
   }
 }
 
+/**
+ * Convert domain messages to Anthropic wire messages for token counting.
+ * Domain reasoning blocks become `thinking` / `redacted_thinking` blocks
+ * (unsigned reasoning is dropped, matching what a request would send).
+ */
+export function domainMessagesToAnthropicWire<
+  T extends {
+    role: 'user' | 'assistant'
+    content: string | Array<{ type: string; [key: string]: any }>
+  },
+>(messages: T[]): T[] {
+  return messages.map(message => {
+    if (typeof message.content === 'string') return message
+    if (message.role === 'user') {
+      return {
+        ...message,
+        content: message.content.map(block =>
+          domainUserBlockToAnthropic(block as never),
+        ),
+      }
+    }
+    return {
+      ...message,
+      content: message.content.flatMap(block => {
+        const converted = domainBlockToAnthropic(block as never)
+        if (!converted) return []
+        const cacheControl = (block as { cache_control?: unknown })
+          .cache_control
+        return [
+          {
+            ...converted,
+            ...(cacheControl !== undefined && { cache_control: cacheControl }),
+          },
+        ]
+      }),
+    }
+  })
+}
+
 export function buildAnthropicWireBody(
   request: DomainMessageRequest,
 ): Record<string, unknown> {

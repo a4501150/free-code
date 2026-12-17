@@ -42,7 +42,10 @@ import type {
 } from '../domain-transport.js'
 import { anthropicAdapter } from './anthropic-adapter-impl.js'
 import { parseAnthropicSSEStream } from './anthropic-sse-parser.js'
-import { buildAnthropicWireBody } from './anthropic-wire-body.js'
+import {
+  buildAnthropicWireBody,
+  domainMessagesToAnthropicWire,
+} from './anthropic-wire-body.js'
 import {
   assertOkResponse,
   assertResponseBody,
@@ -265,13 +268,16 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
       const filteredBetas = betas.filter(b =>
         VERTEX_COUNT_TOKENS_ALLOWED_BETAS.has(b),
       )
-      const containsThinking = hasThinkingBlocks(messages)
+      const wireMessages = domainMessagesToAnthropicWire(messages)
+      const containsThinking = hasThinkingBlocks(wireMessages)
       const normalizedModel = normalizeModelStringForAPI(model)
 
       const body: Record<string, unknown> = {
         anthropic_version: 'vertex-2023-10-16',
         messages:
-          messages.length > 0 ? messages : [{ role: 'user', content: 'foo' }],
+          wireMessages.length > 0
+            ? wireMessages
+            : [{ role: 'user', content: 'foo' }],
         model: normalizedModel,
         tools,
         ...(options?.system && { system: options.system }),

@@ -44,6 +44,8 @@ export function serializeForTokenization(
         }
       } else if (block.type === 'thinking') {
         parts.push(String(block.thinking ?? ''))
+      } else if (block.type === 'reasoning') {
+        parts.push(String(block.text ?? ''))
       }
     }
   }

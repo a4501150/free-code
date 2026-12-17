@@ -4801,6 +4801,8 @@ const REASONING_STATE_PREDICATES: Partial<
       : nonEmpty(bedrock?.redactedContent)
   },
   gemini: block => nonEmpty(block.providerState?.gemini?.thoughtSignature),
+  antigravity: block =>
+    nonEmpty(block.providerState?.antigravity?.thoughtSignature),
   'openai-chat-completions': block => {
     const cc = block.providerState?.openaiChatCompletions
     return (

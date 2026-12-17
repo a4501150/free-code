@@ -174,8 +174,6 @@ type State = {
       agentId: string | null
     }
   >
-  // SDK-provided betas (e.g., context-1m-2025-08-07)
-  sdkBetas: string[] | undefined
   // Main thread agent type (from --agent flag or settings)
   mainThreadAgentType: string | undefined
   systemPromptSectionCache: Map<string, string | null>
@@ -312,7 +310,6 @@ function getInitialState(): State {
     registeredHooks: null,
     planSlugCache: new Map(),
     invokedSkills: new Map(),
-    sdkBetas: undefined,
     mainThreadAgentType: undefined,
     systemPromptSectionCache: new Map(),
     lastEmittedDate: null,
@@ -874,14 +871,6 @@ export function setMainLoopModelOverride(
 
 export function setInitialMainLoopModel(model: ModelSetting): void {
   S().initialMainLoopModel = model
-}
-
-export function getSdkBetas(): string[] | undefined {
-  return S().sdkBetas
-}
-
-export function setSdkBetas(betas: string[] | undefined): void {
-  S().sdkBetas = betas
 }
 
 export function resetCostState(): void {

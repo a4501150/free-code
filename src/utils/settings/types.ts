@@ -304,7 +304,7 @@ export const ProviderModelSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      'Whether this model supports structured/constrained JSON output (Anthropic structured-outputs beta).',
+      'Whether this model supports structured/constrained JSON output.',
     ),
   supportsFastMode: z
     .boolean()

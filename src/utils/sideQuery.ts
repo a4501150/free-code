@@ -6,7 +6,6 @@ import type {
 } from '../types/domain.js'
 import type { ToolSchemaUnion } from './toolSchemas.js'
 import { setLastApiCompletionTimestamp } from '../bootstrap/state.js'
-import { STRUCTURED_OUTPUTS_BETA_HEADER } from '../constants/betas.js'
 import type { QuerySource } from '../constants/querySource.js'
 import {
   getAttributionHeader,
@@ -18,7 +17,7 @@ import { getAdapterForModel } from '../services/api/adapters/index.js'
 import { resolveProviderForModel } from '../services/api/adapters/resolve.js'
 import type { DomainMessageRequest } from '../services/api/domain-transport.js'
 import { withRetry } from '../services/api/withRetry.js'
-import { getModelBetas, modelSupportsStructuredOutputs } from './betas.js'
+import { getModelBetas } from './betas.js'
 import { computeFingerprint } from './fingerprint.js'
 import { returnValue } from './generators.js'
 import { normalizeModelStringForAPI } from './model/model.js'
@@ -126,13 +125,6 @@ export async function sideQuery(
   } = opts
 
   const betas = [...getModelBetas(model)]
-  if (
-    output_format &&
-    modelSupportsStructuredOutputs(model) &&
-    !betas.includes(STRUCTURED_OUTPUTS_BETA_HEADER)
-  ) {
-    betas.push(STRUCTURED_OUTPUTS_BETA_HEADER)
-  }
 
   const messageText = extractFirstUserMessageText(messages)
   const fingerprint = computeFingerprint(messageText, MACRO.VERSION)
@@ -197,8 +189,6 @@ export async function sideQuery(
     isAgenticQuery: false,
     afkModeActive: false,
     fastModeWanted: false,
-    hasOutputFormat: !!output_format,
-    hasTaskBudget: false,
   })
 
   const requestSignal = signal ?? new AbortController().signal

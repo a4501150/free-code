@@ -257,7 +257,6 @@ import {
   type ChannelEntry,
   getInitialMainLoopModel,
   getIsNonInteractiveSession,
-  getSdkBetas,
   getSessionId,
   getUserMsgOptIn,
   setAllowedChannels,
@@ -271,7 +270,6 @@ import {
   setAssistantActive,
   setOriginalCwd,
   setQuestionPreviewFormat,
-  setSdkBetas,
   setSessionBypassPermissionsMode,
   setSessionPersistenceDisabled,
   setSessionSource,
@@ -286,7 +284,6 @@ import {
 } from './state/AppStateStore.js'
 import { onChangeAppState } from './state/onChangeAppState.js'
 import { createStore } from './state/store.js'
-import { filterAllowedSdkBetas } from './utils/betas.js'
 import { isInBundledMode, isRunningWithBun } from './utils/bundledMode.js'
 import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
 import {
@@ -402,10 +399,7 @@ function logSessionTelemetry(): void {
     const model = parseUserSpecifiedModel(
       getInitialMainLoopModel() ?? getDefaultMainLoopModel(),
     )
-    void logSkillsLoaded(
-      getCwd(),
-      getContextWindowForModel(model, getSdkBetas()),
-    )
+    void logSkillsLoaded(getCwd(), getContextWindowForModel(model))
   } catch (err) {
     logError(err)
   }
@@ -1130,10 +1124,6 @@ async function run(): Promise<CommanderCommand> {
       '--agent <agent>',
       `Agent for the current session. Overrides the 'agent' setting.`,
     )
-    .option(
-      '--betas <betas...>',
-      'Beta headers to include in API requests (API key users only)',
-    )
     .addOption(
       new Option(
         '--workload <tag>',
@@ -1261,7 +1251,6 @@ async function run(): Promise<CommanderCommand> {
         mcpConfig = [],
         permissionMode: permissionModeCli,
         addDir = [],
-        betas = [],
         ide = false,
         sessionId,
         includeHookEvents,
@@ -2534,9 +2523,6 @@ async function run(): Promise<CommanderCommand> {
         if (options.sessionPersistence === false) {
           setSessionPersistenceDisabled(true)
         }
-
-        // Store SDK betas in global state for context window calculation
-        setSdkBetas(filterAllowedSdkBetas(betas))
 
         // Print-mode MCP: per-server incremental push into headlessStore.
         // Mirrors useManageMCPConnections: push pending first, then replace with

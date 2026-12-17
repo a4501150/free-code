@@ -5,7 +5,6 @@
  * tokens reserved for compact-summary output).
  */
 
-import { getSdkBetas } from '../../bootstrap/state.js'
 import { getContextWindowForModel } from '../../utils/context.js'
 
 // Reserve this many tokens for output during compaction.
@@ -13,5 +12,5 @@ import { getContextWindowForModel } from '../../utils/context.js'
 const MAX_OUTPUT_TOKENS_FOR_SUMMARY = 20_000
 
 export function getConfiguredContextWindowSize(model: string): number {
-  return getContextWindowForModel(model, getSdkBetas())
+  return getContextWindowForModel(model)
 }

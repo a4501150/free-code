@@ -18,7 +18,6 @@ import {
   getAssistantActive,
   getMainThreadAgentType,
   getOriginalCwd,
-  getSdkBetas,
   getSessionId,
 } from '../bootstrap/state.js'
 import type { PermissionMode } from '../utils/permissions/PermissionMode.js'
@@ -93,10 +92,7 @@ export function buildStatusLineCommandInput(
         exceeds200kTokens,
       })
   const currentUsage = getCurrentUsage(messages)
-  const contextWindowSize = getContextWindowForModel(
-    runtimeModel,
-    getSdkBetas(),
-  )
+  const contextWindowSize = getContextWindowForModel(runtimeModel)
   const contextPercentages = calculateContextPercentages(
     currentUsage,
     contextWindowSize,

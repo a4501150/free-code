@@ -44,6 +44,7 @@ import {
   type NormalizedApiError,
 } from '../../../utils/normalizedError.js'
 import { jsonStringify } from '../../../utils/slowOperations.js'
+import { domainMessagesToAnthropicWire } from './anthropic-wire-body.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/model.js'
 import type {
   DomainMessageRequest,
@@ -1148,12 +1149,13 @@ export const bedrockAdapter: ProviderAdapter = {
     model: string,
     options?: { system?: string; betas?: string[] },
   ): Promise<TokenBreakdown | null> {
+    const wireMessages = domainMessagesToAnthropicWire(messages)
     const inputTokens = await countTokensViaBedrock({
       model: normalizeModelStringForAPI(model),
-      messages,
+      messages: wireMessages,
       tools,
       betas: options?.betas ?? [],
-      containsThinking: hasThinkingBlocks(messages),
+      containsThinking: hasThinkingBlocks(wireMessages),
       system: options?.system,
     })
     if (inputTokens == null) return null

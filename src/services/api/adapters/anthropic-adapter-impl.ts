@@ -82,7 +82,10 @@ import type {
   DomainMessageResponse,
   DomainStreamingResponse,
 } from '../domain-transport.js'
-import { buildAnthropicWireBody } from './anthropic-wire-body.js'
+import {
+  buildAnthropicWireBody,
+  domainMessagesToAnthropicWire,
+} from './anthropic-wire-body.js'
 
 // ── Anthropic SDK client factory (private to this adapter) ──────────
 
@@ -598,7 +601,7 @@ export const anthropicAdapter: ProviderAdapter = {
     options?: { system?: string; betas?: string[] },
   ): Promise<TokenBreakdown | null> {
     const inputTokens = await countTokensViaAnthropicEndpoint({
-      messages,
+      messages: domainMessagesToAnthropicWire(messages),
       tools,
       model,
       betas: options?.betas ?? [],

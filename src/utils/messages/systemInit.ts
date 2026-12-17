@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { getSdkBetas, getSessionId } from 'src/bootstrap/state.js'
+import { getSessionId } from 'src/bootstrap/state.js'
 import type {
   PermissionMode,
   SDKMessage,
@@ -45,7 +45,6 @@ export function buildSystemInitMessage(inputs: SystemInitInputs): SDKMessage {
       .filter(c => c.userInvocable !== false)
       .map(c => c.name),
     apiKeySource: getAnthropicApiKeyWithSource().source as any,
-    betas: getSdkBetas(),
     claude_code_version: MACRO.VERSION,
     agents: inputs.agents.map(agent => agent.agentType),
     skills: inputs.skills
