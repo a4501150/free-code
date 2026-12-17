@@ -1,4 +1,4 @@
-import { isPDFSupported } from '../../utils/pdfUtils.js'
+import { READ_PDF_TOOL_NAME } from '../ReadPdfTool/prompt.js'
 import { BASH_TOOL_NAME } from '../BashTool/toolName.js'
 
 // Use a string constant for tool names to avoid circular dependencies
@@ -27,9 +27,5 @@ export function renderPromptTemplate(
 Usage:
 ${maxSizeInstruction ? `- ${maxSizeInstruction}\n` : ''}- For text and source files, provide only \`file_path\` to read the full file. To read a portion, provide \`offset\`, \`limit\`, or both.
 ${lineFormat}
-- This tool can read images (for example PNG, JPG) as visual content, Jupyter notebooks (.ipynb, returning all cells with their outputs), and PDF files (.pdf)${
-    isPDFSupported()
-      ? ' — use the `pages` parameter for large PDFs, and do not pass `pages` when reading non-PDF files'
-      : ''
-  }. It reads files, not directories: to list a directory, use an ls command via the ${BASH_TOOL_NAME} tool.`
+- This tool can read images (for example PNG, JPG) as visual content and Jupyter notebooks (.ipynb, returning all cells with their outputs). Use the ${READ_PDF_TOOL_NAME} tool to read PDF files. It reads files, not directories: to list a directory, use an ls command via the ${BASH_TOOL_NAME} tool.`
 }

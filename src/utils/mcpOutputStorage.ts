@@ -45,7 +45,7 @@ export function getLargeOutputInstructions(
 /**
  * Map a mime type to a file extension. Conservative: known types get their
  * proper extension; unknown types get 'bin'. The extension matters because
- * the Read tool dispatches on it (PDFs, images, etc. need the right ext).
+ * file tools dispatch on it (PDFs, images, etc. need the right ext).
  */
 export function extensionForMimeType(mimeType: string | undefined): string {
   if (!mimeType) return 'bin'

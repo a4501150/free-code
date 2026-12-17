@@ -202,7 +202,6 @@ import { jsonStringify } from './slowOperations.js'
 import { isPDFExtension } from './pdfUtils.js'
 import { getLocalISODate } from '../constants/common.js'
 import { getPDFPageCount } from './pdf.js'
-import { PDF_AT_MENTION_INLINE_THRESHOLD } from '../constants/apiLimits.js'
 import { findRelevantMemories } from '../memdir/findRelevantMemories.js'
 import { memoryAge, memoryFreshnessText } from '../memdir/memoryAge.js'
 import {
@@ -3232,9 +3231,8 @@ export async function* getAttachmentMessages(
 }
 
 /**
- * Check if a PDF file should be represented as a lightweight reference
- * instead of being inlined. Returns a PDFReferenceAttachment for large PDFs
- * (more than PDF_AT_MENTION_INLINE_THRESHOLD pages), or null otherwise.
+ * Represent a PDF file as a lightweight reference pointing at the ReadPDF
+ * tool instead of inlining bytes through Read.
  */
 export async function tryGetPDFReference(
   filename: string,
@@ -3248,19 +3246,19 @@ export async function tryGetPDFReference(
       getFsImplementation().stat(filename),
       getPDFPageCount(filename),
     ])
-    // Use page count if available, otherwise fall back to size heuristic (~100KB per page)
-    const effectivePageCount = pageCount ?? Math.ceil(stats.size / (100 * 1024))
-    if (effectivePageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
-      return {
-        type: 'pdf_reference',
-        filename,
-        pageCount: effectivePageCount,
-        fileSize: stats.size,
-        displayPath: relative(getCwd(), filename),
-      }
+    if (pageCount === null) {
+      return null
     }
-  } catch {}
-  return null
+    return {
+      type: 'pdf_reference',
+      filename,
+      pageCount,
+      fileSize: stats.size,
+      displayPath: relative(getCwd(), filename),
+    }
+  } catch {
+    return null
+  }
 }
 
 export async function generateFileAttachment(
@@ -3287,7 +3285,11 @@ export async function generateFileAttachment(
     return null
   }
 
-  // Skip the size check for PDFs — they have their own size/page handling below.
+  const ext = parse(filename).ext.toLowerCase()
+  if (isPDFExtension(ext)) {
+    return mode === 'at-mention' ? tryGetPDFReference(filename) : null
+  }
+
   if (
     mode === 'at-mention' &&
     !isFileWithinReadSizeLimit(
@@ -3295,20 +3297,10 @@ export async function generateFileAttachment(
       getDefaultFileReadingLimits().maxSizeBytes,
     )
   ) {
-    const ext = parse(filename).ext.toLowerCase()
-    if (!isPDFExtension(ext)) {
-      try {
-        const stats = await getFsImplementation().stat(filename)
-        return null
-      } catch {}
-    }
-  }
-
-  if (mode === 'at-mention') {
-    const pdfRef = await tryGetPDFReference(filename)
-    if (pdfRef) {
-      return pdfRef
-    }
+    try {
+      const stats = await getFsImplementation().stat(filename)
+      return null
+    } catch {}
   }
 
   const existingFileState = toolUseContext.readFileState.get(filename)

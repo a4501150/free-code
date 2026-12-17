@@ -33,7 +33,7 @@ function getAgentOutputTaskId(filePath: string): string | null {
 }
 
 export function renderToolUseMessage(
-  { file_path, offset, limit, pages }: Partial<Input>,
+  { file_path, offset, limit }: Partial<Input>,
   { verbose }: { verbose: boolean },
 ): React.ReactNode {
   if (!file_path) {
@@ -47,14 +47,6 @@ export function renderToolUseMessage(
   }
 
   const displayPath = verbose ? file_path : getDisplayPath(file_path)
-  if (pages) {
-    return (
-      <>
-        <FilePathLink filePath={file_path}>{displayPath}</FilePathLink>
-        {` · pages ${pages}`}
-      </>
-    )
-  }
   if (verbose && (offset || limit)) {
     const startLine = offset ?? 1
     const lineRange = limit
@@ -176,27 +168,6 @@ export function renderToolResultMessage(
             </Box>
           </MessageResponse>
         </Box>
-      )
-    }
-    case 'pdf': {
-      const { originalSize } = output.file
-      const formattedSize = formatFileSize(originalSize)
-
-      return (
-        <MessageResponse height={1}>
-          <Text>Read PDF ({formattedSize})</Text>
-        </MessageResponse>
-      )
-    }
-    case 'parts': {
-      return (
-        <MessageResponse height={1}>
-          <Text>
-            Read <Text bold>{output.file.count}</Text>{' '}
-            {output.file.count === 1 ? 'page' : 'pages'} (
-            {formatFileSize(output.file.originalSize)})
-          </Text>
-        </MessageResponse>
       )
     }
     case 'text': {

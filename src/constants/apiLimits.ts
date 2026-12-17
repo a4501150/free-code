@@ -49,30 +49,6 @@ export const PDF_TARGET_RAW_SIZE = 20 * 1024 * 1024 // 20 MB
 export const API_PDF_MAX_PAGES = 100
 
 /**
- * Size threshold above which PDFs are extracted into page images
- * instead of being sent as base64 document blocks. This applies to
- * first-party API only; non-first-party always uses extraction.
- */
-export const PDF_EXTRACT_SIZE_THRESHOLD = 3 * 1024 * 1024 // 3 MB
-
-/**
- * Maximum PDF file size for the page extraction path. PDFs larger than
- * this are rejected to avoid processing extremely large files.
- */
-export const PDF_MAX_EXTRACT_SIZE = 100 * 1024 * 1024 // 100 MB
-
-/**
- * Max pages the Read tool will extract in a single call with the pages parameter.
- */
-export const PDF_MAX_PAGES_PER_READ = 20
-
-/**
- * PDFs with more pages than this get the reference treatment on @ mention
- * instead of being inlined into context.
- */
-export const PDF_AT_MENTION_INLINE_THRESHOLD = 10
-
-/**
  * Maximum number of media items (images + PDFs) allowed per API request.
  * The API rejects requests exceeding this limit with a confusing error.
  * We validate client-side to provide a clear error message.

@@ -59,7 +59,7 @@ export const BINARY_EXTENSIONS = new Set([
   '.msi',
   '.deb',
   '.rpm',
-  // Documents (PDF is here; FileReadTool excludes it at the call site)
+  // Documents (PDF is here; Read rejects it in favor of ReadPDF)
   '.pdf',
   '.doc',
   '.docx',

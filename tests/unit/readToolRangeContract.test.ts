@@ -54,36 +54,18 @@ describe('Read range contract', () => {
     )
   })
 
-  test('rejects pages for non-PDF files', async () => {
+  test('rejects PDF files and points to ReadPDF', async () => {
     const result = await FileReadTool.validateInput?.(
-      { file_path: '/repo/src/file.ts', pages: '1-2' },
+      { file_path: '/repo/spec.pdf' },
       context,
     )
 
     expect(result).toMatchObject({
       result: false,
-      errorCode: 10,
+      errorCode: 12,
     })
-  })
-
-  test('rejects page ranges mixed with text line ranges', async () => {
-    const result = await FileReadTool.validateInput?.(
-      { file_path: '/repo/spec.pdf', pages: '1-2', limit: 2 },
-      context,
-    )
-
-    expect(result).toMatchObject({
-      result: false,
-      errorCode: 11,
-    })
-  })
-
-  test('accepts a valid PDF page-range request', async () => {
-    const result = await FileReadTool.validateInput?.(
-      { file_path: '/repo/spec.pdf', pages: '1-2' },
-      context,
-    )
-
-    expect(result).toEqual({ result: true })
+    if (result && 'message' in result) {
+      expect(result.message).toContain('ReadPDF')
+    }
   })
 })

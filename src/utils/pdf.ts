@@ -1,283 +1,258 @@
-import { randomUUID } from 'crypto'
-import { mkdir, readdir, readFile } from 'fs/promises'
-import { join } from 'path'
-import {
-  PDF_MAX_EXTRACT_SIZE,
-  PDF_TARGET_RAW_SIZE,
-} from '../constants/apiLimits.js'
-import { errorMessage } from './errors.js'
-import { execFileNoThrow } from './execFileNoThrow.js'
-import { formatFileSize } from './format.js'
-import { getFsImplementation } from './fsOperations.js'
-import { getToolResultsDir } from './toolResultStorage.js'
+import { createJimp } from '@jimp/core'
+import jpeg from '@jimp/js-jpeg'
+import png from '@jimp/js-png'
+import { PDFiumLibrary } from '@hyzyla/pdfium/inline'
+import { readFile } from 'fs/promises'
 
-export type PDFError = {
-  reason:
-    | 'empty'
-    | 'too_large'
-    | 'password_protected'
-    | 'corrupted'
-    | 'unknown'
-    | 'unavailable'
-  message: string
+export type PdfImageFormat = 'png' | 'jpeg'
+
+export type PdfRenderedImage = {
+  page: number
+  width: number
+  height: number
+  mediaType: 'image/png' | 'image/jpeg'
+  base64: string
 }
 
-export type PDFResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: PDFError }
+export type PdfTextResult = {
+  pageCount: number
+  pages: number[]
+  text: string
+  hasText: boolean
+}
 
-export async function readPDF(filePath: string): Promise<
-  PDFResult<{
-    type: 'pdf'
-    file: {
-      filePath: string
-      base64: string
-      originalSize: number
+export function parsePdfPageSelection(
+  spec: string | undefined,
+  pageCount: number,
+): number[] {
+  if (pageCount <= 0) {
+    throw new Error('PDF has no pages.')
+  }
+
+  const trimmed = spec?.trim()
+  if (!trimmed || trimmed === 'all' || trimmed === '*') {
+    return Array.from({ length: pageCount }, (_, index) => index + 1)
+  }
+
+  const selected: number[] = []
+  const seen = new Set<number>()
+  const addPage = (page: number): void => {
+    if (!Number.isInteger(page) || page < 1 || page > pageCount) {
+      throw new Error(
+        `Page ${page} is out of range: PDF has ${pageCount} page${
+          pageCount === 1 ? '' : 's'
+        }.`,
+      )
     }
-  }>
-> {
+    if (!seen.has(page)) {
+      seen.add(page)
+      selected.push(page)
+    }
+  }
+
+  for (const rawToken of trimmed.split(',')) {
+    const token = rawToken.trim()
+    if (!token) {
+      throw new Error(`Invalid pages selector "${spec}": empty range.`)
+    }
+
+    const single = /^(\d+)$/.exec(token)
+    if (single) {
+      addPage(Number(single[1]))
+      continue
+    }
+
+    const range = /^(\d+)\s*-\s*(\d+)$/.exec(token)
+    if (range) {
+      const start = Number(range[1])
+      const end = Number(range[2])
+      if (start < 1 || end < 1) {
+        throw new Error(`Invalid page range "${token}": pages are 1-indexed.`)
+      }
+      if (start > end) {
+        throw new Error(
+          `Invalid page range "${token}": start page must be <= end page.`,
+        )
+      }
+      for (let page = start; page <= end; page++) {
+        addPage(page)
+      }
+      continue
+    }
+
+    const openEnded = /^(\d+)\s*-$/.exec(token)
+    if (openEnded) {
+      const start = Number(openEnded[1])
+      if (start < 1) {
+        throw new Error(`Invalid page range "${token}": pages are 1-indexed.`)
+      }
+      if (start > pageCount) {
+        addPage(start)
+      }
+      for (let page = start; page <= pageCount; page++) {
+        addPage(page)
+      }
+      continue
+    }
+
+    const openStart = /^-\s*(\d+)$/.exec(token)
+    if (openStart) {
+      const end = Number(openStart[1])
+      if (end < 1) {
+        throw new Error(`Invalid page range "${token}": pages are 1-indexed.`)
+      }
+      for (let page = 1; page <= end; page++) {
+        addPage(page)
+      }
+      continue
+    }
+
+    throw new Error(
+      `Invalid pages selector token "${token}". Use 1-indexed pages or ranges such as "3", "1-5", "8-", or "1-3,7".`,
+    )
+  }
+
+  if (selected.length === 0) {
+    throw new Error('No pages selected.')
+  }
+  return selected
+}
+
+async function withPdfDocument<T>(
+  filePath: string,
+  password: string | undefined,
+  fn: (
+    document: Awaited<ReturnType<PDFiumLibrary['loadDocument']>>,
+  ) => T | Promise<T>,
+): Promise<T> {
+  const library = await PDFiumLibrary.init({ disableBase64Warning: true })
   try {
-    const fs = getFsImplementation()
-    const stats = await fs.stat(filePath)
-    const originalSize = stats.size
-
-    if (originalSize === 0) {
-      return {
-        success: false,
-        error: { reason: 'empty', message: `PDF file is empty: ${filePath}` },
-      }
+    const bytes = new Uint8Array(await readFile(filePath))
+    const document = await library.loadDocument(bytes, password)
+    try {
+      return await fn(document)
+    } finally {
+      document.destroy()
     }
-
-    // The API has a 32MB total request limit. After base64 encoding (~33% larger),
-    // a PDF must be under ~20MB raw to leave room for conversation context.
-    if (originalSize > PDF_TARGET_RAW_SIZE) {
-      return {
-        success: false,
-        error: {
-          reason: 'too_large',
-          message: `PDF file exceeds maximum allowed size of ${formatFileSize(PDF_TARGET_RAW_SIZE)}.`,
-        },
-      }
-    }
-
-    const fileBuffer = await readFile(filePath)
-
-    // Validate PDF magic bytes — reject files that aren't actually PDFs
-    // (e.g., HTML files renamed to .pdf) before they enter conversation context.
-    // Once an invalid PDF document block is in the message history, every subsequent
-    // API call fails with 400 "The PDF specified was not valid" and the session
-    // becomes unrecoverable without /clear.
-    const header = fileBuffer.subarray(0, 5).toString('ascii')
-    if (!header.startsWith('%PDF-')) {
-      return {
-        success: false,
-        error: {
-          reason: 'corrupted',
-          message: `File is not a valid PDF (missing %PDF- header): ${filePath}`,
-        },
-      }
-    }
-
-    const base64 = fileBuffer.toString('base64')
-
-    // Note: We cannot check page count here without parsing the PDF
-    // The API will enforce the 100-page limit and return an error if exceeded
-
-    return {
-      success: true,
-      data: {
-        type: 'pdf',
-        file: {
-          filePath,
-          base64,
-          originalSize,
-        },
-      },
-    }
-  } catch (e: unknown) {
-    return {
-      success: false,
-      error: {
-        reason: 'unknown',
-        message: errorMessage(e),
-      },
-    }
+  } finally {
+    library.destroy()
   }
 }
 
-/**
- * Get the number of pages in a PDF file using `pdfinfo` (from poppler-utils).
- * Returns `null` if pdfinfo is not available or if the page count cannot be determined.
- */
 export async function getPDFPageCount(
   filePath: string,
 ): Promise<number | null> {
-  const { code, stdout } = await execFileNoThrow('pdfinfo', [filePath], {
-    timeout: 10_000,
-    useCwd: false,
-  })
-  if (code !== 0) {
-    return null
-  }
-  const match = /^Pages:\s+(\d+)/m.exec(stdout)
-  if (!match) {
-    return null
-  }
-  const count = parseInt(match[1]!, 10)
-  return isNaN(count) ? null : count
-}
-
-export type PDFExtractPagesResult = {
-  type: 'parts'
-  file: {
-    filePath: string
-    originalSize: number
-    count: number
-    outputDir: string
-  }
-}
-
-let pdftoppmAvailable: boolean | undefined
-
-/**
- * Check whether the `pdftoppm` binary (from poppler-utils) is available.
- * The result is cached for the lifetime of the process.
- */
-export async function isPdftoppmAvailable(): Promise<boolean> {
-  if (pdftoppmAvailable !== undefined) return pdftoppmAvailable
-  const { code, stderr } = await execFileNoThrow('pdftoppm', ['-v'], {
-    timeout: 5000,
-    useCwd: false,
-  })
-  // pdftoppm prints version info to stderr and exits 0 (or sometimes 99 on older versions)
-  pdftoppmAvailable = code === 0 || stderr.length > 0
-  return pdftoppmAvailable
-}
-
-/**
- * Extract PDF pages as JPEG images using pdftoppm.
- * Produces page-01.jpg, page-02.jpg, etc. in an output directory.
- * This enables reading large PDFs and works with all API providers.
- * Page range options are 1-indexed, inclusive.
- */
-export async function extractPDFPages(
-  filePath: string,
-  options?: { firstPage?: number; lastPage?: number },
-): Promise<PDFResult<PDFExtractPagesResult>> {
   try {
-    const fs = getFsImplementation()
-    const stats = await fs.stat(filePath)
-    const originalSize = stats.size
-
-    if (originalSize === 0) {
-      return {
-        success: false,
-        error: { reason: 'empty', message: `PDF file is empty: ${filePath}` },
-      }
-    }
-
-    if (originalSize > PDF_MAX_EXTRACT_SIZE) {
-      return {
-        success: false,
-        error: {
-          reason: 'too_large',
-          message: `PDF file exceeds maximum allowed size for text extraction (${formatFileSize(PDF_MAX_EXTRACT_SIZE)}).`,
-        },
-      }
-    }
-
-    const available = await isPdftoppmAvailable()
-    if (!available) {
-      return {
-        success: false,
-        error: {
-          reason: 'unavailable',
-          message:
-            'pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.',
-        },
-      }
-    }
-
-    const uuid = randomUUID()
-    const outputDir = join(getToolResultsDir(), `pdf-${uuid}`)
-    await mkdir(outputDir, { recursive: true })
-
-    // pdftoppm produces files like <prefix>-01.jpg, <prefix>-02.jpg, etc.
-    const prefix = join(outputDir, 'page')
-    const args = ['-jpeg', '-r', '100']
-    if (options?.firstPage) {
-      args.push('-f', String(options.firstPage))
-    }
-    if (options?.lastPage && options.lastPage !== Infinity) {
-      args.push('-l', String(options.lastPage))
-    }
-    args.push(filePath, prefix)
-    const { code, stderr } = await execFileNoThrow('pdftoppm', args, {
-      timeout: 120_000,
-      useCwd: false,
-    })
-
-    if (code !== 0) {
-      if (/password/i.test(stderr)) {
-        return {
-          success: false,
-          error: {
-            reason: 'password_protected',
-            message:
-              'PDF is password-protected. Please provide an unprotected version.',
-          },
-        }
-      }
-      if (/damaged|corrupt|invalid/i.test(stderr)) {
-        return {
-          success: false,
-          error: {
-            reason: 'corrupted',
-            message: 'PDF file is corrupted or invalid.',
-          },
-        }
-      }
-      return {
-        success: false,
-        error: { reason: 'unknown', message: `pdftoppm failed: ${stderr}` },
-      }
-    }
-
-    const entries = await readdir(outputDir)
-    const imageFiles = entries.filter(f => f.endsWith('.jpg')).sort()
-    const pageCount = imageFiles.length
-
-    if (pageCount === 0) {
-      return {
-        success: false,
-        error: {
-          reason: 'corrupted',
-          message: 'pdftoppm produced no output pages. The PDF may be invalid.',
-        },
-      }
-    }
-
-    const count = imageFiles.length
-
-    return {
-      success: true,
-      data: {
-        type: 'parts',
-        file: {
-          filePath,
-          originalSize,
-          outputDir,
-          count,
-        },
-      },
-    }
-  } catch (e: unknown) {
-    return {
-      success: false,
-      error: {
-        reason: 'unknown',
-        message: errorMessage(e),
-      },
-    }
+    return await withPdfDocument(filePath, undefined, document =>
+      document.getPageCount(),
+    )
+  } catch {
+    return null
   }
+}
+
+export async function extractPdfText(
+  filePath: string,
+  options?: { pages?: string; password?: string },
+): Promise<PdfTextResult> {
+  return withPdfDocument(filePath, options?.password, document => {
+    const pageCount = document.getPageCount()
+    const selected = parsePdfPageSelection(options?.pages, pageCount)
+    const sections: string[] = []
+    let hasText = false
+
+    for (const pageNumber of selected) {
+      const page = document.getPage(pageNumber - 1)
+      try {
+        const pageText = page
+          .getText()
+          .replace(/\r\n?/g, '\n')
+          .replace(/\n+$/, '')
+        if (pageText.trim().length > 0) {
+          hasText = true
+        }
+        sections.push(
+          `--- Page ${pageNumber} ---\n${
+            pageText.length > 0
+              ? pageText
+              : '(no extractable text on this page)'
+          }`,
+        )
+      } finally {
+        page.close()
+      }
+    }
+
+    const header = `PDF: ${filePath} (${pageCount} page${
+      pageCount === 1 ? '' : 's'
+    })`
+    return {
+      pageCount,
+      pages: selected,
+      text: `${header}\n\n${sections.join('\n\n')}`,
+      hasText,
+    }
+  })
+}
+
+export async function renderPdfPages(
+  filePath: string,
+  options?: {
+    pages?: string
+    dpi?: number
+    format?: PdfImageFormat
+    password?: string
+  },
+): Promise<{
+  pageCount: number
+  pages: number[]
+  dpi: number
+  images: PdfRenderedImage[]
+}> {
+  const dpi = options?.dpi ?? 150
+  if (!Number.isFinite(dpi) || dpi <= 0) {
+    throw new Error('dpi must be a positive number.')
+  }
+  const format = options?.format ?? 'png'
+  const scale = dpi / 72
+
+  return withPdfDocument(filePath, options?.password, async document => {
+    const pageCount = document.getPageCount()
+    const selected = parsePdfPageSelection(options?.pages, pageCount)
+    const Jimp = createJimp({ formats: [png, jpeg], plugins: [] })
+    const images: PdfRenderedImage[] = []
+
+    for (const pageNumber of selected) {
+      const page = document.getPage(pageNumber - 1)
+      try {
+        const rendered = await page.render({
+          scale,
+          colorSpace: 'RGBA',
+          render: async ({ data, width, height }) => {
+            const image = Jimp.fromBitmap({
+              data: Buffer.from(data),
+              width,
+              height,
+            })
+            const encoded =
+              format === 'jpeg'
+                ? await image.getBuffer('image/jpeg', { quality: 90 })
+                : await image.getBuffer('image/png')
+            return Uint8Array.from(encoded)
+          },
+        })
+        images.push({
+          page: pageNumber,
+          width: rendered.width,
+          height: rendered.height,
+          mediaType: format === 'jpeg' ? 'image/jpeg' : 'image/png',
+          base64: Buffer.from(rendered.data).toString('base64'),
+        })
+      } finally {
+        page.close()
+      }
+    }
+
+    return { pageCount, pages: selected, dpi, images }
+  })
 }

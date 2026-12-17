@@ -1,14 +1,7 @@
-import type { DomainBase64Source } from '../../types/domain.js'
 import { FilesystemPermissionRequest } from '../../components/permissions/FilesystemPermissionRequest/FilesystemPermissionRequest.js'
-import { readdir, readFile as readFileAsync } from 'fs/promises'
 import * as path from 'path'
 import { posix, win32 } from 'path'
 import { z } from 'zod/v4'
-import {
-  PDF_AT_MENTION_INLINE_THRESHOLD,
-  PDF_EXTRACT_SIZE_THRESHOLD,
-  PDF_MAX_PAGES_PER_READ,
-} from '../../constants/apiLimits.js'
 import { hasBinaryExtension } from '../../constants/files.js'
 import { memoryFreshnessNote } from '../../memdir/memoryAge.js'
 import {
@@ -51,12 +44,7 @@ import {
   readNotebook,
 } from '../../utils/notebook.js'
 import { expandPath } from '../../utils/path.js'
-import { extractPDFPages, getPDFPageCount, readPDF } from '../../utils/pdf.js'
-import {
-  isPDFExtension,
-  isPDFSupported,
-  parsePDFPageRange,
-} from '../../utils/pdfUtils.js'
+import { READ_PDF_TOOL_NAME } from '../ReadPdfTool/prompt.js'
 import {
   checkReadPermissionForTool,
   matchingRuleForInput,
@@ -194,12 +182,6 @@ const inputSchema = z.strictObject({
   limit: semanticNumber(
     z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   ),
-  pages: z
-    .string()
-    .optional()
-    .describe(
-      `PDF files only: "1-5", "3", "10-20". Max ${PDF_MAX_PAGES_PER_READ} per request.`,
-    ),
 })
 type InputSchema = typeof inputSchema
 
@@ -263,25 +245,6 @@ const outputSchema = (() => {
       }),
     }),
     z.object({
-      type: z.literal('pdf'),
-      file: z.object({
-        filePath: z.string().describe('The path to the PDF file'),
-        base64: z.string().describe('Base64-encoded PDF data'),
-        originalSize: z.number().describe('Original file size in bytes'),
-      }),
-    }),
-    z.object({
-      type: z.literal('parts'),
-      file: z.object({
-        filePath: z.string().describe('The path to the PDF file'),
-        originalSize: z.number().describe('Original file size in bytes'),
-        count: z.number().describe('Number of pages extracted'),
-        outputDir: z
-          .string()
-          .describe('Directory containing extracted page images'),
-      }),
-    }),
-    z.object({
       type: z.literal('file_unchanged'),
       file: z.object({
         filePath: z.string().describe('The path to the file'),
@@ -317,7 +280,7 @@ export const FileReadTool = buildTool({
     return outputSchema
   },
   userFacingName,
-  compactParamKeys: ['file_path', 'offset', 'limit', 'pages'],
+  compactParamKeys: ['file_path', 'offset', 'limit'],
   getToolUseSummary,
   getActivityDescription(input) {
     const summary = getToolUseSummary(input)
@@ -368,48 +331,17 @@ export const FileReadTool = buildTool({
   },
   renderToolUseErrorMessage,
   async validateInput(
-    { file_path, offset, limit, pages },
+    { file_path, offset, limit },
     toolUseContext: ToolUseContext,
   ) {
     const fullFilePath = expandPath(file_path)
     const ext = path.extname(fullFilePath).toLowerCase()
 
-    // Validate pages parameter (pure string parsing, no I/O)
-    if (pages !== undefined) {
-      if (!isPDFExtension(ext)) {
-        return {
-          result: false,
-          message:
-            'The pages parameter is only valid when reading a PDF file. Omit pages for text files, source files, images, and notebooks.',
-          errorCode: 10,
-        }
-      }
-      if (offset !== undefined || limit !== undefined) {
-        return {
-          result: false,
-          message:
-            'PDF page reads use the pages parameter, not offset or limit. Omit offset and limit when pages is provided.',
-          errorCode: 11,
-        }
-      }
-      const parsed = parsePDFPageRange(pages)
-      if (!parsed) {
-        return {
-          result: false,
-          message: `Invalid pages parameter: "${pages}". Use formats like "1-5", "3", or "10-20". Pages are 1-indexed.`,
-          errorCode: 7,
-        }
-      }
-      const rangeSize =
-        parsed.lastPage === Infinity
-          ? PDF_MAX_PAGES_PER_READ + 1
-          : parsed.lastPage - parsed.firstPage + 1
-      if (rangeSize > PDF_MAX_PAGES_PER_READ) {
-        return {
-          result: false,
-          message: `Page range "${pages}" exceeds maximum of ${PDF_MAX_PAGES_PER_READ} pages per request. Please use a smaller range.`,
-          errorCode: 8,
-        }
+    if (ext === '.pdf') {
+      return {
+        result: false,
+        message: `Read does not read PDF files. Use the ${READ_PDF_TOOL_NAME} tool instead.`,
+        errorCode: 12,
       }
     }
 
@@ -439,10 +371,9 @@ export const FileReadTool = buildTool({
     }
 
     // Binary extension check (string check on extension only, no I/O).
-    // PDF, images, and SVG are excluded - this tool renders them natively.
+    // Images and SVG are excluded - this tool renders them natively.
     if (
       hasBinaryExtension(fullFilePath) &&
-      !isPDFExtension(ext) &&
       !IMAGE_EXTENSIONS.has(ext.slice(1))
     ) {
       return {
@@ -465,7 +396,7 @@ export const FileReadTool = buildTool({
     return { result: true }
   },
   async call(
-    { file_path, offset = 1, limit = undefined, pages },
+    { file_path, offset = 1, limit = undefined },
     context,
     _canUseTool?,
     parentMessage?,
@@ -487,7 +418,7 @@ export const FileReadTool = buildTool({
     // The earlier Read tool_result is still in context — two full copies
     // waste cache_creation tokens on every subsequent turn. BQ proxy shows
     // ~18% of Read calls are same-file collisions (up to 2.64% of fleet
-    // cache_creation). Only applies to text/notebook reads — images/PDFs
+    // cache_creation). Only applies to text/notebook reads — images
     // aren't cached in readFileState so won't match here.
     const existingState = readFileState.get(fullFilePath)
     // Only dedup entries that came from a prior Read (offset is always set
@@ -540,7 +471,6 @@ export const FileReadTool = buildTool({
         ext,
         offset,
         limit,
-        pages,
         maxSizeBytes,
         maxTokens,
         readFileState,
@@ -562,7 +492,6 @@ export const FileReadTool = buildTool({
               ext,
               offset,
               limit,
-              pages,
               maxSizeBytes,
               maxTokens,
               readFileState,
@@ -609,20 +538,6 @@ export const FileReadTool = buildTool({
       }
       case 'notebook':
         return mapNotebookCellsToToolResult(data.file.cells, toolUseID)
-      case 'pdf':
-        // Return PDF metadata only - the actual content is sent as a supplemental DocumentBlockParam
-        return {
-          tool_use_id: toolUseID,
-          type: 'tool_result',
-          content: `PDF file read: ${data.file.filePath} (${formatFileSize(data.file.originalSize)})`,
-        }
-      case 'parts':
-        // Extracted page images are read and sent as image blocks in mapToolResultToAPIMessage
-        return {
-          tool_use_id: toolUseID,
-          type: 'tool_result',
-          content: `PDF pages extracted: ${data.file.count} page(s) from ${data.file.filePath} (${formatFileSize(data.file.originalSize)})`,
-        }
       case 'file_unchanged':
         return {
           tool_use_id: toolUseID,
@@ -759,7 +674,6 @@ async function callInner(
   ext: string,
   offset: number,
   limit: number | undefined,
-  pages: string | undefined,
   maxSizeBytes: number,
   maxTokens: number,
   readFileState: ToolUseContext['readFileState'],
@@ -839,112 +753,6 @@ async function callInner(
           createUserMessage({ content: metadataText, isMeta: true }),
         ],
       }),
-    }
-  }
-
-  if (isPDFExtension(ext)) {
-    if (pages) {
-      const parsedRange = parsePDFPageRange(pages)
-      const extractResult = await extractPDFPages(
-        resolvedFilePath,
-        parsedRange ?? undefined,
-      )
-      if (!extractResult.success) {
-        throw new Error(extractResult.error.message)
-      }
-      logFileOperation({
-        operation: 'read',
-        tool: 'FileReadTool',
-        filePath: fullFilePath,
-        content: `PDF pages ${pages}`,
-      })
-      const entries = await readdir(extractResult.data.file.outputDir)
-      const imageFiles = entries.filter(f => f.endsWith('.jpg')).sort()
-      const imageBlocks = await Promise.all(
-        imageFiles.map(async f => {
-          const imgPath = path.join(extractResult.data.file.outputDir, f)
-          const imgBuffer = await readFileAsync(imgPath)
-          const resized = await maybeResizeAndDownsampleImageBuffer(
-            imgBuffer,
-            imgBuffer.length,
-            'jpeg',
-          )
-          return {
-            type: 'image' as const,
-            source: {
-              type: 'base64' as const,
-              media_type:
-                `image/${resized.mediaType}` as DomainBase64Source['media_type'],
-              data: resized.buffer.toString('base64'),
-            },
-          }
-        }),
-      )
-      return {
-        data: extractResult.data,
-        ...(imageBlocks.length > 0 && {
-          newMessages: [
-            createUserMessage({ content: imageBlocks, isMeta: true }),
-          ],
-        }),
-      }
-    }
-
-    const pageCount = await getPDFPageCount(resolvedFilePath)
-    if (pageCount !== null && pageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
-      throw new Error(
-        `This PDF has ${pageCount} pages, which is too many to read at once. ` +
-          `Use the pages parameter to read specific page ranges (e.g., pages: "1-5"). ` +
-          `Maximum ${PDF_MAX_PAGES_PER_READ} pages per request.`,
-      )
-    }
-
-    const fs = getFsImplementation()
-    const stats = await fs.stat(resolvedFilePath)
-    const shouldExtractPages =
-      !isPDFSupported() || stats.size > PDF_EXTRACT_SIZE_THRESHOLD
-
-    if (shouldExtractPages) {
-      const extractResult = await extractPDFPages(resolvedFilePath)
-    }
-
-    if (!isPDFSupported()) {
-      throw new Error(
-        'Reading full PDFs is not supported with this model. Use a newer model (Sonnet 3.5 v2 or later), ' +
-          `or use the pages parameter to read specific page ranges (e.g., pages: "1-5", maximum ${PDF_MAX_PAGES_PER_READ} pages per request). ` +
-          'Page extraction requires poppler-utils: install with `brew install poppler` on macOS or `apt-get install poppler-utils` on Debian/Ubuntu.',
-      )
-    }
-
-    const readResult = await readPDF(resolvedFilePath)
-    if (!readResult.success) {
-      throw new Error(readResult.error.message)
-    }
-    const pdfData = readResult.data
-    logFileOperation({
-      operation: 'read',
-      tool: 'FileReadTool',
-      filePath: fullFilePath,
-      content: pdfData.file.base64,
-    })
-
-    return {
-      data: pdfData,
-      newMessages: [
-        createUserMessage({
-          content: [
-            {
-              type: 'document',
-              source: {
-                type: 'base64',
-                media_type: 'application/pdf',
-                data: pdfData.file.base64,
-              },
-            },
-          ],
-          isMeta: true,
-        }),
-      ],
     }
   }
 

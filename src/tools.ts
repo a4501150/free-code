@@ -7,6 +7,7 @@ import { RunCodeTool } from './tools/RunCodeTool/RunCodeTool.js'
 import { BashTool } from './tools/BashTool/BashTool.js'
 import { FileEditTool } from './tools/FileEditTool/FileEditTool.js'
 import { FileReadTool } from './tools/FileReadTool/FileReadTool.js'
+import { ReadPdfTool } from './tools/ReadPdfTool/ReadPdfTool.js'
 import { FileWriteTool } from './tools/FileWriteTool/FileWriteTool.js'
 import { BackgroundTaskStopTool } from './tools/BackgroundTaskStopTool/BackgroundTaskStopTool.js'
 import { BackgroundTaskListTool } from './tools/BackgroundTaskListTool/BackgroundTaskListTool.js'
@@ -83,6 +84,7 @@ export function getAllBaseTools(): Tools {
     BashTool,
     ExitPlanModeTool,
     FileReadTool,
+    ReadPdfTool,
     FileEditTool,
     FileWriteTool,
     BackgroundTaskStopTool,

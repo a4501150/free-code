@@ -141,7 +141,6 @@ const VISIBLE_NOT_FIXTURE_TESTED = [
   'nested_memory',
   'notebook',
   'opened_file_in_ide',
-  'pdf',
   'pdf_reference',
   'plan_file_reference',
   'plan_mode',

@@ -123,6 +123,7 @@ import {
   FileReadTool,
   type Output as FileReadToolOutput,
 } from '../tools/FileReadTool/FileReadTool.js'
+import { READ_PDF_TOOL_NAME } from '../tools/ReadPdfTool/prompt.js'
 import { SEND_MESSAGE_TOOL_NAME } from '../tools/SendMessageTool/constants.js'
 import type { PermissionMode } from '../types/permissions.js'
 import {
@@ -3352,15 +3353,6 @@ function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
             createToolResultMessage(FileReadTool, fileContent),
           ])
         }
-        case 'pdf': {
-          // PDFs are handled via supplementalContent in the tool result
-          return wrapMessagesInSystemReminder([
-            createToolUseMessage(FileReadTool.name, {
-              file_path: attachment.filename,
-            }),
-            createToolResultMessage(FileReadTool, fileContent),
-          ])
-        }
       }
       break
     }
@@ -3377,10 +3369,7 @@ function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
         createUserMessage({
           content:
             `PDF file: ${attachment.filename} (${attachment.pageCount} pages, ${formatFileSize(attachment.fileSize)}). ` +
-            `This PDF is too large to read all at once. You MUST use the ${FILE_READ_TOOL_NAME} tool with the pages parameter ` +
-            `to read specific page ranges (e.g., pages: "1-5"). Do NOT call ${FILE_READ_TOOL_NAME} without the pages parameter ` +
-            `or it will fail. Start by reading the first few pages to understand the structure, then read more as needed. ` +
-            `Maximum 20 pages per request.`,
+            `Use the ${READ_PDF_TOOL_NAME} tool to read it as text or to render selected pages as images.`,
           isMeta: true,
         }),
       ])

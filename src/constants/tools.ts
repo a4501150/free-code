@@ -8,6 +8,7 @@ import { BACKGROUND_TASK_LIST_TOOL_NAME } from '../tools/BackgroundTaskListTool/
 import { FINISH_RUN_TOOL_NAME } from '../tools/FinishRunTool/constants.js'
 import { MONITOR_TOOL_NAME } from '../tools/MonitorTool/toolName.js'
 import { FILE_READ_TOOL_NAME } from '../tools/FileReadTool/prompt.js'
+import { READ_PDF_TOOL_NAME } from '../tools/ReadPdfTool/prompt.js'
 import { SHELL_TOOL_NAMES } from '../utils/shell/shellToolUtils.js'
 import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../tools/FileWriteTool/prompt.js'
@@ -42,6 +43,7 @@ export const CUSTOM_AGENT_DISALLOWED_TOOLS = new Set([
  */
 export const ASYNC_AGENT_ALLOWED_TOOLS = new Set([
   FILE_READ_TOOL_NAME,
+  READ_PDF_TOOL_NAME,
   TASK_CREATE_TOOL_NAME,
   TASK_GET_TOOL_NAME,
   TASK_LIST_TOOL_NAME,
