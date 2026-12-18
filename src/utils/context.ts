@@ -45,27 +45,34 @@ export function getContextWindowForModel(model: string): number {
   return MODEL_CONTEXT_WINDOW_DEFAULT
 }
 
+export type ContextUsageTokens = {
+  input_tokens: number
+  cache_creation_input_tokens: number
+  cache_read_input_tokens: number
+}
+
+/** Context tokens consumed by the last API response (cache included, output excluded). */
+export function getContextTokensFromUsage(usage: ContextUsageTokens): number {
+  return (
+    usage.input_tokens +
+    usage.cache_creation_input_tokens +
+    usage.cache_read_input_tokens
+  )
+}
+
 /**
  * Calculate context window usage percentage from token usage data.
  * Returns used and remaining percentages, or null values if no usage data.
  */
 export function calculateContextPercentages(
-  currentUsage: {
-    input_tokens: number
-    cache_creation_input_tokens: number
-    cache_read_input_tokens: number
-  } | null,
+  currentUsage: ContextUsageTokens | null,
   contextWindowSize: number,
 ): { used: number | null; remaining: number | null } {
   if (!currentUsage) {
     return { used: null, remaining: null }
   }
 
-  const totalInputTokens =
-    currentUsage.input_tokens +
-    currentUsage.cache_creation_input_tokens +
-    currentUsage.cache_read_input_tokens
-
+  const totalInputTokens = getContextTokensFromUsage(currentUsage)
   const usedPercentage = Math.round(
     (totalInputTokens / contextWindowSize) * 100,
   )

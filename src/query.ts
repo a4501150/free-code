@@ -73,9 +73,7 @@ import {
 } from './utils/task/pollBrake.js'
 import { notifyCommandLifecycle } from './utils/commandLifecycle.js'
 import { headlessProfilerCheckpoint } from './utils/headlessProfiler.js'
-import { getRuntimeMainLoopModel } from './utils/model/model.js'
 import {
-  doesMostRecentAssistantMessageExceed200k,
   finalContextTokensFromLastResponse,
   tokenCountWithEstimation,
 } from './utils/tokens.js'
@@ -411,14 +409,7 @@ async function* queryLoop(
       : null
 
     const appState = toolUseContext.getAppState()
-    const permissionMode = appState.toolPermissionContext.mode
-    let currentModel = getRuntimeMainLoopModel({
-      permissionMode,
-      mainLoopModel: toolUseContext.options.mainLoopModel,
-      exceeds200kTokens:
-        permissionMode === 'plan' &&
-        doesMostRecentAssistantMessageExceed200k(messagesForQuery),
-    })
+    const currentModel = toolUseContext.options.mainLoopModel
 
     queryCheckpoint('query_setup_end')
 

@@ -60,7 +60,6 @@ export async function resumeAgentBackground({
   // progress and kill stay visible even inside nested contexts.
   const rootSetAppState =
     toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
-  const permissionMode = appState.toolPermissionContext.mode
 
   const [transcript, meta] = await Promise.all([
     getAgentTranscript(asAgentId(agentId)),
@@ -125,7 +124,6 @@ export async function resumeAgentBackground({
     selectedAgent.model,
     toolUseContext.options.mainLoopModel,
     {
-      permissionMode,
       roleConfiguredModel: selectedAgent.roleConfiguredModel,
     },
   )

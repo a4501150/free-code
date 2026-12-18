@@ -4,7 +4,6 @@ import {
   isModelInheritKeyword,
 } from '../../src/utils/model/agent.js'
 import { parseUserSpecifiedModel } from '../../src/utils/model/model.js'
-import { getRuntimeMainLoopModel } from '../../src/utils/model/model.js'
 import {
   initProviderRegistry,
   resetProviderRegistry,
@@ -38,20 +37,11 @@ describe('getAgentModel with inherit keywords', () => {
   afterEach(() => resetProviderRegistry())
 
   const parent = 'anthropic:claude-sonnet-4-5'
-  // Computed inside each test: the runtime model resolves through the
-  // provider registry / user settings, which initialize lazily and can
-  // legitimately resolve differently at import time than at test time.
-  const expectedRuntimeModel = () =>
-    getRuntimeMainLoopModel({
-      permissionMode: 'default',
-      mainLoopModel: parent,
-      exceeds200kTokens: false,
-    })
 
   for (const keyword of ['inherit', 'default', 'parent']) {
     test(`"${keyword}" as a frontmatter model resolves to the parent`, () => {
       expect(getAgentModel(undefined, parent, { commandModel: keyword })).toBe(
-        expectedRuntimeModel(),
+        parent,
       )
     })
 
@@ -61,7 +51,7 @@ describe('getAgentModel with inherit keywords', () => {
         getAgentModel('anthropic:claude-opus-4-1', parent, {
           commandModel: keyword,
         }),
-      ).toBe(expectedRuntimeModel())
+      ).toBe(parent)
     })
   }
 })

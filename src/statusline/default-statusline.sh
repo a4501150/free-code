@@ -6,7 +6,7 @@
 # home-abbreviated to ~/..., so a ~ mark would read as a doubled path prefix.
 # Parses the JSON with awk (no jq). Key extraction relies on first-match
 # order: context_window precedes rate_limits, so "used_percentage" resolves
-# to the context_window field. See src/components/StatusLine.tsx for the
+# to the context_window field. See src/statusline/payload.ts for the
 # producer.
 set -u
 

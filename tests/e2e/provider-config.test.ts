@@ -471,11 +471,8 @@ describe('Provider Config E2E', () => {
   //      (getUtilityModel's fallback — same as the main model here since
   //      no /model override is in play).
   //
-  // Uses a user-defined markdown agent rather than the built-in Plan agent:
-  // Plan is gated behind the `planAgentConfig.enabled` setting, which is
-  // off by default, so the stock ./cli build (used by e2e tests) doesn't
-  // include it. The markdown path exercises the identical resolution code
-  // in getAgentModel().
+  // Uses a user-defined markdown agent to exercise getAgentModel()'s
+  // resolution path for commandModel/roleConfiguredModel handling.
 
   describe('Subagent Utility Model Routing', () => {
     let session: TmuxSession

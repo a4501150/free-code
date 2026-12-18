@@ -1138,15 +1138,6 @@ const _settingsSchemaValue = z
       .describe(
         'Max concurrent tool-use blocks per assistant turn (default: 10)',
       ),
-    planAgentCount: z
-      .number()
-      .int()
-      .min(1)
-      .max(10)
-      .optional()
-      .describe(
-        'Number of plan agents spawned in plan mode (1-10). Defaults by subscription tier',
-      ),
     planExploreAgentCount: z
       .number()
       .int()
@@ -1754,15 +1745,6 @@ const _settingsSchemaValue = z
       .optional()
       .describe(
         'Advisor tool configuration. Set advisorModel to a provider-qualified model ID (e.g. "anthropic:claude-opus-4-6-20250820") and enabled to true.',
-      ),
-    planAgentConfig: z
-      .object({
-        enabled: z.boolean().optional(),
-        planModel: z.string().optional(),
-      })
-      .optional()
-      .describe(
-        'Plan agent configuration. Set enabled to true to make the Plan agent available. Set planModel to a provider-qualified model ID to override the default.',
       ),
     memoryExtractionInterval: z
       .number()

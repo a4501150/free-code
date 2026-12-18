@@ -10,7 +10,6 @@ import {
   getUtilityModel,
 } from '../../utils/model/modelResolution.js'
 import { getProviderRegistry } from '../../utils/model/providerRegistry.js'
-import { getPlanAgentConfig } from '../../utils/planAgent.js'
 import { getProjectsDir } from '../../utils/sessionStorage.js'
 
 function isSecretKey(name: string): boolean {
@@ -41,7 +40,6 @@ export const call: LocalCommandCall = async () => {
   const primaryModel = getMainLoopModel()
   const subagentModel = getAgentModel('inherit', primaryModel)
   const utilityModel = getUtilityModel()
-  const planModel = getPlanAgentConfig().planModel ?? '(inherit)'
 
   const runtime =
     typeof Bun !== 'undefined'
@@ -78,7 +76,6 @@ export const call: LocalCommandCall = async () => {
     `  Primary:       ${primaryModel}`,
     `  Subagent:      ${subagentModel}`,
     `  Utility:       ${utilityModel}`,
-    `  Plan agent:    ${planModel}`,
   )
 
   sections.push(

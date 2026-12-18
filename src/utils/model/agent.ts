@@ -1,9 +1,4 @@
-import type { PermissionMode } from '../permissions/PermissionMode.js'
-import {
-  getRuntimeMainLoopModel,
-  getUtilityModel,
-  parseUserSpecifiedModel,
-} from './model.js'
+import { getUtilityModel, parseUserSpecifiedModel } from './model.js'
 import { getProviderRegistry } from './providerRegistry.js'
 import { qualifyModel, stripContextSuffix } from './parseModelString.js'
 import {
@@ -55,7 +50,6 @@ export function getAgentModel(
     /** Model override from skill/slash-command frontmatter (user-decided;
      * the Agent tool has no model param — the LLM cannot pick a subagent model). */
     commandModel?: string
-    permissionMode?: PermissionMode
     /** Role-configured built-ins (advisor, plan) only: the agent model is an
      * explicit settings choice and wins over defaultSubagentModel. */
     roleConfiguredModel?: boolean
@@ -71,7 +65,6 @@ export function getAgentModel(
   }
 
   const registry = getProviderRegistry()
-  const permissionMode = options?.permissionMode ?? 'default'
   const commandModel = options?.commandModel
 
   // Helper to propagate region prefix from parent model for Bedrock cross-region inference.
@@ -90,11 +83,7 @@ export function getAgentModel(
   // resolve like the agent-definition 'inherit' sentinel — i.e. the parent's
   // runtime model, overriding even a model set in the agent definition.
   if (commandModel && isModelInheritKeyword(commandModel)) {
-    return getRuntimeMainLoopModel({
-      permissionMode,
-      mainLoopModel: parentModel,
-      exceeds200kTokens: false,
-    })
+    return parentModel
   }
 
   if (commandModel) {
@@ -105,11 +94,7 @@ export function getAgentModel(
   const agentModelWithExp = agentModel ?? getDefaultSubagentModel()
 
   if (agentModelWithExp === 'inherit') {
-    return getRuntimeMainLoopModel({
-      permissionMode,
-      mainLoopModel: parentModel,
-      exceeds200kTokens: false,
-    })
+    return parentModel
   }
 
   if (agentModelWithExp === UTILITY_MODEL_SENTINEL) {

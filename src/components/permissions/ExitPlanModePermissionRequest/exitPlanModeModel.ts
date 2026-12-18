@@ -20,10 +20,7 @@ import { getDisplayPath } from '../../../utils/file.js'
 import { toIDEDisplayName } from '../../../utils/ide.js'
 import { logError } from '../../../utils/log.js'
 import { createUserMessage } from '../../../utils/messages.js'
-import {
-  getMainLoopModel,
-  getRuntimeMainLoopModel,
-} from '../../../utils/model/model.js'
+import { getMainLoopModel } from '../../../utils/model/model.js'
 import * as autoModeStateNs from '../../../utils/permissions/autoModeState.js'
 import {
   type PermissionMode,
@@ -126,15 +123,9 @@ export function getPlanContextUsedPercent(
         cache_read_input_tokens?: number | null
       }
     | undefined,
-  permissionMode: PermissionMode,
 ): number | null {
   if (!usage) return null
-  const runtimeModel = getRuntimeMainLoopModel({
-    permissionMode,
-    mainLoopModel: getMainLoopModel(),
-    exceeds200kTokens: false,
-  })
-  const contextWindowSize = getContextWindowForModel(runtimeModel)
+  const contextWindowSize = getContextWindowForModel(getMainLoopModel())
   const { used } = calculateContextPercentages(
     {
       input_tokens: usage.input_tokens,

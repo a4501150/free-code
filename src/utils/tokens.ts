@@ -186,17 +186,6 @@ export function getCurrentTotalInputTokens(messages: Message[]): number {
   return u ? totalInputTokens(u) : 0
 }
 
-export function doesMostRecentAssistantMessageExceed200k(
-  messages: Message[],
-): boolean {
-  const THRESHOLD = 200_000
-
-  const lastAsst = messages.findLast(m => m.type === 'assistant')
-  if (!lastAsst) return false
-  const usage = getTokenUsage(lastAsst)
-  return usage ? getTokenCountFromUsage(usage) > THRESHOLD : false
-}
-
 /**
  * Calculate the character content length of an assistant message.
  * Used for spinner token estimation (characters / 4 ≈ tokens).

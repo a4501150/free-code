@@ -84,7 +84,6 @@ import type {
   HookEvent,
   SDKAssistantErrorReason,
 } from 'src/structuredProtocol/index.js'
-import { PLAN_AGENT } from 'src/tools/AgentTool/built-in/planAgent.js'
 import {
   AGENT_PARALLELISM_GUIDANCE,
   AGENT_TOOL_NAME,
@@ -2442,13 +2441,104 @@ export type StreamingThinking = {
 const SUBAGENT_TYPE_RE = /"subagent_type"\s*:\s*"([^"]+)"/
 
 /**
- * Per-request stream metrics published at message_start: seq advances for
- * every streamed API request, and baseline is the accumulated response
- * length when the request began — together they let consumers (the spinner
- * token-rate window) isolate each request's decode span from turn-cumulative
- * counters.
+ * Turn-scoped API stream metrics for the spinner.
+ *
+ * Completed requests accumulate their decode wall time and output tokens
+ * (actual usage when reported, else streamed-character estimate) plus their
+ * prefill window (TTFT and prompt-side tokens). The open request carries the
+ * same fields live so the spinner can derive decode and prefill rates without
+ * mixing in non-API work (subagents, hooks, compaction).
  */
-export type StreamApiMetrics = { seq: number; baseline: number }
+export type StreamApiMetrics = {
+  doneDecodeMs: number
+  doneDecodeTokens: number
+  donePrefillMs: number
+  donePrefillTokens: number
+  /** Open request; 0 when no request is streaming. */
+  decodeStartedAt: number
+  prefillMs: number
+  prefillTokens: number
+  streamedChars: number
+  outputTokens: number
+}
+
+export type StreamApiMetricsUpdate =
+  | { phase: 'request_start'; ttftMs: number; prefillTokens: number }
+  | { phase: 'stream_delta'; chars: number }
+  | {
+      phase: 'request_usage'
+      prefillTokens: number
+      outputTokens: number
+    }
+  | { phase: 'request_end' }
+
+export function createStreamApiMetrics(): StreamApiMetrics {
+  return {
+    doneDecodeMs: 0,
+    doneDecodeTokens: 0,
+    donePrefillMs: 0,
+    donePrefillTokens: 0,
+    decodeStartedAt: 0,
+    prefillMs: 0,
+    prefillTokens: 0,
+    streamedChars: 0,
+    outputTokens: 0,
+  }
+}
+
+export function applyStreamApiMetricsUpdate(
+  metrics: StreamApiMetrics,
+  update: StreamApiMetricsUpdate,
+): void {
+  switch (update.phase) {
+    case 'request_start':
+      if (metrics.decodeStartedAt !== 0) {
+        applyStreamApiMetricsUpdate(metrics, { phase: 'request_end' })
+      }
+      metrics.decodeStartedAt = Date.now()
+      metrics.prefillMs = update.ttftMs
+      metrics.prefillTokens = update.prefillTokens
+      metrics.streamedChars = 0
+      metrics.outputTokens = 0
+      return
+    case 'stream_delta':
+      metrics.streamedChars += update.chars
+      return
+    case 'request_usage':
+      if (update.prefillTokens > 0) {
+        metrics.prefillTokens = update.prefillTokens
+      }
+      if (update.outputTokens > 0) {
+        metrics.outputTokens = update.outputTokens
+      }
+      return
+    case 'request_end': {
+      if (metrics.decodeStartedAt === 0) return
+      metrics.doneDecodeMs += Math.max(0, Date.now() - metrics.decodeStartedAt)
+      metrics.doneDecodeTokens +=
+        metrics.outputTokens > 0
+          ? metrics.outputTokens
+          : Math.round(metrics.streamedChars / 4)
+      metrics.donePrefillMs += metrics.prefillMs
+      metrics.donePrefillTokens += metrics.prefillTokens
+      metrics.decodeStartedAt = 0
+      metrics.prefillMs = 0
+      metrics.prefillTokens = 0
+      metrics.streamedChars = 0
+      metrics.outputTokens = 0
+      return
+    }
+  }
+}
+
+function promptTokensFromUsage(usage: DomainUsage | undefined): number {
+  if (!usage) return 0
+  return (
+    usage.input_tokens +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0)
+  )
+}
 
 export function handleMessageFromStream(
   message:
@@ -2467,7 +2557,7 @@ export function handleMessageFromStream(
   onStreamingThinking?: (
     f: (current: StreamingThinking | null) => StreamingThinking | null,
   ) => void,
-  onApiMetrics?: (metrics: { ttftMs: number }) => void,
+  onApiMetrics?: (update: StreamApiMetricsUpdate) => void,
   onStreamingText?: (f: (current: string | null) => string | null) => void,
 ): void {
   if (
@@ -2531,12 +2621,15 @@ export function handleMessageFromStream(
   }
 
   if (message.event.type === 'message_start') {
-    if (message.ttftMs != null) {
-      onApiMetrics?.({ ttftMs: message.ttftMs })
-    }
+    onApiMetrics?.({
+      phase: 'request_start',
+      ttftMs: message.ttftMs ?? 0,
+      prefillTokens: promptTokensFromUsage(message.event.message?.usage),
+    })
   }
 
   if (message.event.type === 'message_stop') {
+    onApiMetrics?.({ phase: 'request_end' })
     onSetStreamMode('tool-use')
     onStreamingToolUses(() => [])
     return
@@ -2607,6 +2700,7 @@ export function handleMessageFromStream(
               ? message.event.delta.text
               : ''
           onUpdateLength(deltaText)
+          onApiMetrics?.({ phase: 'stream_delta', chars: deltaText.length })
           onStreamingText?.(text => (text ?? '') + deltaText)
           return
         }
@@ -2617,6 +2711,7 @@ export function handleMessageFromStream(
               : ''
           const index = message.event.index
           onUpdateLength(delta)
+          onApiMetrics?.({ phase: 'stream_delta', chars: delta.length })
           onStreamingToolUses(_ => {
             const element = _.find(_ => _.index === index)
             if (!element) {
@@ -2660,6 +2755,10 @@ export function handleMessageFromStream(
               ? message.event.delta.thinking
               : ''
           onUpdateLength(deltaThinking)
+          onApiMetrics?.({
+            phase: 'stream_delta',
+            chars: deltaThinking.length,
+          })
           if (deltaThinking) {
             onStreamingThinking?.(current =>
               current
@@ -2694,9 +2793,17 @@ export function handleMessageFromStream(
       })
       return
     }
-    case 'message_delta':
+    case 'message_delta': {
+      if (message.event.usage) {
+        onApiMetrics?.({
+          phase: 'request_usage',
+          prefillTokens: promptTokensFromUsage(message.event.usage),
+          outputTokens: message.event.usage.output_tokens ?? 0,
+        })
+      }
       onSetStreamMode('responding')
       return
+    }
     default:
       onSetStreamMode('responding')
       return
@@ -2914,40 +3021,11 @@ function getPlanModeFullInstructions(
     return getPlanModeInterviewInstructions(attachment, ctx)
   }
 
-  const { agentCount, exploreAgentCount } = ctx
+  const { exploreAgentCount } = ctx
   const planFileInfo = attachment.planExists
     ? `A plan file already exists at ${attachment.planFilePath}. You can read it and make incremental edits using the ${FileEditTool.name} tool.`
     : `No plan file exists yet. You should create your plan at ${attachment.planFilePath} using the ${FileWriteTool.name} tool.`
-  const designInstructions = ctx.planAgentEnabled
-    ? `Launch ${PLAN_AGENT.agentType} agent(s) to design the implementation based on the user's intent and your exploration results from Phase 1.
-
-You can launch up to ${agentCount} agent(s) in parallel.
-
-**Guidelines:**
-- **Default**: Launch at least 1 Plan agent for most tasks - it helps validate your understanding and consider alternatives
-- **Skip agents**: Only for truly trivial tasks (typo fixes, single-line changes, simple renames)
-${
-  agentCount > 1
-    ? `- **Multiple agents**: Use up to ${agentCount} agents for complex tasks that benefit from different perspectives
-
-Examples of when to use multiple agents:
-- The task touches multiple parts of the codebase
-- It's a large refactor or architectural change
-- There are many edge cases to consider
-- You'd benefit from exploring different approaches
-
-Example perspectives by task type:
-- New feature: simplicity vs performance vs maintainability
-- Bug fix: root cause vs workaround vs prevention
-- Refactoring: minimal change vs clean architecture
-`
-    : ''
-}
-In the agent prompt:
-- Provide comprehensive background context from Phase 1 exploration including filenames and code path traces
-- Describe requirements and constraints
-- Request a detailed implementation plan`
-    : `Design the implementation approach yourself using the user's intent and your exploration results from Phase 1. Do not delegate this phase to another agent solely because the workflow is in plan mode.
+  const designInstructions = `Design the implementation approach yourself using the user's intent and your exploration results from Phase 1. Do not delegate this phase to another agent solely because the workflow is in plan mode.
 
 In your design:
 - Resolve the key implementation decisions

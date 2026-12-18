@@ -315,7 +315,6 @@ export const AgentTool = buildTool({
     const startTime = Date.now()
 
     const appState = toolUseContext.getAppState()
-    const permissionMode = appState.toolPermissionContext.mode
     // setAppStateForTasks reaches the root store so task registration,
     // progress and kill stay visible even inside nested contexts.
     const rootSetAppState =
@@ -435,7 +434,6 @@ export const AgentTool = buildTool({
       selectedAgent.model,
       toolUseContext.options.mainLoopModel,
       {
-        permissionMode,
         roleConfiguredModel: selectedAgent.roleConfiguredModel,
       },
     )

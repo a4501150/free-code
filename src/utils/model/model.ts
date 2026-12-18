@@ -6,7 +6,6 @@ export {
   getUtilityModel,
   getUserSpecifiedModelSetting,
   getMainLoopModel,
-  getRuntimeMainLoopModel,
   getDefaultMainLoopModelSetting,
   getDefaultMainLoopModel,
   parseUserSpecifiedModel,

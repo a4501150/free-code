@@ -3,7 +3,7 @@ import type { CurrentUsage } from '../utils/tokens.js'
 /**
  * Input passed to the user-configured `statusLine` hook command.
  * Shape is mirrored from buildStatusLineCommandInput in
- * src/components/StatusLine.tsx — every conditionally spread field is
+ * src/statusline/payload.ts — every conditionally spread field is
  * reflected as optional here.
  */
 export type StatusLineCommandInput = {
@@ -70,7 +70,6 @@ export type StatusLineCommandInput = {
     cache_creation_input_tokens: number
     cache_read_input_tokens: number
   }
-  exceeds_200k_tokens: boolean
   rate_limits?: {
     five_hour?: {
       used_percentage: number

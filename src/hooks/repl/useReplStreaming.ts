@@ -7,10 +7,13 @@ import { endInteractionSpan } from '../../utils/telemetry/sessionTracing.js'
 import { extractBashToolsFromMessages } from '../../utils/queryHelpers.js'
 import { getTipToShowOnSpinner } from '../../services/tips/tipScheduler.js'
 import type { SpinnerMode } from '../../components/Spinner.js'
-import type {
-  StreamingToolUse,
-  StreamingThinking,
-  StreamApiMetrics,
+import {
+  applyStreamApiMetricsUpdate,
+  createStreamApiMetrics,
+  type StreamingToolUse,
+  type StreamingThinking,
+  type StreamApiMetrics,
+  type StreamApiMetricsUpdate,
 } from '../../utils/messages.js'
 import type {
   Message as MessageType,
@@ -192,18 +195,20 @@ export function useReplStreaming({
   )
 
   const responseLengthRef = useRef(0)
+  // Published by the main stream (message_start/deltas/message_delta/stop)
+  // for the spinner's prefill and decode rates. Resets with responseLength so
+  // each turn starts from zero; non-API content additions (subagents, hooks,
+  // compaction) only bump responseLength and never enter these rates.
+  const apiMetricsRef = useRef<StreamApiMetrics>(createStreamApiMetrics())
   const setResponseLength = useCallback((f: (prev: number) => number) => {
-    responseLengthRef.current = f(responseLengthRef.current)
-  }, [])
-
-  // Published to the spinner at each streamed request's message_start so it
-  // can bound a per-request decode window (see StreamApiMetrics).
-  const apiMetricsRef = useRef<StreamApiMetrics>({ seq: 0, baseline: 0 })
-  const onApiMetrics = useCallback(() => {
-    apiMetricsRef.current = {
-      seq: apiMetricsRef.current.seq + 1,
-      baseline: responseLengthRef.current,
+    const next = f(responseLengthRef.current)
+    responseLengthRef.current = next
+    if (next === 0) {
+      apiMetricsRef.current = createStreamApiMetrics()
     }
+  }, [])
+  const onApiMetrics = useCallback((update: StreamApiMetricsUpdate) => {
+    applyStreamApiMetricsUpdate(apiMetricsRef.current, update)
   }, [])
 
   const [spinnerMessage, setSpinnerMessage] = useState<string | null>(null)
@@ -259,6 +264,7 @@ export function useReplStreaming({
     setStreamingText(null)
     webuiAttachModule.publishAttachStream({ reset: true })
     responseLengthRef.current = 0
+    apiMetricsRef.current = createStreamApiMetrics()
     setSpinnerMessage(null)
     setSpinnerColor(null)
     setSpinnerShimmerColor(null)

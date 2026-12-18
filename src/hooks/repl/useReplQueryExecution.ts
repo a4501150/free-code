@@ -79,6 +79,7 @@ import type { SpinnerMode } from '../../components/Spinner.js'
 import type {
   StreamingToolUse,
   StreamingThinking,
+  StreamApiMetricsUpdate,
 } from '../../utils/messages.js'
 
 export function useReplQueryExecution({
@@ -136,7 +137,7 @@ export function useReplQueryExecution({
   setStreamingText: (text: string | null) => void
   setResponseLength: (f: (prev: number) => number) => void
   onStreamingText: (f: (current: string | null) => string | null) => void
-  onApiMetrics: () => void
+  onApiMetrics: (update: StreamApiMetricsUpdate) => void
   setSpinnerMessage: (msg: string | null) => void
   setSpinnerColor: (color: any) => void
   setSpinnerShimmerColor: (color: any) => void

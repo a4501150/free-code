@@ -82,15 +82,13 @@ export function ExitPlanModePermissionRequest({
   const showClearContext =
     useAppState(s => s.settings.showClearContextOnPlanAccept) ?? false
   const usage = toolUseConfirm.assistantMessage.message.usage
-  const { mode, isAutoModeAvailable, isBypassPermissionsModeAvailable } =
+  const { isAutoModeAvailable, isBypassPermissionsModeAvailable } =
     toolPermissionContext
   const options = useMemo(
     () =>
       buildPlanApprovalOptions({
         showClearContext,
-        usedPercent: showClearContext
-          ? getPlanContextUsedPercent(usage, mode)
-          : null,
+        usedPercent: showClearContext ? getPlanContextUsedPercent(usage) : null,
         isAutoModeAvailable,
         isBypassPermissionsModeAvailable,
         onFeedbackChange: setPlanFeedback,
@@ -98,7 +96,6 @@ export function ExitPlanModePermissionRequest({
     [
       showClearContext,
       usage,
-      mode,
       isAutoModeAvailable,
       isBypassPermissionsModeAvailable,
     ],

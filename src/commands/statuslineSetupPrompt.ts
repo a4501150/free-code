@@ -42,8 +42,8 @@ How to use the statusLine command:
      "transcript_path": "string", // Path to the conversation transcript
      "cwd": "string",         // Current working directory
      "model": {
-       "id": "string",           // Model ID (e.g., "claude-3-5-sonnet-20241022")
-       "display_name": "string"  // Display name (e.g., "Claude 3.5 Sonnet")
+       "id": "string",           // Provider-qualified model ID (e.g., "anthropic:claude-sonnet-4-5")
+       "display_name": "string"  // Display name (e.g., "Claude Sonnet 4.5")
      },
      "workspace": {
        "current_dir": "string",  // Current working directory path
@@ -51,9 +51,18 @@ How to use the statusLine command:
        "added_dirs": ["string"]  // Directories added via /add-dir
      },
      "version": "string",        // Claude Code app version (e.g., "1.0.71")
+     "cost": {
+       "total_cost_usd": number,
+       "total_duration_ms": number,
+       "total_api_duration_ms": number,
+       "total_lines_added": number,
+       "total_lines_removed": number
+     },
      "context_window": {
        "total_input_tokens": number,       // Total input tokens used in session (cumulative)
        "total_output_tokens": number,      // Total output tokens used in session (cumulative)
+       "total_cache_creation_input_tokens": number, // Cumulative tokens written to cache
+       "total_cache_read_input_tokens": number,     // Cumulative tokens read from cache
        "context_window_size": number,      // Context window size for current model (e.g., 200000)
        "current_usage": {                   // Token usage from last API call (null if no messages yet)
          "input_tokens": number,           // Input tokens for current context
@@ -61,8 +70,15 @@ How to use the statusLine command:
          "cache_creation_input_tokens": number,  // Tokens written to cache
          "cache_read_input_tokens": number       // Tokens read from cache
        } | null,
+       "used_tokens": number,                 // Exact tokens in current context (input + cache creation + cache read)
        "used_percentage": number | null,      // Pre-calculated: % of context used (0-100), null if no messages yet
        "remaining_percentage": number | null  // Pre-calculated: % of context remaining (0-100), null if no messages yet
+     },
+     "last_usage": {              // Optional: per-turn usage from the most recent API response
+       "input_tokens": number,
+       "output_tokens": number,
+       "cache_creation_input_tokens": number,
+       "cache_read_input_tokens": number
      },
      "rate_limits": {             // Optional: Claude.ai subscription usage limits. Only present for subscribers after first API response.
        "five_hour": {             // Optional: 5-hour session limit (may be absent)
@@ -78,8 +94,7 @@ How to use the statusLine command:
        "mode": "INSERT" | "NORMAL"  // Current vim editor mode
      },
      "agent": {                    // Optional, only present when Claude is started with --agent flag
-       "name": "string",           // Agent name (e.g., "code-architect", "test-runner")
-       "type": "string"            // Optional: Agent type identifier
+       "name": "string"            // Agent name (e.g., "code-architect", "test-runner")
      },
      "worktree": {                 // Optional, only present when in a --worktree session
        "name": "string",           // Worktree name/slug (e.g., "my-feature")
@@ -102,6 +117,9 @@ How to use the statusLine command:
 
    Or to display context used percentage:
    - input=$(cat); used=$(echo "$input" | jq -r '.context_window.used_percentage // empty'); [ -n "$used" ] && echo "Context: $used% used"
+
+   Or to display exact context tokens used (prefer used_tokens over reconstructing from percentage):
+   - input=$(cat); used=$(echo "$input" | jq -r '.context_window.used_tokens // empty'); size=$(echo "$input" | jq -r '.context_window.context_window_size // empty'); [ -n "$used" ] && echo "Context: $used/$size tokens"
 
    To display Claude.ai subscription rate limit usage (5-hour session limit):
    - input=$(cat); pct=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty'); [ -n "$pct" ] && printf "5h: %.0f%%" "$pct"

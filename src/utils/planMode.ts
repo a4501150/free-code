@@ -1,35 +1,6 @@
 import { FILE_READ_TOOL_NAME } from '../tools/FileReadTool/prompt.js'
 import { getAllowedChannels } from '../bootstrap/state.js'
-import { getRateLimitTier, getSubscriptionType } from './auth.js'
 import { getInitialSettings } from './settings/settings.js'
-import { isBuiltInPlanAgentEnabled } from './planAgent.js'
-
-export function getPlanModeAgentCount(): number {
-  const fromSettings = getInitialSettings().planAgentCount
-  if (
-    typeof fromSettings === 'number' &&
-    fromSettings >= 1 &&
-    fromSettings <= 10
-  ) {
-    return fromSettings
-  }
-
-  const subscriptionType = getSubscriptionType()
-  const rateLimitTier = getRateLimitTier()
-
-  if (
-    subscriptionType === 'max' &&
-    rateLimitTier === 'default_claude_max_20x'
-  ) {
-    return 3
-  }
-
-  if (subscriptionType === 'enterprise' || subscriptionType === 'team') {
-    return 3
-  }
-
-  return 1
-}
 
 export function getPlanModeExploreAgentCount(): number {
   const fromSettings = getInitialSettings().planExploreAgentCount
@@ -71,10 +42,8 @@ export function getReadOnlyToolNames(): string {
  * See CLAUDE.md "Fingerprint stability depends on msg[0] being byte-stable".
  */
 export type PlanModeRenderContext = {
-  agentCount: number
   exploreAgentCount: number
   interviewPhase: boolean
-  planAgentEnabled?: boolean
   /** Comma-joined display string of read-only tools, e.g. "FileRead, `find`, `grep`". */
   readOnlyToolNames: string
   /**
@@ -95,10 +64,8 @@ export function isInteractivePlanToolEnabled(): boolean {
 
 export function snapshotPlanModeRenderContext(): PlanModeRenderContext {
   return {
-    agentCount: getPlanModeAgentCount(),
     exploreAgentCount: getPlanModeExploreAgentCount(),
     interviewPhase: isPlanModeInterviewPhaseEnabled(),
-    planAgentEnabled: isBuiltInPlanAgentEnabled(),
     readOnlyToolNames: getReadOnlyToolNames(),
     interactiveToolsEnabled: isInteractivePlanToolEnabled(),
   }

@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
-import type { PermissionMode } from '../permissions/PermissionMode.js'
 import { getProviderRegistry } from './providerRegistry.js'
 import type { ModelName, ModelSetting } from './modelTypes.js'
 import { qualifyModel } from './parseModelString.js'
@@ -55,14 +54,6 @@ export function getMainLoopModel(): ModelName {
     return parseUserSpecifiedModel(model)
   }
   return getDefaultMainLoopModel()
-}
-
-export function getRuntimeMainLoopModel(params: {
-  permissionMode: PermissionMode
-  mainLoopModel: string
-  exceeds200kTokens?: boolean
-}): ModelName {
-  return params.mainLoopModel
 }
 
 export function getDefaultMainLoopModelSetting(): ModelName | string {

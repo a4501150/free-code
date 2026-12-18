@@ -3,6 +3,7 @@ import { isAutoCompactEnabled } from '../services/compact/autoCompactConfig.ts'
 import type { Message } from '../types/message.ts'
 import {
   calculateContextPercentages,
+  getContextTokensFromUsage,
   getContextWindowForModel,
 } from '../utils/context.ts'
 import { getMessagesAfterCompactBoundary } from '../utils/messages.ts'
@@ -39,10 +40,7 @@ export function buildContextMeter(
   const { used } = calculateContextPercentages(usage, maxTokens)
   if (used === null) return undefined
 
-  const usedTokens =
-    usage.input_tokens +
-    usage.cache_creation_input_tokens +
-    usage.cache_read_input_tokens
+  const usedTokens = getContextTokensFromUsage(usage)
 
   return {
     usedTokens,

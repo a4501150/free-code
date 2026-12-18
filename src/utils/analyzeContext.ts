@@ -54,12 +54,13 @@ import { isEnvTruthy } from './envUtils.js'
 import { toError } from './errors.js'
 import { logError } from './log.js'
 import { normalizeMessagesForAPI } from './messages.js'
-import { getMainLoopModel, getRuntimeMainLoopModel } from './model/model.js'
+import { getMainLoopModel } from './model/model.js'
 import type { SettingSource } from './settings/constants.js'
 import { jsonStringify } from './slowOperations.js'
 import { buildEffectiveSystemPrompt } from './systemPrompt.js'
 import type { Theme } from './theme.js'
 import { getCurrentUsage } from './tokens.js'
+import { getContextTokensFromUsage } from './context.js'
 
 const RESERVED_CATEGORY_NAME = 'Autocompact buffer'
 const MANUAL_COMPACT_BUFFER_NAME = 'Compact buffer'
@@ -912,11 +913,7 @@ export async function analyzeContextUsage(
   mainThreadAgentDefinition?: AgentDefinition,
   originalMessages?: Message[],
 ): Promise<ContextData> {
-  const runtimeModel = getRuntimeMainLoopModel({
-    permissionMode: (await getToolPermissionContext()).mode,
-    mainLoopModel: model,
-  })
-  const contextWindow = getConfiguredContextWindowSize(runtimeModel)
+  const contextWindow = getConfiguredContextWindowSize(model)
 
   const defaultSystemPrompt = await getSystemPrompt(tools)
   const effectiveSystemPrompt = buildEffectiveSystemPrompt({
@@ -940,25 +937,25 @@ export async function analyzeContextUsage(
     { slashCommandTokens, commandInfo },
     messageBreakdown,
   ] = await Promise.all([
-    countSystemTokens(effectiveSystemPrompt, runtimeModel),
+    countSystemTokens(effectiveSystemPrompt, model),
     countMemoryFileTokens(),
     countBuiltInToolTokens(
       tools,
       getToolPermissionContext,
       agentDefinitions,
-      runtimeModel,
+      model,
     ),
     countMcpToolTokens(
       tools,
       getToolPermissionContext,
       agentDefinitions,
-      runtimeModel,
+      model,
     ),
     countDeferredToolTokens(
       tools,
       getToolPermissionContext,
       agentDefinitions,
-      runtimeModel,
+      model,
     ),
     countAgentTokens(agentDefinitions),
     countSlashCommandTokens(tools, getToolPermissionContext, agentDefinitions),
@@ -983,7 +980,7 @@ export async function analyzeContextUsage(
 
   const isAutoCompact = isAutoCompactEnabled()
   const autoCompactThreshold = isAutoCompact
-    ? getAutoCompactThreshold(runtimeModel)
+    ? getAutoCompactThreshold(model)
     : undefined
 
   const cats: ContextCategory[] = []
@@ -1089,11 +1086,7 @@ export async function analyzeContextUsage(
 
   // When API usage is available, use it for total to match status line calculation
   // Status line uses: input_tokens + cache_creation_input_tokens + cache_read_input_tokens
-  const totalFromAPI = apiUsage
-    ? apiUsage.input_tokens +
-      apiUsage.cache_creation_input_tokens +
-      apiUsage.cache_read_input_tokens
-    : null
+  const totalFromAPI = apiUsage ? getContextTokensFromUsage(apiUsage) : null
 
   const finalTotalTokens = totalFromAPI ?? totalIncludingReserved
 
@@ -1256,7 +1249,7 @@ export async function analyzeContextUsage(
     rawMaxTokens: contextWindow,
     percentage: Math.round((finalTotalTokens / contextWindow) * 100),
     gridRows,
-    model: runtimeModel,
+    model: model,
     memoryFiles: memoryFileDetails,
     mcpTools: mcpToolDetails,
     deferredToolTokens,

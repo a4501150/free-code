@@ -9,5 +9,4 @@ export const MODEL_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'utilityModel',
   'modelOverrides',
   'advisorConfig',
-  'planAgentConfig',
 ])

@@ -2,7 +2,6 @@ import * as React from 'react'
 import { memo, useCallback, useEffect, useRef } from 'react'
 
 import { useAppState, useSetAppState } from 'src/state/AppState.js'
-import type { PermissionMode } from 'src/utils/permissions/PermissionMode.js'
 import {
   getAssistantActive,
   getSessionId,
@@ -24,11 +23,10 @@ import {
   statusLineShouldDisplay,
 } from '../statusline/payload.js'
 import type { ModelName } from '../utils/model/model.js'
-import { doesMostRecentAssistantMessageExceed200k } from '../utils/tokens.js'
 
-// The gate and payload builder live framework-free (statusline/payload.ts)
-// so the hosted session driver can run the identical command; re-exported
-// here for the surface the REPL's footer already imports from this module.
+// The gate and payload builder live framework-free (statusline/payload.ts);
+// re-exported here for the surface the REPL's footer already imports from
+// this module.
 export { statusLineShouldDisplay, getLastAssistantMessageId }
 
 type Props = {
@@ -54,7 +52,6 @@ function StatusLineInner({
   passive,
 }: Props): React.ReactNode {
   const abortControllerRef = useRef<AbortController | undefined>(undefined)
-  const permissionMode = useAppState(s => s.toolPermissionContext.mode)
   const additionalWorkingDirectories = useAppState(
     s => s.toolPermissionContext.additionalWorkingDirectories,
   )
@@ -84,12 +81,8 @@ function StatusLineInner({
   })
 
   // Keep latest values in refs for stable callback access
-  const settingsRef = useRef(settings)
-  settingsRef.current = settings
   const vimModeRef = useRef(vimMode)
   vimModeRef.current = vimMode
-  const permissionModeRef = useRef(permissionMode)
-  permissionModeRef.current = permissionMode
   const addedDirsRef = useRef(additionalWorkingDirectories)
   addedDirsRef.current = additionalWorkingDirectories
   const mainLoopModelRef = useRef(mainLoopModel)
@@ -99,17 +92,13 @@ function StatusLineInner({
   const viewedWorkerModelRef = useRef(viewedWorkerModel)
   viewedWorkerModelRef.current = viewedWorkerModel
 
-  // Track previous state to detect changes and cache expensive calculations
+  // Track previous inputs so unrelated renders don't re-run the command
   const previousStateRef = useRef<{
     messageId: string | null
-    exceeds200kTokens: boolean
-    permissionMode: PermissionMode
     vimMode: VimMode | undefined
     mainLoopModel: ModelName
   }>({
     messageId: null,
-    exceeds200kTokens: false,
-    permissionMode,
     vimMode,
     mainLoopModel,
   })
@@ -142,24 +131,11 @@ function StatusLineInner({
     logNextResultRef.current = false
 
     try {
-      let exceeds200kTokens = previousStateRef.current.exceeds200kTokens
-
-      const currentMessageId = getLastAssistantMessageId(msgs)
-      if (currentMessageId !== previousStateRef.current.messageId) {
-        exceeds200kTokens = doesMostRecentAssistantMessageExceed200k(msgs)
-        previousStateRef.current.messageId = currentMessageId
-        previousStateRef.current.exceeds200kTokens = exceeds200kTokens
-      }
-
       const statusInput = buildStatusLineCommandInput(
-        permissionModeRef.current,
-        exceeds200kTokens,
-        settingsRef.current,
         msgs,
         Array.from(addedDirsRef.current.keys()),
         effectiveModel,
         vimModeRef.current,
-        !!workerModel,
       )
 
       const text = await executeStatusLineCommand(
@@ -195,29 +171,19 @@ function StatusLineInner({
     )
   }, [doUpdate])
 
-  // Only trigger update when assistant message, permission mode, vim mode, model,
-  // or viewed agent actually changes
+  // Only trigger update when assistant message, vim mode, or model changes
   useEffect(() => {
     if (
       lastAssistantMessageId !== previousStateRef.current.messageId ||
-      permissionMode !== previousStateRef.current.permissionMode ||
       vimMode !== previousStateRef.current.vimMode ||
       mainLoopModel !== previousStateRef.current.mainLoopModel
     ) {
-      // Don't update messageId here — let doUpdate handle it so
-      // exceeds200kTokens is recalculated with the latest messages
-      previousStateRef.current.permissionMode = permissionMode
+      previousStateRef.current.messageId = lastAssistantMessageId
       previousStateRef.current.vimMode = vimMode
       previousStateRef.current.mainLoopModel = mainLoopModel
       scheduleUpdate()
     }
-  }, [
-    lastAssistantMessageId,
-    permissionMode,
-    vimMode,
-    mainLoopModel,
-    scheduleUpdate,
-  ])
+  }, [lastAssistantMessageId, vimMode, mainLoopModel, scheduleUpdate])
 
   // Re-trigger when switching to/from a coordinator worker view so the
   // statusline reflects the viewed worker's context usage and model.

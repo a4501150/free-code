@@ -170,7 +170,7 @@ export function SpinnerAnimationRow({
     }
   }
   const displayedResponseLength = tokenCounterRef.current
-  const leaderTokens = Math.round(displayedResponseLength / 4)
+  const isLocalAgentView = !!viewedLocalAgent
 
   // === Effective elapsed time ===
   // When viewing a local agent, derive elapsed from the agent's own startTime.
@@ -182,70 +182,57 @@ export function SpinnerAnimationRow({
   const timerText = formatDuration(effectiveElapsedMs)
   const timerWidth = stringWidth(timerText)
 
-  // === Token count (main session, or viewed local agent) ===
-  const totalTokens = viewedLocalAgent
+  // === Main-loop token count and rates ===
+  // API stream metrics cover the main conversation's own requests only:
+  // completed requests carry actual usage output tokens (or a streamed-char
+  // estimate) and request wall time since message_start; non-API content
+  // (subagents, hooks, compaction) never enters these rates.
+  const metrics = apiMetricsRef.current
+  const liveOutputTokens =
+    metrics.outputTokens > 0
+      ? metrics.outputTokens
+      : Math.round(metrics.streamedChars / 4)
+  const mainTurnTokens =
+    metrics.doneDecodeTokens +
+    (metrics.decodeStartedAt !== 0 ? liveOutputTokens : 0)
+  const fallbackTokens = Math.round(displayedResponseLength / 4)
+  const totalTokens = isLocalAgentView
     ? (viewedLocalAgent.progress?.tokenCount ?? 0)
-    : leaderTokens
+    : compacting
+      ? fallbackTokens
+      : mainTurnTokens
   const tokenCount = formatNumber(totalTokens)
-  const isLocalAgentView = !!viewedLocalAgent
 
-  // === Token rate (decode-only tok/s, main session only) ===
-  // Decode time only: each API request in the turn contributes its own
-  // first-token→last-token window, closed when the next request's
-  // message_start arrives (per StreamApiMetrics.seq) — prefill and
-  // inter-request gaps never enter the denominator. Completed windows
-  // accumulate into doneMs; the open window adds live.
-  const tokenRateRef = useRef({
-    seq: 0,
-    baseline: 0,
-    firstAt: 0,
-    lastAt: 0,
-    lastRaw: 0,
-    doneMs: 0,
-  })
-  if (!isLocalAgentView) {
-    const rate = tokenRateRef.current
-    const metrics = apiMetricsRef.current
-    if (currentResponseLength === 0) {
-      rate.seq = metrics.seq
-      rate.baseline = 0
-      rate.firstAt = 0
-      rate.lastAt = 0
-      rate.lastRaw = 0
-      rate.doneMs = 0
-    } else {
-      if (metrics.seq !== rate.seq) {
-        if (rate.firstAt !== 0) {
-          rate.doneMs += rate.lastAt - rate.firstAt
-        }
-        rate.seq = metrics.seq
-        rate.baseline = compacting ? 0 : metrics.baseline
-        rate.firstAt = 0
-        rate.lastAt = 0
-        rate.lastRaw = compacting ? 0 : metrics.baseline
-      }
-      if (rate.firstAt === 0) {
-        if (currentResponseLength > rate.baseline) {
-          rate.firstAt = now
-          rate.lastAt = now
-          rate.lastRaw = currentResponseLength
-        }
-      } else if (currentResponseLength !== rate.lastRaw) {
-        rate.lastRaw = currentResponseLength
-        rate.lastAt = now
-      }
-    }
-  }
-  const rate = tokenRateRef.current
-  const decodeMs =
-    rate.doneMs + (rate.firstAt !== 0 ? rate.lastAt - rate.firstAt : 0)
-  const streamSec = decodeMs / 1000
-  const tokenRateText =
-    !isLocalAgentView && streamSec >= 1 && totalTokens > 0
-      ? formatTokensPerSecond(totalTokens / streamSec, { compact: true })
+  const liveDecodeMs =
+    metrics.decodeStartedAt !== 0
+      ? Math.max(0, now - metrics.decodeStartedAt)
+      : 0
+  const decodeMs = metrics.doneDecodeMs + liveDecodeMs
+  const decodeTokens =
+    metrics.doneDecodeTokens +
+    (metrics.decodeStartedAt !== 0 ? liveOutputTokens : 0)
+  const decodeRateText =
+    !isLocalAgentView && decodeMs >= 1000 && decodeTokens > 0
+      ? formatTokensPerSecond((decodeTokens * 1000) / decodeMs, {
+          compact: true,
+        })
       : null
+  const prefillMs = metrics.donePrefillMs + metrics.prefillMs
+  const prefillTokens = metrics.donePrefillTokens + metrics.prefillTokens
+  const prefillRateText =
+    !isLocalAgentView && prefillMs > 0 && prefillTokens > 0
+      ? formatTokensPerSecond((prefillTokens * 1000) / prefillMs, {
+          compact: true,
+        })
+      : null
+  const ratesText = [
+    decodeRateText ? `decode ${decodeRateText}` : null,
+    prefillRateText ? `prefill ${prefillRateText}` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ')
 
-  const tokensLabel = `${tokenCount} tokens${tokenRateText ? ` · ${tokenRateText}` : ''}`
+  const tokensLabel = `${tokenCount} out tokens${ratesText ? ` · ${ratesText}` : ''}`
   const tokensText = isLocalAgentView
     ? tokensLabel
     : `${figures.arrowDown} ${tokensLabel}`

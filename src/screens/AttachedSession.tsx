@@ -15,6 +15,7 @@ import type {
   AttachSurfaceClient,
   SurfaceCommandPath,
 } from './attached/attachSurface.js'
+import { createStreamApiMetrics } from '../utils/messages.js'
 import type {
   WirePendingCommand,
   WireTranscriptSnapshot,
@@ -810,7 +811,7 @@ export function AttachedSession({
   // itself, which runs session-side; the viewer's feed is the folded
   // response-length deltas, so the ref stays at its zeroed initial value
   // and the spinner simply withholds the rate line.
-  const apiMetricsRef = useRef<StreamApiMetrics>({ seq: 0, baseline: 0 })
+  const apiMetricsRef = useRef<StreamApiMetrics>(createStreamApiMetrics())
   useEffect(() => {
     if (isRunning && runningSince === null) {
       setRunningSince(Date.now())

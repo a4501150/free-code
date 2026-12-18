@@ -380,7 +380,6 @@ export async function* runAgent({
   onCompactProgress?: (event: CompactProgressEvent) => void
 }): AsyncGenerator<Message | StreamEvent, AgentRunOutcome> {
   const appState = toolUseContext.getAppState()
-  const permissionMode = appState.toolPermissionContext.mode
   // Always-shared channel to the root AppState store. toolUseContext.setAppState
   // is a no-op when the *parent* is itself an async agent (nested async→async),
   // so session-scoped writes (hooks, bash tasks) must go through this instead.
@@ -392,7 +391,6 @@ export async function* runAgent({
     toolUseContext.options.mainLoopModel,
     {
       commandModel: model,
-      permissionMode,
       roleConfiguredModel: agentDefinition.roleConfiguredModel,
     },
   )

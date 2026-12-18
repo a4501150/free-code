@@ -2,14 +2,9 @@ import { feature } from 'bun:bundle'
 import { getIsNonInteractiveSession } from '../../bootstrap/state.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js'
-import { PLAN_AGENT } from './built-in/planAgent.js'
 import { ADVISOR_AGENT } from './built-in/advisorAgent.js'
 import { FORK_AGENT, isForkAgentEnabled } from './built-in/forkAgent.js'
 import { getAdvisorConfig } from '../../utils/advisor.js'
-import {
-  getPlanAgentConfig,
-  isBuiltInPlanAgentEnabled,
-} from '../../utils/planAgent.js'
 import { VERIFICATION_AGENT } from './built-in/verificationAgent.js'
 import { parseUserSpecifiedModel } from '../../utils/model/modelResolution.js'
 import type { AgentDefinition } from './loadAgentsDir.js'
@@ -30,22 +25,6 @@ export function getBuiltInAgents(): AgentDefinition[] {
 
   if (isForkAgentEnabled()) {
     agents.push(FORK_AGENT)
-  }
-
-  if (isBuiltInPlanAgentEnabled()) {
-    const planConfig = getPlanAgentConfig()
-    agents.push({
-      ...PLAN_AGENT,
-      // Settings-sourced model references go through the strict parser so a
-      // bare id fails fast with a qualified suggestion instead of silently
-      // resolving to whichever provider registered that id first.
-      ...(planConfig.planModel
-        ? {
-            model: parseUserSpecifiedModel(planConfig.planModel),
-            roleConfiguredModel: true,
-          }
-        : {}),
-    })
   }
 
   if (feature('VERIFY_PLAN')) {
