@@ -73,7 +73,7 @@ type State = {
    * the first token) with the output tokens generated in it — prefill and
    * queue time stay out of that denominator, so cache-hit requests don't
    * inflate the rate — and the paired prefill window (time-to-first-token)
-   * with the prompt-side tokens it consumed.
+   * with the uncached tokens it prefilled (cache reads excluded).
    */
   modelLatencyStats: {
     [modelName: string]: {
@@ -536,7 +536,7 @@ export function getModelAPIDurationMs(): { [modelName: string]: number } {
 /**
  * Record one successful streaming call's decode window (duration minus
  * time-to-first-token), the output tokens it produced, and the prefill
- * window (time-to-first-token) with the prompt-side tokens it consumed.
+ * window (time-to-first-token) with the uncached tokens it prefilled.
  * Keyed like modelUsage so per-model tok/s pairs tokens against time.
  */
 export function addModelLatencySampleState(

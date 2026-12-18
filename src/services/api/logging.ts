@@ -419,17 +419,15 @@ export function logAPISuccessAndDuration({
   // Decode-only sample: wall time minus time-to-first-token. Non-streaming
   // calls have no separable decode window and stay out of the tok/s stats.
   // The same call carries the paired prefill sample: the TTFT window and the
-  // prompt-side tokens served in it (cache reads count — they are processed
-  // in that window too).
+  // tokens actually prefilled in it. Cache reads are excluded — they are
+  // served from cache, not prefilled, so counting them inflates the rate.
   if (ttftMs !== null && durationMs > ttftMs && usage.output_tokens > 0) {
     addModelLatencySampleState(
       preNormalizedModel,
       durationMs - ttftMs,
       usage.output_tokens,
       ttftMs,
-      usage.input_tokens +
-        (usage.cache_read_input_tokens ?? 0) +
-        (usage.cache_creation_input_tokens ?? 0),
+      usage.input_tokens + (usage.cache_creation_input_tokens ?? 0),
     )
   }
 

@@ -2445,7 +2445,7 @@ const SUBAGENT_TYPE_RE = /"subagent_type"\s*:\s*"([^"]+)"/
  *
  * Completed requests accumulate their decode wall time and output tokens
  * (actual usage when reported, else streamed-character estimate) plus their
- * prefill window (TTFT and prompt-side tokens). The open request carries the
+ * prefill window (TTFT and uncached prefilled tokens). The open request carries the
  * same fields live so the spinner can derive decode and prefill rates without
  * mixing in non-API work (subagents, hooks, compaction).
  */
@@ -2531,13 +2531,12 @@ export function applyStreamApiMetricsUpdate(
   }
 }
 
+// Tokens actually prefilled in the TTFT window. Cache reads are excluded —
+// they are served from cache, not prefilled, so counting them inflates the
+// prefill rate with the cached prefix.
 function promptTokensFromUsage(usage: DomainUsage | undefined): number {
   if (!usage) return 0
-  return (
-    usage.input_tokens +
-    (usage.cache_creation_input_tokens ?? 0) +
-    (usage.cache_read_input_tokens ?? 0)
-  )
+  return usage.input_tokens + (usage.cache_creation_input_tokens ?? 0)
 }
 
 export function handleMessageFromStream(
