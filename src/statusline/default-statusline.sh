@@ -82,16 +82,18 @@ else
   ce_pct=$(awk "BEGIN { printf \"%.0f\", ($cache_rd / ($tot_in + $cache_rd + $cache_wr)) * 100 }")
 fi
 
-if [ -n "$used_toks" ]; then
-  # used_percentage is rounded to window/100; used_tokens is exact.
-  ctx_used_fmt=$(fmt_num "$used_toks")
-  used_pct=$(awk "BEGIN { printf \"%.0f\", $used + 0 }")
-  ctx_part="${ctx_used_fmt}/${ctx_size_fmt} (${used_pct}%)"
-elif [ -n "$used" ]; then
-  # Older builds' JSON lacks used_tokens: reconstruct (quantized).
-  ctx_used_fmt=$(awk "BEGIN { printf \"%.0f\", $ctx_size * $used / 100 }")
-  ctx_used_fmt=$(fmt_num "$ctx_used_fmt")
+# used_percentage is the presence gate: the producer still emits used_tokens: 0
+# when current_usage is null, so testing used_tokens alone would mask that case.
+if [ -n "$used" ]; then
   used_pct=$(awk "BEGIN { printf \"%.0f\", $used }")
+  if [ -n "$used_toks" ]; then
+    # used_percentage is rounded to window/100; used_tokens is exact.
+    ctx_used_fmt=$(fmt_num "$used_toks")
+  else
+    # Older builds' JSON lacks used_tokens: reconstruct (quantized).
+    ctx_used_fmt=$(awk "BEGIN { printf \"%.0f\", $ctx_size * $used / 100 }")
+    ctx_used_fmt=$(fmt_num "$ctx_used_fmt")
+  fi
   ctx_part="${ctx_used_fmt}/${ctx_size_fmt} (${used_pct}%)"
 else
   # No usage data (fresh session, post-compact): show an explicit zero rather

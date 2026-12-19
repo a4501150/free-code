@@ -68,6 +68,7 @@ describe('embedded default statusline script', () => {
         total_cache_read_input_tokens: 0,
         context_window_size: 262144,
         current_usage: null,
+        used_tokens: 0,
         used_percentage: null,
         remaining_percentage: null,
       },
@@ -80,5 +81,38 @@ describe('embedded default statusline script', () => {
     proc.stdin.end()
     const output = await new Response(proc.stdout).text()
     expect(output).toContain('0.0k/262.1k (0%)')
+  })
+
+  test('renders exact used_tokens when usage is present', async () => {
+    const command = getDefaultStatusLineCommand()
+    const path = command.slice('bash '.length).replace(/^'|'$/g, '')
+    const payload = JSON.stringify({
+      model: { id: 'test:model' },
+      cwd: '/tmp',
+      context_window: {
+        total_input_tokens: 0,
+        total_output_tokens: 0,
+        total_cache_creation_input_tokens: 0,
+        total_cache_read_input_tokens: 0,
+        context_window_size: 262144,
+        current_usage: {
+          input_tokens: 1000,
+          output_tokens: 50,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 86600,
+        },
+        used_tokens: 87600,
+        used_percentage: 33,
+        remaining_percentage: 67,
+      },
+    })
+    const proc = Bun.spawn(['bash', path], {
+      stdin: 'pipe',
+      stdout: 'pipe',
+    })
+    proc.stdin.write(payload)
+    proc.stdin.end()
+    const output = await new Response(proc.stdout).text()
+    expect(output).toContain('87.6k/262.1k (33%)')
   })
 })
