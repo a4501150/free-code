@@ -2130,6 +2130,14 @@ async function* queryModel(
  * are typically set in message_start and remain constant. message_delta events may send
  * explicit 0 values for these fields, which should not overwrite the values from message_start.
  * We only update these fields if they have a non-null, non-zero value.
+ *
+ * Exception: Anthropic-compatible proxies may put the TOTAL prompt count in
+ * message_start.input_tokens (with no cache fields) and only emit the split
+ * breakdown in message_delta. A fully cached turn then reports
+ * input_tokens: 0 alongside positive cache counts; keeping the message_start
+ * total would double-count total + cache tokens. When the delta reports any
+ * positive cache tokens it is a real split, so its input_tokens is
+ * authoritative even at 0.
  */
 export function updateUsage(
   usage: Readonly<NonNullableUsage>,
@@ -2147,9 +2155,15 @@ export function updateUsage(
         ephemeral_5m_input_tokens?: number
       }
     | undefined
+  const deltaSplitsCache =
+    (typeof partUsage.cache_creation_input_tokens === 'number' &&
+      partUsage.cache_creation_input_tokens > 0) ||
+    (typeof partUsage.cache_read_input_tokens === 'number' &&
+      partUsage.cache_read_input_tokens > 0)
   return {
     input_tokens:
-      typeof partUsage.input_tokens === 'number' && partUsage.input_tokens > 0
+      typeof partUsage.input_tokens === 'number' &&
+      (partUsage.input_tokens > 0 || deltaSplitsCache)
         ? partUsage.input_tokens
         : usage.input_tokens,
     cache_creation_input_tokens:
