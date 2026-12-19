@@ -38,6 +38,23 @@ describe('updateUsage', () => {
     expect(getContextTokensFromUsage(merged)).toBe(455826)
   })
 
+  test('zero delta input_tokens does not clobber a split message_start', () => {
+    const start = updateUsage(EMPTY_USAGE, {
+      input_tokens: 18,
+      output_tokens: 0,
+      cache_creation_input_tokens: 1152,
+      cache_read_input_tokens: 454656,
+    })
+    const merged = updateUsage(start, {
+      input_tokens: 0,
+      output_tokens: 234,
+      cache_read_input_tokens: 454656,
+    })
+
+    expect(merged.input_tokens).toBe(18)
+    expect(getContextTokensFromUsage(merged)).toBe(455826)
+  })
+
   test('explicit zero delta fields do not clobber message_start values', () => {
     const start = updateUsage(EMPTY_USAGE, {
       input_tokens: 18,

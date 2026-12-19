@@ -2135,9 +2135,10 @@ async function* queryModel(
  * message_start.input_tokens (with no cache fields) and only emit the split
  * breakdown in message_delta. A fully cached turn then reports
  * input_tokens: 0 alongside positive cache counts; keeping the message_start
- * total would double-count total + cache tokens. When the delta reports any
- * positive cache tokens it is a real split, so its input_tokens is
- * authoritative even at 0.
+ * total would double-count total + cache tokens. When message_start carried
+ * no cache breakdown and the delta reports positive cache tokens, the delta's
+ * input_tokens is authoritative even at 0. When message_start already had a
+ * cache breakdown, its input_tokens is kept against a zero delta field.
  */
 export function updateUsage(
   usage: Readonly<NonNullableUsage>,
@@ -2160,10 +2161,13 @@ export function updateUsage(
       partUsage.cache_creation_input_tokens > 0) ||
     (typeof partUsage.cache_read_input_tokens === 'number' &&
       partUsage.cache_read_input_tokens > 0)
+  const startHadCacheBreakdown =
+    usage.cache_creation_input_tokens > 0 || usage.cache_read_input_tokens > 0
   return {
     input_tokens:
       typeof partUsage.input_tokens === 'number' &&
-      (partUsage.input_tokens > 0 || deltaSplitsCache)
+      (partUsage.input_tokens > 0 ||
+        (deltaSplitsCache && !startHadCacheBreakdown))
         ? partUsage.input_tokens
         : usage.input_tokens,
     cache_creation_input_tokens:
