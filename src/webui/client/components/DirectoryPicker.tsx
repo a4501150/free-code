@@ -10,6 +10,13 @@ import { useDirectoryListing } from '../hooks/useDirectoryListing.js'
 
 export { intoDirectory } from '../directoryPickerModel.js'
 
+function isCoarsePointer(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(pointer: coarse)').matches
+  )
+}
+
 /**
  * The host filesystem, one directory at a time.
  *
@@ -24,10 +31,12 @@ export function DirectoryPicker({
   value,
   onChange,
   disabled,
+  afterInput,
 }: {
   value: string
   onChange(next: string): void
   disabled: boolean
+  afterInput?: React.ReactNode
 }): React.ReactElement {
   const [showHidden, setShowHidden] = useState(true)
   const { listing, error, loading } = useDirectoryListing(value, showHidden)
@@ -37,6 +46,12 @@ export function DirectoryPicker({
   const adopted = useRef(false)
   const caretToEnd = useRef(false)
   const listRef = useRef<HTMLUListElement>(null)
+
+  // A phone must not raise its keyboard before the user taps the field; on a
+  // desktop the form is typed into immediately.
+  useEffect(() => {
+    if (!isCoarsePointer()) inputRef.current?.focus()
+  }, [])
 
   useEffect(() => {
     setSelected(-1)
@@ -80,10 +95,13 @@ export function DirectoryPicker({
   const firstEntry = listing?.parent ? 1 : 0
   const hasEntries = (listing?.entries.length ?? 0) > 0
 
-  function accept(row: Row): void {
+  function accept(row: Row, keepFocus: boolean): void {
     onChange(intoDirectory(row.path))
-    inputRef.current?.focus()
+    // The tail is the part that just changed, so show it whether the field
+    // keeps focus (desktop) or drops it with the keyboard (touch).
     caretToEnd.current = true
+    if (keepFocus) inputRef.current?.focus()
+    else inputRef.current?.blur()
   }
 
   function onKeyDown(event: React.KeyboardEvent): void {
@@ -105,12 +123,12 @@ export function DirectoryPicker({
         selected >= 0 ? rows[selected] : hasEntries && rows[firstEntry]
       if (!row) return
       event.preventDefault()
-      accept(row)
+      accept(row, true)
       return
     }
     if (event.key === 'Enter' && selected >= 0) {
       event.preventDefault()
-      accept(rows[selected]!)
+      accept(rows[selected]!, true)
       return
     }
     if (event.key === 'Escape' && selected >= 0) {
@@ -132,17 +150,19 @@ export function DirectoryPicker({
         ref={inputRef}
         className="rail__cwd"
         value={value}
-        autoFocus
         disabled={disabled}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
+        enterKeyHint="go"
         aria-label="Working directory"
         placeholder="/path/on/the/host"
         onChange={event => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
+
+      {afterInput}
 
       {rows.length ? (
         <ul className="rail__dirs" ref={listRef}>
@@ -153,10 +173,12 @@ export function DirectoryPicker({
                 type="button"
                 className={index === selected ? 'is-selected' : ''}
                 onMouseDown={event => {
-                  // Without this the field blurs first and the caret is lost.
-                  event.preventDefault()
-                  accept(row)
+                  // On a pointer device keep the field focused so the caret is
+                  // not lost. A touch tap takes the click path below and lets
+                  // the keyboard drop instead.
+                  if (!isCoarsePointer()) event.preventDefault()
                 }}
+                onClick={() => accept(row, !isCoarsePointer())}
               >
                 <span className="rail__dirname">{row.label}</span>
                 <span className="rail__dirnote">{row.note || '/'}</span>

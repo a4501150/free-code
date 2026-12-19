@@ -41,15 +41,23 @@ export function NewSessionForm({
 
   return (
     <form className="rail__new" onSubmit={start}>
-      <DirectoryPicker value={cwd} onChange={change} disabled={starting} />
-      <button
-        type="submit"
-        className="rail__start"
-        disabled={starting || !effective}
-      >
-        {starting ? 'starting…' : 'start session'}
-      </button>
-      {error ? <p className="rail__error">{error}</p> : null}
+      <DirectoryPicker
+        value={cwd}
+        onChange={change}
+        disabled={starting}
+        afterInput={
+          <>
+            <button
+              type="submit"
+              className="rail__start"
+              disabled={starting || !effective}
+            >
+              {starting ? 'starting…' : 'start session'}
+            </button>
+            {error ? <p className="rail__error">{error}</p> : null}
+          </>
+        }
+      />
     </form>
   )
 }
