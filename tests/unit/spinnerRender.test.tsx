@@ -35,11 +35,7 @@ function makeProps() {
       current: {
         doneDecodeMs: 0,
         doneDecodeTokens: 0,
-        donePrefillMs: 0,
-        donePrefillTokens: 0,
         decodeStartedAt: 0,
-        prefillMs: 0,
-        prefillTokens: 0,
         streamedChars: 0,
         outputTokens: 0,
       },

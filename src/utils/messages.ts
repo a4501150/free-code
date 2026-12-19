@@ -2444,43 +2444,30 @@ const SUBAGENT_TYPE_RE = /"subagent_type"\s*:\s*"([^"]+)"/
  * Turn-scoped API stream metrics for the spinner.
  *
  * Completed requests accumulate their decode wall time and output tokens
- * (actual usage when reported, else streamed-character estimate) plus their
- * prefill window (TTFT and uncached prefilled tokens). The open request carries the
- * same fields live so the spinner can derive decode and prefill rates without
- * mixing in non-API work (subagents, hooks, compaction).
+ * (actual usage when reported, else streamed-character estimate). The open
+ * request carries the same fields live so the spinner can derive the decode
+ * rate without mixing in non-API work (subagents, hooks, compaction).
  */
 export type StreamApiMetrics = {
   doneDecodeMs: number
   doneDecodeTokens: number
-  donePrefillMs: number
-  donePrefillTokens: number
   /** Open request; 0 when no request is streaming. */
   decodeStartedAt: number
-  prefillMs: number
-  prefillTokens: number
   streamedChars: number
   outputTokens: number
 }
 
 export type StreamApiMetricsUpdate =
-  | { phase: 'request_start'; ttftMs: number; prefillTokens: number }
+  | { phase: 'request_start' }
   | { phase: 'stream_delta'; chars: number }
-  | {
-      phase: 'request_usage'
-      prefillTokens: number
-      outputTokens: number
-    }
+  | { phase: 'request_usage'; outputTokens: number }
   | { phase: 'request_end' }
 
 export function createStreamApiMetrics(): StreamApiMetrics {
   return {
     doneDecodeMs: 0,
     doneDecodeTokens: 0,
-    donePrefillMs: 0,
-    donePrefillTokens: 0,
     decodeStartedAt: 0,
-    prefillMs: 0,
-    prefillTokens: 0,
     streamedChars: 0,
     outputTokens: 0,
   }
@@ -2496,8 +2483,6 @@ export function applyStreamApiMetricsUpdate(
         applyStreamApiMetricsUpdate(metrics, { phase: 'request_end' })
       }
       metrics.decodeStartedAt = Date.now()
-      metrics.prefillMs = update.ttftMs
-      metrics.prefillTokens = update.prefillTokens
       metrics.streamedChars = 0
       metrics.outputTokens = 0
       return
@@ -2505,9 +2490,6 @@ export function applyStreamApiMetricsUpdate(
       metrics.streamedChars += update.chars
       return
     case 'request_usage':
-      if (update.prefillTokens > 0) {
-        metrics.prefillTokens = update.prefillTokens
-      }
       if (update.outputTokens > 0) {
         metrics.outputTokens = update.outputTokens
       }
@@ -2519,24 +2501,12 @@ export function applyStreamApiMetricsUpdate(
         metrics.outputTokens > 0
           ? metrics.outputTokens
           : Math.round(metrics.streamedChars / 4)
-      metrics.donePrefillMs += metrics.prefillMs
-      metrics.donePrefillTokens += metrics.prefillTokens
       metrics.decodeStartedAt = 0
-      metrics.prefillMs = 0
-      metrics.prefillTokens = 0
       metrics.streamedChars = 0
       metrics.outputTokens = 0
       return
     }
   }
-}
-
-// Tokens actually prefilled in the TTFT window. Cache reads are excluded —
-// they are served from cache, not prefilled, so counting them inflates the
-// prefill rate with the cached prefix.
-function promptTokensFromUsage(usage: DomainUsage | undefined): number {
-  if (!usage) return 0
-  return usage.input_tokens + (usage.cache_creation_input_tokens ?? 0)
 }
 
 export function handleMessageFromStream(
@@ -2620,11 +2590,7 @@ export function handleMessageFromStream(
   }
 
   if (message.event.type === 'message_start') {
-    onApiMetrics?.({
-      phase: 'request_start',
-      ttftMs: message.ttftMs ?? 0,
-      prefillTokens: promptTokensFromUsage(message.event.message?.usage),
-    })
+    onApiMetrics?.({ phase: 'request_start' })
   }
 
   if (message.event.type === 'message_stop') {
@@ -2796,7 +2762,6 @@ export function handleMessageFromStream(
       if (message.event.usage) {
         onApiMetrics?.({
           phase: 'request_usage',
-          prefillTokens: promptTokensFromUsage(message.event.usage),
           outputTokens: message.event.usage.output_tokens ?? 0,
         })
       }

@@ -217,22 +217,7 @@ export function SpinnerAnimationRow({
           compact: true,
         })
       : null
-  const prefillMs = metrics.donePrefillMs + metrics.prefillMs
-  const prefillTokens = metrics.donePrefillTokens + metrics.prefillTokens
-  const prefillRateText =
-    !isLocalAgentView && prefillMs > 0 && prefillTokens > 0
-      ? formatTokensPerSecond((prefillTokens * 1000) / prefillMs, {
-          compact: true,
-        })
-      : null
-  const ratesText = [
-    decodeRateText ? `decode ${decodeRateText}` : null,
-    prefillRateText ? `prefill ${prefillRateText}` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ')
-
-  const tokensLabel = `${tokenCount} out tokens${ratesText ? ` · ${ratesText}` : ''}`
+  const tokensLabel = `${tokenCount} out tokens${decodeRateText ? ` · decode ${decodeRateText}` : ''}`
   const tokensText = isLocalAgentView
     ? tokensLabel
     : `${figures.arrowDown} ${tokensLabel}`
