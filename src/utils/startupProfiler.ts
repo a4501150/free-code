@@ -1,0 +1,164 @@
+/**
+ * Startup profiling utility for measuring and reporting time spent in various
+ * initialization phases.
+ *
+ * Two modes:
+ * 1. Sampled logging: 100% of ant users, 0.5% of external users - logs phases to Statsig
+ * 2. Detailed profiling: --debug - full report with memory snapshots
+ *
+ * Uses Node.js built-in performance hooks API for standard timing measurement.
+ */
+
+import { dirname, join } from 'path'
+import { getSessionId } from 'src/bootstrap/state.js'
+import { logForDebugging } from './debug.js'
+import { getClaudeConfigHomeDir, hasDebugCliFlag } from './envUtils.js'
+import { getFsImplementation } from './fsOperations.js'
+import { formatMs, formatTimelineLine, getPerformance } from './profilerBase.js'
+import { writeFileSync_DEPRECATED } from './slowOperations.js'
+
+// Module-level state - decided once at module load
+// eslint-disable-next-line custom-rules/no-process-env-top-level
+const DETAILED_PROFILING = hasDebugCliFlag()
+
+// Sampling for Statsig logging: 100% ant, 0.5% external
+// Decision made once at startup - non-sampled users pay no profiling cost
+const STATSIG_SAMPLE_RATE = 0.005
+// eslint-disable-next-line custom-rules/no-process-env-top-level
+const STATSIG_LOGGING_SAMPLED = Math.random() < STATSIG_SAMPLE_RATE
+
+const SHOULD_PROFILE = DETAILED_PROFILING || STATSIG_LOGGING_SAMPLED
+
+// Track memory snapshots separately (perf_hooks doesn't track memory).
+// Only used when DETAILED_PROFILING is enabled.
+// Stored as an array that appends in the same order as perf.mark() calls, so
+// memorySnapshots[i] corresponds to getEntriesByType('mark')[i]. Using a Map
+// keyed by checkpoint name is wrong because some checkpoints fire more than
+// once (e.g. loadSettingsFromDisk_start fires during init and again after
+// plugins reset the settings cache), and the second call would overwrite the
+// first's memory snapshot.
+const memorySnapshots: NodeJS.MemoryUsage[] = []
+
+// Phase definitions for Statsig logging: [startCheckpoint, endCheckpoint]
+const PHASE_DEFINITIONS = {
+  import_time: ['cli_entry', 'main_tsx_imports_loaded'],
+  init_time: ['init_function_start', 'init_function_end'],
+  settings_time: ['eagerLoadSettings_start', 'eagerLoadSettings_end'],
+  total_time: ['cli_entry', 'main_after_run'],
+} as const
+
+if (SHOULD_PROFILE) {
+  // eslint-disable-next-line custom-rules/no-top-level-side-effects
+  profileCheckpoint('profiler_initialized')
+}
+
+export function profileCheckpoint(name: string): void {
+  if (!SHOULD_PROFILE) return
+
+  const perf = getPerformance()
+  perf.mark(name)
+
+  if (DETAILED_PROFILING) {
+    memorySnapshots.push(process.memoryUsage())
+  }
+}
+
+function getReport(): string {
+  if (!DETAILED_PROFILING) {
+    return 'Startup profiling not enabled'
+  }
+
+  const perf = getPerformance()
+  const marks = perf.getEntriesByType('mark')
+  if (marks.length === 0) {
+    return 'No profiling checkpoints recorded'
+  }
+
+  const lines: string[] = []
+  lines.push('='.repeat(80))
+  lines.push('STARTUP PROFILING REPORT')
+  lines.push('='.repeat(80))
+  lines.push('')
+
+  let prevTime = 0
+  for (const [i, mark] of marks.entries()) {
+    lines.push(
+      formatTimelineLine(
+        mark.startTime,
+        mark.startTime - prevTime,
+        mark.name,
+        memorySnapshots[i],
+        8,
+        7,
+      ),
+    )
+    prevTime = mark.startTime
+  }
+
+  const lastMark = marks[marks.length - 1]
+  lines.push('')
+  lines.push(`Total startup time: ${formatMs(lastMark?.startTime ?? 0)}ms`)
+  lines.push('='.repeat(80))
+
+  return lines.join('\n')
+}
+
+let reported = false
+
+export function profileReport(): void {
+  if (reported) return
+  reported = true
+
+  // Log to Statsig (sampled: 100% ant, 0.5% external)
+  logStartupPerf()
+
+  if (DETAILED_PROFILING) {
+    const path = getStartupPerfLogPath()
+    const dir = dirname(path)
+    const fs = getFsImplementation()
+    fs.mkdirSync(dir)
+    writeFileSync_DEPRECATED(path, getReport(), {
+      encoding: 'utf8',
+      flush: true,
+    })
+
+    logForDebugging('Startup profiling report:')
+    logForDebugging(getReport())
+  }
+}
+
+export function getStartupPerfLogPath(): string {
+  return join(getClaudeConfigHomeDir(), 'startup-perf', `${getSessionId()}.txt`)
+}
+
+/**
+ * Log startup performance phases to Statsig.
+ * Only logs if this session was sampled at startup.
+ */
+export function logStartupPerf(): void {
+  if (!STATSIG_LOGGING_SAMPLED) return
+
+  const perf = getPerformance()
+  const marks = perf.getEntriesByType('mark')
+  if (marks.length === 0) return
+
+  const checkpointTimes = new Map<string, number>()
+  for (const mark of marks) {
+    checkpointTimes.set(mark.name, mark.startTime)
+  }
+
+  const metadata: Record<string, number | undefined> = {}
+
+  for (const [phaseName, [startCheckpoint, endCheckpoint]] of Object.entries(
+    PHASE_DEFINITIONS,
+  )) {
+    const startTime = checkpointTimes.get(startCheckpoint)
+    const endTime = checkpointTimes.get(endCheckpoint)
+
+    if (startTime !== undefined && endTime !== undefined) {
+      metadata[`${phaseName}_ms`] = Math.round(endTime - startTime)
+    }
+  }
+
+  metadata.checkpoint_count = marks.length
+}

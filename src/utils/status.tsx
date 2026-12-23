@@ -1,0 +1,364 @@
+import chalk from 'chalk'
+import figures from 'figures'
+import * as React from 'react'
+import { color, Text } from '../ink.js'
+import type { MCPServerConnection } from '../services/mcp/types.js'
+import {
+  getActiveLoginState,
+  LOGIN_METHODS,
+} from '../services/oauth/logins/index.js'
+import { getAccountInformation, isClaudeAISubscriber } from './auth.js'
+import {
+  getLargeMemoryFiles,
+  getMemoryFiles,
+  MAX_MEMORY_CHARACTER_COUNT,
+} from './claudemd.js'
+import { getDoctorDiagnostic } from './doctorDiagnostic.js'
+import { getAWSRegion } from './envUtils.js'
+import { getDisplayPath } from './file.js'
+import { formatNumber } from './format.js'
+import {
+  getIdeClientName,
+  type IDEExtensionInstallationStatus,
+  isJetBrainsIde,
+  toIDEDisplayName,
+} from './ide.js'
+import {
+  getClaudeAiUserDefaultModelDescription,
+  modelDisplayString,
+} from './model/model.js'
+import { getProviderRegistry } from './model/providerRegistry.js'
+import { getProxyUrl } from './proxy.js'
+import { getSettingsWithAllErrors } from './settings/allErrors.js'
+import {
+  getEnabledSettingSources,
+  getSettingSourceDisplayNameCapitalized,
+} from './settings/constants.js'
+import { getSettingsForSource } from './settings/settings.js'
+import type { ThemeName } from './theme.js'
+
+export type Property = {
+  label?: string
+  value: React.ReactNode | Array<string>
+}
+
+export type Diagnostic = React.ReactNode
+
+export function buildIDEProperties(
+  mcpClients: MCPServerConnection[],
+  ideInstallationStatus: IDEExtensionInstallationStatus | null = null,
+  theme: ThemeName,
+): Property[] {
+  const ideClient = mcpClients?.find(client => client.name === 'ide')
+
+  if (ideInstallationStatus) {
+    const ideName = toIDEDisplayName(ideInstallationStatus.ideType)
+    const pluginOrExtension = isJetBrainsIde(ideInstallationStatus.ideType)
+      ? 'plugin'
+      : 'extension'
+
+    if (ideInstallationStatus.error) {
+      return [
+        {
+          label: 'IDE',
+          value: (
+            <Text>
+              {color('error', theme)(figures.cross)} Error installing {ideName}{' '}
+              {pluginOrExtension}: {ideInstallationStatus.error}
+              {'\n'}Please restart your IDE and try again.
+            </Text>
+          ),
+        },
+      ]
+    }
+
+    if (ideInstallationStatus.installed) {
+      if (ideClient && ideClient.type === 'connected') {
+        if (
+          ideInstallationStatus.installedVersion !==
+          ideClient.serverInfo?.version
+        ) {
+          return [
+            {
+              label: 'IDE',
+              value: `Connected to ${ideName} ${pluginOrExtension} version ${ideInstallationStatus.installedVersion} (server version: ${ideClient.serverInfo?.version})`,
+            },
+          ]
+        } else {
+          return [
+            {
+              label: 'IDE',
+              value: `Connected to ${ideName} ${pluginOrExtension} version ${ideInstallationStatus.installedVersion}`,
+            },
+          ]
+        }
+      } else {
+        return [
+          {
+            label: 'IDE',
+            value: `Installed ${ideName} ${pluginOrExtension}`,
+          },
+        ]
+      }
+    }
+  } else if (ideClient) {
+    const ideName = getIdeClientName(ideClient) ?? 'IDE'
+    if (ideClient.type === 'connected') {
+      return [
+        {
+          label: 'IDE',
+          value: `Connected to ${ideName} extension`,
+        },
+      ]
+    } else {
+      return [
+        {
+          label: 'IDE',
+          value: `${color('error', theme)(figures.cross)} Not connected to ${ideName}`,
+        },
+      ]
+    }
+  }
+
+  return []
+}
+
+export function buildMcpProperties(
+  clients: MCPServerConnection[] = [],
+  theme: ThemeName,
+): Property[] {
+  const servers = clients.filter(client => client.name !== 'ide')
+  if (!servers.length) {
+    return []
+  }
+
+  // Summary instead of a full server list — 20+ servers wrapped onto many
+  // rows, dominating the Status pane. Show counts by state + /mcp hint.
+  const byState = { connected: 0, pending: 0, needsAuth: 0, failed: 0 }
+  for (const s of servers) {
+    if (s.type === 'connected') byState.connected++
+    else if (s.type === 'pending') byState.pending++
+    else if (s.type === 'needs-auth') byState.needsAuth++
+    else byState.failed++
+  }
+  const parts: string[] = []
+  if (byState.connected)
+    parts.push(color('success', theme)(`${byState.connected} connected`))
+  if (byState.needsAuth)
+    parts.push(color('warning', theme)(`${byState.needsAuth} need auth`))
+  if (byState.pending)
+    parts.push(color('inactive', theme)(`${byState.pending} pending`))
+  if (byState.failed)
+    parts.push(color('error', theme)(`${byState.failed} failed`))
+
+  return [
+    {
+      label: 'MCP servers',
+      value: `${parts.join(', ')} ${color('inactive', theme)('· /mcp')}`,
+    },
+  ]
+}
+
+export async function buildMemoryDiagnostics(): Promise<Diagnostic[]> {
+  const files = await getMemoryFiles()
+  const largeFiles = getLargeMemoryFiles(files)
+
+  const diagnostics: Diagnostic[] = []
+
+  largeFiles.forEach(file => {
+    const displayPath = getDisplayPath(file.path)
+    diagnostics.push(
+      `Large ${displayPath} will impact performance (${formatNumber(file.content.length)} chars > ${formatNumber(MAX_MEMORY_CHARACTER_COUNT)})`,
+    )
+  })
+
+  return diagnostics
+}
+
+export function buildSettingSourcesProperties(): Property[] {
+  const enabledSources = getEnabledSettingSources()
+
+  const sourcesWithSettings = enabledSources.filter(source => {
+    const settings = getSettingsForSource(source)
+    return settings !== null && Object.keys(settings).length > 0
+  })
+
+  const sourceNames = sourcesWithSettings.map(source =>
+    getSettingSourceDisplayNameCapitalized(source),
+  )
+
+  return [
+    {
+      label: 'Setting sources',
+      value: sourceNames,
+    },
+  ]
+}
+
+export function buildAccountProperties(): Property[] {
+  const accountInfo = getAccountInformation()
+  if (!accountInfo) {
+    return []
+  }
+
+  const properties: Property[] = []
+
+  if (accountInfo.subscription) {
+    properties.push({
+      label: 'Login method',
+      value: `${accountInfo.subscription} Account`,
+    })
+  }
+
+  if (accountInfo.tokenSource) {
+    properties.push({
+      label: 'Auth token',
+      value: accountInfo.tokenSource,
+    })
+  }
+
+  if (accountInfo.apiKeySource) {
+    properties.push({
+      label: 'API key',
+      value: accountInfo.apiKeySource,
+    })
+  }
+
+  // Hide sensitive account info in demo mode
+  if (accountInfo.organization && !process.env.IS_DEMO) {
+    properties.push({
+      label: 'Organization',
+      value: accountInfo.organization,
+    })
+  }
+  if (accountInfo.email && !process.env.IS_DEMO) {
+    properties.push({
+      label: 'Email',
+      value: accountInfo.email,
+    })
+  }
+
+  return properties
+}
+
+export function buildAPIProviderProperties(): Property[] {
+  const registry = getProviderRegistry()
+  const allProviders = registry.getAllProviders()
+  const providerType = registry.getDefaultProvider()?.config.type
+
+  const properties: Property[] = []
+
+  // Active OAuth login state (only when the active provider opted into one).
+  const loginState = getActiveLoginState()
+  if (loginState.mode === 'login') {
+    const method = LOGIN_METHODS.find(m => m.kind === loginState.kind)
+    properties.push({
+      label: 'Login',
+      value: loginState.loggedIn
+        ? `${method?.label ?? loginState.kind} — signed in`
+        : `${method?.label ?? loginState.kind} — not signed in (run /login)`,
+    })
+  }
+
+  if (allProviders.size > 1) {
+    const providerNames = [...allProviders.entries()].map(([name, config]) => {
+      const typeLabel: Record<string, string> = {
+        'bedrock-converse': 'Bedrock',
+        vertex: 'Vertex',
+        foundry: 'Foundry',
+        anthropic: 'Anthropic',
+        'openai-chat-completions': 'OpenAI',
+        'openai-responses': 'Codex',
+        gemini: 'Gemini',
+      }
+      return `${name} (${typeLabel[config.type] ?? config.type})`
+    })
+    properties.push({
+      label: 'Providers',
+      value: providerNames.join(', '),
+    })
+  } else if (providerType && providerType !== 'anthropic') {
+    const providerLabel = (
+      {
+        'bedrock-converse': 'AWS Bedrock',
+        vertex: 'Google Vertex AI',
+        foundry: 'Microsoft Foundry',
+        gemini: 'Google Gemini',
+        'openai-chat-completions': 'OpenAI Chat',
+        'openai-responses': 'OpenAI Responses',
+      } as Record<string, string>
+    )[providerType]
+
+    properties.push({
+      label: 'API provider',
+      value: providerLabel,
+    })
+  }
+
+  if (!providerType || providerType === 'anthropic') {
+    const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL
+    if (anthropicBaseUrl) {
+      properties.push({
+        label: 'Anthropic base URL',
+        value: anthropicBaseUrl,
+      })
+    }
+  } else {
+    const defaultProvider = registry.getDefaultProvider()
+    const providerBaseUrl = defaultProvider?.config.baseUrl
+    if (providerBaseUrl) {
+      properties.push({
+        label: 'Provider base URL',
+        value: providerBaseUrl,
+      })
+    }
+
+    if (providerType === 'bedrock-converse') {
+      properties.push({
+        label: 'AWS region',
+        value: getAWSRegion(),
+      })
+    } else if (providerType === 'vertex') {
+      const gcp = defaultProvider?.config.auth?.gcp
+      if (gcp?.projectId) {
+        properties.push({
+          label: 'GCP project',
+          value: gcp.projectId,
+        })
+      }
+      properties.push({
+        label: 'Default region',
+        value: gcp?.region ?? 'us-east5',
+      })
+    }
+  }
+
+  const proxyUrl = getProxyUrl()
+  if (proxyUrl) {
+    properties.push({
+      label: 'Proxy',
+      value: proxyUrl,
+    })
+  }
+
+  if (process.env.NODE_EXTRA_CA_CERTS) {
+    properties.push({
+      label: 'Additional CA cert(s)',
+      value: process.env.NODE_EXTRA_CA_CERTS,
+    })
+  }
+
+  return properties
+}
+
+export function getModelDisplayLabel(mainLoopModel: string | null): string {
+  let modelLabel = modelDisplayString(mainLoopModel)
+
+  if (mainLoopModel === null && isClaudeAISubscriber()) {
+    const description = getClaudeAiUserDefaultModelDescription()
+
+    modelLabel = `${chalk.bold('Default')} ${description}`
+  }
+
+  return modelLabel
+}

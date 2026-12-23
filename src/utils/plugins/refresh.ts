@@ -1,0 +1,184 @@
+/**
+ * Layer-3 refresh primitive: swap active plugin components in the running session.
+ *
+ * Three-layer model (see reconciler.ts for Layer-2):
+ * - Layer 1: intent (settings)
+ * - Layer 2: materialization (~/.freecode/plugins/) — reconcileMarketplaces()
+ * - Layer 3: active components (AppState) — this file
+ *
+ * Called from:
+ * - /reload-plugins command (interactive, user-initiated)
+ * - print.ts refreshPluginState() (headless, auto before first query)
+ * - performBackgroundPluginInstallations() (background, auto after new marketplace install)
+ *
+ * NOT called from:
+ * - useManagePlugins needsRefresh effect — interactive mode shows a notification;
+ *   user explicitly runs /reload-plugins
+ * - /plugin menu — sets needsRefresh, user runs /reload-plugins
+ */
+
+import { getOriginalCwd } from '../../bootstrap/state.js'
+import type { Command } from '../../commands.js'
+import type { AppState } from '../../state/AppStateStore.js'
+import type { AgentDefinitionsResult } from '../../tools/AgentTool/loadAgentsDir.js'
+import { getAgentDefinitionsWithOverrides } from '../../tools/AgentTool/loadAgentsDir.js'
+import type { PluginError } from '../../types/plugin.js'
+import { logForDebugging } from '../debug.js'
+import { errorMessage } from '../errors.js'
+import { logError } from '../log.js'
+import { clearAllCaches } from './cacheUtils.js'
+import { getPluginCommands } from './loadPluginCommands.js'
+import { loadPluginHooks } from './loadPluginHooks.js'
+import { loadPluginMcpServers } from './mcpPluginIntegration.js'
+import { clearPluginCacheExclusions } from './orphanedPluginFilter.js'
+import { loadAllPlugins } from './pluginLoader.js'
+
+type SetAppState = (updater: (prev: AppState) => AppState) => void
+
+export type RefreshActivePluginsResult = {
+  enabled_count: number
+  disabled_count: number
+  command_count: number
+  agent_count: number
+  hook_count: number
+  mcp_count: number
+  error_count: number
+  /** The refreshed agent definitions, for callers (e.g. print.ts) that also
+   * maintain a local mutable reference outside AppState. */
+  agentDefinitions: AgentDefinitionsResult
+  /** The refreshed plugin commands, same rationale as agentDefinitions. */
+  pluginCommands: Command[]
+}
+
+/**
+ * Refresh all active plugin components: commands, agents, hooks, MCP-reconnect
+ * trigger, AppState plugin arrays. Clears ALL plugin caches (unlike the old
+ * needsRefresh path which only cleared loadAllPlugins and returned stale data
+ * from downstream memoized loaders).
+ *
+ * Consumes plugins.needsRefresh (sets to false).
+ * Increments mcp.pluginReconnectKey so useManageMCPConnections effects re-run
+ * and pick up new plugin MCP servers.
+ */
+export async function refreshActivePlugins(
+  setAppState: SetAppState,
+): Promise<RefreshActivePluginsResult> {
+  logForDebugging('refreshActivePlugins: clearing all plugin caches')
+  clearAllCaches()
+  // Orphan exclusions are session-frozen by default, but /reload-plugins is
+  // an explicit "disk changed, re-read it" signal — recompute them too.
+  clearPluginCacheExclusions()
+
+  // Sequence the full load before cache-only consumers. getPluginCommands/
+  // getAgentDefinitions call loadAllPluginsCacheOnly (a separate memoize) —
+  // racing them means they read installed_plugins.json before
+  // loadAllPlugins() has cloned+cached the plugin, returning
+  // plugin-cache-miss. loadAllPlugins warms the cache-only memoize on
+  // completion, so the awaits below are ~free.
+  const pluginResult = await loadAllPlugins()
+  const [pluginCommands, agentDefinitions] = await Promise.all([
+    getPluginCommands(),
+    getAgentDefinitionsWithOverrides(getOriginalCwd()),
+  ])
+
+  const { enabled, disabled, errors } = pluginResult
+
+  // Populate mcpServers on each enabled plugin. This is a lazy
+  // cache slot NOT filled by loadAllPlugins() — it's written later by
+  // extractMcpServersFromPlugins, which races with this.
+  // Loading here gives accurate metrics AND warms the cache slot so the MCP
+  // connection manager (triggered by pluginReconnectKey bump) sees the servers
+  // without re-parsing manifests. Errors are pushed to the shared errors array.
+  const mcpCounts = await Promise.all(
+    enabled.map(async p => {
+      if (p.mcpServers) return Object.keys(p.mcpServers).length
+      const servers = await loadPluginMcpServers(p, errors)
+      if (servers) p.mcpServers = servers
+      return servers ? Object.keys(servers).length : 0
+    }),
+  )
+  const mcp_count = mcpCounts.reduce((sum, n) => sum + n, 0)
+
+  setAppState(prev => ({
+    ...prev,
+    plugins: {
+      ...prev.plugins,
+      enabled,
+      disabled,
+      commands: pluginCommands,
+      errors: mergePluginErrors(prev.plugins.errors, errors),
+      needsRefresh: false,
+    },
+    agentDefinitions,
+    mcp: {
+      ...prev.mcp,
+      pluginReconnectKey: prev.mcp.pluginReconnectKey + 1,
+    },
+  }))
+
+  // clearAllCaches() prunes removed-plugin hooks; this does the FULL swap
+  // (adds hooks from newly-enabled plugins too). Catching here so
+  // hook_load_failed can feed error_count; a failure doesn't lose the
+  // plugin/command/agent data above (hooks go to STATE.registeredHooks, not
+  // AppState).
+  let hook_load_failed = false
+  try {
+    await loadPluginHooks()
+  } catch (e) {
+    hook_load_failed = true
+    logError(e)
+    logForDebugging(
+      `refreshActivePlugins: loadPluginHooks failed: ${errorMessage(e)}`,
+    )
+  }
+
+  const hook_count = enabled.reduce((sum, p) => {
+    if (!p.hooksConfig) return sum
+    return (
+      sum +
+      Object.values(p.hooksConfig).reduce(
+        (s, matchers) =>
+          s + (matchers?.reduce((h, m) => h + m.hooks.length, 0) ?? 0),
+        0,
+      )
+    )
+  }, 0)
+
+  logForDebugging(
+    `refreshActivePlugins: ${enabled.length} enabled, ${pluginCommands.length} commands, ${agentDefinitions.allAgents.length} agents, ${hook_count} hooks, ${mcp_count} MCP`,
+  )
+
+  return {
+    enabled_count: enabled.length,
+    disabled_count: disabled.length,
+    command_count: pluginCommands.length,
+    agent_count: agentDefinitions.allAgents.length,
+    hook_count,
+    mcp_count,
+    error_count: errors.length + (hook_load_failed ? 1 : 0),
+    agentDefinitions,
+    pluginCommands,
+  }
+}
+
+/**
+ * Merge fresh plugin-load errors with existing errors, preserving
+ * plugin-component errors that were recorded by other systems and
+ * deduplicating. Same logic as refreshPlugins()/updatePluginState(), extracted
+ * so refresh.ts doesn't leave those errors stranded.
+ */
+export function mergePluginErrors(
+  existing: PluginError[],
+  fresh: PluginError[],
+): PluginError[] {
+  const preserved = existing.filter(e => e.source.startsWith('plugin:'))
+  const freshKeys = new Set(fresh.map(errorKey))
+  const deduped = preserved.filter(e => !freshKeys.has(errorKey(e)))
+  return [...deduped, ...fresh]
+}
+
+function errorKey(e: PluginError): string {
+  return e.type === 'generic-error'
+    ? `generic-error:${e.source}:${e.error}`
+    : `${e.type}:${e.source}`
+}

@@ -1,0 +1,113 @@
+import React, { useCallback } from 'react'
+import { Box, Text } from '../ink.js'
+import { useKeybinding } from '../keybindings/useKeybinding.js'
+import type { LogOption } from '../types/logs.js'
+import { formatRelativeTimeAgo } from '../utils/format.js'
+import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
+import { Byline } from './design-system/Byline.js'
+import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import { LoadingState } from './design-system/LoadingState.js'
+import { Messages } from './Messages.js'
+import {
+  buildSessionPreviewModel,
+  loadPreviewFullLog,
+  needsFullLog,
+} from './sessionPreviewModel.js'
+
+type Props = {
+  log: LogOption
+  onExit: () => void
+  onSelect: (log: LogOption) => void
+}
+
+export function SessionPreview({
+  log,
+  onExit,
+  onSelect,
+}: Props): React.ReactNode {
+  // fullLog holds the complete log with messages loaded.
+  // The input `log` may be a "lite log" (empty messages array),
+  // so we load the full messages on mount and store them here.
+  const [fullLog, setFullLog] = React.useState<LogOption | null>(null)
+
+  React.useEffect(() => {
+    setFullLog(null)
+    if (needsFullLog(log)) {
+      void loadPreviewFullLog(log).then(setFullLog)
+    }
+  }, [log])
+
+  const { isLoading, displayLog, conversationId, tools } =
+    buildSessionPreviewModel(log, fullLog)
+
+  useKeybinding('confirm:no', onExit, { context: 'Confirmation' })
+
+  const handleSelect = useCallback(() => {
+    onSelect(fullLog ?? log)
+  }, [onSelect, fullLog, log])
+
+  useKeybinding('confirm:yes', handleSelect, { context: 'Confirmation' })
+
+  if (isLoading) {
+    return (
+      <Box flexDirection="column" padding={1}>
+        <LoadingState message="Loading session…" />
+        <Text dimColor>
+          <Byline>
+            <ConfigurableShortcutHint
+              action="confirm:no"
+              context="Confirmation"
+              description="cancel"
+            />
+          </Byline>
+        </Text>
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="column">
+      <Messages
+        messages={displayLog.messages}
+        tools={tools}
+        commands={[]}
+        verbose={true}
+        toolJSX={null}
+        toolUseConfirmQueue={[]}
+        inProgressToolUseIDs={new Set()}
+        isMessageSelectorVisible={false}
+        conversationId={conversationId}
+        screen="transcript"
+        streamingToolUses={[]}
+        showAllInTranscript={true}
+        isLoading={false}
+      />
+      <Box
+        flexShrink={0}
+        flexDirection="column"
+        borderTopDimColor
+        borderBottom={false}
+        borderLeft={false}
+        borderRight={false}
+        borderStyle="single"
+        paddingLeft={2}
+      >
+        <Text>
+          {formatRelativeTimeAgo(displayLog.modified)} ·{' '}
+          {displayLog.messageCount} messages
+          {displayLog.gitBranch ? ` · ${displayLog.gitBranch}` : ''}
+        </Text>
+        <Text dimColor>
+          <Byline>
+            <KeyboardShortcutHint shortcut="Enter" action="resume" />
+            <ConfigurableShortcutHint
+              action="confirm:no"
+              context="Confirmation"
+              description="cancel"
+            />
+          </Byline>
+        </Text>
+      </Box>
+    </Box>
+  )
+}

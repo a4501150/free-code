@@ -1,0 +1,85 @@
+/**
+ * Assistant mode lifecycle.
+ *
+ * The "always-on assistant" is one long-lived headless session hosted by the
+ * webui gateway (one per machine). It is spawned with --assistant, which
+ * forces the mode via markAssistantForced(); nothing else activates it. The
+ * assistant.enabled setting is now only the gateway bootstrap's opt-out.
+ * The TUI joins the session (--assistant attaches the viewer) and cannot
+ * initialize it.
+ */
+
+import { AGENT_REPORT_CONTRACT } from '../coordinator/agentReportContract.js'
+import { isCoordinatorMode } from '../coordinator/coordinatorModeGate.js'
+import { isAutoMemoryEnabled } from '../memdir/paths.js'
+import { buildAssistantDailyLogBlock } from '../memdir/memdir.js'
+import { BRIEF_PROACTIVE_SECTION } from '../tools/BriefTool/prompt.js'
+import { isBriefEnabled } from '../tools/BriefTool/BriefTool.js'
+
+let forced = false
+
+/**
+ * Whether this process runs as the assistant. Only the gateway-spawned
+ * child (--assistant → markAssistantForced) activates the mode; a project
+ * file or a settings key alone no longer turns an ordinary session into an
+ * assistant.
+ */
+export function isAssistantMode(): boolean {
+  return forced
+}
+
+/**
+ * Mark assistant mode as forced (called from --assistant CLI flag handler).
+ */
+export function markAssistantForced(): void {
+  forced = true
+}
+
+/**
+ * Build the assistant/brief guidance block carried by the `assistant_mode`
+ * attachment (see src/utils/attachments.ts). Sections are composed by gate,
+ * so a brief-only session (user opt-in, no assistant) gets just the reply
+ * rules. All volatile bytes (feature gates) are rendered here, at creation
+ * time — the attachment replays them byte-identically and re-announces
+ * wholesale when this text changes.
+ */
+export function buildAssistantModeBlock(
+  assistantActive: boolean,
+): string | null {
+  const sections: string[] = []
+
+  if (assistantActive) {
+    sections.push(
+      `# Assistant Mode\n\nYou are running in assistant mode.\n\n` +
+        `## Working autonomously\n\n` +
+        `You are one long-lived session that wakes on events: a message from the ` +
+        `user (web UI or attached terminal), a scheduled task coming due, or an ` +
+        `external notification. Between events you idle — there is nothing to poll, ` +
+        `and a turn with nothing to do should end quickly and without text.\n\n` +
+        `- Act on your best judgment rather than asking for confirmation: read, ` +
+        `search, run tests, edit code, and commit when you reach a good stopping ` +
+        `point.\n` +
+        `- For actions that are hard to reverse or that other people can see, do not block ` +
+        `waiting for a human who may be away: take the safer action or leave the ` +
+        `action for the user's next message, and say what you deferred and why.\n` +
+        `- Do not repeat a question the user has not answered. Invest in what you ` +
+        `can learn on your own: what do I not know yet, what can go wrong, what ` +
+        `must I verify before calling work done?`,
+    )
+    // A coordinator assistant already reads this contract in its system
+    // prompt; only a plain assistant needs it carried in the attachment.
+    if (!isCoordinatorMode()) {
+      sections.push(`## Delegated agents\n\n${AGENT_REPORT_CONTRACT}`)
+    }
+  }
+
+  if (isBriefEnabled()) {
+    sections.push(BRIEF_PROACTIVE_SECTION)
+  }
+
+  if (assistantActive && isAutoMemoryEnabled()) {
+    sections.push(buildAssistantDailyLogBlock())
+  }
+
+  return sections.length > 0 ? sections.join('\n\n') : null
+}

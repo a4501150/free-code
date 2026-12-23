@@ -1,0 +1,85 @@
+import type { DomainUserTextBlock } from '../../types/domain.js'
+import * as React from 'react'
+import { REFRESH_ARROW } from '../../constants/figures.js'
+import { Box, Text } from '../../ink.js'
+
+type Props = {
+  addMargin: boolean
+  param: DomainUserTextBlock
+}
+
+type ParsedUpdate = {
+  kind: 'resource' | 'polling'
+  server: string
+  /** URI for resource updates, tool name for polling updates */
+  target: string
+  reason?: string
+}
+
+function parseUpdates(text: string): ParsedUpdate[] {
+  const updates: ParsedUpdate[] = []
+
+  const resourceRegex =
+    /<mcp-resource-update\s+server="([^"]+)"\s+uri="([^"]+)"[^>]*>(?:[\s\S]*?<reason>([^<]+)<\/reason>)?/g
+  let match
+  while ((match = resourceRegex.exec(text)) !== null) {
+    updates.push({
+      kind: 'resource',
+      server: match[1] ?? '',
+      target: match[2] ?? '',
+      reason: match[3],
+    })
+  }
+
+  const pollingRegex =
+    /<mcp-polling-update\s+type="([^"]+)"\s+server="([^"]+)"\s+tool="([^"]+)"[^>]*>(?:[\s\S]*?<reason>([^<]+)<\/reason>)?/g
+  while ((match = pollingRegex.exec(text)) !== null) {
+    updates.push({
+      kind: 'polling',
+      server: match[2] ?? '',
+      target: match[3] ?? '',
+      reason: match[4],
+    })
+  }
+
+  return updates
+}
+
+function formatUri(uri: string): string {
+  if (uri.startsWith('file://')) {
+    const path = uri.slice(7)
+    const parts = path.split('/')
+    return parts[parts.length - 1] || path
+  }
+  if (uri.length > 40) {
+    return uri.slice(0, 39) + '\u2026'
+  }
+  return uri
+}
+
+export function UserResourceUpdateMessage({
+  addMargin,
+  param: { text },
+}: Props): React.ReactNode {
+  const updates = parseUpdates(text)
+  if (updates.length === 0) return null
+
+  return (
+    <Box flexDirection="column" marginTop={addMargin ? 1 : 0}>
+      {updates.map((update, i) => (
+        <Box key={i}>
+          <Text>
+            <Text color="success">{REFRESH_ARROW}</Text>{' '}
+            <Text dimColor>{update.server}:</Text>{' '}
+            <Text color="suggestion">
+              {update.kind === 'resource'
+                ? formatUri(update.target)
+                : update.target}
+            </Text>
+            {update.reason && <Text dimColor> · {update.reason}</Text>}
+          </Text>
+        </Box>
+      ))}
+    </Box>
+  )
+}

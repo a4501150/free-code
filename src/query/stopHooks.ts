@@ -1,0 +1,248 @@
+import { getShortcutDisplay } from '../keybindings/shortcutFormat.js'
+import { isExtractModeActive } from '../memdir/paths.js'
+import type { ToolUseContext } from '../Tool.js'
+import type { HookProgress } from '../types/hooks.js'
+import type {
+  AssistantMessage,
+  Message,
+  RequestStartEvent,
+  StopHookInfo,
+  StreamEvent,
+  TombstoneMessage,
+  ToolUseSummaryMessage,
+} from '../types/message.js'
+import { createAttachmentMessage } from '../utils/attachments.js'
+import { errorMessage } from '../utils/errors.js'
+import type { REPLHookContext } from '../utils/hooks/postSamplingHooks.js'
+import { executeStopHooks, getStopHookMessage } from '../utils/hooks.js'
+import {
+  createStopHookSummaryMessage,
+  createSystemMessage,
+  createUserInterruptionMessage,
+  createUserMessage,
+} from '../utils/messages.js'
+import type { SystemPrompt } from '../utils/systemPromptType.js'
+
+import { executeExtractMemories } from '../services/extractMemories/extractMemories.js'
+import type { QuerySource } from '../constants/querySource.js'
+import { executeAutoDream } from '../services/autoDream/autoDream.js'
+import { executePromptSuggestion } from '../services/PromptSuggestion/promptSuggestion.js'
+import { isBareMode } from '../utils/envUtils.js'
+import {
+  createCacheSafeParams,
+  saveCacheSafeParams,
+} from '../utils/forkedAgent.js'
+import type * as MessageTypes from '../types/message.js'
+
+type StopHookResult = {
+  blockingErrors: Message[]
+  preventContinuation: boolean
+}
+
+export async function* handleStopHooks(
+  messagesForQuery: Message[],
+  assistantMessages: AssistantMessage[],
+  systemPrompt: SystemPrompt,
+  userContext: { [k: string]: string },
+  systemContext: { [k: string]: string },
+  toolUseContext: ToolUseContext,
+  querySource: QuerySource,
+  stopHookActive?: boolean,
+): AsyncGenerator<
+  | StreamEvent
+  | RequestStartEvent
+  | Message
+  | TombstoneMessage
+  | ToolUseSummaryMessage,
+  StopHookResult
+> {
+  const hookStartTime = Date.now()
+
+  const stopHookContext: REPLHookContext = {
+    messages: [...messagesForQuery, ...assistantMessages],
+    systemPrompt,
+    userContext,
+    systemContext,
+    toolUseContext,
+    querySource,
+  }
+  // Only save params for main session queries — subagents must not overwrite.
+  // Outside the prompt-suggestion gate: the REPL /btw command and the
+  // side_question SDK control_request both read this snapshot, and neither
+  // depends on prompt suggestions being enabled.
+  if (querySource === 'repl_main_thread' || querySource === 'sdk') {
+    saveCacheSafeParams(createCacheSafeParams(stopHookContext))
+  }
+
+  // --bare / SIMPLE: skip background bookkeeping (prompt suggestion,
+  // memory extraction, auto-dream). Scripted -p calls don't want auto-memory
+  // or forked agents contending for resources during shutdown.
+  if (!isBareMode()) {
+    void executePromptSuggestion(stopHookContext)
+    if (!toolUseContext.agentId && isExtractModeActive()) {
+      // Fire-and-forget in both interactive and non-interactive. For -p/SDK,
+      // print.ts drains the in-flight promise after flushing the response
+      // but before gracefulShutdownSync (see drainPendingExtraction).
+      void executeExtractMemories(
+        stopHookContext,
+        toolUseContext.appendSystemMessage,
+      )
+    }
+    if (!toolUseContext.agentId) {
+      void executeAutoDream(stopHookContext, toolUseContext.appendSystemMessage)
+    }
+  }
+
+  try {
+    const blockingErrors = []
+    const appState = toolUseContext.getAppState()
+    const permissionMode = appState.toolPermissionContext.mode
+
+    const generator = executeStopHooks(
+      permissionMode,
+      toolUseContext.abortController.signal,
+      undefined,
+      stopHookActive ?? false,
+      toolUseContext.agentId,
+      toolUseContext,
+      [...messagesForQuery, ...assistantMessages],
+      toolUseContext.agentType,
+    )
+
+    let stopHookToolUseID = ''
+    let hookCount = 0
+    let preventedContinuation = false
+    let stopReason = ''
+    let hasOutput = false
+    const hookErrors: string[] = []
+    const hookInfos: StopHookInfo[] = []
+
+    for await (const result of generator) {
+      if (result.message) {
+        yield result.message
+        if (result.message.type === 'progress' && result.message.toolUseID) {
+          stopHookToolUseID = result.message.toolUseID
+          hookCount++
+          const progressData = result.message.data as HookProgress
+          if (progressData.command) {
+            hookInfos.push({
+              command: progressData.command,
+              promptText: progressData.promptText,
+            })
+          }
+        }
+        if (result.message.type === 'attachment') {
+          const attachment = result.message.attachment
+          if (
+            'hookEvent' in attachment &&
+            (attachment.hookEvent === 'Stop' ||
+              attachment.hookEvent === 'SubagentStop')
+          ) {
+            if (attachment.type === 'hook_non_blocking_error') {
+              hookErrors.push(
+                attachment.stderr || `Exit code ${attachment.exitCode}`,
+              )
+              // Non-blocking errors always have output
+              hasOutput = true
+            } else if (attachment.type === 'hook_error_during_execution') {
+              hookErrors.push(attachment.content)
+              hasOutput = true
+            } else if (attachment.type === 'hook_success') {
+              if (
+                (attachment.stdout && attachment.stdout.trim()) ||
+                (attachment.stderr && attachment.stderr.trim())
+              ) {
+                hasOutput = true
+              }
+            }
+            // Extract per-hook duration for timing visibility.
+            // Hooks run in parallel; match by command + first unassigned entry.
+            if ('durationMs' in attachment && 'command' in attachment) {
+              const info = hookInfos.find(
+                i =>
+                  i.command === attachment.command &&
+                  i.durationMs === undefined,
+              )
+              if (info) {
+                info.durationMs = attachment.durationMs
+              }
+            }
+          }
+        }
+      }
+      if (result.blockingError) {
+        const userMessage = createUserMessage({
+          content: getStopHookMessage(result.blockingError),
+          isMeta: true, // Hide from UI (shown in summary message instead)
+        })
+        blockingErrors.push(userMessage)
+        yield userMessage
+        hasOutput = true
+        hookErrors.push(result.blockingError.blockingError)
+      }
+      if (result.preventContinuation) {
+        preventedContinuation = true
+        stopReason = result.stopReason || 'Stop hook prevented continuation'
+        yield createAttachmentMessage({
+          type: 'hook_stopped_continuation',
+          message: stopReason,
+          hookName: 'Stop',
+          toolUseID: stopHookToolUseID,
+          hookEvent: 'Stop',
+        })
+      }
+
+      if (toolUseContext.abortController.signal.aborted) {
+        yield createUserInterruptionMessage({
+          toolUse: false,
+        })
+        return { blockingErrors: [], preventContinuation: true }
+      }
+    }
+
+    if (hookCount > 0) {
+      yield createStopHookSummaryMessage(
+        hookCount,
+        hookInfos,
+        hookErrors,
+        preventedContinuation,
+        stopReason,
+        hasOutput,
+        'suggestion' as MessageTypes.SystemMessageLevel,
+        stopHookToolUseID,
+      )
+
+      // Send notification about errors (shown in verbose/transcript mode via ctrl+o)
+      if (hookErrors.length > 0) {
+        const expandShortcut = getShortcutDisplay(
+          'app:toggleTranscript',
+          'Global',
+        )
+        toolUseContext.addNotification?.({
+          key: 'stop-hook-error',
+          text: `Stop hook error occurred \u00b7 ${expandShortcut} to see`,
+          priority: 'immediate',
+        })
+      }
+    }
+
+    if (preventedContinuation) {
+      return { blockingErrors: [], preventContinuation: true }
+    }
+
+    if (blockingErrors.length > 0) {
+      return { blockingErrors, preventContinuation: false }
+    }
+
+    return { blockingErrors: [], preventContinuation: false }
+  } catch (error) {
+    const durationMs = Date.now() - hookStartTime
+    // Yield a system message that is not visible to the model for the user
+    // to debug their hook.
+    yield createSystemMessage(
+      `Stop hook failed: ${errorMessage(error)}`,
+      'warning',
+    )
+    return { blockingErrors: [], preventContinuation: false }
+  }
+}

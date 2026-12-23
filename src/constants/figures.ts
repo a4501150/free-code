@@ -1,0 +1,30 @@
+import { env } from '../utils/env.js'
+
+// The former is better vertically aligned, but isn't usually supported on Windows/Linux
+export const BLACK_CIRCLE = env.platform === 'darwin' ? '⏺' : '●'
+export const BULLET_OPERATOR = '∙'
+export const TEARDROP_ASTERISK = '✻'
+export const UP_ARROW = '\u2191' // ↑ - used for opus 1m merge notice
+export const DOWN_ARROW = '\u2193' // ↓ - used for scroll hint
+export const LIGHTNING_BOLT = '↯' // \u21af - used for fast mode indicator
+export const EFFORT_LOW = '○'
+export const EFFORT_MEDIUM = '◐'
+export const EFFORT_HIGH = '●'
+export const EFFORT_MAX = '◉'
+export const EFFORT_XHIGH = '◍' // xhigh exists for OpenAI models
+
+export const PLAY_ICON = '\u25b6' // ▶
+export const PAUSE_ICON = '\u23f8' // ⏸
+
+export const REFRESH_ARROW = '\u21bb' // ↻ - used for resource update indicator
+export const CHANNEL_ARROW = '\u2190' // ⑂ - fork directive indicator
+
+export const DIAMOND_OPEN = '\u25c7' // ◇ - running
+export const DIAMOND_FILLED = '\u25c6' // ◆ - completed/failed
+export const REFERENCE_MARK = '\u203b' // ⚑ - used for issue flag banner
+
+export const BLOCKQUOTE_BAR = '\u258e' // ━ - heavy box-drawing horizontal
+
+// Disclosure triangles for a row whose body expands in place
+export const DISCLOSURE_COLLAPSED = '\u25b8' // ▸
+export const DISCLOSURE_EXPANDED = '\u25be' // ▾

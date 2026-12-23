@@ -1,0 +1,69 @@
+/**
+ * Bundle scripts/inspect-strict-schema.ts with the same defines as the
+ * default build, then run it. Mirrors build-and-run-dump.ts (no opt-in
+ * feature flag is enabled).
+ *
+ * Usage:
+ *   bun run scripts/build-and-run-inspect.ts [model] [toolName]
+ */
+import { existsSync, mkdirSync } from 'fs'
+import { dirname, resolve } from 'path'
+
+const [, , model, toolName] = process.argv
+
+const bundleOut = resolve(process.cwd(), 'dist', 'inspect-strict-schema.mjs')
+if (!existsSync(dirname(bundleOut))) {
+  mkdirSync(dirname(bundleOut), { recursive: true })
+}
+
+const defines = {
+  'process.env.USER_TYPE': JSON.stringify('external'),
+  'MACRO.VERSION': JSON.stringify('inspect-strict-schema'),
+  'MACRO.BUILD_TIME': JSON.stringify(new Date().toISOString()),
+  'MACRO.PACKAGE_URL': JSON.stringify('inspect-strict-schema'),
+  'MACRO.FEEDBACK_CHANNEL': JSON.stringify('github'),
+  'MACRO.ISSUES_EXPLAINER': JSON.stringify(''),
+  'MACRO.VERSION_CHANGELOG': JSON.stringify(''),
+} as const
+
+const buildCmd = [
+  'bun',
+  'build',
+  './scripts/inspect-strict-schema.ts',
+  '--target',
+  'bun',
+  '--format',
+  'esm',
+  '--outfile',
+  bundleOut,
+  '--packages',
+  'bundle',
+  '--conditions',
+  'bun',
+]
+
+for (const [k, v] of Object.entries(defines)) {
+  buildCmd.push('--define', `${k}=${v}`)
+}
+
+const build = Bun.spawnSync({
+  cmd: buildCmd,
+  cwd: process.cwd(),
+  stdout: 'inherit',
+  stderr: 'inherit',
+})
+if (build.exitCode !== 0) {
+  process.exit(build.exitCode ?? 1)
+}
+
+const runArgs = ['bun', bundleOut]
+if (model) runArgs.push(model)
+if (toolName) runArgs.push(toolName)
+
+const run = Bun.spawnSync({
+  cmd: runArgs,
+  cwd: process.cwd(),
+  stdout: 'inherit',
+  stderr: 'inherit',
+})
+process.exit(run.exitCode ?? 0)

@@ -1,0 +1,601 @@
+.transcript {
+  grid-area: transcript;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 0.9rem 1.5rem;
+  padding-left: max(0.9rem, env(safe-area-inset-left));
+  padding-right: max(0.9rem, env(safe-area-inset-right));
+  /* Anchors the lightbox, which must cover the conversation and nothing else. */
+  position: relative;
+}
+
+/* The rows need their own box because the scroller's box never changes size,
+   so a ResizeObserver on the scroller could not tell that content grew. */
+.transcript__content {
+  min-height: 0;
+}
+
+.transcript--empty {
+  color: var(--text-faint);
+}
+
+.row__image {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted var(--signal);
+  color: var(--signal);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lightbox {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border: 1px solid var(--rule-bright);
+}
+
+.lightbox__note {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.lightbox__close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.35rem 0.75rem;
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule-bright);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.row {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.row__gutter {
+  color: var(--signal);
+  flex: none;
+  width: 1ch;
+}
+
+.row__body {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.row--user .row__body {
+  color: var(--text);
+  border-left: 1px solid var(--rule-bright);
+  padding-left: 0.75rem;
+  margin-left: -0.5rem;
+}
+
+.row--reasoning,
+.row.is-meta {
+  color: var(--text-faint);
+}
+
+.row--system {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.row--system.is-error {
+  color: var(--del);
+}
+
+.row--system.is-warning {
+  color: var(--signal);
+}
+
+/* ── pending queued messages ──────────────────────────────────── */
+
+.row--user.is-pending {
+  opacity: 0.45;
+}
+
+.row--user.is-pending .row__gutter {
+  color: var(--text-faint);
+}
+
+/* ── rendered markdown ─────────────────────────────────────────── */
+
+/* The row body preserves whitespace for plain text. Rendered markdown must
+   not, or the newlines between block tags show up as blank lines. */
+.md {
+  white-space: normal;
+}
+
+.md > * {
+  margin: 0 0 0.5rem;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.4rem;
+}
+
+.md li {
+  margin: 0;
+}
+
+.md blockquote {
+  margin: 0 0 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--rule-bright);
+  color: var(--text-dim);
+}
+
+.md pre {
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+  padding: 0.6rem 0.75rem;
+  overflow-x: auto;
+}
+
+.md code {
+  background: var(--bg-sunk);
+  padding: 0.05rem 0.25rem;
+}
+
+.md pre code {
+  background: none;
+  padding: 0;
+}
+
+.md a {
+  color: var(--signal);
+}
+
+/* ── tables ────────────────────────────────────────────────────── */
+
+/* renderMarkdown wraps every table in .md-table. The table keeps its natural
+   (max-content) width and the wrapper scrolls, so on a phone the cells stop
+   collapsing to one character per line — the reader swipes instead. */
+.md-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-bright) transparent;
+  /* Edge fades that appear only while there is more table off-screen in that
+     direction: the bg-coloured layers are `local` (they travel with the
+     content and cover the shadow once an edge is reached), the dark ones are
+     `scroll` (pinned to the wrapper). */
+  background:
+    linear-gradient(90deg, var(--bg) 30%, transparent) left/2rem 100% no-repeat
+      local,
+    linear-gradient(-90deg, var(--bg) 30%, transparent) right/2rem 100%
+      no-repeat local,
+    linear-gradient(90deg, rgba(0, 0, 0, 0.5), transparent) left/1.25rem 100%
+      no-repeat scroll,
+    linear-gradient(-90deg, rgba(0, 0, 0, 0.5), transparent) right/1.25rem 100%
+      no-repeat scroll;
+}
+
+.md-table table {
+  /* max-content, not 100%: the columns must widen to their content. */
+  width: max-content;
+  border-collapse: collapse;
+}
+
+.md-table th,
+.md-table td {
+  white-space: nowrap;
+  text-align: left;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--rule);
+}
+
+.md-table th {
+  color: var(--text-dim);
+  border-color: var(--rule-bright);
+}
+
+/* ── mermaid diagrams ──────────────────────────────────────────── */
+
+/* Same scroll discipline as .md-table: the SVG keeps its natural width and
+   the wrapper scrolls, so a wide sequence diagram survives a phone screen.
+   The dark theme comes from mermaid's own `theme: 'dark'` config. */
+.md-mermaid {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-bright) transparent;
+  margin: 0.5rem 0;
+}
+
+.md-mermaid svg {
+  display: block;
+  margin: 0 auto;
+}
+
+/* Loading and fallback states reuse the plain code-block chrome. */
+.md-mermaid--fallback {
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+  padding: 0.6rem 0.75rem;
+}
+
+.md-mermaid--fallback pre {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.md-mermaid__hint {
+  color: var(--text-dim);
+  margin-bottom: 0.35rem;
+}
+
+/* ── tool cards ────────────────────────────────────────────────── */
+
+.tool {
+  margin: 0 0 0.85rem;
+  border-left: 1px solid var(--rule-bright);
+}
+
+.tool.is-error {
+  border-left-color: var(--del);
+}
+
+.tool__head {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.35rem 0 0.35rem 0.75rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool__head:hover {
+  background: var(--bg-raised);
+}
+
+.tool__caret {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.tool__name {
+  color: var(--signal);
+  flex: none;
+}
+
+.tool__summary {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool__badge {
+  margin-left: auto;
+  color: var(--del);
+  font-size: 11px;
+}
+
+.tool__badge--running {
+  color: var(--signal);
+}
+
+/* Tool status dot */
+.tool__status {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.tool__status.is-running {
+  background: var(--signal);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.tool__status.is-completed {
+  background: var(--add);
+}
+.tool__status.is-error {
+  background: var(--del);
+}
+.tool__status.is-pending {
+  background: var(--text-faint);
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.tool.is-compact {
+  margin-bottom: 0.25rem;
+  border-left: none;
+  margin-left: 0.75rem;
+}
+
+/* ── agent group ──────────────────────────────────────────────── */
+
+.agent-group {
+  margin: 0 0 0.85rem;
+  border-left: 1px solid var(--rule-bright);
+}
+
+.agent-group__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0 0.35rem 0.75rem;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.agent-group__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.agent-group__dot.is-running {
+  background: var(--signal);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.agent-group__dot.is-done {
+  background: var(--add);
+}
+.agent-group__dot.is-error {
+  background: var(--del);
+}
+
+.tool__body {
+  padding: 0.35rem 0 0.5rem 0.75rem;
+}
+
+.tool__pre {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+}
+
+/* Chips for images a tool returned, same affordance as a user image chip. */
+.tool__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+
+/* ── diff ──────────────────────────────────────────────────────── */
+
+.diff {
+  border: 1px solid var(--rule);
+  background: var(--bg-sunk);
+  margin-bottom: 0.5rem;
+  overflow-x: auto;
+  font-size: 12px;
+}
+
+.diff__row {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  white-space: pre;
+}
+
+.diff__no {
+  width: 3ch;
+  text-align: right;
+  color: var(--text-faint);
+  flex: none;
+  user-select: none;
+}
+
+.diff__sign {
+  width: 1ch;
+  flex: none;
+}
+
+.diff__row.is-add {
+  background: rgba(111, 174, 124, 0.09);
+  color: var(--add);
+}
+
+.diff__row.is-del {
+  background: rgba(210, 104, 95, 0.09);
+  color: var(--del);
+}
+
+.diff__row.is-same {
+  color: var(--text-dim);
+}
+
+@media (min-width: 48rem) {
+  .transcript {
+    padding: 1.25rem 1.5rem 2rem;
+    max-width: 58rem;
+  }
+
+  /* A pointer can hit a smaller target than a thumb. */
+  .tool__head {
+    padding: 0.15rem 0 0.15rem 0.75rem;
+  }
+}
+
+/* ── background-task notification cards ────────────────────────── */
+
+.notif {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 0 0.85rem;
+  padding: 0.5rem 0.6rem;
+  border-left: 2px solid var(--rule-bright);
+  background: var(--bg-raised);
+  font-size: 12px;
+}
+
+.notif.is-openable {
+  cursor: pointer;
+}
+
+.notif.is-openable:hover {
+  border-left-color: var(--signal);
+}
+
+.notif__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  border-radius: 50%;
+}
+
+.notif__dot.is-running {
+  background: var(--signal);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.notif__dot.is-done {
+  background: var(--add);
+}
+
+.notif__dot.is-error {
+  background: var(--del);
+}
+
+/* Killed is a warning, not a failure: orange, no pulse. */
+.notif__dot.is-killed {
+  background: var(--signal);
+}
+
+.notif__body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.notif__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.notif__name {
+  color: var(--signal);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.notif__status {
+  margin-left: auto;
+  flex: none;
+}
+
+.notif__status.is-running,
+.notif__status.is-pending {
+  color: var(--signal);
+}
+
+.notif__status.is-completed {
+  color: var(--add);
+}
+
+.notif__status.is-failed {
+  color: var(--del);
+}
+
+.notif__status.is-killed {
+  color: var(--text-dim);
+}
+
+.notif__summary {
+  color: var(--text);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.notif__meta {
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.notif__details {
+  margin-top: 0.15rem;
+}
+
+.notif__details > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notif__details > summary:hover {
+  color: var(--signal);
+}
+
+.notif__pre {
+  margin: 0.3rem 0 0;
+  padding: 0.4rem 0.5rem;
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-height: 18rem;
+  overflow-y: auto;
+}

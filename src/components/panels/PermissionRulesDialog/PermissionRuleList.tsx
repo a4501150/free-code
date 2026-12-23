@@ -1,0 +1,579 @@
+/**
+ * Host-agnostic permissions dialog: renders from neutral props — the tool
+ * permission context comes in as data, and every context write-back (rule
+ * deletes, rule adds, workspace directory add/remove) goes out through
+ * onToolPermissionContextChange. The REPL host adapter
+ * (components/permissions/rules/PermissionRuleList.tsx) reads the store and
+ * wires the callback.
+ */
+
+import * as React from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
+import type { CommandResultDisplay } from '../../../commands.js'
+import { Select } from '../../../components/CustomSelect/select.js'
+import { useExitOnCtrlCDWithKeybindings } from '../../../hooks/useExitOnCtrlCDWithKeybindings.js'
+import { useSearchInput } from '../../../hooks/useSearchInput.js'
+import type { KeyboardEvent } from '../../../ink/events/keyboard-event.js'
+import { Box, Text, useTerminalFocus } from '../../../ink.js'
+import { useKeybinding } from '../../../keybindings/useKeybinding.js'
+import type { ToolPermissionContext } from '../../../Tool.js'
+import type {
+  PermissionBehavior,
+  PermissionRule,
+  PermissionRuleValue,
+} from '../../../utils/permissions/PermissionRule.js'
+import type { UnreachableRule } from '../../../utils/permissions/shadowedRuleDetection.js'
+import { Pane } from '../../design-system/Pane.js'
+import {
+  Tab,
+  Tabs,
+  useTabHeaderFocus,
+  useTabsWidth,
+} from '../../design-system/Tabs.js'
+import { SearchBox } from '../../SearchBox.js'
+import type { Option } from '../../ui/option.js'
+import { AddPermissionRules } from '../../permissions/rules/AddPermissionRules.js'
+import { AddWorkspaceDirectory } from '../../permissions/rules/AddWorkspaceDirectory.js'
+import { PermissionRuleDescription } from '../../permissions/rules/PermissionRuleDescription.js'
+import { PermissionRuleInput } from '../../permissions/rules/PermissionRuleInput.js'
+import { RemoveWorkspaceDirectory } from '../../permissions/rules/RemoveWorkspaceDirectory.js'
+import { WorkspaceTab } from '../../permissions/rules/WorkspaceTab.js'
+import {
+  buildAddedDirectoryChangeMessage,
+  buildAddedRulesChangeMessages,
+  buildAddWorkspaceDirectoryUpdate,
+  buildDeletedRuleChangeMessage,
+  buildRemovedDirectoryChangeMessage,
+  buildRuleMaps,
+  buildRulesCancelOutcome,
+  getNextRuleFocusKey,
+  getPermissionRuleDisplayString,
+  getPermissionRuleSourceLabel,
+  getRuleBehaviorLabel,
+  getRulesOptionsForTab,
+} from './permissionRuleListModel.js'
+
+export type TabType = 'allow' | 'ask' | 'deny' | 'workspace'
+
+type RuleSourceTextProps = {
+  rule: PermissionRule
+}
+function RuleSourceText({ rule }: RuleSourceTextProps): React.ReactNode {
+  return <Text dimColor>{getPermissionRuleSourceLabel(rule)}</Text>
+}
+
+function RuleDetails({
+  rule,
+  onDelete,
+  onCancel,
+}: {
+  rule: PermissionRule
+  onDelete: () => void
+  onCancel: () => void
+}): React.ReactNode {
+  const exitState = useExitOnCtrlCDWithKeybindings()
+  useKeybinding('confirm:no', onCancel, { context: 'Confirmation' })
+
+  const ruleDescription = (
+    <Box flexDirection="column" marginX={2}>
+      <Text bold>{getPermissionRuleDisplayString(rule)}</Text>
+      <PermissionRuleDescription ruleValue={rule.ruleValue} />
+      <RuleSourceText rule={rule} />
+    </Box>
+  )
+
+  const footer = (
+    <Box marginLeft={3}>
+      {exitState.pending ? (
+        <Text dimColor>Press {exitState.keyName} again to exit</Text>
+      ) : (
+        <Text dimColor>Esc to cancel</Text>
+      )}
+    </Box>
+  )
+
+  return (
+    <>
+      <Box
+        flexDirection="column"
+        gap={1}
+        borderStyle="round"
+        paddingLeft={1}
+        paddingRight={1}
+        borderColor="error"
+      >
+        <Text bold color="error">
+          Delete {getRuleBehaviorLabel(rule.ruleBehavior)} tool?
+        </Text>
+        {ruleDescription}
+        <Text>Are you sure you want to delete this permission rule?</Text>
+        <Select
+          onChange={_ => (_ === 'yes' ? onDelete() : onCancel())}
+          onCancel={onCancel}
+          options={[
+            { label: 'Yes', value: 'yes' },
+            { label: 'No', value: 'no' },
+          ]}
+        />
+      </Box>
+      {footer}
+    </>
+  )
+}
+
+type RulesTabContentProps = {
+  options: Option[]
+  searchQuery: string
+  isSearchMode: boolean
+  isFocused: boolean
+  onSelect: (value: string) => void
+  onCancel: () => void
+  lastFocusedRuleKey: string | undefined
+  cursorOffset?: number
+  onHeaderFocusChange?: (focused: boolean) => void
+}
+
+function RulesTabContent(props: RulesTabContentProps): React.ReactNode {
+  const {
+    options,
+    searchQuery,
+    isSearchMode,
+    isFocused,
+    onSelect,
+    onCancel,
+    lastFocusedRuleKey,
+    cursorOffset,
+    onHeaderFocusChange,
+  } = props
+  const tabWidth = useTabsWidth()
+  const { headerFocused, focusHeader, blurHeader } = useTabHeaderFocus()
+  useEffect(() => {
+    if (isSearchMode && headerFocused) blurHeader()
+  }, [isSearchMode, headerFocused, blurHeader])
+  useEffect(() => {
+    onHeaderFocusChange?.(headerFocused)
+  }, [headerFocused, onHeaderFocusChange])
+  return (
+    <Box flexDirection="column">
+      <Box marginBottom={1} flexDirection="column">
+        <SearchBox
+          query={searchQuery}
+          isFocused={isSearchMode && !headerFocused}
+          isTerminalFocused={isFocused}
+          width={tabWidth}
+          cursorOffset={cursorOffset}
+        />
+      </Box>
+      <Select
+        options={options}
+        onChange={onSelect}
+        onCancel={onCancel}
+        visibleOptionCount={Math.min(10, options.length)}
+        isDisabled={isSearchMode || headerFocused}
+        defaultFocusValue={lastFocusedRuleKey}
+        onUpFromFirstItem={focusHeader}
+      />
+    </Box>
+  )
+}
+
+// Composes the subtitle + search + Select for a single allow/ask/deny tab.
+function PermissionRulesTab({
+  tab,
+  getRulesOptions,
+  handleToolSelect,
+  ...rulesProps
+}: {
+  tab: 'allow' | 'ask' | 'deny'
+  getRulesOptions: (tab: TabType, query?: string) => { options: Option[] }
+  handleToolSelect: (value: string, tab: TabType) => void
+} & Omit<RulesTabContentProps, 'options' | 'onSelect'>): React.ReactNode {
+  return (
+    <Box flexDirection="column" flexShrink={tab === 'allow' ? 0 : undefined}>
+      <Text>
+        {
+          {
+            allow: "Free Code won't ask before using allowed tools.",
+            ask: 'Free Code will always ask for confirmation before using these tools.',
+            deny: 'Free Code will always reject requests to use denied tools.',
+          }[tab]
+        }
+      </Text>
+      <RulesTabContent
+        options={getRulesOptions(tab, rulesProps.searchQuery).options}
+        onSelect={v => handleToolSelect(v, tab)}
+        {...rulesProps}
+      />
+    </Box>
+  )
+}
+
+export type PermissionRuleListDialogProps = {
+  onExit: (
+    result?: string,
+    options?: {
+      display?: CommandResultDisplay
+      shouldQuery?: boolean
+      metaMessages?: string[]
+    },
+  ) => void
+  initialTab?: TabType
+  /** The current tool permission context, read from the host's state. */
+  toolPermissionContext: ToolPermissionContext
+  /**
+   * Host-side write-back invoked with the next tool permission context after
+   * a rule delete, rule add, or workspace directory add/remove. The host
+   * stores it verbatim as its `toolPermissionContext`.
+   */
+  onToolPermissionContextChange: (context: ToolPermissionContext) => void
+  /**
+   * Host-side write-back that deletes a persisted rule (settings sources) and
+   * updates the permission context.
+   */
+  onDeleteRule: (rule: PermissionRule) => void
+  /**
+   * Host-side write-back that persists a permission update to its destination.
+   */
+  onPersistPermissionUpdate: (update: PermissionUpdate) => void
+}
+
+export function PermissionRuleList({
+  onExit,
+  initialTab,
+  toolPermissionContext,
+  onToolPermissionContextChange,
+  onDeleteRule,
+  onPersistPermissionUpdate,
+}: PermissionRuleListDialogProps): React.ReactNode {
+  const defaultTab: TabType = initialTab ?? 'allow'
+  const [changes, setChanges] = useState<string[]>([])
+  const isTerminalFocused = useTerminalFocus()
+
+  const [selectedRule, setSelectedRule] = useState<PermissionRule | undefined>()
+  // Track the key of the last focused rule to restore position after deletion
+  const [lastFocusedRuleKey, setLastFocusedRuleKey] = useState<
+    string | undefined
+  >()
+  const [addingRuleToTab, setAddingRuleToTab] = useState<TabType | null>(null)
+  const [validatedRule, setValidatedRule] = useState<{
+    ruleBehavior: PermissionBehavior
+    ruleValue: PermissionRuleValue
+  } | null>(null)
+  const [isAddingWorkspaceDirectory, setIsAddingWorkspaceDirectory] =
+    useState(false)
+  const [removingDirectory, setRemovingDirectory] = useState<string | null>(
+    null,
+  )
+  const [isSearchMode, setIsSearchMode] = useState(false)
+  const [headerFocused, setHeaderFocused] = useState(true)
+  const handleHeaderFocusChange = useCallback((focused: boolean) => {
+    setHeaderFocused(focused)
+  }, [])
+
+  const ruleMaps = useMemo(
+    () => buildRuleMaps(toolPermissionContext),
+    [toolPermissionContext],
+  )
+
+  const getRulesOptions = useCallback(
+    (tab: TabType, query: string = '') =>
+      getRulesOptionsForTab(tab, query, ruleMaps),
+    [ruleMaps],
+  )
+
+  const exitState = useExitOnCtrlCDWithKeybindings()
+
+  const isSearchModeActive =
+    !selectedRule &&
+    !addingRuleToTab &&
+    !validatedRule &&
+    !isAddingWorkspaceDirectory &&
+    !removingDirectory
+
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    cursorOffset: searchCursorOffset,
+    handleKeyDown: searchInputKeyDown,
+  } = useSearchInput({
+    isActive: isSearchModeActive && isSearchMode,
+    onExit: () => {
+      setIsSearchMode(false)
+    },
+  })
+
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!isSearchModeActive) return
+      if (isSearchMode) {
+        // Search editing + exit keys.
+        // Receives keydowns bubbling from the focused Tabs child.
+        searchInputKeyDown(e)
+        return
+      }
+      if (e.ctrl || e.meta) return
+
+      // Enter search mode with '/' or any printable character.
+      // e.key.length === 1 filters out special keys (down, return, escape,
+      // etc.) — previously the raw escape sequence leaked through and
+      // triggered search mode with garbage on arrow-key press.
+      if (e.key === '/') {
+        e.preventDefault()
+        setIsSearchMode(true)
+        setSearchQuery('')
+      } else if (
+        e.key.length === 1 &&
+        // Don't enter search mode for vim-nav / space / retry key
+        e.key !== 'j' &&
+        e.key !== 'k' &&
+        e.key !== 'm' &&
+        e.key !== 'i' &&
+        e.key !== 'r' &&
+        e.key !== ' '
+      ) {
+        e.preventDefault()
+        setIsSearchMode(true)
+        setSearchQuery(e.key)
+      }
+    },
+    [isSearchModeActive, isSearchMode, setSearchQuery, searchInputKeyDown],
+  )
+
+  const handleToolSelect = useCallback(
+    (selectedValue: string, tab: TabType) => {
+      const { rulesByKey } = getRulesOptions(tab)
+      if (selectedValue === 'add-new-rule') {
+        setAddingRuleToTab(tab)
+        return
+      } else {
+        setSelectedRule(rulesByKey.get(selectedValue))
+        return
+      }
+    },
+    [getRulesOptions],
+  )
+
+  const handleRuleInputCancel = useCallback(() => {
+    setAddingRuleToTab(null)
+  }, [])
+
+  const handleRuleInputSubmit = useCallback(
+    (ruleValue: PermissionRuleValue, ruleBehavior: PermissionBehavior) => {
+      setValidatedRule({ ruleValue, ruleBehavior })
+      setAddingRuleToTab(null)
+    },
+    [],
+  )
+
+  const handleAddRulesSuccess = useCallback(
+    (rules: PermissionRule[], unreachable?: UnreachableRule[]) => {
+      setValidatedRule(null)
+      setChanges(prev => [
+        ...prev,
+        ...buildAddedRulesChangeMessages(rules, unreachable),
+      ])
+    },
+    [],
+  )
+
+  const handleAddRuleCancel = useCallback(() => {
+    setValidatedRule(null)
+  }, [])
+
+  const handleRequestAddDirectory = useCallback(
+    () => setIsAddingWorkspaceDirectory(true),
+    [],
+  )
+  const handleRequestRemoveDirectory = useCallback(
+    (path: string) => setRemovingDirectory(path),
+    [],
+  )
+  const handleRulesCancel = useCallback(() => {
+    const outcome = buildRulesCancelOutcome({
+      changes,
+    })
+    if (outcome.kind === 'exit') {
+      onExit(outcome.result)
+    } else {
+      onExit('Permissions dialog dismissed', {
+        display: 'system',
+      })
+    }
+  }, [changes, onExit])
+
+  // Handle Escape at the top level so it works even when header is focused
+  // (which disables the Select component and its select:cancel keybinding).
+  // Mirrors the pattern in Settings.tsx.
+  useKeybinding('confirm:no', handleRulesCancel, {
+    context: 'Settings',
+    isActive: isSearchModeActive && !isSearchMode,
+  })
+
+  const handleDeleteRule = () => {
+    if (!selectedRule) return
+
+    // Find the adjacent rule to focus on after deletion
+    const { options } = getRulesOptions(selectedRule.ruleBehavior as TabType)
+    setLastFocusedRuleKey(getNextRuleFocusKey(options, selectedRule))
+
+    onDeleteRule(selectedRule)
+
+    setChanges(prev => [...prev, buildDeletedRuleChangeMessage(selectedRule)])
+    setSelectedRule(undefined)
+  }
+
+  if (selectedRule) {
+    return (
+      <RuleDetails
+        rule={selectedRule}
+        onDelete={handleDeleteRule}
+        onCancel={() => setSelectedRule(undefined)}
+      />
+    )
+  }
+
+  if (addingRuleToTab && addingRuleToTab !== 'workspace') {
+    return (
+      <PermissionRuleInput
+        onCancel={handleRuleInputCancel}
+        onSubmit={handleRuleInputSubmit}
+        ruleBehavior={addingRuleToTab}
+      />
+    )
+  }
+
+  if (validatedRule) {
+    return (
+      <AddPermissionRules
+        onAddRules={handleAddRulesSuccess}
+        onCancel={handleAddRuleCancel}
+        ruleValues={[validatedRule.ruleValue]}
+        ruleBehavior={validatedRule.ruleBehavior}
+        initialContext={toolPermissionContext}
+        setToolPermissionContext={onToolPermissionContextChange}
+      />
+    )
+  }
+
+  if (isAddingWorkspaceDirectory) {
+    return (
+      <AddWorkspaceDirectory
+        onAddDirectory={(path, remember) => {
+          const { updatedContext, permissionUpdate } =
+            buildAddWorkspaceDirectoryUpdate({
+              context: toolPermissionContext,
+              path,
+              remember,
+            })
+          onToolPermissionContextChange(updatedContext)
+
+          if (remember) {
+            onPersistPermissionUpdate(permissionUpdate)
+          }
+
+          setChanges(prev => [
+            ...prev,
+            buildAddedDirectoryChangeMessage(path, remember ?? false),
+          ])
+          setIsAddingWorkspaceDirectory(false)
+        }}
+        onCancel={() => setIsAddingWorkspaceDirectory(false)}
+        permissionContext={toolPermissionContext}
+      />
+    )
+  }
+
+  if (removingDirectory) {
+    return (
+      <RemoveWorkspaceDirectory
+        directoryPath={removingDirectory}
+        onRemove={() => {
+          setChanges(prev => [
+            ...prev,
+            buildRemovedDirectoryChangeMessage(removingDirectory),
+          ])
+          setRemovingDirectory(null)
+        }}
+        onCancel={() => setRemovingDirectory(null)}
+        permissionContext={toolPermissionContext}
+        setPermissionContext={onToolPermissionContextChange}
+      />
+    )
+  }
+
+  const sharedRulesProps = {
+    searchQuery,
+    isSearchMode,
+    isFocused: isTerminalFocused,
+    onCancel: handleRulesCancel,
+    lastFocusedRuleKey,
+    cursorOffset: searchCursorOffset,
+    getRulesOptions,
+    handleToolSelect,
+    onHeaderFocusChange: handleHeaderFocusChange,
+  }
+
+  const isHidden =
+    !!selectedRule ||
+    !!addingRuleToTab ||
+    !!validatedRule ||
+    isAddingWorkspaceDirectory ||
+    !!removingDirectory
+
+  return (
+    <Box flexDirection="column" onKeyDown={handleKeyDown}>
+      <Pane color="permission">
+        <Tabs
+          title="Permissions:"
+          color="permission"
+          defaultTab={defaultTab}
+          hidden={isHidden}
+          initialHeaderFocused={true}
+          navFromContent={!isSearchMode}
+        >
+          <Tab id="allow" title="Allow">
+            <PermissionRulesTab tab="allow" {...sharedRulesProps} />
+          </Tab>
+          <Tab id="ask" title="Ask">
+            <PermissionRulesTab tab="ask" {...sharedRulesProps} />
+          </Tab>
+          <Tab id="deny" title="Deny">
+            <PermissionRulesTab tab="deny" {...sharedRulesProps} />
+          </Tab>
+          <Tab id="workspace" title="Workspace">
+            <Box flexDirection="column">
+              <Text>
+                Free Code can read files in the workspace, and make edits when
+                auto-accept edits is on.
+              </Text>
+              <WorkspaceTab
+                onExit={onExit}
+                toolPermissionContext={toolPermissionContext}
+                onRequestAddDirectory={handleRequestAddDirectory}
+                onRequestRemoveDirectory={handleRequestRemoveDirectory}
+                onHeaderFocusChange={handleHeaderFocusChange}
+              />
+            </Box>
+          </Tab>
+        </Tabs>
+        <Box marginTop={1} paddingLeft={1}>
+          <Text dimColor>
+            {exitState.pending ? (
+              <>Press {exitState.keyName} again to exit</>
+            ) : headerFocused ? (
+              <>←/→ tab switch · ↓ return · Esc cancel</>
+            ) : isSearchMode ? (
+              <>Type to filter · Enter/↓ select · ↑ tabs · Esc clear</>
+            ) : (
+              <>
+                ↑↓ navigate · Enter select · Type to search · ←/→ switch · Esc
+                cancel
+              </>
+            )}
+          </Text>
+        </Box>
+      </Pane>
+    </Box>
+  )
+}

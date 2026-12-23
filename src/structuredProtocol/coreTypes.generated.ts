@@ -1,0 +1,172 @@
+/**
+ * Schema-derived SDK type aliases.
+ *
+ * Every symbol below is `z.infer<typeof XSchema>` of a matching
+ * schema in src/structuredProtocol/coreSchemas.ts — this file is a thin TS-only
+ * facade so consumers can `import type` without dragging Zod into their
+ * bundles. Follows the same pattern as controlTypes.ts.
+ */
+
+import type { z } from 'zod/v4'
+import type {
+  AsyncHookJSONOutputSchema,
+  ConfigChangeHookInputSchema,
+  CwdChangedHookInputSchema,
+  ElicitationHookInputSchema,
+  ElicitationResultHookInputSchema,
+  ExitReasonSchema,
+  FileChangedHookInputSchema,
+  HookEventSchema,
+  HookInputSchema,
+  HookJSONOutputSchema,
+  InstructionsLoadedHookInputSchema,
+  McpServerConfigForProcessTransportSchema,
+  McpServerStatusSchema,
+  ModelInfoSchema,
+  ModelUsageSchema,
+  NotificationHookInputSchema,
+  PermissionModeSchema,
+  PermissionRequestHookInputSchema,
+  PermissionUpdateSchema,
+  PostCompactHookInputSchema,
+  PostToolUseFailureHookInputSchema,
+  PostToolUseHookInputSchema,
+  PreCompactHookInputSchema,
+  PreToolUseHookInputSchema,
+  RewindFilesResultSchema,
+  SDKAssistantMessageErrorSchema,
+  SDKAssistantMessageSchema,
+  SDKCompactBoundaryMessageSchema,
+  SDKMessageSchema,
+  SDKPermissionDenialSchema,
+  SDKRateLimitInfoSchema,
+  SDKStatusSchema,
+  SDKUserMessageReplaySchema,
+  SDKUserMessageSchema,
+  SessionEndHookInputSchema,
+  SessionStartHookInputSchema,
+  SetupHookInputSchema,
+  StopFailureHookInputSchema,
+  StopHookInputSchema,
+  SubagentStartHookInputSchema,
+  SubagentStopHookInputSchema,
+  SyncHookJSONOutputSchema,
+  UserPromptSubmitHookInputSchema,
+} from './coreSchemas.js'
+
+// ---------------------------------------------------------------------------
+// Primitive enums / shared scalars
+// ---------------------------------------------------------------------------
+
+export type PermissionMode = z.infer<typeof PermissionModeSchema>
+
+export type ExitReason = z.infer<typeof ExitReasonSchema>
+
+export type HookEvent = z.infer<typeof HookEventSchema>
+
+export type ModelUsage = z.infer<typeof ModelUsageSchema>
+
+export type PermissionUpdate = z.infer<typeof PermissionUpdateSchema>
+
+// SDKAssistantMessageError is the *reason* enum on the wire; it has always
+// been a string like 'rate_limit' or 'server_error' despite past types
+// modelling it as an envelope. Alias kept for callers that still import
+// the old name.
+export type SDKAssistantErrorReason = z.infer<
+  typeof SDKAssistantMessageErrorSchema
+>
+
+// ---------------------------------------------------------------------------
+// SDK message variants
+// ---------------------------------------------------------------------------
+
+export type SDKStatus = z.infer<typeof SDKStatusSchema>
+
+export type SDKRateLimitInfo = z.infer<typeof SDKRateLimitInfoSchema>
+
+export type SDKAssistantMessage = z.infer<typeof SDKAssistantMessageSchema>
+
+export type SDKUserMessage = z.infer<typeof SDKUserMessageSchema>
+
+export type SDKUserMessageReplay = z.infer<typeof SDKUserMessageReplaySchema>
+
+export type SDKCompactBoundaryMessage = z.infer<
+  typeof SDKCompactBoundaryMessageSchema
+>
+
+export type SDKPermissionDenial = z.infer<typeof SDKPermissionDenialSchema>
+
+export type SDKMessage = z.infer<typeof SDKMessageSchema>
+
+// ---------------------------------------------------------------------------
+// Hook input variants
+// ---------------------------------------------------------------------------
+
+export type PreToolUseHookInput = z.infer<typeof PreToolUseHookInputSchema>
+export type PostToolUseHookInput = z.infer<typeof PostToolUseHookInputSchema>
+export type PostToolUseFailureHookInput = z.infer<
+  typeof PostToolUseFailureHookInputSchema
+>
+export type PermissionRequestHookInput = z.infer<
+  typeof PermissionRequestHookInputSchema
+>
+export type NotificationHookInput = z.infer<typeof NotificationHookInputSchema>
+export type UserPromptSubmitHookInput = z.infer<
+  typeof UserPromptSubmitHookInputSchema
+>
+export type SessionStartHookInput = z.infer<typeof SessionStartHookInputSchema>
+export type SessionEndHookInput = z.infer<typeof SessionEndHookInputSchema>
+export type SetupHookInput = z.infer<typeof SetupHookInputSchema>
+export type StopHookInput = z.infer<typeof StopHookInputSchema>
+export type StopFailureHookInput = z.infer<typeof StopFailureHookInputSchema>
+export type SubagentStartHookInput = z.infer<
+  typeof SubagentStartHookInputSchema
+>
+export type SubagentStopHookInput = z.infer<typeof SubagentStopHookInputSchema>
+export type PreCompactHookInput = z.infer<typeof PreCompactHookInputSchema>
+export type PostCompactHookInput = z.infer<typeof PostCompactHookInputSchema>
+export type ElicitationHookInput = z.infer<typeof ElicitationHookInputSchema>
+export type ElicitationResultHookInput = z.infer<
+  typeof ElicitationResultHookInputSchema
+>
+export type ConfigChangeHookInput = z.infer<typeof ConfigChangeHookInputSchema>
+export type InstructionsLoadedHookInput = z.infer<
+  typeof InstructionsLoadedHookInputSchema
+>
+export type CwdChangedHookInput = z.infer<typeof CwdChangedHookInputSchema>
+export type FileChangedHookInput = z.infer<typeof FileChangedHookInputSchema>
+
+export type HookInput = z.infer<typeof HookInputSchema>
+
+// ---------------------------------------------------------------------------
+// Hook output
+// ---------------------------------------------------------------------------
+
+export type HookJSONOutput = z.infer<typeof HookJSONOutputSchema>
+export type SyncHookJSONOutput = z.infer<typeof SyncHookJSONOutputSchema>
+export type AsyncHookJSONOutput = z.infer<typeof AsyncHookJSONOutputSchema>
+
+// ---------------------------------------------------------------------------
+// Permission + MCP
+// ---------------------------------------------------------------------------
+
+export type PermissionResult =
+  | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
+  | { behavior: 'deny'; message?: string }
+  | {
+      behavior: 'ask'
+      updatedInput?: Record<string, unknown>
+      message?: string
+    }
+
+export type ModelInfo = z.infer<typeof ModelInfoSchema>
+export type McpServerConfigForProcessTransport = z.infer<
+  typeof McpServerConfigForProcessTransportSchema
+>
+export type McpServerStatus = z.infer<typeof McpServerStatusSchema>
+export type RewindFilesResult = z.infer<typeof RewindFilesResultSchema>
+
+// ---------------------------------------------------------------------------
+// Legacy shapes retained for type-only consumers that hit `[key: string]`
+// escape hatches. Runtime validation uses the Zod schemas above.
+// ---------------------------------------------------------------------------

@@ -1,0 +1,643 @@
+import type { DomainToolResultBlockParam } from '../../types/domain.js'
+import { SkillPermissionRequest } from '../../components/permissions/SkillPermissionRequest/SkillPermissionRequest.js'
+import { getProjectRoot } from 'src/bootstrap/state.js'
+import { type PromptCommand } from 'src/commands.js'
+import {
+  builtInCommandNames,
+  getCommands,
+} from '../../commands/commandRuntime.js'
+import { findCommand } from '../../commands/commandHelpers.js'
+import type {
+  Tool,
+  ToolCallProgress,
+  ToolResult,
+  ToolUseContext,
+  CanUseToolFn,
+  ValidationResult,
+} from 'src/Tool.js'
+import { buildTool, type ToolDef } from 'src/Tool.js'
+import type { Command } from 'src/types/command.js'
+import type {
+  AssistantMessage,
+  AttachmentMessage,
+  Message,
+  SystemMessage,
+  UserMessage,
+} from 'src/types/message.js'
+import { logForDebugging } from 'src/utils/debug.js'
+import type { PermissionDecision } from 'src/utils/permissions/PermissionResult.js'
+import { getRuleByContentsForTool } from 'src/utils/permissions/permissions.js'
+import {
+  isOfficialMarketplaceName,
+  parsePluginIdentifier,
+} from 'src/utils/plugins/pluginIdentifier.js'
+import { z } from 'zod/v4'
+import { clearInvokedSkillsForAgent } from '../../bootstrap/state.js'
+import { COMMAND_MESSAGE_TAG } from '../../constants/xml.js'
+import { errorMessage } from '../../utils/errors.js'
+import {
+  extractResultText,
+  prepareForkedCommandContext,
+} from '../../utils/forkedAgent.js'
+import { createUserMessage, normalizeMessages } from '../../utils/messages.js'
+import { parseUserSpecifiedModel } from '../../utils/model/model.js'
+import { processPromptSlashCommand } from '../../utils/processUserInput/processSlashCommand.js'
+import { createAgentId } from '../../utils/uuid.js'
+import { runAgent } from '../AgentTool/runAgent.js'
+import {
+  getToolUseIDFromParentMessage,
+  tagMessagesWithToolUseID,
+} from '../utils.js'
+import { SKILL_TOOL_NAME } from './constants.js'
+import { getPrompt } from './prompt.js'
+import {
+  renderToolResultMessage,
+  renderToolUseErrorMessage,
+  renderToolUseMessage,
+  renderToolUseProgressMessage,
+  renderToolUseRejectedMessage,
+} from './UI.js'
+
+async function getAllCommands(_context: ToolUseContext): Promise<Command[]> {
+  return getCommands(getProjectRoot())
+}
+
+// Re-export Progress from centralized types to break import cycles
+export type { SkillToolProgress as Progress } from '../../types/tools.js'
+
+import type { SkillToolProgress as Progress } from '../../types/tools.js'
+
+/**
+ * Executes a skill in a forked sub-agent context.
+ * This runs the skill prompt in an isolated agent with its own token budget.
+ */
+async function executeForkedSkill(
+  command: Command & { type: 'prompt' },
+  commandName: string,
+  args: string | undefined,
+  context: ToolUseContext,
+  canUseTool: CanUseToolFn,
+  parentMessage: AssistantMessage,
+  onProgress?: ToolCallProgress<Progress>,
+): Promise<ToolResult<Output>> {
+  const startTime = Date.now()
+  const agentId = createAgentId()
+  const isBuiltIn = builtInCommandNames().has(commandName)
+  const isOfficialSkill = isOfficialMarketplaceSkill(command)
+  const isBundled = command.source === 'bundled'
+  const forkedSanitizedName =
+    isBuiltIn || isBundled || isOfficialSkill ? commandName : 'custom'
+
+  const { modifiedGetAppState, baseAgent, promptMessages, skillContent } =
+    await prepareForkedCommandContext(command, args || '', context)
+
+  // Merge skill's effort into the agent definition so runAgent applies it
+  const agentDefinition =
+    command.effort !== undefined
+      ? { ...baseAgent, effort: command.effort }
+      : baseAgent
+
+  const agentMessages: Message[] = []
+
+  logForDebugging(
+    `SkillTool executing forked skill ${commandName} with agent ${agentDefinition.agentType}`,
+  )
+
+  try {
+    for await (const message of runAgent({
+      agentDefinition,
+      promptMessages,
+      toolUseContext: {
+        ...context,
+        getAppState: modifiedGetAppState,
+      },
+      canUseTool,
+      isAsync: false,
+      querySource: 'agent:custom',
+      model: command.model as string | undefined,
+      availableTools: context.options.tools,
+      override: { agentId },
+    })) {
+      if (message.type === 'stream_event') {
+        continue
+      }
+
+      agentMessages.push(message)
+
+      // Report progress for tool uses (like AgentTool does)
+      if (
+        (message.type === 'assistant' || message.type === 'user') &&
+        onProgress
+      ) {
+        const normalizedNew = normalizeMessages([message])
+        for (const m of normalizedNew) {
+          const hasToolContent = m.message.content.some(
+            c => c.type === 'tool_use' || c.type === 'tool_result',
+          )
+          if (hasToolContent) {
+            onProgress({
+              toolUseID: `skill_${parentMessage.message.id}`,
+              data: {
+                message: m,
+                type: 'skill_progress',
+                prompt: skillContent,
+                agentId,
+              },
+            })
+          }
+        }
+      }
+    }
+
+    const resultText = extractResultText(
+      agentMessages,
+      'Skill execution completed',
+    )
+    // Release message memory after extracting result
+    agentMessages.length = 0
+
+    const durationMs = Date.now() - startTime
+    logForDebugging(
+      `SkillTool forked skill ${commandName} completed in ${durationMs}ms`,
+    )
+
+    return {
+      data: {
+        success: true,
+        commandName,
+        status: 'forked',
+        agentId,
+        result: resultText,
+      },
+    }
+  } finally {
+    // Release skill content from invokedSkills state
+    clearInvokedSkillsForAgent(agentId)
+  }
+}
+
+export const inputSchema = z.object({
+  skill: z.string(),
+  args: z.string().optional(),
+})
+type InputSchema = typeof inputSchema
+
+export const outputSchema = (() => {
+  const inlineOutputSchema = z.object({
+    success: z.boolean().describe('Whether the skill is valid'),
+    commandName: z.string().describe('The name of the skill'),
+    allowedTools: z
+      .array(z.string())
+      .optional()
+      .describe('Tools allowed by this skill'),
+    model: z.string().optional().describe('Model override if specified'),
+  })
+
+  const forkedOutputSchema = z.object({
+    success: z.boolean().describe('Whether the skill completed successfully'),
+    commandName: z.string().describe('The name of the skill'),
+    status: z.literal('forked').describe('Execution status'),
+    agentId: z
+      .string()
+      .describe('The ID of the sub-agent that executed the skill'),
+    result: z.string().describe('The result from the forked skill execution'),
+  })
+
+  return z.union([inlineOutputSchema, forkedOutputSchema])
+})()
+type OutputSchema = typeof outputSchema
+
+export type Output = z.input<OutputSchema>
+
+export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
+  renderPermissionRequest: () => SkillPermissionRequest,
+
+  name: SKILL_TOOL_NAME,
+  maxResultSizeChars: 100_000,
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+
+  description: async ({ skill }) => `Execute skill: ${skill}`,
+
+  prompt: async () => getPrompt(getProjectRoot()),
+
+  // Only one skill/command should run at a time, since the tool expands the
+  // command into a full prompt that Free Code must process before continuing.
+  // Skill-coach needs the skill name to avoid false-positive "you could have
+  // used skill X" suggestions when X was actually invoked. Backseat classifies
+  // downstream tool calls from the expanded prompt, not this wrapper, so the
+  // name alone is sufficient — it just records that the skill fired.
+
+  async validateInput({ skill }, context): Promise<ValidationResult> {
+    const trimmed = skill.trim()
+    if (!trimmed) {
+      return {
+        result: false,
+        message: `Invalid skill format: ${skill}`,
+        errorCode: 1,
+      }
+    }
+
+    const hasLeadingSlash = trimmed.startsWith('/')
+    const normalizedCommandName = hasLeadingSlash
+      ? trimmed.substring(1)
+      : trimmed
+
+    const commands = await getAllCommands(context)
+
+    const foundCommand = findCommand(normalizedCommandName, commands)
+    if (!foundCommand) {
+      return {
+        result: false,
+        message: `Unknown skill: ${normalizedCommandName}`,
+        errorCode: 2,
+      }
+    }
+
+    if (foundCommand.disableModelInvocation) {
+      return {
+        result: false,
+        message: `Skill ${normalizedCommandName} cannot be used with ${SKILL_TOOL_NAME} tool due to disable-model-invocation`,
+        errorCode: 4,
+      }
+    }
+
+    if (foundCommand.type !== 'prompt') {
+      return {
+        result: false,
+        message: `Skill ${normalizedCommandName} is not a prompt-based skill`,
+        errorCode: 5,
+      }
+    }
+
+    return { result: true }
+  },
+
+  async checkPermissions(
+    { skill, args },
+    context,
+  ): Promise<PermissionDecision> {
+    const trimmed = skill.trim()
+
+    const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
+
+    const appState = context.getAppState()
+    const permissionContext = appState.toolPermissionContext
+
+    // Look up the command object to pass as metadata
+    const commands = await getAllCommands(context)
+    const commandObj = findCommand(commandName, commands)
+
+    // Normalizes both inputs by stripping leading slashes for consistent matching
+    const ruleMatches = (ruleContent: string): boolean => {
+      const normalizedRule = ruleContent.startsWith('/')
+        ? ruleContent.substring(1)
+        : ruleContent
+
+      if (normalizedRule === commandName) {
+        return true
+      }
+      // Check prefix match (e.g., "review:*" matches "review-pr 123")
+      if (normalizedRule.endsWith(':*')) {
+        const prefix = normalizedRule.slice(0, -2)
+        return commandName.startsWith(prefix)
+      }
+      return false
+    }
+
+    const denyRules = getRuleByContentsForTool(
+      permissionContext,
+      SkillTool as Tool,
+      'deny',
+    )
+    for (const [ruleContent, rule] of denyRules.entries()) {
+      if (ruleMatches(ruleContent)) {
+        return {
+          behavior: 'deny',
+          message: `Skill execution blocked by permission rules`,
+          decisionReason: {
+            type: 'rule',
+            rule,
+          },
+        }
+      }
+    }
+
+    const allowRules = getRuleByContentsForTool(
+      permissionContext,
+      SkillTool as Tool,
+      'allow',
+    )
+    for (const [ruleContent, rule] of allowRules.entries()) {
+      if (ruleMatches(ruleContent)) {
+        return {
+          behavior: 'allow',
+          updatedInput: { skill, args },
+          decisionReason: {
+            type: 'rule',
+            rule,
+          },
+        }
+      }
+    }
+
+    // Auto-allow skills that only use safe properties.
+    // This is an allowlist: if a skill has any property NOT in this set with a
+    // meaningful value, it requires permission. This ensures new properties added
+    // in the future default to requiring permission.
+    if (
+      commandObj?.type === 'prompt' &&
+      skillHasOnlySafeProperties(commandObj)
+    ) {
+      return {
+        behavior: 'allow',
+        updatedInput: { skill, args },
+        decisionReason: undefined,
+      }
+    }
+
+    // Use normalized commandName (without leading slash) for consistent rules
+    const suggestions = [
+      {
+        type: 'addRules' as const,
+        rules: [
+          {
+            toolName: SKILL_TOOL_NAME,
+            ruleContent: commandName,
+          },
+        ],
+        behavior: 'allow' as const,
+        destination: 'localSettings' as const,
+      },
+      // Prefix suggestion to allow any args
+      {
+        type: 'addRules' as const,
+        rules: [
+          {
+            toolName: SKILL_TOOL_NAME,
+            ruleContent: `${commandName}:*`,
+          },
+        ],
+        behavior: 'allow' as const,
+        destination: 'localSettings' as const,
+      },
+    ]
+
+    return {
+      behavior: 'ask',
+      message: `Execute skill: ${commandName}`,
+      decisionReason: undefined,
+      suggestions,
+      updatedInput: { skill, args },
+      metadata: commandObj ? { command: commandObj } : undefined,
+    }
+  },
+
+  async call(
+    { skill, args },
+    context,
+    canUseTool,
+    parentMessage,
+    onProgress?,
+  ): Promise<ToolResult<Output>> {
+    // At this point, validateInput has already confirmed:
+    // - Skill format is valid
+    // - Skill exists
+    // - Skill can be loaded
+    // - Skill doesn't have disableModelInvocation
+    // - Skill is a prompt-based skill
+
+    const trimmed = skill.trim()
+
+    const commandName = trimmed.startsWith('/') ? trimmed.substring(1) : trimmed
+
+    const commands = await getAllCommands(context)
+    const command = findCommand(commandName, commands)
+
+    if (command?.type === 'prompt' && command.context === 'fork') {
+      return executeForkedSkill(
+        command,
+        commandName,
+        args,
+        context,
+        canUseTool,
+        parentMessage,
+        onProgress,
+      )
+    }
+
+    const processedCommand = await processPromptSlashCommand(
+      commandName,
+      args || '',
+      commands,
+      context,
+    )
+
+    if (!processedCommand.shouldQuery) {
+      throw new Error('Command processing failed')
+    }
+
+    const allowedTools = processedCommand.allowedTools || []
+    const model = processedCommand.model
+    const effort = command?.type === 'prompt' ? command.effort : undefined
+
+    // Get the tool use ID from the parent message for linking newMessages
+    const toolUseID = getToolUseIDFromParentMessage(
+      parentMessage,
+      SKILL_TOOL_NAME,
+    )
+
+    // Tag user messages with sourceToolUseID so they stay transient until this tool resolves
+    const newMessages = tagMessagesWithToolUseID(
+      processedCommand.messages.filter(
+        (m): m is UserMessage | AttachmentMessage | SystemMessage => {
+          if (m.type === 'progress') {
+            return false
+          }
+          // Filter out command-message since SkillTool handles display
+          if (m.type === 'user' && 'message' in m) {
+            const content = m.message.content
+            if (
+              typeof content === 'string' &&
+              content.includes(`<${COMMAND_MESSAGE_TAG}>`)
+            ) {
+              return false
+            }
+          }
+          return true
+        },
+      ),
+      toolUseID,
+    )
+
+    logForDebugging(
+      `SkillTool returning ${newMessages.length} newMessages for skill ${commandName}`,
+    )
+
+    // Note: addInvokedSkill and registerSkillHooks are called inside
+    // processPromptSlashCommand (via getMessagesForPromptSlashCommand), so
+    // calling them again here would double-register hooks and rebuild
+    // skillContent redundantly.
+
+    return {
+      data: {
+        success: true,
+        commandName,
+        allowedTools: allowedTools.length > 0 ? allowedTools : undefined,
+        model,
+      },
+      newMessages,
+      contextModifier(ctx) {
+        let modifiedContext = ctx
+
+        if (allowedTools.length > 0) {
+          const previousGetAppState = modifiedContext.getAppState
+          modifiedContext = {
+            ...modifiedContext,
+            getAppState() {
+              // Use the previous getAppState, not the closure's context.getAppState,
+              // to properly chain context modifications
+              const appState = previousGetAppState()
+              return {
+                ...appState,
+                toolPermissionContext: {
+                  ...appState.toolPermissionContext,
+                  alwaysAllowRules: {
+                    ...appState.toolPermissionContext.alwaysAllowRules,
+                    command: [
+                      ...new Set([
+                        ...(appState.toolPermissionContext.alwaysAllowRules
+                          .command || []),
+                        ...allowedTools,
+                      ]),
+                    ],
+                  },
+                },
+              }
+            },
+          }
+        }
+
+        if (model) {
+          modifiedContext = {
+            ...modifiedContext,
+            options: {
+              ...modifiedContext.options,
+              mainLoopModel: parseUserSpecifiedModel(model),
+            },
+          }
+        }
+
+        if (effort !== undefined) {
+          modifiedContext = {
+            ...modifiedContext,
+            effortOverride: effort,
+          }
+        }
+
+        return modifiedContext
+      },
+    }
+  },
+
+  mapToolResultToToolResultBlockParam(
+    result: Output,
+    toolUseID: string,
+  ): DomainToolResultBlockParam {
+    if ('status' in result && result.status === 'forked') {
+      return {
+        type: 'tool_result' as const,
+        tool_use_id: toolUseID,
+        content: `Skill "${result.commandName}" completed (forked execution).\n\nResult:\n${result.result}`,
+      }
+    }
+
+    return {
+      type: 'tool_result' as const,
+      tool_use_id: toolUseID,
+      content: `Launching skill: ${result.commandName}`,
+    }
+  },
+
+  renderToolResultMessage,
+  renderToolUseMessage,
+  renderToolUseProgressMessage,
+  renderToolUseRejectedMessage,
+  renderToolUseErrorMessage,
+} satisfies ToolDef<InputSchema, Output, Progress>)
+
+// Allowlist of PromptCommand property keys that are safe and don't require permission.
+// If a skill has any property NOT in this set with a meaningful value, it requires
+// permission. This ensures new properties added to PromptCommand in the future
+// default to requiring permission until explicitly reviewed and added here.
+const SAFE_SKILL_PROPERTIES = new Set([
+  // PromptCommand properties
+  'type',
+  'progressMessage',
+  'contentLength',
+  'argNames',
+  'model',
+  'effort',
+  'source',
+  'pluginInfo',
+  'disableNonInteractive',
+  'skillRoot',
+  'context',
+  'agent',
+  'getPromptForCommand',
+  'frontmatterKeys',
+  // CommandBase properties
+  'name',
+  'description',
+  'hasUserSpecifiedDescription',
+  'isEnabled',
+  'isHidden',
+  'aliases',
+  'isMcp',
+  'argumentHint',
+  'whenToUse',
+  'paths',
+  'version',
+  'disableModelInvocation',
+  'userInvocable',
+  'loadedFrom',
+  'immediate',
+  'userFacingName',
+])
+
+function skillHasOnlySafeProperties(command: Command): boolean {
+  for (const key of Object.keys(command)) {
+    if (SAFE_SKILL_PROPERTIES.has(key)) {
+      continue
+    }
+    const value = (command as Record<string, unknown>)[key]
+    if (value === undefined || value === null) {
+      continue
+    }
+    if (Array.isArray(value) && value.length === 0) {
+      continue
+    }
+    if (
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.keys(value).length === 0
+    ) {
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+function isOfficialMarketplaceSkill(command: PromptCommand): boolean {
+  if (command.source !== 'plugin' || !command.pluginInfo?.repository) {
+    return false
+  }
+  return isOfficialMarketplaceName(
+    parsePluginIdentifier(command.pluginInfo.repository).marketplace,
+  )
+}

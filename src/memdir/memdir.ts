@@ -1,0 +1,505 @@
+import { join } from 'path'
+import { getLocalISODate } from '../constants/common.js'
+import { getFsImplementation } from '../utils/fsOperations.js'
+import { getAutoMemPath, isAutoMemoryEnabled } from './paths.js'
+
+import * as teamMemPaths from './teamMemPaths.js'
+import * as teamMemPrompts from './teamMemPrompts.js'
+import { getOriginalCwd } from '../bootstrap/state.js'
+import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../services/analytics/index.js'
+import { logForDebugging } from '../utils/debug.js'
+import { isEnvTruthy } from '../utils/envUtils.js'
+import { formatFileSize } from '../utils/format.js'
+import { getProjectDir } from '../utils/sessionStorage.js'
+import { getInitialSettings } from '../utils/settings/settings.js'
+import {
+  MEMORY_FRONTMATTER_EXAMPLE,
+  TRUSTING_RECALL_SECTION,
+  TYPES_SECTION_INDIVIDUAL,
+  WHAT_NOT_TO_SAVE_SECTION,
+  WHEN_TO_ACCESS_SECTION,
+} from './memoryTypes.js'
+
+export const ENTRYPOINT_NAME = 'MEMORY.md'
+export const MAX_ENTRYPOINT_LINES_DEFAULT = 2000
+export const MAX_ENTRYPOINT_BYTES_DEFAULT = 200_000
+
+export function getMaxEntrypointLines(): number {
+  return (
+    getInitialSettings()?.maxMemoryEntrypointLines ??
+    MAX_ENTRYPOINT_LINES_DEFAULT
+  )
+}
+export function getMaxEntrypointBytes(): number {
+  return (
+    getInitialSettings()?.maxMemoryEntrypointBytes ??
+    MAX_ENTRYPOINT_BYTES_DEFAULT
+  )
+}
+const AUTO_MEM_DISPLAY_NAME = 'auto memory'
+
+export type EntrypointTruncation = {
+  content: string
+  lineCount: number
+  byteCount: number
+  wasLineTruncated: boolean
+  wasByteTruncated: boolean
+}
+
+/**
+ * Truncate MEMORY.md content to the line AND byte caps, appending a warning
+ * that names which cap fired. Line-truncates first (natural boundary), then
+ * byte-truncates at the last newline before the cap so we don't cut mid-line.
+ *
+ * Shared by buildMemoryPrompt and claudemd getMemoryFiles.
+ */
+export function truncateEntrypointContent(raw: string): EntrypointTruncation {
+  const trimmed = raw.trim()
+  const contentLines = trimmed.split('\n')
+  const lineCount = contentLines.length
+  const byteCount = trimmed.length
+
+  const maxLines = getMaxEntrypointLines()
+  const maxBytes = getMaxEntrypointBytes()
+
+  const wasLineTruncated = lineCount > maxLines
+  // Check original byte count — long lines are the failure mode the byte cap
+  // targets, so post-line-truncation size would understate the warning.
+  const wasByteTruncated = byteCount > maxBytes
+
+  if (!wasLineTruncated && !wasByteTruncated) {
+    return {
+      content: trimmed,
+      lineCount,
+      byteCount,
+      wasLineTruncated,
+      wasByteTruncated,
+    }
+  }
+
+  let truncated = wasLineTruncated
+    ? contentLines.slice(0, maxLines).join('\n')
+    : trimmed
+
+  if (truncated.length > maxBytes) {
+    const cutAt = truncated.lastIndexOf('\n', maxBytes)
+    truncated = truncated.slice(0, cutAt > 0 ? cutAt : maxBytes)
+  }
+
+  const reason =
+    wasByteTruncated && !wasLineTruncated
+      ? `${formatFileSize(byteCount)} (limit: ${formatFileSize(maxBytes)}) — index entries are too long`
+      : wasLineTruncated && !wasByteTruncated
+        ? `${lineCount} lines (limit: ${maxLines})`
+        : `${lineCount} lines and ${formatFileSize(byteCount)}`
+
+  return {
+    content:
+      truncated +
+      `\n\n> WARNING: ${ENTRYPOINT_NAME} is ${reason}. Only part of it was loaded. Keep index entries to one line under ~200 chars; move detail into topic files.`,
+    lineCount,
+    byteCount,
+    wasLineTruncated,
+    wasByteTruncated,
+  }
+}
+
+/**
+ * Shared guidance text appended to each memory directory prompt line.
+ * Shipped because Free Code was burning turns on `ls`/`mkdir -p` before writing.
+ * Harness guarantees the directory exists via ensureMemoryDirExists().
+ */
+export const DIR_EXISTS_GUIDANCE =
+  'This directory already exists — write to it directly with the Write tool (do not run mkdir or check for its existence).'
+export const DIRS_EXIST_GUIDANCE =
+  'Both directories already exist — write to them directly with the Write tool (do not run mkdir or check for their existence).'
+
+/**
+ * Ensure a memory directory exists. Idempotent — called from loadMemoryPrompt
+ * (once per session via systemPromptSection cache) so the model can always
+ * write without checking existence first. FsOperations.mkdir is recursive
+ * by default and already swallows EEXIST, so the full parent chain
+ * (~/.freecode/projects/<slug>/memory/) is created in one call with no
+ * try/catch needed for the happy path.
+ */
+export async function ensureMemoryDirExists(memoryDir: string): Promise<void> {
+  const fs = getFsImplementation()
+  try {
+    await fs.mkdir(memoryDir)
+  } catch (e) {
+    // fs.mkdir already handles EEXIST internally. Anything reaching here is
+    // a real problem (EACCES/EPERM/EROFS) — log so --debug shows why. Prompt
+    // building continues either way; the model's Write will surface the
+    // real perm error (and FileWriteTool does its own mkdir of the parent).
+    const code =
+      e instanceof Error && 'code' in e && typeof e.code === 'string'
+        ? e.code
+        : undefined
+    logForDebugging(
+      `ensureMemoryDirExists failed for ${memoryDir}: ${code ?? String(e)}`,
+      { level: 'debug' },
+    )
+  }
+}
+
+/**
+ * Log memory directory file/subdir counts asynchronously.
+ * Fire-and-forget — doesn't block prompt building.
+ */
+function logMemoryDirCounts(
+  memoryDir: string,
+  baseMetadata: Record<
+    string,
+    | number
+    | boolean
+    | AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
+  >,
+): void {
+  const fs = getFsImplementation()
+  void fs.readdir(memoryDir).then(
+    dirents => {
+      let fileCount = 0
+      let subdirCount = 0
+      for (const d of dirents) {
+        if (d.isFile()) {
+          fileCount++
+        } else if (d.isDirectory()) {
+          subdirCount++
+        }
+      }
+    },
+    () => {},
+  )
+}
+
+/**
+ * Build the typed-memory behavioral instructions (without MEMORY.md content).
+ * Constrains memories to a closed four-type taxonomy (user / feedback / project /
+ * reference) — content that is derivable from the current project state (code
+ * patterns, architecture, git history) is explicitly excluded.
+ *
+ * Individual-only variant: no `## Memory scope` section, no <scope> tags
+ * in type blocks, and team/private qualifiers stripped from examples.
+ *
+ * Used by both buildMemoryPrompt (agent memory, includes content) and
+ * loadMemoryPrompt (system prompt, content injected via user context instead).
+ */
+// Real paths live in the environment block of the user context, named by these
+// labels. Interpolating one into the system prompt would make the cached
+// system prefix per-project — see the caching notes in AGENTS.md.
+export const MEMORY_DIR_ENV_LABEL = 'Memory directory'
+export const TEAM_MEMORY_DIR_ENV_LABEL = 'Team memory directory'
+export const TRANSCRIPT_DIR_ENV_LABEL = 'Session transcript directory'
+
+export function buildMemoryLines(
+  displayName: string,
+  memoryDir: string,
+  extraGuidelines?: string[],
+  skipIndex = false,
+  useEnvPathReference = false,
+): string[] {
+  const howToSave = skipIndex
+    ? [
+        '## How to save memories',
+        '',
+        'Write each memory to its own file (e.g., `user_role.md`, `feedback_testing.md`) using this frontmatter format:',
+        '',
+        ...MEMORY_FRONTMATTER_EXAMPLE,
+        '',
+        '- Keep the name, description, and type fields in memory files up-to-date with the content',
+        '- Organize memory semantically by topic, not chronologically',
+        '- Update or remove memories that turn out to be wrong or outdated',
+        '- Do not write duplicate memories. First check if there is an existing memory you can update before writing a new one.',
+      ]
+    : [
+        '## How to save memories',
+        '',
+        'Saving a memory is a two-step process:',
+        '',
+        '**Step 1** — write the memory to its own file (e.g., `user_role.md`, `feedback_testing.md`) using this frontmatter format:',
+        '',
+        ...MEMORY_FRONTMATTER_EXAMPLE,
+        '',
+        `**Step 2** — add a pointer to that file in \`${ENTRYPOINT_NAME}\`. \`${ENTRYPOINT_NAME}\` is an index, not a memory — each entry should be one line, under ~150 characters: \`- [Title](file.md) — one-line hook\`. It has no frontmatter. Never write memory content directly into \`${ENTRYPOINT_NAME}\`.`,
+        '',
+        `- \`${ENTRYPOINT_NAME}\` is always loaded into your conversation context — lines after ${getMaxEntrypointLines()} will be truncated, so keep the index concise`,
+        '- Keep the name, description, and type fields in memory files up-to-date with the content',
+        '- Organize memory semantically by topic, not chronologically',
+        '- Update or remove memories that turn out to be wrong or outdated',
+        '- Do not write duplicate memories. First check if there is an existing memory you can update before writing a new one.',
+      ]
+
+  const lines: string[] = [
+    `# ${displayName}`,
+    '',
+    useEnvPathReference
+      ? `You have a persistent, file-based memory system. Its directory is the \`${MEMORY_DIR_ENV_LABEL}\` in your environment context. ${DIR_EXISTS_GUIDANCE}`
+      : `You have a persistent, file-based memory system at \`${memoryDir}\`. ${DIR_EXISTS_GUIDANCE}`,
+    '',
+    "You should build up this memory system over time so that future conversations can have a complete picture of who the user is, how they'd like to collaborate with you, what behaviors to avoid or repeat, and the context behind the work the user gives you.",
+    '',
+    'If the user explicitly asks you to remember something, save it immediately as whichever type fits best. If they ask you to forget something, find and remove the relevant entry.',
+    '',
+    ...TYPES_SECTION_INDIVIDUAL,
+    ...WHAT_NOT_TO_SAVE_SECTION,
+    '',
+    ...howToSave,
+    '',
+    ...WHEN_TO_ACCESS_SECTION,
+    '',
+    ...TRUSTING_RECALL_SECTION,
+    '',
+    '## Memory and other forms of persistence',
+    'Memory is one of several persistence mechanisms available to you as you assist the user in a given conversation. The distinction is often that memory can be recalled in future conversations and should not be used for persisting information that is only useful within the scope of the current conversation.',
+    '- When to use or update a plan instead of memory: If you are about to start a non-trivial implementation task and would like to reach alignment with the user on your approach you should use a Plan rather than saving this information to memory. Similarly, if you already have a plan within the conversation and you have changed your approach persist that change by updating the plan rather than saving a memory.',
+    '- When to use or update tasks instead of memory: When you need to break your work in current conversation into discrete steps or keep track of your progress use tasks instead of saving to memory. Tasks are great for persisting information about the work that needs to be done in the current conversation, but memory should be reserved for information that will be useful in future conversations.',
+    '',
+    ...(extraGuidelines ?? []),
+    '',
+  ]
+
+  lines.push(
+    ...buildSearchingPastContextSection(memoryDir, useEnvPathReference),
+  )
+
+  return lines
+}
+
+/**
+ * Build the typed-memory prompt with MEMORY.md content included.
+ * Used by agent memory (which has no getClaudeMdEntries() equivalent).
+ */
+export function buildMemoryPrompt(params: {
+  displayName: string
+  memoryDir: string
+  extraGuidelines?: string[]
+}): string {
+  const { displayName, memoryDir, extraGuidelines } = params
+  const fs = getFsImplementation()
+  const entrypoint = memoryDir + ENTRYPOINT_NAME
+
+  // Directory creation is the caller's responsibility (loadMemoryPrompt /
+  // loadAgentMemoryPrompt). Builders only read, they don't mkdir.
+
+  // Read existing memory entrypoint (sync: prompt building is synchronous)
+  let entrypointContent = ''
+  try {
+    entrypointContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' })
+  } catch {
+    // No memory file yet
+  }
+
+  const lines = buildMemoryLines(displayName, memoryDir, extraGuidelines)
+
+  if (entrypointContent.trim()) {
+    const t = truncateEntrypointContent(entrypointContent)
+    const memoryType = displayName === AUTO_MEM_DISPLAY_NAME ? 'auto' : 'agent'
+    logMemoryDirCounts(memoryDir, {
+      content_length: t.byteCount,
+      line_count: t.lineCount,
+      was_truncated: t.wasLineTruncated,
+      was_byte_truncated: t.wasByteTruncated,
+      memory_type: memoryType,
+    })
+    lines.push(`## ${ENTRYPOINT_NAME}`, '', t.content)
+  } else {
+    lines.push(
+      `## ${ENTRYPOINT_NAME}`,
+      '',
+      `Your ${ENTRYPOINT_NAME} is currently empty. When you save new memories, they will appear here.`,
+    )
+  }
+
+  return lines.join('\n')
+}
+
+/**
+ * Assistant-mode memory policy: where NEW memories go.
+ *
+ * Assistant sessions are effectively perpetual, so the agent writes memories
+ * append-only to a date-named log file rather than maintaining MEMORY.md as
+ * a live index. A separate nightly /dream skill distills logs into topic
+ * files + MEMORY.md. MEMORY.md is still loaded into context (via claudemd.ts)
+ * as the distilled index — this block only changes where NEW memories go, and
+ * rides in the `assistant_mode` attachment (the standard typed-memory system
+ * prompt section stays mode-identical).
+ */
+/**
+ * Today's daily-log file: <auto-mem-dir>/logs/YYYY/MM/YYYY-MM-DD.md.
+ * Concrete (not a placeholder pattern) so the assistant can Write to it
+ * directly and the attachment can surface it as a path-addressable file.
+ */
+export function getAssistantDailyLogPath(now?: Date): string {
+  // Local date, not UTC: the system prompt's `currentDate` context is built
+  // with getLocalISODate (src/constants/common.ts), so an explicit `now` is
+  // formatted in local time and the default path honors the same helper
+  // (including its date override). toISOString() would name yesterday's
+  // file during local evening hours.
+  const iso = now ? localISODateOf(now) : getLocalISODate()
+  return join(
+    getAutoMemPath(),
+    'logs',
+    iso.slice(0, 4),
+    iso.slice(5, 7),
+    `${iso}.md`,
+  )
+}
+
+function localISODateOf(d: Date): string {
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function buildAssistantDailyLogBlock(): string {
+  // The concrete path (not a placeholder pattern) so the assistant needs no
+  // date arithmetic to append. It varies on date change, which re-announces
+  // the whole assistant_mode block once a day — a fair price for an
+  // actionable path, and the block already re-announces on guidance edits.
+  const dailyLogPath = getAssistantDailyLogPath()
+
+  return [
+    '## Memory',
+    '',
+    "This session is long-lived. Record anything worth remembering by **appending** to today's daily log file (this replaces the per-type memory files and index steps above):",
+    '',
+    `\`${dailyLogPath}\``,
+    '',
+    "When the date rolls over mid-session, start appending to the new day's file (same directory layout, new date).",
+    '',
+    'Write each entry as a short timestamped bullet. Create the file (and parent directories) on first write if it does not exist. Do not rewrite or reorganize the log — it is append-only. A separate nightly process distills these logs into `MEMORY.md` and topic files.',
+    '',
+    '### What to log',
+    '- User corrections and preferences ("use bun, not npm"; "stop summarizing diffs")',
+    '- Facts about the user, their role, or their goals',
+    '- Project context that is not derivable from the code (deadlines, incidents, decisions and their rationale)',
+    '- Pointers to external systems (dashboards, Linear projects, Slack channels)',
+    '- Anything the user explicitly asks you to remember',
+    '',
+    ...WHAT_NOT_TO_SAVE_SECTION.map(line =>
+      // Re-level the shared section's H2 to sit under "## Memory".
+      line.startsWith('## ') ? line.replace('## ', '### ') : line,
+    ),
+    '',
+    `## ${ENTRYPOINT_NAME}`,
+    `\`${ENTRYPOINT_NAME}\` is the distilled index (maintained nightly from your logs) and is loaded into your context automatically. Read it for orientation, but do not edit it directly — record new information in today's log instead.`,
+  ].join('\n')
+}
+
+export function buildSearchingPastContextSection(
+  autoMemDir: string,
+  useEnvPathReference = false,
+): string[] {
+  if (!(getInitialSettings()?.searchPastContext ?? true)) {
+    return []
+  }
+  const memDir = useEnvPathReference ? `<${MEMORY_DIR_ENV_LABEL}>` : autoMemDir
+  const projectDir = useEnvPathReference
+    ? `<${TRANSCRIPT_DIR_ENV_LABEL}>`
+    : getProjectDir(getOriginalCwd())
+  const memSearch = `grep -rn "<search term>" ${memDir} --include="*.md"`
+  const transcriptSearch = `grep -rn "<search term>" ${projectDir}/ --include="*.jsonl"`
+  return [
+    '## Searching past context',
+    '',
+    'When looking for past context:',
+    '1. Search topic files in your memory directory:',
+    '```',
+    memSearch,
+    '```',
+    '2. Session transcript logs (last resort — large files, slow):',
+    '```',
+    transcriptSearch,
+    '```',
+    useEnvPathReference
+      ? 'Substitute the matching paths from your environment context for the `<...>` placeholders. Use narrow search terms (error messages, file paths, function names) rather than broad keywords.'
+      : 'Use narrow search terms (error messages, file paths, function names) rather than broad keywords.',
+    '',
+  ]
+}
+
+/**
+ * The memory paths the system prompt refers to by name, as environment-context
+ * items. Mirrors loadMemoryPrompt's gating: nothing here when memory is off,
+ * and the team directory only when the combined prompt is the one in use.
+ */
+export function getMemoryEnvItems(): string[] {
+  if (!isAutoMemoryEnabled()) return []
+
+  const items = [`${MEMORY_DIR_ENV_LABEL}: ${getAutoMemPath()}`]
+
+  if (teamMemPaths.isTeamMemoryEnabled()) {
+    items.push(`${TEAM_MEMORY_DIR_ENV_LABEL}: ${teamMemPaths.getTeamMemPath()}`)
+  }
+
+  if (getInitialSettings()?.searchPastContext ?? true) {
+    items.push(
+      `${TRANSCRIPT_DIR_ENV_LABEL}: ${getProjectDir(getOriginalCwd())}`,
+    )
+  }
+
+  return items
+}
+
+/**
+ * Load the unified memory prompt for inclusion in the system prompt.
+ * Dispatches based on which memory systems are enabled:
+ *   - auto + team: combined prompt (both directories)
+ *   - auto only: memory lines (single directory)
+ * Team memory requires auto memory (enforced by isTeamMemoryEnabled), so
+ * there is no team-only branch.
+ *
+ * Returns null when auto memory is disabled.
+ */
+export async function loadMemoryPrompt(): Promise<string | null> {
+  const autoEnabled = isAutoMemoryEnabled()
+
+  const skipIndex = true
+
+  // Byte-identical across modes: the assistant's daily-log policy rides the
+  // `assistant_mode` attachment, never a mode-swapped branch here.
+
+  const extraGuidelines = undefined
+
+  if (teamMemPaths.isTeamMemoryEnabled()) {
+    const autoDir = getAutoMemPath()
+    const teamDir = teamMemPaths.getTeamMemPath()
+    // Harness guarantees these directories exist so the model can write
+    // without checking. The prompt text reflects this ("already exists").
+    // Only creating teamDir is sufficient: getTeamMemPath() is defined as
+    // join(getAutoMemPath(), 'team'), so recursive mkdir of the team dir
+    // creates the auto dir as a side effect. If the team dir ever moves
+    // out from under the auto dir, add a second ensureMemoryDirExists call
+    // for autoDir here.
+    await ensureMemoryDirExists(teamDir)
+    logMemoryDirCounts(autoDir, {
+      memory_type: 'auto',
+    })
+    logMemoryDirCounts(teamDir, {
+      memory_type: 'team',
+    })
+    return teamMemPrompts.buildCombinedMemoryPrompt(extraGuidelines, skipIndex)
+  }
+
+  if (autoEnabled) {
+    const autoDir = getAutoMemPath()
+    // Harness guarantees the directory exists so the model can write without
+    // checking. The prompt text reflects this ("already exists").
+    await ensureMemoryDirExists(autoDir)
+    logMemoryDirCounts(autoDir, {
+      memory_type: 'auto',
+    })
+    return buildMemoryLines(
+      'auto memory',
+      autoDir,
+      extraGuidelines,
+      skipIndex,
+      true,
+    ).join('\n')
+  }
+
+  // No team-memory branch here: isTeamMemoryEnabled() checks
+  // isAutoMemoryEnabled() first, which is definitionally false in this branch.
+  return null
+}

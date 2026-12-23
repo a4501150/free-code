@@ -1,0 +1,559 @@
+import type { UUID } from 'crypto'
+import { relative } from 'path'
+import { getCwd } from 'src/utils/cwd.js'
+import { addInvokedSkill } from '../bootstrap/state.js'
+import { asSessionId } from '../types/ids.js'
+import type {
+  LogOption,
+  PersistedWorktreeSession,
+  SerializedMessage,
+} from '../types/logs.js'
+import type {
+  Message,
+  NormalizedMessage,
+  NormalizedUserMessage,
+} from '../types/message.js'
+import { PERMISSION_MODES } from '../types/permissions.js'
+import { suppressNextSkillListing } from './attachments.js'
+import { isAdvisorBlock } from './advisor.js'
+import {
+  copyFileHistoryForResume,
+  type FileHistorySnapshot,
+} from './fileHistory.js'
+import { logError } from './log.js'
+import {
+  createAssistantMessage,
+  createUserMessage,
+  filterOrphanedThinkingOnlyMessages,
+  filterUnresolvedToolUses,
+  filterWhitespaceOnlyAssistantMessages,
+  isToolUseResultMessage,
+  NO_RESPONSE_REQUESTED,
+  normalizeMessages,
+} from './messages.js'
+import { copyPlanForResume } from './plans.js'
+import { processSessionStartHooks } from './sessionStart.js'
+import {
+  buildConversationChain,
+  checkResumeConsistency,
+  getLastSessionLog,
+  getSessionIdFromLog,
+  isLiteLog,
+  loadFullLog,
+  loadMessageLogs,
+  loadTranscriptFile,
+  removeExtraFields,
+} from './sessionStorage.js'
+import type { ContentReplacementRecord } from './toolResultStorage.js'
+
+import * as briefToolPromptNs from '../tools/BriefTool/prompt.js'
+import * as sendUserFileToolPromptNs from '../tools/SendUserFileTool/prompt.js'
+
+const BRIEF_TOOL_NAME = briefToolPromptNs.BRIEF_TOOL_NAME
+const LEGACY_BRIEF_TOOL_NAME = briefToolPromptNs.LEGACY_BRIEF_TOOL_NAME
+const SEND_USER_FILE_TOOL_NAME =
+  sendUserFileToolPromptNs.SEND_USER_FILE_TOOL_NAME
+
+/**
+ * Strips legacy server-side advisor blocks (the pre-agent advisor feature's
+ * wire format, only ever emitted with the advisor beta header) from assistant
+ * content at load time, so no provider or renderer downstream has to know
+ * about them. An assistant turn whose only content was advisor blocks keeps a
+ * placeholder text block so the turn stays API-valid.
+ */
+function stripLegacyAdvisorBlocksFromAssistant(message: Message): Message {
+  if (message.type !== 'assistant') return message
+  const content = message.message.content
+  const filtered = content.filter(b => !isAdvisorBlock(b))
+  if (filtered.length === content.length) return message
+  if (
+    filtered.length === 0 ||
+    filtered.every(
+      b =>
+        b.type === 'reasoning' ||
+        b.type === 'redacted_reasoning' ||
+        (b.type === 'text' && (!b.text || !b.text.trim())),
+    )
+  ) {
+    filtered.push({
+      type: 'text' as const,
+      text: '[Advisor response]',
+      citations: [],
+    })
+  }
+  return { ...message, message: { ...message.message, content: filtered } }
+}
+
+function migrateLegacyAttachmentTypes(message: Message): Message {
+  if (message.type !== 'attachment') {
+    return message
+  }
+
+  const attachment = message.attachment as {
+    type: string
+    [key: string]: unknown
+  }
+
+  if (attachment.type === 'new_file') {
+    return {
+      ...message,
+      attachment: {
+        ...attachment,
+        type: 'file',
+        displayPath: relative(getCwd(), attachment.filename as string),
+      },
+    } as SerializedMessage
+  }
+
+  if (attachment.type === 'new_directory') {
+    return {
+      ...message,
+      attachment: {
+        ...attachment,
+        type: 'directory',
+        displayPath: relative(getCwd(), attachment.path as string),
+      },
+    } as SerializedMessage
+  }
+
+  if (!('displayPath' in attachment)) {
+    const path =
+      'filename' in attachment
+        ? (attachment.filename as string)
+        : 'path' in attachment
+          ? (attachment.path as string)
+          : 'skillDir' in attachment
+            ? (attachment.skillDir as string)
+            : undefined
+    if (path) {
+      return {
+        ...message,
+        attachment: {
+          ...attachment,
+          displayPath: relative(getCwd(), path),
+        },
+      } as Message
+    }
+  }
+
+  return message
+}
+
+export type TurnInterruptionState =
+  | { kind: 'none' }
+  | { kind: 'interrupted_prompt'; message: NormalizedUserMessage }
+
+export type DeserializeResult = {
+  messages: Message[]
+  turnInterruptionState: TurnInterruptionState
+}
+
+export function deserializeMessages(serializedMessages: Message[]): Message[] {
+  return deserializeMessagesWithInterruptDetection(serializedMessages).messages
+}
+
+/**
+ * Like deserializeMessages, but also detects whether the session was
+ * interrupted mid-turn. Used by the SDK resume path to auto-continue
+ * interrupted turns after a gateway-triggered restart.
+ * @internal Exported for testing
+ */
+export function deserializeMessagesWithInterruptDetection(
+  serializedMessages: Message[],
+): DeserializeResult {
+  try {
+    const migratedMessages = serializedMessages
+      .map(migrateLegacyAttachmentTypes)
+      .map(stripLegacyAdvisorBlocksFromAssistant)
+
+    // Strip invalid permissionMode values from deserialized user messages.
+    // The field is unvalidated JSON from disk and may contain modes from a different build.
+    const validModes = new Set<string>(PERMISSION_MODES)
+    for (const msg of migratedMessages) {
+      if (
+        msg.type === 'user' &&
+        msg.permissionMode !== undefined &&
+        !validModes.has(msg.permissionMode)
+      ) {
+        msg.permissionMode = undefined
+      }
+    }
+
+    // Filter out unresolved tool uses and any synthetic messages that follow them
+    const filteredToolUses = filterUnresolvedToolUses(
+      migratedMessages,
+    ) as NormalizedMessage[]
+
+    // Filter out orphaned thinking-only assistant messages that can cause API errors
+    // during resume. These occur when streaming yields separate messages per content
+    // block and interleaved user messages prevent proper merging by message.id.
+    const filteredThinking = filterOrphanedThinkingOnlyMessages(
+      filteredToolUses,
+    ) as NormalizedMessage[]
+
+    // Filter out assistant messages with only whitespace text content.
+    // This can happen when model outputs "\n\n" before thinking, user cancels mid-stream.
+    const filteredMessages = filterWhitespaceOnlyAssistantMessages(
+      filteredThinking,
+    ) as NormalizedMessage[]
+
+    const internalState = detectTurnInterruption(filteredMessages)
+
+    // Transform mid-turn interruptions into interrupted_prompt by appending
+    // a synthetic continuation message. This unifies both interruption kinds
+    // so the consumer only needs to handle interrupted_prompt.
+    let turnInterruptionState: TurnInterruptionState
+    if (internalState.kind === 'interrupted_turn') {
+      const [continuationMessage] = normalizeMessages([
+        createUserMessage({
+          content: 'Continue from where you left off.',
+          isMeta: true,
+        }),
+      ])
+      filteredMessages.push(continuationMessage!)
+      turnInterruptionState = {
+        kind: 'interrupted_prompt',
+        message: continuationMessage!,
+      }
+    } else {
+      turnInterruptionState = internalState
+    }
+
+    // Append a synthetic assistant sentinel after the last user message so
+    // the conversation is API-valid if no resume action is taken. Skip past
+    // trailing system/progress messages and insert right after the user
+    // message so removeInterruptedMessage's splice(idx, 2) removes the
+    // correct pair.
+    const lastRelevantIdx = filteredMessages.findLastIndex(
+      m => m.type !== 'system' && m.type !== 'progress',
+    )
+    if (
+      lastRelevantIdx !== -1 &&
+      filteredMessages[lastRelevantIdx]!.type === 'user'
+    ) {
+      filteredMessages.splice(
+        lastRelevantIdx + 1,
+        0,
+        createAssistantMessage({
+          content: NO_RESPONSE_REQUESTED,
+        }) as NormalizedMessage,
+      )
+    }
+
+    return { messages: filteredMessages, turnInterruptionState }
+  } catch (error) {
+    logError(error as Error)
+    throw error
+  }
+}
+
+/**
+ * Internal 3-way result from detection, before transforming interrupted_turn
+ * into interrupted_prompt with a synthetic continuation message.
+ */
+type InternalInterruptionState =
+  | TurnInterruptionState
+  | { kind: 'interrupted_turn' }
+
+/**
+ * Determines whether the conversation was interrupted mid-turn based on the
+ * last message after filtering. An assistant as last message (after filtering
+ * unresolved tool_uses) is treated as a completed turn because stop_reason is
+ * always null on persisted messages in the streaming path.
+ *
+ * System and progress messages are skipped when finding the last turn-relevant
+ * message — they are bookkeeping artifacts that should not mask a genuine
+ * interruption. Attachments are kept as part of the turn.
+ */
+function detectTurnInterruption(
+  messages: NormalizedMessage[],
+): InternalInterruptionState {
+  if (messages.length === 0) {
+    return { kind: 'none' }
+  }
+
+  // Find the last turn-relevant message, skipping system/progress and
+  // synthetic API error assistants. Error assistants are already filtered
+  // before API send (normalizeMessagesForAPI) — skipping them here lets
+  // auto-resume fire after retry exhaustion instead of reading the error as
+  // a completed turn.
+  const lastMessageIdx = messages.findLastIndex(
+    m =>
+      m.type !== 'system' &&
+      m.type !== 'progress' &&
+      !(m.type === 'assistant' && m.isApiErrorMessage),
+  )
+  const lastMessage =
+    lastMessageIdx !== -1 ? messages[lastMessageIdx] : undefined
+
+  if (!lastMessage) {
+    return { kind: 'none' }
+  }
+
+  if (lastMessage.type === 'assistant') {
+    // stop_reason is always null on persisted messages (recorded at
+    // content_block_stop, before message_delta delivers it).
+    return { kind: 'none' }
+  }
+
+  if (lastMessage.type === 'user') {
+    if (lastMessage.isMeta || lastMessage.isCompactSummary) {
+      return { kind: 'none' }
+    }
+    if (isToolUseResultMessage(lastMessage)) {
+      // Brief mode drops the trailing assistant text block, so a
+      // completed brief-mode turn legitimately ends on SendUserMessage's
+      // tool_result. Without this check, resume misclassifies every
+      // brief-mode session as interrupted mid-turn and injects a phantom
+      // "Continue from where you left off." before the user's real next
+      // prompt. Look back one step for the originating tool_use.
+      if (isTerminalToolResult(lastMessage, messages, lastMessageIdx)) {
+        return { kind: 'none' }
+      }
+      return { kind: 'interrupted_turn' }
+    }
+    return { kind: 'interrupted_prompt', message: lastMessage }
+  }
+
+  if (lastMessage.type === 'attachment') {
+    // Attachments are part of the user turn — the user provided context but
+    // the assistant never responded.
+    return { kind: 'interrupted_turn' }
+  }
+
+  return { kind: 'none' }
+}
+
+/**
+ * Is this tool_result the output of a tool that legitimately terminates a
+ * turn? SendUserMessage is the canonical case: in brief mode, calling it is
+ * the turn's final act — brief mode removed the follow-up text.
+ *
+ * Walks back to find the assistant tool_use that this result belongs to and
+ * checks its name. The matching tool_use is typically the immediately
+ * preceding relevant message (filterUnresolvedToolUses has already dropped
+ * unpaired ones), but we walk just in case system/progress noise is
+ * interleaved.
+ */
+function isTerminalToolResult(
+  result: NormalizedUserMessage,
+  messages: NormalizedMessage[],
+  resultIdx: number,
+): boolean {
+  const content = result.message.content
+  if (!Array.isArray(content)) return false
+  const block = content[0]
+  if (block?.type !== 'tool_result') return false
+  const toolUseId = block.tool_use_id
+
+  for (let i = resultIdx - 1; i >= 0; i--) {
+    const msg = messages[i]!
+    if (msg.type !== 'assistant') continue
+    for (const b of msg.message.content) {
+      if (b.type === 'tool_use' && b.id === toolUseId) {
+        return (
+          b.name === BRIEF_TOOL_NAME ||
+          b.name === LEGACY_BRIEF_TOOL_NAME ||
+          b.name === SEND_USER_FILE_TOOL_NAME
+        )
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Restores skill state from invoked_skills attachments in messages.
+ * This ensures that skills are preserved across resume after compaction.
+ * Without this, if another compaction happens after resume, the skills would be lost
+ * because STATE.invokedSkills would be empty.
+ * @internal Exported for testing - use loadConversationForResume instead
+ */
+export function restoreSkillStateFromMessages(messages: Message[]): void {
+  for (const message of messages) {
+    if (message.type !== 'attachment') {
+      continue
+    }
+    if (message.attachment.type === 'invoked_skills') {
+      for (const skill of message.attachment.skills) {
+        if (skill.name && skill.path && skill.content) {
+          // Resume only happens for the main session, so agentId is null
+          addInvokedSkill(skill.name, skill.path, skill.content, null)
+        }
+      }
+    }
+    // A prior process already injected the skills-available reminder — it's
+    // in the transcript the model is about to see. sentSkillNames is
+    // process-local, so without this every resume re-announces the same
+    // ~600 tokens. Fire-once latch; consumed on the first attachment pass.
+    if (message.attachment.type === 'skill_listing') {
+      suppressNextSkillListing()
+    }
+  }
+}
+
+/**
+ * Chain-walk a transcript jsonl by path.  Same sequence loadFullLog
+ * runs internally — loadTranscriptFile → find newest non-sidechain
+ * leaf → buildConversationChain → removeExtraFields — just starting
+ * from an arbitrary path instead of the sid-derived one.
+ *
+ * leafUuids is populated by loadTranscriptFile as "uuids that no
+ * other message's parentUuid points at" — the chain tips.  There can
+ * be several (sidechains, orphans); newest non-sidechain is the main
+ * conversation's end.
+ */
+export async function loadMessagesFromJsonlPath(path: string): Promise<{
+  messages: SerializedMessage[]
+  sessionId: UUID | undefined
+}> {
+  const { messages: byUuid, leafUuids } = await loadTranscriptFile(path)
+  let tip: (typeof byUuid extends Map<UUID, infer T> ? T : never) | null = null
+  let tipTs = 0
+  for (const m of byUuid.values()) {
+    if (m.isSidechain || !leafUuids.has(m.uuid)) continue
+    const ts = new Date(m.timestamp).getTime()
+    if (ts > tipTs) {
+      tipTs = ts
+      tip = m
+    }
+  }
+  if (!tip) return { messages: [], sessionId: undefined }
+  const chain = buildConversationChain(byUuid, tip)
+  return {
+    messages: removeExtraFields(chain),
+    // Leaf's sessionId — forked sessions copy chain[0] from the source
+    // transcript, so the root retains the source session's ID. Matches
+    // loadFullLog's mostRecentLeaf.sessionId.
+    sessionId: tip.sessionId as UUID | undefined,
+  }
+}
+
+/**
+ * @param sourceJsonlFile - Alternate: path to a transcript jsonl.
+ *   Used when --resume receives a .jsonl path (cli/print.ts routes
+ *   on suffix), typically for cross-directory resume where the
+ *   transcript lives outside the current project dir.
+ * @param options.beforeResumeSideEffects - Called once the target log and its
+ *   session ID are known, before anything is copied, restored or hooked.
+ *   Throwing from it aborts the resume with nothing done. This is the only
+ *   point at which a caller can still refuse the target.
+ */
+export type LoadConversationForResumeOptions = {
+  beforeResumeSideEffects?: (target: {
+    sessionId: UUID | undefined
+    log: LogOption | null
+    transcriptPath?: string
+  }) => void | Promise<void>
+}
+
+export async function loadConversationForResume(
+  source: string | LogOption | undefined,
+  sourceJsonlFile: string | undefined,
+  options: LoadConversationForResumeOptions = {},
+): Promise<{
+  messages: Message[]
+  turnInterruptionState: TurnInterruptionState
+  fileHistorySnapshots?: FileHistorySnapshot[]
+  contentReplacements?: ContentReplacementRecord[]
+  sessionId: UUID | undefined
+  agentName?: string
+  agentColor?: string
+  agentSetting?: string
+  customTitle?: string
+  tag?: string
+  mode?: 'coordinator' | 'normal'
+  cacheTtl1h?: boolean
+  worktreeSession?: PersistedWorktreeSession | null
+  prNumber?: number
+  prUrl?: string
+  prRepository?: string
+  fullPath?: string
+} | null> {
+  try {
+    let log: LogOption | null = null
+    let messages: Message[] | null = null
+    let sessionId: UUID | undefined
+
+    if (source === undefined) {
+      const logs = await loadMessageLogs()
+      log = logs[0] ?? null
+    } else if (sourceJsonlFile) {
+      // --resume with a .jsonl path (cli/print.ts routes on suffix).
+      const loaded = await loadMessagesFromJsonlPath(sourceJsonlFile)
+      messages = loaded.messages
+      sessionId = loaded.sessionId
+    } else if (typeof source === 'string') {
+      log = await getLastSessionLog(source as UUID)
+      sessionId = source as UUID
+    } else {
+      log = source
+    }
+
+    if (!log && !messages) {
+      return null
+    }
+
+    if (log) {
+      if (isLiteLog(log)) {
+        log = await loadFullLog(log)
+      }
+
+      if (!sessionId) {
+        sessionId = getSessionIdFromLog(log) as UUID
+      }
+    }
+
+    const transcriptPath = log?.fullPath ?? sourceJsonlFile
+    await options.beforeResumeSideEffects?.({
+      sessionId,
+      log,
+      ...(transcriptPath ? { transcriptPath } : {}),
+    })
+
+    if (log) {
+      // Pass the original session ID to ensure the plan slug is associated with
+      // the session we're resuming, not the temporary session ID before resume
+      if (sessionId) {
+        await copyPlanForResume(log, asSessionId(sessionId))
+      }
+
+      void copyFileHistoryForResume(log)
+
+      messages = log.messages
+      checkResumeConsistency(messages)
+    }
+
+    restoreSkillStateFromMessages(messages!)
+
+    const deserialized = deserializeMessagesWithInterruptDetection(messages!)
+    messages = deserialized.messages
+
+    const hookMessages = await processSessionStartHooks('resume', { sessionId })
+
+    messages.push(...hookMessages)
+
+    return {
+      messages,
+      turnInterruptionState: deserialized.turnInterruptionState,
+      fileHistorySnapshots: log?.fileHistorySnapshots,
+      contentReplacements: log?.contentReplacements,
+      sessionId,
+      agentName: log?.agentName,
+      agentColor: log?.agentColor,
+      agentSetting: log?.agentSetting,
+      customTitle: log?.customTitle,
+      tag: log?.tag,
+      mode: log?.mode,
+      cacheTtl1h: log?.cacheTtl1h,
+      worktreeSession: log?.worktreeSession,
+      prNumber: log?.prNumber,
+      prUrl: log?.prUrl,
+      prRepository: log?.prRepository,
+      fullPath: log?.fullPath,
+    }
+  } catch (error) {
+    logError(error as Error)
+    throw error
+  }
+}

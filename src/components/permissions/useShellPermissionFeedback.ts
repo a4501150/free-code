@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import type { ToolUseConfirm } from './PermissionRequest.js'
+
+/**
+ * Shared feedback-mode state + handlers for shell permission dialogs (Bash,
+ * PowerShell). Encapsulates the yes/no input-mode toggle, feedback text state,
+ * focus tracking, and reject handling.
+ */
+export function useShellPermissionFeedback({
+  toolUseConfirm,
+  onDone,
+  onReject,
+  explainerVisible,
+}: {
+  toolUseConfirm: ToolUseConfirm
+  onDone: () => void
+  onReject: () => void
+  explainerVisible: boolean
+}): {
+  yesInputMode: boolean
+  noInputMode: boolean
+  yesFeedbackModeEntered: boolean
+  noFeedbackModeEntered: boolean
+  acceptFeedback: string
+  rejectFeedback: string
+  setAcceptFeedback: (v: string) => void
+  setRejectFeedback: (v: string) => void
+  focusedOption: string
+  handleInputModeToggle: (option: string) => void
+  handleReject: (feedback?: string) => void
+  handleFocus: (value: string) => void
+} {
+  const [rejectFeedback, setRejectFeedback] = useState('')
+  const [acceptFeedback, setAcceptFeedback] = useState('')
+  const [yesInputMode, setYesInputMode] = useState(false)
+  const [noInputMode, setNoInputMode] = useState(false)
+  const [focusedOption, setFocusedOption] = useState('yes')
+  // Track whether user ever entered feedback mode (persists after collapse)
+  const [yesFeedbackModeEntered, setYesFeedbackModeEntered] = useState(false)
+  const [noFeedbackModeEntered, setNoFeedbackModeEntered] = useState(false)
+
+  function handleInputModeToggle(option: string) {
+    toolUseConfirm.onUserInteraction()
+    if (option === 'yes') {
+      if (yesInputMode) {
+        setYesInputMode(false)
+      } else {
+        setYesInputMode(true)
+        setYesFeedbackModeEntered(true)
+      }
+    } else if (option === 'no') {
+      if (noInputMode) {
+        setNoInputMode(false)
+      } else {
+        setNoInputMode(true)
+        setNoFeedbackModeEntered(true)
+      }
+    }
+  }
+
+  function handleReject(feedback?: string) {
+    const trimmedFeedback = feedback?.trim()
+    if (trimmedFeedback) {
+      toolUseConfirm.onReject(trimmedFeedback)
+    } else {
+      toolUseConfirm.onReject()
+    }
+
+    onReject()
+    onDone()
+  }
+
+  function handleFocus(value: string) {
+    // Prevents onUserInteraction triggering on the initial mount/render
+    if (value !== focusedOption) {
+      toolUseConfirm.onUserInteraction()
+    }
+    if (value !== 'yes' && yesInputMode && !acceptFeedback.trim()) {
+      setYesInputMode(false)
+    }
+    if (value !== 'no' && noInputMode && !rejectFeedback.trim()) {
+      setNoInputMode(false)
+    }
+    setFocusedOption(value)
+  }
+
+  return {
+    yesInputMode,
+    noInputMode,
+    yesFeedbackModeEntered,
+    noFeedbackModeEntered,
+    acceptFeedback,
+    rejectFeedback,
+    setAcceptFeedback,
+    setRejectFeedback,
+    focusedOption,
+    handleInputModeToggle,
+    handleReject,
+    handleFocus,
+  }
+}

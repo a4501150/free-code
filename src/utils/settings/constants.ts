@@ -1,0 +1,178 @@
+import { getAllowedSettingSources } from '../../bootstrap/state.js'
+
+/**
+ * All possible sources where settings can come from
+ * Order matters - later sources override earlier ones
+ */
+export const SETTING_SOURCES = [
+  // User settings (global)
+  'userSettings',
+
+  // Project settings (shared per-directory)
+  'projectSettings',
+
+  // Local settings (gitignored)
+  'localSettings',
+
+  // Flag settings (from --settings flag)
+  'flagSettings',
+] as const
+
+export type SettingSource = (typeof SETTING_SOURCES)[number]
+
+export function getSettingSourceName(source: SettingSource): string {
+  switch (source) {
+    case 'userSettings':
+      return 'user'
+    case 'projectSettings':
+      return 'project'
+    case 'localSettings':
+      return 'project, gitignored'
+    case 'flagSettings':
+      return 'cli flag'
+  }
+}
+
+/**
+ * Get short display name for a setting source (capitalized, for context/skills UI)
+ */
+export function getSourceDisplayName(
+  source: SettingSource | 'plugin' | 'built-in',
+): string {
+  switch (source) {
+    case 'userSettings':
+      return 'User'
+    case 'projectSettings':
+      return 'Project'
+    case 'localSettings':
+      return 'Local'
+    case 'flagSettings':
+      return 'Flag'
+    case 'plugin':
+      return 'Plugin'
+    case 'built-in':
+      return 'Built-in'
+  }
+}
+
+/**
+ * Get display name for a setting or permission rule source (lowercase, for inline use)
+ */
+export function getSettingSourceDisplayNameLowercase(
+  source: SettingSource | 'cliArg' | 'command' | 'session',
+): string {
+  switch (source) {
+    case 'userSettings':
+      return 'user settings'
+    case 'projectSettings':
+      return 'shared project settings'
+    case 'localSettings':
+      return 'project local settings'
+    case 'flagSettings':
+      return 'command line arguments'
+    case 'cliArg':
+      return 'CLI argument'
+    case 'command':
+      return 'command configuration'
+    case 'session':
+      return 'current session'
+  }
+}
+
+/**
+ * Get display name for a setting or permission rule source (capitalized, for UI labels)
+ */
+export function getSettingSourceDisplayNameCapitalized(
+  source: SettingSource | 'cliArg' | 'command' | 'session',
+): string {
+  switch (source) {
+    case 'userSettings':
+      return 'User settings'
+    case 'projectSettings':
+      return 'Shared project settings'
+    case 'localSettings':
+      return 'Project local settings'
+    case 'flagSettings':
+      return 'Command line arguments'
+    case 'cliArg':
+      return 'CLI argument'
+    case 'command':
+      return 'Command configuration'
+    case 'session':
+      return 'Current session'
+  }
+}
+
+/**
+ * Parse the --setting-sources CLI flag into SettingSource array
+ */
+export function parseSettingSourcesFlag(flag: string): SettingSource[] {
+  if (flag === '') return []
+
+  const names = flag.split(',').map(s => s.trim())
+  const result: SettingSource[] = []
+
+  for (const name of names) {
+    switch (name) {
+      case 'user':
+        result.push('userSettings')
+        break
+      case 'project':
+        result.push('projectSettings')
+        break
+      case 'local':
+        result.push('localSettings')
+        break
+      default:
+        throw new Error(
+          `Invalid setting source: ${name}. Valid options are: user, project, local`,
+        )
+    }
+  }
+
+  return result
+}
+
+/**
+ * Get enabled setting sources with flag settings always included last
+ * (highest precedence).
+ */
+export function getEnabledSettingSources(): SettingSource[] {
+  const allowed = getAllowedSettingSources()
+
+  const result = new Set<SettingSource>(
+    allowed.filter(s => s !== 'flagSettings'),
+  )
+  result.add('flagSettings')
+  return Array.from(result)
+}
+
+/**
+ * Check if a specific source is enabled
+ */
+export function isSettingSourceEnabled(source: SettingSource): boolean {
+  const enabled = getEnabledSettingSources()
+  return enabled.includes(source)
+}
+
+/**
+ * Editable setting sources (excludes flagSettings which is read-only)
+ */
+export type EditableSettingSource = Exclude<SettingSource, 'flagSettings'>
+
+/**
+ * List of sources where permission rules can be saved, in display order.
+ * Used by permission-rule and hook-save UIs to present source options.
+ */
+export const SOURCES = [
+  'localSettings',
+  'projectSettings',
+  'userSettings',
+] as const satisfies readonly EditableSettingSource[]
+
+/**
+ * The JSON Schema URL for Free Code settings
+ * You can edit the contents at https://github.com/SchemaStore/schemastore/blob/master/src/schemas/json/claude-code-settings.json
+ */
+export const CLAUDE_CODE_SETTINGS_SCHEMA_URL =
+  'https://json.schemastore.org/claude-code-settings.json'

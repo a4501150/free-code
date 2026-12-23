@@ -1,0 +1,89 @@
+import { z } from 'zod/v4'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import { createTask, getTaskListId } from '../../utils/tasks.js'
+import { TASK_CREATE_TOOL_NAME } from './constants.js'
+import { DESCRIPTION, getPrompt } from './prompt.js'
+
+const inputSchema = z.strictObject({
+  subject: z.string(),
+  description: z.string(),
+  activeForm: z
+    .string()
+    .optional()
+    .describe('Spinner label while in_progress.'),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+})
+type InputSchema = typeof inputSchema
+
+const outputSchema = z.object({
+  task: z.object({
+    id: z.string(),
+    subject: z.string(),
+  }),
+})
+type OutputSchema = typeof outputSchema
+
+export type Output = z.infer<OutputSchema>
+
+export const TaskCreateTool = buildTool({
+  name: TASK_CREATE_TOOL_NAME,
+  maxResultSizeChars: 100_000,
+  async description() {
+    return DESCRIPTION
+  },
+  async prompt() {
+    return getPrompt()
+  },
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  userFacingName() {
+    return 'TaskCreate'
+  },
+  isEnabled() {
+    return true
+  },
+  isConcurrencySafe() {
+    return true
+  },
+  renderToolUseMessage() {
+    return null
+  },
+  async call({ subject, description, activeForm, metadata }, context) {
+    const taskId = await createTask(getTaskListId(), {
+      subject,
+      description,
+      activeForm,
+      status: 'pending',
+      owner: undefined,
+      blocks: [],
+      blockedBy: [],
+      metadata,
+    })
+
+    context.setAppState(prev => {
+      if (prev.expandedView === 'tasks') return prev
+      return { ...prev, expandedView: 'tasks' as const }
+    })
+
+    return {
+      data: {
+        task: {
+          id: taskId,
+          subject,
+        },
+      },
+    }
+  },
+  mapToolResultToToolResultBlockParam(content, toolUseID) {
+    const { task } = content as Output
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content: `Task #${task.id} created successfully: ${task.subject}`,
+    }
+  },
+} satisfies ToolDef<InputSchema, Output>)

@@ -1,0 +1,278 @@
+/* eslint-disable custom-rules/no-process-exit */
+
+import chalk from 'chalk'
+import { getCwd } from 'src/utils/cwd.js'
+import { checkForReleaseNotes } from 'src/utils/releaseNotes.js'
+import { setCwd } from 'src/utils/Shell.js'
+import { initSinks } from 'src/utils/sinks.js'
+import {
+  getIsNonInteractiveSession,
+  getProjectRoot,
+  getSessionId,
+  setOriginalCwd,
+  setProjectRoot,
+  switchSession,
+} from './bootstrap/state.js'
+import { getCommands } from './commands.js'
+import { initSessionMemory } from './services/SessionMemory/sessionMemory.js'
+import { asSessionId } from './types/ids.js'
+import { prefetchApiKeyFromApiKeyHelperIfSafe } from './utils/auth.js'
+import { clearMemoryFileCaches } from './utils/claudemd.js'
+import { getCurrentProjectConfig } from './utils/config.js'
+import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
+import { env } from './utils/env.js'
+import { isBareMode, isEnvTruthy } from './utils/envUtils.js'
+import { errorMessage } from './utils/errors.js'
+import {
+  loadPluginHooks,
+  setupPluginHookHotReload,
+} from './utils/plugins/loadPluginHooks.js'
+import { registerSessionFileAccessHooks } from './utils/sessionFileAccessHooks.js'
+import { startTeamMemoryWatcher } from './services/teamMemorySync/watcher.js'
+import { findCanonicalGitRoot, findGitRoot, getIsGit } from './utils/git.js'
+import { initializeFileChangedWatcher } from './utils/hooks/fileChangedWatcher.js'
+import {
+  captureHooksConfigSnapshot,
+  updateHooksConfigSnapshot,
+} from './utils/hooks/hooksConfigSnapshot.js'
+import { hasWorktreeCreateHook } from './utils/hooks.js'
+import { logError } from './utils/log.js'
+import { getRecentActivity } from './utils/logoV2Utils.js'
+import type { PermissionMode } from './utils/permissions/PermissionMode.js'
+import { getPlanSlug } from './utils/plans.js'
+import { saveWorktreeState } from './utils/sessionStorage.js'
+import { profileCheckpoint } from './utils/startupProfiler.js'
+import {
+  createTmuxSessionForWorktree,
+  createWorktreeForSession,
+  generateTmuxSessionName,
+  worktreeBranchName,
+} from './utils/worktree.js'
+
+export async function setup(
+  cwd: string,
+  permissionMode: PermissionMode,
+  allowDangerouslySkipPermissions: boolean,
+  worktreeEnabled: boolean,
+  worktreeName: string | undefined,
+  tmuxEnabled: boolean,
+  customSessionId?: string | null,
+  worktreePRNumber?: number,
+): Promise<void> {
+  logForDiagnosticsNoPII('info', 'setup_started')
+
+  const nodeVersion = process.version.match(/^v(\d+)\./)?.[1]
+  if (!nodeVersion || parseInt(nodeVersion) < 18) {
+    // biome-ignore lint/suspicious/noConsole:: intentional console output
+    console.error(
+      chalk.bold.red('Error: Free Code requires Node.js version 18 or higher.'),
+    )
+    process.exit(1)
+  }
+
+  if (customSessionId) {
+    switchSession(asSessionId(customSessionId))
+  }
+
+  // IMPORTANT: setCwd() must be called before any other code that depends on the cwd
+  setCwd(cwd)
+
+  // Capture hooks configuration snapshot to avoid hidden hook modifications.
+  // IMPORTANT: Must be called AFTER setCwd() so hooks are loaded from the correct directory
+  const hooksStart = Date.now()
+  captureHooksConfigSnapshot()
+  logForDiagnosticsNoPII('info', 'setup_hooks_captured', {
+    duration_ms: Date.now() - hooksStart,
+  })
+
+  // Initialize FileChanged hook watcher — sync, reads hook config snapshot
+  initializeFileChangedWatcher(cwd)
+
+  // IMPORTANT: this must be called befiore getCommands(), otherwise /eject won't be available.
+  if (worktreeEnabled) {
+    // Hook-configured sessions can proceed without git
+    // so createWorktreeForSession() can delegate to the hook (non-git VCS).
+    const hasHook = hasWorktreeCreateHook()
+    const inGit = await getIsGit()
+    if (!hasHook && !inGit) {
+      process.stderr.write(
+        chalk.red(
+          `Error: Can only use --worktree in a git repository, but ${chalk.bold(cwd)} is not a git repository. ` +
+            `Configure a WorktreeCreate hook in freecode.json to use --worktree with other VCS systems.\n`,
+        ),
+      )
+      process.exit(1)
+    }
+
+    const slug = worktreePRNumber
+      ? `pr-${worktreePRNumber}`
+      : (worktreeName ?? getPlanSlug())
+
+    // Git preamble runs whenever we're in a git repo — even if a hook is
+    // configured — so --tmux keeps working for git users who also have a
+    // WorktreeCreate hook. Only hook-only (non-git) mode skips it.
+    let tmuxSessionName: string | undefined
+    if (inGit) {
+      // Resolve to main repo root (handles being invoked from within a worktree).
+      // findCanonicalGitRoot is sync/filesystem-only/memoized; the underlying
+      // findGitRoot cache was already warmed by getIsGit() above, so this is ~free.
+      const mainRepoRoot = findCanonicalGitRoot(getCwd())
+      if (!mainRepoRoot) {
+        process.stderr.write(
+          chalk.red(
+            `Error: Could not determine the main git repository root.\n`,
+          ),
+        )
+        process.exit(1)
+      }
+
+      if (mainRepoRoot !== (findGitRoot(getCwd()) ?? getCwd())) {
+        logForDiagnosticsNoPII('info', 'worktree_resolved_to_main_repo')
+        process.chdir(mainRepoRoot)
+        setCwd(mainRepoRoot)
+      }
+
+      tmuxSessionName = tmuxEnabled
+        ? generateTmuxSessionName(mainRepoRoot, worktreeBranchName(slug))
+        : undefined
+    } else {
+      // Non-git hook mode: no canonical root to resolve, so name the tmux
+      // session from cwd — generateTmuxSessionName only basenames the path.
+      tmuxSessionName = tmuxEnabled
+        ? generateTmuxSessionName(getCwd(), worktreeBranchName(slug))
+        : undefined
+    }
+
+    let worktreeSession: Awaited<ReturnType<typeof createWorktreeForSession>>
+    try {
+      worktreeSession = await createWorktreeForSession(
+        getSessionId(),
+        slug,
+        tmuxSessionName,
+        worktreePRNumber ? { prNumber: worktreePRNumber } : undefined,
+      )
+    } catch (error) {
+      process.stderr.write(
+        chalk.red(`Error creating worktree: ${errorMessage(error)}\n`),
+      )
+      process.exit(1)
+    }
+
+    if (tmuxEnabled && tmuxSessionName) {
+      const tmuxResult = await createTmuxSessionForWorktree(
+        tmuxSessionName,
+        worktreeSession.worktreePath,
+      )
+      if (tmuxResult.created) {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.log(
+          chalk.green(
+            `Created tmux session: ${chalk.bold(tmuxSessionName)}\nTo attach: ${chalk.bold(`tmux attach -t ${tmuxSessionName}`)}`,
+          ),
+        )
+      } else {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.error(
+          chalk.yellow(
+            `Warning: Failed to create tmux session: ${tmuxResult.error}`,
+          ),
+        )
+      }
+    }
+
+    process.chdir(worktreeSession.worktreePath)
+    setCwd(worktreeSession.worktreePath)
+    setOriginalCwd(getCwd())
+    // --worktree means the worktree IS the session's project, so skills/hooks/
+    // cron/etc. should resolve here. (EnterWorktreeTool mid-session does NOT
+    // touch projectRoot — that's a throwaway worktree, project stays stable.)
+    setProjectRoot(getCwd())
+    saveWorktreeState(worktreeSession)
+    // Clear memory files cache since originalCwd has changed
+    clearMemoryFileCaches()
+    // Settings cache was populated in init() (via applySafeConfigEnvironmentVariables)
+    // and again at captureHooksConfigSnapshot() above, both from the original dir's
+    // .freecode/freecode.json. Re-read from the worktree and re-capture hooks.
+    updateHooksConfigSnapshot()
+  }
+
+  // Background jobs - only critical registrations that must happen before first query
+  logForDiagnosticsNoPII('info', 'setup_background_jobs_starting')
+  // Bundled skills/plugins are registered in main.tsx before the parallel
+  // getCommands() kick — see comment there.
+  if (!isBareMode()) {
+    initSessionMemory() // Synchronous - registers hook, gate check happens lazily
+  }
+  logForDiagnosticsNoPII('info', 'setup_background_jobs_launched')
+
+  profileCheckpoint('setup_before_prefetch')
+  // Pre-fetch promises - only items needed before render
+  logForDiagnosticsNoPII('info', 'setup_prefetch_starting')
+  // --bare: loadPluginHooks → loadAllPlugins is filesystem work that's
+  // wasted when executeHooks early-returns under --bare anyway.
+  const skipPluginPrefetch = isBareMode()
+  if (!skipPluginPrefetch) {
+    void getCommands(getProjectRoot())
+  }
+  if (!skipPluginPrefetch) {
+    void loadPluginHooks()
+    setupPluginHookHotReload()
+  }
+  if (!isBareMode()) {
+    registerSessionFileAccessHooks()
+    startTeamMemoryWatcher()
+  }
+  initSinks() // Attach error log + analytics sinks and drain queued events
+
+  // Session-success-rate denominator. Emit immediately after the analytics
+  // sink is attached — before any parsing, fetching, or I/O that could throw.
+  // A P0 CHANGELOG crash threw at checkForReleaseNotes below; every
+  // event after this point was dead. This beacon is the earliest reliable
+  // "process started" signal for release health monitoring.
+
+  void prefetchApiKeyFromApiKeyHelperIfSafe(getIsNonInteractiveSession()) // Prefetch safely - only executes if trust already confirmed
+  profileCheckpoint('setup_after_prefetch')
+
+  // Pre-fetch data for Logo v2 - await to ensure it's ready before logo renders.
+  // --bare / SIMPLE: skip — release notes are interactive-UI display data,
+  // and getRecentActivity() reads up to 10 session JSONL files.
+  if (!isBareMode()) {
+    await checkForReleaseNotes(undefined)
+    await getRecentActivity()
+  }
+
+  // If permission mode is set to bypass, verify we're in a safe environment
+  if (
+    permissionMode === 'bypassPermissions' ||
+    allowDangerouslySkipPermissions
+  ) {
+    // Check if running as root/sudo on Unix-like systems
+    // Allow root if in a sandbox (e.g., TPU devspaces that require root)
+    if (
+      process.platform !== 'win32' &&
+      typeof process.getuid === 'function' &&
+      process.getuid() === 0 &&
+      process.env.IS_SANDBOX !== '1'
+    ) {
+      // biome-ignore lint/suspicious/noConsole:: intentional console output
+      console.error(
+        `--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons`,
+      )
+      process.exit(1)
+    }
+  }
+
+  if (process.env.NODE_ENV === 'test') {
+    return
+  }
+
+  const projectConfig = getCurrentProjectConfig()
+  if (
+    projectConfig.lastCost !== undefined &&
+    projectConfig.lastDuration !== undefined
+  ) {
+    // Note: We intentionally don't clear these values after logging.
+    // They're needed for cost restoration when resuming sessions.
+    // The values will be overwritten when the next session exits.
+  }
+}

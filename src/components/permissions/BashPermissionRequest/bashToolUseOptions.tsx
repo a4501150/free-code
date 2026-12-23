@@ -1,0 +1,108 @@
+import { BASH_TOOL_NAME } from '../../../tools/BashTool/toolName.js'
+import { commandWithoutRedirects } from '../../../utils/bash/ast.js'
+import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
+import type { OptionWithDescription } from '../../CustomSelect/select.js'
+import { generateShellSuggestionsLabel } from '../shellPermissionHelpers.js'
+import { canUseEditableShellPrefix } from '../shellPermissionModel.js'
+
+export type BashToolUseOption =
+  | 'yes'
+  | 'yes-apply-suggestions'
+  | 'yes-prefix-edited'
+  | 'no'
+
+export function bashToolUseOptions({
+  suggestions = [],
+  onRejectFeedbackChange,
+  onAcceptFeedbackChange,
+  yesInputMode = false,
+  noInputMode = false,
+  editablePrefix,
+  onEditablePrefixChange,
+}: {
+  suggestions?: PermissionUpdate[]
+  onRejectFeedbackChange: (value: string) => void
+  onAcceptFeedbackChange: (value: string) => void
+  yesInputMode?: boolean
+  noInputMode?: boolean
+  /** Editable prefix rule content (e.g., "npm run:*"). When set, replaces Haiku-based suggestions. */
+  editablePrefix?: string
+  onEditablePrefixChange?: (value: string) => void
+}): OptionWithDescription<BashToolUseOption>[] {
+  const options: OptionWithDescription<BashToolUseOption>[] = []
+
+  if (yesInputMode) {
+    options.push({
+      type: 'input',
+      label: 'Yes',
+      value: 'yes',
+      placeholder: 'and tell Free Code what to do next',
+      onChange: onAcceptFeedbackChange,
+      allowEmptySubmitToCancel: true,
+    })
+  } else {
+    options.push({
+      label: 'Yes',
+      value: 'yes',
+    })
+  }
+
+  // Show an editable input for the prefix rule instead of the
+  // Haiku-generated suggestion label — but only when the suggestions
+  // don't contain non-Bash items (addDirectories, Read rules) that
+  // the editable prefix can't represent.
+  if (
+    suggestions.length > 0 &&
+    onEditablePrefixChange &&
+    canUseEditableShellPrefix({
+      suggestions,
+      shellToolName: BASH_TOOL_NAME,
+      editablePrefix,
+      hasChangeHandler: !!onEditablePrefixChange,
+    })
+  ) {
+    options.push({
+      type: 'input',
+      label: 'Yes, and don\u2019t ask again for',
+      value: 'yes-prefix-edited',
+      placeholder: 'command prefix (e.g., npm run:*)',
+      initialValue: editablePrefix,
+      onChange: onEditablePrefixChange,
+      allowEmptySubmitToCancel: true,
+      showLabelWithValue: true,
+      labelValueSeparator: ': ',
+      resetCursorOnUpdate: true,
+    })
+  } else if (suggestions.length > 0) {
+    const label = generateShellSuggestionsLabel(
+      suggestions,
+      BASH_TOOL_NAME,
+      commandWithoutRedirects,
+    )
+
+    if (label) {
+      options.push({
+        label,
+        value: 'yes-apply-suggestions',
+      })
+    }
+  }
+
+  if (noInputMode) {
+    options.push({
+      type: 'input',
+      label: 'No',
+      value: 'no',
+      placeholder: 'and tell Free Code what to do differently',
+      onChange: onRejectFeedbackChange,
+      allowEmptySubmitToCancel: true,
+    })
+  } else {
+    options.push({
+      label: 'No',
+      value: 'no',
+    })
+  }
+
+  return options
+}

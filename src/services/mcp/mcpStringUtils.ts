@@ -1,0 +1,113 @@
+/**
+ * Pure string utility functions for MCP tool/server name parsing.
+ * This file has no heavy dependencies to keep it lightweight for
+ * consumers that only need string parsing (e.g., permissionValidation).
+ */
+
+import { normalizeNameForMCP } from './normalization.js'
+
+/*
+ * Extracts MCP server information from a tool name string
+ * @param toolString The string to parse. Expected format: "mcp__serverName__toolName"
+ *
+ * Known limitation: If a server name contains "__", parsing will be incorrect.
+ * For example, "mcp__my__server__tool" would parse as server="my" and tool="server__tool"
+ * instead of server="my__server" and tool="tool". This is rare in practice since server
+ * names typically don't contain double underscores.
+ */
+export function mcpInfoFromString(toolString: string): {
+  serverName: string
+  toolName: string | undefined
+} | null {
+  const parts = toolString.split('__')
+  const [mcpPart, serverName, ...toolNameParts] = parts
+  if (mcpPart !== 'mcp' || !serverName) {
+    return null
+  }
+  // Join all parts after server name to preserve double underscores in tool names
+  const toolName =
+    toolNameParts.length > 0 ? toolNameParts.join('__') : undefined
+  return { serverName, toolName }
+}
+
+/**
+ * Generates the MCP tool/command name prefix for a given server.
+ */
+export function getMcpPrefix(serverName: string): string {
+  return `mcp__${normalizeNameForMCP(serverName)}__`
+}
+
+/** The display suffix MCP tools append to userFacingName(). */
+export const MCP_DISPLAY_SUFFIX = ' (MCP)'
+
+/**
+ * Splits a tool's userFacingName() into the base name and the dimmable
+ * ' (MCP)' marker. UI that renders the marker with its own styling
+ * (e.g. the fallback permission dialog) must strip-then-reappend it rather
+ * than string-slice at each call site.
+ */
+export function splitMcpDisplayName(name: string): {
+  base: string
+  isMcp: boolean
+} {
+  return name.endsWith(MCP_DISPLAY_SUFFIX)
+    ? {
+        base: name.slice(0, -MCP_DISPLAY_SUFFIX.length),
+        isMcp: true,
+      }
+    : { base: name, isMcp: false }
+}
+
+/**
+ * Builds a fully qualified MCP tool name from server and tool names.
+ * Inverse of mcpInfoFromString().
+ */
+export function buildMcpToolName(serverName: string, toolName: string): string {
+  return `${getMcpPrefix(serverName)}${normalizeNameForMCP(toolName)}`
+}
+
+/**
+ * Returns the name to use for permission rule matching. A tool declaring
+ * `permissionRuleToolName` (facade tools, e.g. Monitor → Bash) matches rules
+ * under the delegate's name. For MCP tools, uses the fully qualified
+ * mcp__server__tool name so that deny rules targeting builtins (e.g.,
+ * "Write") don't match unprefixed MCP replacements that share the same
+ * display name. Falls back to `tool.name`.
+ */
+export function getToolNameForPermissionCheck(tool: {
+  name: string
+  mcpInfo?: { serverName: string; toolName: string }
+  permissionRuleToolName?: string
+}): string {
+  if (tool.permissionRuleToolName !== undefined) {
+    return tool.permissionRuleToolName
+  }
+  return tool.mcpInfo
+    ? buildMcpToolName(tool.mcpInfo.serverName, tool.mcpInfo.toolName)
+    : tool.name
+}
+
+export function getMcpDisplayName(
+  fullName: string,
+  serverName: string,
+): string {
+  const prefix = `mcp__${normalizeNameForMCP(serverName)}__`
+  return fullName.replace(prefix, '')
+}
+
+/** Input shape: "github - Add comment to issue (MCP)". */
+export function extractMcpToolDisplayName(userFacingName: string): string {
+  // This is really ugly but our current Tool type doesn't make it easy to have different display names for different purposes.
+
+  let withoutSuffix = userFacingName.replace(/\s*\(MCP\)\s*$/, '')
+
+  withoutSuffix = withoutSuffix.trim()
+
+  const dashIndex = withoutSuffix.indexOf(' - ')
+  if (dashIndex !== -1) {
+    const displayName = withoutSuffix.substring(dashIndex + 3).trim()
+    return displayName
+  }
+
+  return withoutSuffix
+}

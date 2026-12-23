@@ -1,0 +1,468 @@
+// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { Box, Text, type TextProps } from '../../ink.js'
+import * as React from 'react'
+import { useState } from 'react'
+import sample from 'lodash-es/sample.js'
+import {
+  BLACK_CIRCLE,
+  REFERENCE_MARK,
+  TEARDROP_ASTERISK,
+} from '../../constants/figures.js'
+import { basename } from 'path'
+import { MessageResponse } from '../MessageResponse.js'
+import { FilePathLink } from '../FilePathLink.js'
+import { openPath } from '../../utils/browser.js'
+import * as teamMemSaved from './teamMemSaved.js'
+import { TURN_COMPLETION_VERBS } from '../../constants/turnCompletionVerbs.js'
+import { useTerminalSize } from '../../hooks/useTerminalSize.js'
+import type {
+  SystemMessage,
+  SystemStopHookSummaryMessage,
+  SystemTurnDurationMessage,
+  SystemThinkingMessage,
+  SystemMemorySavedMessage,
+  SystemAwaySummaryMessage,
+} from '../../types/message.js'
+import { SystemAPIErrorMessage } from './SystemAPIErrorMessage.js'
+import { formatDuration } from '../../utils/format.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
+import { CtrlOToExpand } from '../CtrlOToExpand.js'
+import { Markdown } from '../Markdown.js'
+import { useAppStateStore } from '../../state/AppState.js'
+import { getScopedBackgroundTasks } from '../../state/agentViewHelpers.js'
+import { isBackgroundTask, type TaskState } from '../../tasks/types.js'
+import { getPillLabel } from '../../tasks/pillLabel.js'
+import { useSelectedMessageBg } from '../messageActions.js'
+
+type Props = {
+  message: SystemMessage
+  addMargin: boolean
+  verbose: boolean
+  isTranscriptMode?: boolean
+}
+
+export function SystemTextMessage({
+  message,
+  addMargin,
+  verbose,
+  isTranscriptMode,
+}: Props): React.ReactNode {
+  const bg = useSelectedMessageBg()
+  // Turn duration messages are always shown in grey
+  if (message.subtype === 'turn_duration') {
+    return <TurnDurationMessage message={message} addMargin={addMargin} />
+  }
+
+  if (message.subtype === 'memory_saved') {
+    return <MemorySavedMessage message={message} addMargin={addMargin} />
+  }
+
+  if (message.subtype === 'away_summary') {
+    return (
+      <AwaySummaryMessage
+        message={message}
+        addMargin={addMargin}
+        isTranscriptMode={isTranscriptMode}
+        verbose={verbose}
+        bg={bg}
+      />
+    )
+  }
+
+  if (message.subtype === 'agents_killed') {
+    return (
+      <Box
+        flexDirection="row"
+        marginTop={addMargin ? 1 : 0}
+        backgroundColor={bg}
+        width="100%"
+      >
+        <Box minWidth={2}>
+          <Text color="error">{BLACK_CIRCLE}</Text>
+        </Box>
+        <Text dimColor>All background agents stopped</Text>
+      </Box>
+    )
+  }
+
+  if (message.subtype === 'thinking') {
+    return <ThinkingMessage message={message} addMargin={addMargin} />
+  }
+
+  if (message.subtype === 'scheduled_task_fire') {
+    return (
+      <Box marginTop={addMargin ? 1 : 0} backgroundColor={bg} width="100%">
+        <Text dimColor>
+          {TEARDROP_ASTERISK} {message.content}
+        </Text>
+      </Box>
+    )
+  }
+
+  if (message.subtype === 'permission_retry') {
+    return (
+      <Box marginTop={addMargin ? 1 : 0} backgroundColor={bg} width="100%">
+        <Text dimColor>{TEARDROP_ASTERISK} </Text>
+        <Text>Allowed </Text>
+        <Text bold>{message.commands.join(', ')}</Text>
+      </Box>
+    )
+  }
+
+  // Stop hook summaries should always be visible
+  const isStopHookSummary = message.subtype === 'stop_hook_summary'
+
+  if (!isStopHookSummary && !verbose && message.level === 'info') {
+    return null
+  }
+
+  if (message.subtype === 'api_error') {
+    return <SystemAPIErrorMessage message={message} verbose={verbose} />
+  }
+
+  if (message.subtype === 'stop_hook_summary') {
+    return (
+      <StopHookSummaryMessage
+        message={message}
+        addMargin={addMargin}
+        verbose={verbose}
+        isTranscriptMode={isTranscriptMode}
+      />
+    )
+  }
+
+  const content = message.content
+  // In case the event doesn't have a content
+  // validation, so content can be undefined at runtime despite the types.
+  if (typeof content !== 'string') {
+    return null
+  }
+  return (
+    <Box flexDirection="row" width="100%">
+      <SystemTextMessageInner
+        content={content}
+        addMargin={addMargin}
+        dot={message.level !== 'info'}
+        color={message.level === 'warning' ? 'warning' : undefined}
+        dimColor={message.level === 'info'}
+      />
+    </Box>
+  )
+}
+
+function StopHookSummaryMessage({
+  message,
+  addMargin,
+  verbose,
+  isTranscriptMode,
+}: {
+  message: SystemStopHookSummaryMessage
+  addMargin: boolean
+  verbose: boolean
+  isTranscriptMode?: boolean
+}): React.ReactNode {
+  const bg = useSelectedMessageBg()
+  const {
+    hookCount,
+    hookInfos,
+    hookErrors,
+    preventedContinuation,
+    stopReason,
+  } = message
+  const { columns } = useTerminalSize()
+
+  // Non-stop hooks (e.g. PreToolUse) are pre-filtered by the caller
+  if (hookErrors.length === 0 && !preventedContinuation && !message.hookLabel) {
+    return null
+  }
+
+  // Non-stop hooks (e.g. PreToolUse) render as a child line without bullet
+  if (message.hookLabel) {
+    return (
+      <Box flexDirection="column" width="100%">
+        <Text dimColor>
+          {'  ⎿  '}Ran {hookCount} {message.hookLabel}{' '}
+          {hookCount === 1 ? 'hook' : 'hooks'}
+        </Text>
+        {isTranscriptMode &&
+          hookInfos.map((info, idx) => (
+            <Text key={`cmd-${idx}`} dimColor>
+              {'     ⎿ '}
+              {info.command === 'prompt'
+                ? `prompt: ${info.promptText || ''}`
+                : info.command}
+            </Text>
+          ))}
+      </Box>
+    )
+  }
+
+  return (
+    <Box
+      flexDirection="row"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+      width="100%"
+    >
+      <Box minWidth={2}>
+        <Text>{BLACK_CIRCLE}</Text>
+      </Box>
+      <Box flexDirection="column" width={columns - 10}>
+        <Text>
+          Ran <Text bold>{hookCount}</Text> {message.hookLabel ?? 'stop'}{' '}
+          {hookCount === 1 ? 'hook' : 'hooks'}
+          {!verbose && hookInfos.length > 0 && (
+            <>
+              {' '}
+              <CtrlOToExpand />
+            </>
+          )}
+        </Text>
+        {verbose &&
+          hookInfos.length > 0 &&
+          hookInfos.map((info, idx) => (
+            <Text key={`cmd-${idx}`} dimColor>
+              ⎿ &nbsp;
+              {info.command === 'prompt'
+                ? `prompt: ${info.promptText || ''}`
+                : info.command}
+            </Text>
+          ))}
+        {preventedContinuation && stopReason && (
+          <Text>
+            <Text dimColor>⎿ &nbsp;</Text>
+            {stopReason}
+          </Text>
+        )}
+        {hookErrors.length > 0 &&
+          hookErrors.map((err, idx) => (
+            <Text key={idx}>
+              <Text dimColor>⎿ &nbsp;</Text>
+              {message.hookLabel ?? 'Stop'} hook error: {err}
+            </Text>
+          ))}
+      </Box>
+    </Box>
+  )
+}
+
+function SystemTextMessageInner({
+  content,
+  addMargin,
+  dot,
+  color,
+  dimColor,
+}: {
+  content: string
+  addMargin: boolean
+  dot: boolean
+  color?: TextProps['color']
+  dimColor?: boolean
+}): React.ReactNode {
+  const { columns } = useTerminalSize()
+  const bg = useSelectedMessageBg()
+
+  return (
+    <Box
+      flexDirection="row"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+      width="100%"
+    >
+      {dot && (
+        <Box minWidth={2}>
+          <Text color={color} dimColor={dimColor}>
+            {BLACK_CIRCLE}
+          </Text>
+        </Box>
+      )}
+      <Box flexDirection="column" width={columns - 10}>
+        <Text color={color} dimColor={dimColor} wrap="wrap">
+          {content.trim()}
+        </Text>
+      </Box>
+    </Box>
+  )
+}
+
+function TurnDurationMessage({
+  message,
+  addMargin,
+}: {
+  message: SystemTurnDurationMessage
+  addMargin: boolean
+}): React.ReactNode {
+  const bg = useSelectedMessageBg()
+  const [verb] = useState(() => sample(TURN_COMPLETION_VERBS) ?? 'Worked')
+  const store = useAppStateStore()
+  // Same scoped set the footer pill and the tasks dialog show — a summary
+  // promising "1 shell still running" while ↓ reveals an empty list (agent
+  // view scopes the session's work out) is a false trail.
+  const [backgroundTaskSummary] = useState(() => {
+    const state = store.getState()
+    const running = (
+      Object.values(
+        getScopedBackgroundTasks(state.tasks ?? {}, state.viewingAgentTaskId),
+      ) as TaskState[]
+    ).filter(isBackgroundTask)
+    return running.length > 0 ? getPillLabel(running) : null
+  })
+
+  const showTurnDuration = getInitialSettings().showTurnDuration ?? true
+
+  const duration = formatDuration(message.durationMs)
+
+  if (!showTurnDuration) {
+    return null
+  }
+
+  return (
+    <Box
+      flexDirection="row"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+      width="100%"
+    >
+      <Box minWidth={2}>
+        <Text dimColor>{TEARDROP_ASTERISK}</Text>
+      </Box>
+      <Text dimColor>
+        {showTurnDuration && `${verb} for ${duration}`}
+        {backgroundTaskSummary &&
+          ` \u00B7 ${backgroundTaskSummary} still running`}
+      </Text>
+    </Box>
+  )
+}
+
+function MemorySavedMessage({
+  message,
+  addMargin,
+}: {
+  message: SystemMemorySavedMessage
+  addMargin: boolean
+}): React.ReactNode {
+  const bg = useSelectedMessageBg()
+  const { writtenPaths } = message
+  const team = teamMemSaved.teamMemSavedPart(message)
+  const privateCount = writtenPaths.length - (team?.count ?? 0)
+  const parts = [
+    privateCount > 0
+      ? `${privateCount} ${privateCount === 1 ? 'memory' : 'memories'}`
+      : null,
+    team?.segment,
+  ].filter(Boolean)
+  return (
+    <Box
+      flexDirection="column"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+    >
+      <Box flexDirection="row">
+        <Box minWidth={2}>
+          <Text dimColor>{BLACK_CIRCLE}</Text>
+        </Box>
+        <Text>
+          {message.verb ?? 'Saved'} {parts.join(' \u00B7 ')}
+        </Text>
+      </Box>
+      {writtenPaths.map(p => (
+        <MemoryFileRow key={p} path={p} />
+      ))}
+    </Box>
+  )
+}
+
+function MemoryFileRow({ path }: { path: string }): React.ReactNode {
+  const [hover, setHover] = useState(false)
+  return (
+    <MessageResponse>
+      <Box
+        onClick={() => void openPath(path)}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+      >
+        <Text dimColor={!hover} underline={hover}>
+          <FilePathLink filePath={path}>{basename(path)}</FilePathLink>
+        </Text>
+      </Box>
+    </MessageResponse>
+  )
+}
+
+function AwaySummaryMessage({
+  message,
+  addMargin,
+  isTranscriptMode,
+  verbose,
+  bg,
+}: {
+  message: SystemAwaySummaryMessage
+  addMargin: boolean
+  isTranscriptMode?: boolean
+  verbose: boolean
+  bg: 'messageActionsBackground' | undefined
+}): React.ReactNode {
+  const showThinkingFull = message.thinking && (isTranscriptMode || verbose)
+  return (
+    <Box
+      flexDirection="column"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+      width="100%"
+    >
+      <Box flexDirection="row" width="100%">
+        <Box minWidth={2}>
+          <Text dimColor>{REFERENCE_MARK}</Text>
+        </Box>
+        <Text dimColor>
+          Recap:{' '}
+          {message.thinking ? (
+            <Text italic>
+              ∴ Thinking{showThinkingFull ? '…' : ''}{' '}
+              {!showThinkingFull && <CtrlOToExpand />}
+            </Text>
+          ) : (
+            message.content
+          )}
+        </Text>
+      </Box>
+      {showThinkingFull && (
+        <Box paddingLeft={4}>
+          <Markdown dimColor>{message.thinking!}</Markdown>
+        </Box>
+      )}
+      {message.thinking && (
+        <Box flexDirection="row" width="100%">
+          <Box minWidth={2}>
+            <Text> </Text>
+          </Box>
+          <Text dimColor>{message.content}</Text>
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+function ThinkingMessage({
+  message,
+  addMargin,
+}: {
+  message: SystemThinkingMessage
+  addMargin: boolean
+}): React.ReactNode {
+  const bg = useSelectedMessageBg()
+  return (
+    <Box
+      flexDirection="row"
+      marginTop={addMargin ? 1 : 0}
+      backgroundColor={bg}
+      width="100%"
+    >
+      <Box minWidth={2}>
+        <Text dimColor>{TEARDROP_ASTERISK}</Text>
+      </Box>
+      <Text dimColor>{message.content}</Text>
+    </Box>
+  )
+}

@@ -1,0 +1,166 @@
+import * as React from 'react'
+import { useMemo } from 'react'
+import { Box } from 'src/ink.js'
+import { useAppState } from 'src/state/AppState.js'
+import {
+  STATUS_TAG,
+  SUMMARY_TAG,
+  TASK_NOTIFICATION_REMINDER_TYPE,
+} from '../../constants/xml.js'
+import { wrapInSystemReminder } from '../../utils/messages.js'
+import { QueuedMessageProvider } from '../../context/QueuedMessageContext.js'
+import { useCommandQueue } from '../../hooks/useCommandQueue.js'
+import type { QueuedCommand } from '../../types/textInputTypes.js'
+import { isQueuedCommandVisible } from '../../utils/messageQueueManager.js'
+import {
+  createUserMessage,
+  EMPTY_LOOKUPS,
+  normalizeMessages,
+} from '../../utils/messages.js'
+import { jsonParse } from '../../utils/slowOperations.js'
+import { Message } from '../Message.js'
+
+const EMPTY_SET = new Set<string>()
+
+/**
+ * Check if a command value is an idle notification that should be hidden.
+ * Idle notifications are processed silently without showing to the user.
+ */
+function isIdleNotification(value: string): boolean {
+  try {
+    const parsed = jsonParse(value)
+    return parsed?.type === 'idle_notification'
+  } catch {
+    return false
+  }
+}
+
+// Maximum number of task notification lines to show
+const MAX_VISIBLE_NOTIFICATIONS = 3
+
+function createOverflowNotificationMessage(count: number): string {
+  return wrapInSystemReminder(
+    `<${SUMMARY_TAG}>+${count} more tasks completed</${SUMMARY_TAG}>
+<${STATUS_TAG}>completed</${STATUS_TAG}>`,
+    TASK_NOTIFICATION_REMINDER_TYPE,
+  )
+}
+
+/**
+ * Process queued commands to cap task notifications at MAX_VISIBLE_NOTIFICATIONS lines.
+ * Other command types are always shown in full.
+ * Idle notifications are filtered out entirely.
+ */
+function processQueuedCommands(
+  queuedCommands: QueuedCommand[],
+): QueuedCommand[] {
+  const filteredCommands = queuedCommands.filter(
+    cmd => typeof cmd.value !== 'string' || !isIdleNotification(cmd.value),
+  )
+
+  const taskNotifications = filteredCommands.filter(
+    cmd => cmd.mode === 'task-notification',
+  )
+  const otherCommands = filteredCommands.filter(
+    cmd => cmd.mode !== 'task-notification',
+  )
+
+  if (taskNotifications.length <= MAX_VISIBLE_NOTIFICATIONS) {
+    return [...otherCommands, ...taskNotifications]
+  }
+
+  const visibleNotifications = taskNotifications.slice(
+    0,
+    MAX_VISIBLE_NOTIFICATIONS - 1,
+  )
+  const overflowCount =
+    taskNotifications.length - (MAX_VISIBLE_NOTIFICATIONS - 1)
+
+  const overflowCommand: QueuedCommand = {
+    value: createOverflowNotificationMessage(overflowCount),
+    mode: 'task-notification',
+  }
+
+  return [...otherCommands, ...visibleNotifications, overflowCommand]
+}
+
+function PromptInputQueuedCommandsImpl(): React.ReactNode {
+  const queuedCommands = useCommandQueue()
+  // Brief layout: dim queue items + skip the paddingX (brief messages
+  // already indent themselves). Gate mirrors the brief-spinner/message
+  // check elsewhere.
+  const useBriefLayout = useAppState(s => s.isBriefOnly)
+  const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
+
+  // createUserMessage mints a fresh UUID per call; without memoization, streaming
+  // re-renders defeat Message's areMessagePropsEqual (compares uuid) → flicker.
+  const messages = useMemo(() => {
+    if (queuedCommands.length === 0) return null
+    // task-notification is shown via useInboxNotification; most isMeta commands
+    // (scheduled tasks) are system-generated and hidden.
+    // Channel messages are the exception — isMeta but shown so the keyboard
+    // user sees what arrived.
+    // A prompt queued from an agent's transcript view (agentId-stamped at
+    // enqueue) shows ONLY in that view; the main view's queue area shows
+    // main-addressed prompts. Notifications and system traffic stay
+    // view-global.
+    const visibleCommands = queuedCommands.filter(
+      cmd =>
+        isQueuedCommandVisible(cmd) &&
+        (cmd.mode !== 'prompt' ||
+          (cmd.agentId ?? undefined) === (viewingAgentTaskId ?? undefined)),
+    )
+    if (visibleCommands.length === 0) return null
+    const processedCommands = processQueuedCommands(visibleCommands)
+    return normalizeMessages(
+      processedCommands.map(cmd => {
+        let content = cmd.value
+        if (cmd.mode === 'bash' && typeof content === 'string') {
+          content = `<bash-input>${content}</bash-input>`
+        }
+        // [Image #N] placeholders are inline in the text value (inserted at
+        // paste time), so the queue preview shows them without stub blocks.
+        return createUserMessage({ content })
+      }),
+    )
+  }, [queuedCommands, viewingAgentTaskId])
+
+  // The queue area renders in every view (agent transcripts included), with
+  // prompt entries scoped to the view they were queued from — hiding an
+  // agent-view prompt everywhere made queued messages look like they
+  // vanished, and showing it on main made it look like it rerouted there.
+  if (messages === null) {
+    return null
+  }
+
+  return (
+    <Box marginTop={1} flexDirection="column">
+      {messages.map((message, i) => (
+        <QueuedMessageProvider
+          key={i}
+          isFirst={i === 0}
+          useBriefLayout={useBriefLayout}
+        >
+          <Message
+            message={message}
+            lookups={EMPTY_LOOKUPS}
+            addMargin={false}
+            tools={[]}
+            commands={[]}
+            verbose={false}
+            inProgressToolUseIDs={EMPTY_SET}
+            progressMessagesForMessage={[]}
+            shouldAnimate={false}
+            shouldShowDot={false}
+            isTranscriptMode={false}
+            isStatic={true}
+          />
+        </QueuedMessageProvider>
+      ))}
+    </Box>
+  )
+}
+
+export const PromptInputQueuedCommands = React.memo(
+  PromptInputQueuedCommandsImpl,
+)

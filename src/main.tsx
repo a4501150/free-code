@@ -1,0 +1,3700 @@
+// This side-effect must run before all other imports:
+// profileCheckpoint marks entry before heavy module evaluation begins
+import { profileCheckpoint, profileReport } from './utils/startupProfiler.js'
+
+profileCheckpoint('main_tsx_entry')
+
+import {
+  Command as CommanderCommand,
+  Option,
+} from '@commander-js/extra-typings'
+import chalk from 'chalk'
+import { readFileSync } from 'fs'
+import mapValues from 'lodash-es/mapValues.js'
+import pickBy from 'lodash-es/pickBy.js'
+import uniqBy from 'lodash-es/uniqBy.js'
+import React from 'react'
+import { getSystemContext, getUserContext } from './context.js'
+import { init } from './entrypoints/init.js'
+import { getEntrypoint, setEntrypoint } from './utils/entrypoint.js'
+import { addToHistory } from './history.js'
+import { createRoot, type Root } from './ink.js'
+import { launchRepl } from './replLauncher.js'
+import { AttachedSession } from './screens/AttachedSession.js'
+import { App } from './components/App.js'
+import { fetchBootstrapData } from './services/api/bootstrap.js'
+import type {
+  McpSdkServerConfig,
+  McpServerConfig,
+  ScopedMcpServerConfig,
+} from './services/mcp/types.js'
+import {
+  loadPolicyLimits,
+  refreshPolicyLimits,
+} from './services/policyLimits/index.js'
+import type { ToolInputJSONSchema } from './Tool.js'
+import {
+  createSyntheticOutputTool,
+  isSyntheticOutputToolEnabled,
+} from './tools/SyntheticOutputTool/SyntheticOutputTool.js'
+import { getTools } from './tools.js'
+import { isAdvisorEnabled } from './utils/advisor.js'
+import { count, uniq } from './utils/array.js'
+import {
+  getSubscriptionType,
+  prefetchAwsCredentialsAndBedRockInfoIfSafe,
+  prefetchGcpCredentialsIfSafe,
+} from './utils/auth.js'
+import {
+  checkHasTrustDialogAccepted,
+  enableConfigs,
+  isAutoUpdaterDisabled,
+} from './utils/config.js'
+import { seedEarlyInput, stopCapturingEarlyInput } from './utils/earlyInput.js'
+import {
+  getInitialFastModeSetting,
+  prefetchFastModeStatus,
+  resolveFastModeStatusFromCache,
+} from './utils/fastMode.js'
+import { applyConfigEnvironmentVariables } from './utils/managedEnv.js'
+import { createSystemMessage, createUserMessage } from './utils/messages.js'
+import { getPlatform } from './utils/platform.js'
+import { getBaseRenderOptions } from './utils/renderOptions.js'
+import { settingsChangeDetector } from './utils/settings/changeDetector.js'
+import { skillChangeDetector } from './utils/skills/skillChangeDetector.js'
+import { jsonParse, writeFileSync_DEPRECATED } from './utils/slowOperations.js'
+import { initializeWarningHandler } from './utils/warningHandler.js'
+import { isWorktreeModeEnabled } from './utils/worktreeModeEnabled.js'
+import * as assistantModule from './assistant/index.js'
+import * as coordinatorModeModule from './coordinator/coordinatorMode.js'
+import {
+  forceCoordinatorModeFromCli,
+  setCoordinatorModeOverride,
+} from './coordinator/coordinatorModeGate.js'
+
+import { relative, resolve } from 'path'
+import {
+  getOriginalCwd,
+  setAdditionalDirectoriesForClaudeMd,
+  setMainLoopModelOverride,
+  setMainThreadAgentType,
+} from './bootstrap/state.js'
+import { getCommands } from './commands.js'
+import type { StatsStore } from './context/stats.js'
+import {
+  launchInvalidSettingsDialog,
+  launchResumeChooser,
+  launchResumeSessionConflictDialog,
+  launchSnapshotUpdateDialog,
+} from './dialogLaunchers.js'
+import { SHOW_CURSOR } from './ink/termio/dec.js'
+import {
+  exitWithError,
+  exitWithMessage,
+  getRenderContext,
+  renderAndRun,
+  showSetupScreens,
+} from './interactiveHelpers.js'
+import { initBuiltinPlugins } from './plugins/bundled/index.js'
+/* eslint-enable @typescript-eslint/no-require-imports */
+import {
+  getMcpToolsCommandsAndResources,
+  prefetchAllMcpResources,
+} from './services/mcp/client.js'
+import { VALID_INSTALLABLE_SCOPES } from './services/plugins/pluginCliCommands.js'
+import { initBundledSkills } from './skills/bundled/index.js'
+import {
+  replaceFromSnapshot,
+  markSnapshotSynced,
+} from './tools/AgentTool/agentMemorySnapshot.js'
+import {
+  getActiveAgentsFromList,
+  getAgentDefinitionsWithOverrides,
+  isBuiltInAgent,
+  isCustomAgent,
+  parseAgentsFromJson,
+} from './tools/AgentTool/loadAgentsDir.js'
+import type { LogOption } from './types/logs.js'
+import type { Message as MessageType } from './types/message.js'
+import { getContextWindowForModel } from './utils/context.js'
+import {
+  loadConversationForResume,
+  type LoadConversationForResumeOptions,
+} from './utils/conversationRecovery.js'
+import {
+  globalConfigDir,
+  hasNodeOption,
+  isBareMode,
+  isEnvTruthy,
+} from './utils/envUtils.js'
+import { refreshExampleCommands } from './utils/exampleCommands.js'
+import type { FpsMetrics } from './utils/fpsTracker.js'
+import { getWorktreePaths } from './utils/getWorktreePaths.js'
+import {
+  findGitRoot,
+  getBranch,
+  getIsGit,
+  getWorktreeCount,
+} from './utils/git.js'
+import { getGhAuthStatus } from './utils/github/ghAuthStatus.js'
+import { safeParseJSON } from './utils/json.js'
+import { logError } from './utils/log.js'
+import { getModelDeprecationWarning } from './utils/model/deprecation.js'
+import {
+  getDefaultMainLoopModel,
+  getUserSpecifiedModelSetting,
+  normalizeModelStringForAPI,
+  parseUserSpecifiedModel,
+} from './utils/model/model.js'
+import { getProviderRegistry } from './utils/model/providerRegistry.js'
+import { PERMISSION_MODES } from './utils/permissions/PermissionMode.js'
+import {
+  checkAndDisableBypassPermissions,
+  initializeToolPermissionContext,
+  initialPermissionModeFromCLI,
+  parseToolListFromCLI,
+} from './utils/permissions/permissionSetup.js'
+import { cleanupOrphanedPluginVersionsInBackground } from './utils/plugins/cacheUtils.js'
+import { initializeVersionedPlugins } from './utils/plugins/installedPluginsManager.js'
+import { getGlobExclusionsForPluginCache } from './utils/plugins/orphanedPluginFilter.js'
+import { countFilesRoundedRg } from './utils/ripgrep.js'
+import {
+  processSessionStartHooks,
+  processSetupHooks,
+} from './utils/sessionStart.js'
+import {
+  cacheSessionTitle,
+  getSessionIdFromLog,
+  saveAgentSetting,
+  saveMode,
+  searchSessionsByCustomTitle,
+  sessionIdExists,
+} from './utils/sessionStorage.js'
+import {
+  getInitialSettings,
+  getSettingsForSource,
+  getSettingsWithErrors,
+  updateSettingsForSource,
+} from './utils/settings/settings.js'
+import { resetSettingsCache } from './utils/settings/settingsCache.js'
+import type { ValidationError } from './utils/settings/validation.js'
+import {
+  DEFAULT_TASKS_MODE_TASK_LIST_ID,
+  TASK_STATUSES,
+  setTaskListIdOverride,
+} from './utils/tasks.js'
+import {
+  logPluginLoadErrors,
+  logPluginsEnabledForSession,
+} from './utils/telemetry/pluginTelemetry.js'
+import { logSkillsLoaded } from './utils/telemetry/skillLoadedEvent.js'
+import { generateTempFilePath } from './utils/tempfile.js'
+import { validateUuid } from './utils/uuid.js'
+
+import { registerMcpAddCommand } from 'src/commands/mcp/addCommand.js'
+import { registerMcpXaaIdpCommand } from 'src/commands/mcp/xaaIdpCommand.js'
+import { fetchClaudeAIMcpConfigsIfEligible } from 'src/services/mcp/claudeai.js'
+import { clearServerCache } from 'src/services/mcp/client.js'
+import {
+  dedupClaudeAiMcpServers,
+  filterMcpServersByPolicy,
+  getClaudeCodeMcpConfigs,
+  getMcpServerSignature,
+  parseMcpConfig,
+  parseMcpConfigFromFilePath,
+} from 'src/services/mcp/config.js'
+import {
+  excludeCommandsByServer,
+  excludeResourcesByServer,
+} from 'src/services/mcp/utils.js'
+import { registerCleanup } from 'src/utils/cleanupRegistry.js'
+import { eagerParseCliFlag } from 'src/utils/cliArgs.js'
+import {
+  countConcurrentSessions,
+  registerSession,
+  updateSessionName,
+} from 'src/utils/concurrentSessions.js'
+import { getCwd } from 'src/utils/cwd.js'
+import { logForDebugging, setHasFormattedOutput } from 'src/utils/debug.js'
+import {
+  errorMessage,
+  getErrnoCode,
+  isENOENT,
+  toError,
+} from 'src/utils/errors.js'
+import { getFsImplementation, safeResolvePath } from 'src/utils/fsOperations.js'
+import {
+  gracefulShutdown,
+  gracefulShutdownSync,
+} from 'src/utils/gracefulShutdown.js'
+import { setAllHookEventsEnabled } from 'src/utils/hooks/hookEvents.js'
+import { peekForStdinData, writeToStderr } from 'src/utils/process.js'
+import { setCwd } from 'src/utils/Shell.js'
+import {
+  checkResumeSessionOwnership,
+  ResumeCancelledError,
+  type ProcessedResume,
+  processResumedConversation,
+} from 'src/utils/sessionRestore.js'
+import { parseSettingSourcesFlag } from 'src/utils/settings/constants.js'
+import { plural } from 'src/utils/stringUtils.js'
+import {
+  type ChannelEntry,
+  getInitialMainLoopModel,
+  getIsNonInteractiveSession,
+  getSessionId,
+  getUserMsgOptIn,
+  setAllowedChannels,
+  setAllowedSettingSources,
+  setClientType,
+  setCwdState,
+  setFlagSettingsPath,
+  setInitialMainLoopModel,
+  setInlinePlugins,
+  setIsInteractive,
+  setAssistantActive,
+  setOriginalCwd,
+  setQuestionPreviewFormat,
+  setSessionBypassPermissionsMode,
+  setSessionPersistenceDisabled,
+  setSessionSource,
+  setUserMsgOptIn,
+} from './bootstrap/state.js'
+
+import { shouldEnablePromptSuggestion } from './services/PromptSuggestion/promptSuggestion.js'
+import {
+  type AppState,
+  getDefaultAppState,
+  IDLE_SPECULATION_STATE,
+} from './state/AppStateStore.js'
+import { onChangeAppState } from './state/onChangeAppState.js'
+import { createStore } from './state/store.js'
+import { isInBundledMode, isRunningWithBun } from './utils/bundledMode.js'
+import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
+import {
+  clearPluginCache,
+  loadAllPluginsCacheOnly,
+} from './utils/plugins/pluginLoader.js'
+import {
+  shouldEnableThinkingByDefault,
+  type ThinkingConfig,
+} from './utils/thinking.js'
+import { initUser, resetUserCache } from './utils/user.js'
+import {
+  getTmuxInstallInstructions,
+  isTmuxAvailable,
+  parsePRReference,
+} from './utils/worktree.js'
+import { initSinks } from './utils/sinks.js'
+import { setup } from './setup.js'
+import { buildMergePrompt } from './components/agents/SnapshotUpdateDialog.js'
+import { runHeadless } from 'src/cli/print.js'
+import { clearSessionCaches } from './commands/clear/caches.js'
+import {
+  mcpServeHandler,
+  mcpRemoveHandler,
+  mcpListHandler,
+  mcpGetHandler,
+  mcpAddJsonHandler,
+  mcpAddFromDesktopHandler,
+  mcpResetChoicesHandler,
+} from './cli/handlers/mcp.js'
+import { authLogin, authStatus, authLogout } from './cli/handlers/auth.js'
+import {
+  pluginValidateHandler,
+  pluginListHandler,
+  marketplaceAddHandler,
+  marketplaceListHandler,
+  marketplaceRemoveHandler,
+  marketplaceUpdateHandler,
+  pluginInstallHandler,
+  pluginUninstallHandler,
+  pluginEnableHandler,
+  pluginDisableHandler,
+  pluginUpdateHandler,
+} from './cli/handlers/plugins.js'
+import { setupTokenHandler, doctorHandler } from './cli/handlers/util.js'
+import { agentsHandler } from './cli/handlers/agents.js'
+import { up } from './cli/up.js'
+import { logHandler } from './cli/log.js'
+import { errorHandler } from './cli/error.js'
+import { exportHandler } from './cli/export.js'
+import {
+  taskCreateHandler,
+  taskListHandler,
+  taskGetHandler,
+  taskUpdateHandler,
+  taskDirHandler,
+} from './cli/task.js'
+import { completionHandler } from './cli/completion.js'
+import { startBackgroundHousekeeping } from './utils/backgroundHousekeeping.js'
+
+profileCheckpoint('main_tsx_imports_loaded')
+
+function isBeingDebugged() {
+  const isBun = isRunningWithBun()
+
+  const hasInspectArg = process.execArgv.some(arg => {
+    if (isBun) {
+      // Note: Bun has an issue with single-file executables where application arguments
+      // from process.argv leak into process.execArgv (similar to https://github.com/oven-sh/bun/issues/11673)
+      // This breaks use of --debug mode if we omit this branch
+      // We're fine to skip that check, because Bun doesn't support Node.js legacy --debug or --debug-brk flags
+      return /--inspect(-brk)?/.test(arg)
+    } else {
+      return /--inspect(-brk)?|--debug(-brk)?/.test(arg)
+    }
+  })
+
+  const hasInspectEnv =
+    process.env.NODE_OPTIONS &&
+    /--inspect(-brk)?|--debug(-brk)?/.test(process.env.NODE_OPTIONS)
+
+  try {
+    // Dynamic import would be better but is async - use global object instead
+    const inspector = (global as any).require('inspector')
+    const hasInspectorUrl = !!inspector.url()
+    return hasInspectorUrl || hasInspectArg || hasInspectEnv
+  } catch {
+    // Ignore error and fall back to argument detection
+    return hasInspectArg || hasInspectEnv
+  }
+}
+
+/**
+ * Per-session skill/plugin telemetry. Called from both the interactive path
+ * and the headless -p path (before runHeadless) — both go through
+ * main.tsx but branch before the interactive startup path, so it needs two
+ * call sites here rather than one here + one in QueryEngine.
+ */
+function logSessionTelemetry(): void {
+  // Telemetry must never break boot; this runs fire-and-forget, so an
+  // unresolvable model here would otherwise be a swallowed rejection.
+  try {
+    const model = parseUserSpecifiedModel(
+      getInitialMainLoopModel() ?? getDefaultMainLoopModel(),
+    )
+    void logSkillsLoaded(getCwd(), getContextWindowForModel(model))
+  } catch (err) {
+    logError(err)
+  }
+  void loadAllPluginsCacheOnly()
+    .then(({ enabled, errors }) => {
+      logPluginsEnabledForSession(enabled)
+      logPluginLoadErrors(errors)
+    })
+    .catch(err => logError(err))
+}
+
+function getCertEnvVarTelemetry(): Record<string, boolean> {
+  const result: Record<string, boolean> = {}
+  if (process.env.NODE_EXTRA_CA_CERTS) {
+    result.has_node_extra_ca_certs = true
+  }
+  if (hasNodeOption('--use-system-ca')) {
+    result.has_use_system_ca = true
+  }
+  if (hasNodeOption('--use-openssl-ca')) {
+    result.has_use_openssl_ca = true
+  }
+  return result
+}
+
+/**
+ * Prefetch system context (including git status) only when it's safe to do so.
+ * Git commands can execute arbitrary code via hooks and config (e.g., core.fsmonitor,
+ * diff.external), so we must only run them after trust is established or in
+ * non-interactive mode where trust is implicit.
+ */
+function prefetchSystemContextIfSafe(): void {
+  const isNonInteractiveSession = getIsNonInteractiveSession()
+
+  // In non-interactive mode (--print), trust dialog is skipped and
+  // execution is considered trusted (as documented in help text)
+  if (isNonInteractiveSession) {
+    logForDiagnosticsNoPII('info', 'prefetch_system_context_non_interactive')
+    void getSystemContext()
+    return
+  }
+
+  const hasTrust = checkHasTrustDialogAccepted()
+  if (hasTrust) {
+    logForDiagnosticsNoPII('info', 'prefetch_system_context_has_trust')
+    void getSystemContext()
+  } else {
+    logForDiagnosticsNoPII('info', 'prefetch_system_context_skipped_no_trust')
+  }
+}
+
+/**
+ * Start background prefetches and housekeeping that are NOT needed before first render.
+ * These are deferred from setup() to reduce event loop contention and child process
+ * spawning during the critical startup path.
+ * Call this after the REPL has been rendered.
+ */
+export function startDeferredPrefetches(): void {
+  // This function runs after first render, so it doesn't block the initial paint.
+  // However, the spawned processes and async work still contend for CPU and event
+  // loop time, which skews startup benchmarks (CPU profiles, time-to-first-render
+  // measurements). Skip all of it when we're only measuring startup performance.
+  if (
+    // --bare: skip ALL prefetches. These are cache-warms for the REPL's
+    // first-turn responsiveness (initUser, getUserContext, countFiles,
+    // change detectors). Scripted -p calls don't have a
+    // "user is typing" window to hide this work in — it's pure overhead on
+    // the critical path.
+    isBareMode()
+  ) {
+    return
+  }
+
+  // Process-spawning prefetches (consumed at first API call, user is still typing)
+  void initUser()
+  void getUserContext()
+  prefetchSystemContextIfSafe()
+  const registry = getProviderRegistry()
+  const credRefresh = registry.getCapabilities().credentialRefresh
+  // Skip prefetching when the provider delegates auth to a proxy bearer
+  // token — the prefetched local credentials would never be consumed.
+  const prefetchAuth =
+    registry.getDefaultProvider()?.config.auth?.active !== 'bearer'
+  if (credRefresh === 'aws' && prefetchAuth) {
+    void prefetchAwsCredentialsAndBedRockInfoIfSafe()
+  }
+  if (credRefresh === 'gcp' && prefetchAuth) {
+    void prefetchGcpCredentialsIfSafe()
+  }
+  void countFilesRoundedRg(getCwd(), AbortSignal.timeout(3000), [])
+
+  // File change detectors deferred from init() to unblock first render
+  void settingsChangeDetector.initialize()
+  if (!isBareMode()) {
+    void skillChangeDetector.initialize()
+  }
+}
+
+function loadSettingsFromFlag(settingsFile: string): void {
+  try {
+    const trimmedSettings = settingsFile.trim()
+    const looksLikeJson =
+      trimmedSettings.startsWith('{') && trimmedSettings.endsWith('}')
+
+    let settingsPath: string
+
+    if (looksLikeJson) {
+      const parsedJson = safeParseJSON(trimmedSettings)
+      if (!parsedJson) {
+        process.stderr.write(
+          chalk.red('Error: Invalid JSON provided to --settings\n'),
+        )
+        process.exit(1)
+      }
+
+      // Create a temporary file and write the JSON to it.
+      // Use a content-hash-based path instead of random UUID to avoid
+      // busting the Anthropic API prompt cache. The settings path ends up
+      // in prompt context sent to the API. A random UUID per subprocess
+      // changes that context on every query() call, invalidating the cache
+      // prefix and causing a large input token cost penalty.
+      // The content hash ensures identical settings produce the same path
+      // across process boundaries (each SDK query() spawns a new process).
+      settingsPath = generateTempFilePath('claude-settings', '.json', {
+        contentHash: trimmedSettings,
+      })
+      writeFileSync_DEPRECATED(settingsPath, trimmedSettings, 'utf8')
+    } else {
+      const { resolvedPath: resolvedSettingsPath } = safeResolvePath(
+        getFsImplementation(),
+        settingsFile,
+      )
+      try {
+        readFileSync(resolvedSettingsPath, 'utf8')
+      } catch (e) {
+        if (isENOENT(e)) {
+          process.stderr.write(
+            chalk.red(
+              `Error: Settings file not found: ${resolvedSettingsPath}\n`,
+            ),
+          )
+          process.exit(1)
+        }
+        throw e
+      }
+      settingsPath = resolvedSettingsPath
+    }
+
+    setFlagSettingsPath(settingsPath)
+    resetSettingsCache()
+  } catch (error) {
+    if (error instanceof Error) {
+      logError(error)
+    }
+    process.stderr.write(
+      chalk.red(`Error processing settings: ${errorMessage(error)}\n`),
+    )
+    process.exit(1)
+  }
+}
+
+function loadSettingSourcesFromFlag(settingSourcesArg: string): void {
+  try {
+    const sources = parseSettingSourcesFlag(settingSourcesArg)
+    setAllowedSettingSources(sources)
+    resetSettingsCache()
+  } catch (error) {
+    if (error instanceof Error) {
+      logError(error)
+    }
+    process.stderr.write(
+      chalk.red(`Error processing --setting-sources: ${errorMessage(error)}\n`),
+    )
+    process.exit(1)
+  }
+}
+
+/**
+ * Parse and load settings flags early, before init()
+ * This ensures settings are filtered from the start of initialization
+ */
+function eagerLoadSettings(): void {
+  profileCheckpoint('eagerLoadSettings_start')
+  const settingsFile = eagerParseCliFlag('--settings')
+  if (settingsFile) {
+    loadSettingsFromFlag(settingsFile)
+  }
+
+  const settingSourcesArg = eagerParseCliFlag('--setting-sources')
+  if (settingSourcesArg !== undefined) {
+    loadSettingSourcesFromFlag(settingSourcesArg)
+  }
+  profileCheckpoint('eagerLoadSettings_end')
+}
+
+function initializeEntrypoint(isNonInteractive: boolean): void {
+  const cliArgs = process.argv.slice(2)
+
+  // Check for MCP serve command (handle flags before mcp serve, e.g., --debug mcp serve)
+  const mcpIndex = cliArgs.indexOf('mcp')
+  if (mcpIndex !== -1 && cliArgs[mcpIndex + 1] === 'serve') {
+    setEntrypoint('mcp')
+    return
+  }
+
+  setEntrypoint(isNonInteractive ? 'sdk-cli' : 'cli')
+}
+
+export async function main() {
+  profileCheckpoint('main_function_start')
+
+  // SECURITY: Prevent Windows from executing commands from current directory
+  // This must be set before ANY command execution to prevent PATH hijacking attacks
+  // See: https://docs.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-searchpathw
+  process.env.NoDefaultCurrentDirectoryInExePath = '1'
+
+  initializeWarningHandler()
+
+  process.on('exit', () => {
+    resetCursor()
+  })
+  process.on('SIGINT', () => {
+    // In print mode, print.ts registers its own SIGINT handler that aborts
+    // the in-flight query and calls gracefulShutdown; skip here to avoid
+    // preempting it with a synchronous process.exit().
+    if (process.argv.includes('-p') || process.argv.includes('--print')) {
+      return
+    }
+    process.exit(0)
+  })
+  profileCheckpoint('main_warning_handler_initialized')
+
+  // Check for -p/--print and --init-only flags early to set isInteractiveSession before init()
+  // This is needed because telemetry initialization calls auth functions that need this flag
+  const cliArgs = process.argv.slice(2)
+  const hasPrintFlag = cliArgs.includes('-p') || cliArgs.includes('--print')
+  const hasInitOnlyFlag = cliArgs.includes('--init-only')
+  const isNonInteractive =
+    hasPrintFlag || hasInitOnlyFlag || !process.stdout.isTTY
+
+  if (isNonInteractive) {
+    stopCapturingEarlyInput()
+  }
+
+  const isInteractive = !isNonInteractive
+  setIsInteractive(isInteractive)
+
+  // Initialize entrypoint based on mode - needs to be set before any event is logged
+  initializeEntrypoint(isNonInteractive)
+
+  const clientType = (() => {
+    if (isEnvTruthy(process.env.GITHUB_ACTIONS)) return 'github-action'
+    if (getEntrypoint() === 'sdk-cli') return 'sdk-cli'
+    return 'cli'
+  })()
+  setClientType(clientType)
+
+  if (!clientType.startsWith('sdk-')) {
+    setQuestionPreviewFormat('markdown')
+  }
+
+  profileCheckpoint('main_client_type_determined')
+
+  eagerLoadSettings()
+
+  profileCheckpoint('main_before_run')
+
+  await run()
+  profileCheckpoint('main_after_run')
+}
+
+async function getInputPrompt(
+  prompt: string,
+  inputFormat: 'text' | 'stream-json',
+): Promise<string | AsyncIterable<string>> {
+  if (
+    !process.stdin.isTTY &&
+    // Input hijacking breaks MCP.
+    !process.argv.includes('mcp')
+  ) {
+    if (inputFormat === 'stream-json') {
+      return process.stdin
+    }
+    process.stdin.setEncoding('utf8')
+    let data = ''
+    const onData = (chunk: string) => {
+      data += chunk
+    }
+    process.stdin.on('data', onData)
+    // If no data arrives in 3s, stop waiting and warn. Stdin is likely an
+    // inherited pipe from a parent that isn't writing (subprocess spawned
+    // without explicit stdin handling). 3s covers slow producers like curl,
+    // jq on large files, python with import overhead. The warning makes
+    // silent data loss visible for the rare producer that's slower still.
+    const timedOut = await peekForStdinData(process.stdin, 3000)
+    process.stdin.off('data', onData)
+    if (timedOut) {
+      process.stderr.write(
+        'Warning: no stdin data received in 3s, proceeding without it. ' +
+          'If piping from a slow command, redirect stdin explicitly: < /dev/null to skip, or wait longer.\n',
+      )
+    }
+    return [prompt, data].filter(Boolean).join('\n')
+  }
+  return prompt
+}
+
+async function run(): Promise<CommanderCommand> {
+  profileCheckpoint('run_function_start')
+
+  // Create help config that sorts options by long option name.
+  // Commander supports compareOptions at runtime but @commander-js/extra-typings
+  // doesn't include it in the type definitions, so we use Object.assign to add it.
+  function createSortedHelpConfig(): {
+    sortSubcommands: true
+    sortOptions: true
+  } {
+    const getOptionSortKey = (opt: Option): string =>
+      opt.long?.replace(/^--/, '') ?? opt.short?.replace(/^-/, '') ?? ''
+    return Object.assign(
+      { sortSubcommands: true, sortOptions: true } as const,
+      {
+        compareOptions: (a: Option, b: Option) =>
+          getOptionSortKey(a).localeCompare(getOptionSortKey(b)),
+      },
+    )
+  }
+  const program = new CommanderCommand()
+    .configureHelp(createSortedHelpConfig())
+    .enablePositionalOptions()
+  profileCheckpoint('run_commander_initialized')
+
+  // Use preAction hook to run initialization only when executing a command,
+  // not when displaying help. This avoids the need for env variable signaling.
+  program.hook('preAction', async thisCommand => {
+    profileCheckpoint('preAction_start')
+    await init()
+    profileCheckpoint('preAction_after_init')
+
+    // process.title on Windows sets the console title directly; on POSIX,
+    // terminal shell integration may mirror the process name to the tab.
+    // After init() so freecode.json env can also gate this.
+    if (getInitialSettings().terminalTitleEnabled !== false) {
+      process.title = 'claude'
+    }
+
+    // Attach logging sinks so subcommand handlers can use logEvent/logError.
+    // Before PR #11106 logEvent dispatched directly; after, events queue until
+    // a sink attaches. setup() attaches sinks for the default command, but
+    // subcommands (doctor, mcp, plugin, auth) never call setup() and would
+    // silently drop events on process.exit(). Both inits are idempotent.
+    initSinks()
+    profileCheckpoint('preAction_after_sinks')
+
+    // --plugin-dir is a top-level program option. The default
+    // action reads it from its own options destructure, but subcommands
+    // (plugin list, plugin install, mcp *) have their own actions and
+    // never see it. Wire it up here so getInlinePlugins() works everywhere.
+    // thisCommand.opts() is typed {} here because this hook is attached
+    // before .option('--plugin-dir', ...) in the chain — extra-typings
+    // builds the type as options are added. Narrow with a runtime guard;
+    // the collect accumulator + [] default guarantee string[] in practice.
+    const pluginDir = thisCommand.getOptionValue('pluginDir')
+    if (
+      Array.isArray(pluginDir) &&
+      pluginDir.length > 0 &&
+      pluginDir.every(p => typeof p === 'string')
+    ) {
+      setInlinePlugins(pluginDir)
+      clearPluginCache('preAction: --plugin-dir inline plugins')
+    }
+
+    profileCheckpoint('preAction_after_migrations')
+
+    void loadPolicyLimits()
+
+    profileCheckpoint('preAction_after_policy_limits')
+
+    // Load settings sync (non-blocking, fail-open)
+    // CLI: uploads local settings to remote (CCR download is handled by print.ts)
+
+    profileCheckpoint('preAction_after_settings_sync')
+  })
+
+  program
+    .name('claude')
+    .description(
+      `Free Code - starts an interactive session by default, use -p/--print for non-interactive output`,
+    )
+    .argument('[prompt]', 'Your prompt', String)
+    // Subcommands inherit helpOption via commander's copyInheritedSettings —
+    // setting it once here covers mcp, plugin, auth, and all other subcommands.
+    .helpOption('-h, --help', 'Display help for command')
+    .option(
+      '-d, --debug [filter]',
+      'Enable debug mode with optional category filtering (e.g., "api,hooks" or "!1p,!file")',
+      (_value: string | true) => {
+        // The actual filtering is handled in debug.ts by parsing process.argv
+        return true
+      },
+    )
+    .addOption(
+      new Option('--debug-to-stderr', 'Enable debug mode (to stderr)')
+        .argParser(Boolean)
+        .hideHelp(),
+    )
+    .option(
+      '--debug-file <path>',
+      'Write debug logs to a specific file path (implicitly enables debug mode)',
+      () => true,
+    )
+    .option(
+      '--verbose',
+      'Override verbose mode setting from config',
+      () => true,
+    )
+    .option(
+      '-p, --print',
+      'Print response and exit (useful for pipes). Note: The workspace trust dialog is skipped when Free Code is run with the -p mode. Only use this flag in directories you trust.',
+      () => true,
+    )
+    .option(
+      '--bare',
+      'Minimal mode: skip hooks, plugin sync, auto-memory, background prefetches, and AGENTS.md auto-discovery. Anthropic auth is strictly ANTHROPIC_API_KEY or apiKeyHelper via --settings (OAuth is never read). 3P providers (Bedrock/Vertex/Foundry) use their own credentials. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt[-file], --append-system-prompt[-file], --add-dir (AGENTS.md dirs), --mcp-config, --settings, --agents, --plugin-dir.',
+      () => true,
+    )
+    .addOption(
+      new Option(
+        '--init',
+        'Run Setup hooks with init trigger, then continue',
+      ).hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--init-only',
+        'Run Setup and SessionStart:startup hooks, then exit',
+      ).hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--maintenance',
+        'Run Setup hooks with maintenance trigger, then continue',
+      ).hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--output-format <format>',
+        'Output format (only works with --print): "text" (default), "json" (single result), or "stream-json" (realtime streaming)',
+      ).choices(['text', 'json', 'stream-json']),
+    )
+    .addOption(
+      new Option(
+        '--json-schema <schema>',
+        'JSON Schema for structured output validation. ' +
+          'Example: {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}',
+      ).argParser(String),
+    )
+    .option(
+      '--include-hook-events',
+      'Include all hook lifecycle events in the output stream (only works with --output-format=stream-json)',
+      () => true,
+    )
+    .option(
+      '--include-partial-messages',
+      'Include partial message chunks as they arrive (only works with --print and --output-format=stream-json)',
+      () => true,
+    )
+    .addOption(
+      new Option(
+        '--input-format <format>',
+        'Input format (only works with --print): "text" (default), or "stream-json" (realtime streaming input)',
+      ).choices(['text', 'stream-json']),
+    )
+    .option(
+      '--mcp-debug',
+      '[DEPRECATED. Use --debug instead] Enable MCP debug mode (shows MCP server errors)',
+      () => true,
+    )
+    .option(
+      '--dangerously-skip-permissions',
+      'Bypass all permission checks. Recommended only for sandboxes with no internet access.',
+      () => true,
+    )
+    .option(
+      '--allow-dangerously-skip-permissions',
+      'Enable bypassing all permission checks as an option, without it being enabled by default. Recommended only for sandboxes with no internet access.',
+      () => true,
+    )
+    .addOption(
+      new Option(
+        '--thinking <mode>',
+        'Thinking mode: enabled (equivalent to adaptive), disabled',
+      )
+        .choices(['enabled', 'adaptive', 'disabled'])
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--max-thinking-tokens <tokens>',
+        '[DEPRECATED. Use --thinking instead for newer models] Maximum number of thinking tokens (only works with --print)',
+      )
+        .argParser(Number)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--max-turns <turns>',
+        'Maximum number of agentic turns in non-interactive mode. This will early exit the conversation after the specified number of turns. (only works with --print)',
+      )
+        .argParser(Number)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--max-budget-usd <amount>',
+        'Maximum dollar amount to spend on API calls (only works with --print)',
+      ).argParser(value => {
+        const amount = Number(value)
+        if (isNaN(amount) || amount <= 0) {
+          throw new Error(
+            '--max-budget-usd must be a positive number greater than 0',
+          )
+        }
+        return amount
+      }),
+    )
+    .addOption(
+      new Option(
+        '--task-budget <tokens>',
+        'API-side task budget in tokens (output_config.task_budget)',
+      )
+        .argParser(value => {
+          const tokens = Number(value)
+          if (isNaN(tokens) || tokens <= 0 || !Number.isInteger(tokens)) {
+            throw new Error('--task-budget must be a positive integer')
+          }
+          return tokens
+        })
+        .hideHelp(),
+    )
+    .option(
+      '--replay-user-messages',
+      'Re-emit user messages from stdin back on stdout for acknowledgment (only works with --input-format=stream-json and --output-format=stream-json)',
+      () => true,
+    )
+    .addOption(
+      new Option(
+        '--enable-auth-status',
+        'Enable auth status messages in SDK mode',
+      )
+        .default(false)
+        .hideHelp(),
+    )
+    .option(
+      '--allowedTools, --allowed-tools <tools...>',
+      'Comma or space-separated list of tool names to allow (e.g. "Bash(git:*) Edit")',
+    )
+    .option(
+      '--tools <tools...>',
+      'Specify the list of available tools from the built-in set. Use "" to disable all tools, "default" to use all tools, or specify tool names (e.g. "Bash,Edit,Read").',
+    )
+    .option(
+      '--disallowedTools, --disallowed-tools <tools...>',
+      'Comma or space-separated list of tool names to deny (e.g. "Bash(git:*) Edit")',
+    )
+    .option(
+      '--mcp-config <configs...>',
+      'Load MCP servers from JSON files or strings (space-separated)',
+    )
+    .addOption(
+      new Option(
+        '--permission-prompt-tool <tool>',
+        'MCP tool to use for permission prompts (only works with --print)',
+      )
+        .argParser(String)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--system-prompt <prompt>',
+        'System prompt to use for the session',
+      ).argParser(String),
+    )
+    .addOption(
+      new Option(
+        '--system-prompt-file <file>',
+        'Read system prompt from a file',
+      )
+        .argParser(String)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--append-system-prompt <prompt>',
+        'Append a system prompt to the default system prompt',
+      ).argParser(String),
+    )
+    .addOption(
+      new Option(
+        '--append-system-prompt-file <file>',
+        'Read system prompt from a file and append to the default system prompt',
+      )
+        .argParser(String)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--permission-mode <mode>',
+        'Permission mode to use for the session',
+      )
+        .argParser(String)
+        .choices(PERMISSION_MODES),
+    )
+    .option(
+      '-c, --continue',
+      'Continue the most recent conversation in the current directory',
+      () => true,
+    )
+    .option(
+      '-r, --resume [value]',
+      'Resume a conversation by session ID, or open interactive picker with optional search term',
+      value => value || true,
+    )
+    .option(
+      '--fork-session',
+      'When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)',
+      () => true,
+    )
+    .addOption(
+      new Option(
+        '--prefill <text>',
+        'Pre-fill the prompt input with text without submitting it',
+      ).hideHelp(),
+    )
+    .option(
+      '--from-pr [value]',
+      'Resume a session linked to a PR by PR number/URL, or open interactive picker with optional search term',
+      value => value || true,
+    )
+    .option(
+      '--no-session-persistence',
+      'Disable session persistence - sessions will not be saved to disk and cannot be resumed (only works with --print)',
+    )
+    .addOption(
+      new Option(
+        '--resume-session-at <message id>',
+        'When resuming, only messages up to and including the assistant message with <message.id> (use with --resume in print mode)',
+      )
+        .argParser(String)
+        .hideHelp(),
+    )
+    .addOption(
+      new Option(
+        '--rewind-files <user-message-id>',
+        'Restore files to state at the specified user message and exit (requires --resume)',
+      ).hideHelp(),
+    )
+    // @[MODEL LAUNCH]: Update the example model ID in the --model help text.
+    .option(
+      '--model <model>',
+      `Model for the current session. Provide a full model ID (e.g. 'claude-sonnet-4-6') or a provider-qualified model ID (e.g. 'anthropic:claude-sonnet-4-6').`,
+    )
+    .option(
+      '--agent <agent>',
+      `Agent for the current session. Overrides the 'agent' setting.`,
+    )
+    .addOption(
+      new Option(
+        '--workload <tag>',
+        'Workload tag for billing-header attribution (cc_workload). Process-scoped; set by SDK daemon callers that spawn subprocesses for cron work. (only works with --print)',
+      ).hideHelp(),
+    )
+    .option(
+      '--config-dir <path>',
+      'Use a custom config home instead of ~/.freecode',
+    )
+    .option(
+      '--settings <file-or-json>',
+      'Path to a settings JSON file or a JSON string to load additional settings from',
+    )
+    .option(
+      '--add-dir <directories...>',
+      'Additional directories to allow tool access to',
+    )
+    .option(
+      '--ide',
+      'Automatically connect to IDE on startup if exactly one valid IDE is available',
+      () => true,
+    )
+    .option(
+      '--strict-mcp-config',
+      'Only use MCP servers from --mcp-config, ignoring all other MCP configurations',
+      () => true,
+    )
+    .option(
+      '--session-id <uuid>',
+      'Use a specific session ID for the conversation (must be a valid UUID)',
+    )
+    .option(
+      '-n, --name <name>',
+      'Set a display name for this session (shown in /resume and terminal title)',
+    )
+    .option(
+      '--agents <json>',
+      'JSON object defining custom agents (e.g. \'{"reviewer": {"description": "Reviews code", "prompt": "You are a code reviewer"}}\')',
+    )
+    .option(
+      '--setting-sources <sources>',
+      'Comma-separated list of setting sources to load (user, project, local).',
+    )
+    // <paths...> (variadic) consumed everything until the next
+    // --flag. `claude --plugin-dir /path mcp add --transport http` swallowed
+    // `mcp` and `add` as paths, then choked on --transport as an unknown
+    // top-level option. Single-value + collect accumulator means each
+    // --plugin-dir takes exactly one arg; repeat the flag for multiple dirs.
+    .option(
+      '--plugin-dir <path>',
+      'Load plugins from a directory for this session only (repeatable: --plugin-dir A --plugin-dir B)',
+      (val: string, prev: string[]) => [...prev, val],
+      [] as string[],
+    )
+    .option('--disable-slash-commands', 'Disable all skills', () => true)
+    .option(
+      '--file <specs...>',
+      'File resources to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)',
+    )
+    .action(async (prompt, options) => {
+      profileCheckpoint('action_handler_start')
+
+      // Ignore "code" as a prompt - treat it the same as no prompt
+      if (prompt === 'code') {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.warn(
+          chalk.yellow('Tip: You can launch Free Code with just `claude`'),
+        )
+        prompt = undefined
+      }
+
+      // Assistant mode exists only in the headless gateway child — one
+      // assistant per machine, and the TUI can only join it (see the
+      // assistantJoin branch after the setup screens). Permission mode is
+      // left to the user — settings defaultMode or --permission-mode apply
+      // as normal. Brief/SendUserMessage stays OFF: the WebUI has no
+      // delivery surface for it, so replies are plain text.
+      // assistantEnabled is computed once here and reused by the AppState
+      // snapshot further down; the guidance itself rides the
+      // `assistant_mode` attachment.
+      // Trust gate: .freecode/freecode.json is attacker-controllable in an
+      // untrusted clone. We run ~1000 lines before showSetupScreens() shows
+      // the trust dialog, and by then the assistant mode block would
+      // already ride the transcript. Refuse to activate until the directory has
+      // been explicitly trusted.
+      let assistantEnabled = false
+      if (
+        (options as { assistant?: boolean }).assistant &&
+        getIsNonInteractiveSession()
+      ) {
+        // --assistant (gateway-hosted child): force the latch before
+        // isAssistantMode() runs below. The gateway has already checked
+        // entitlement. An interactive --assistant is a join request, not an
+        // activation.
+        assistantModule.markAssistantForced()
+      }
+      if (getIsNonInteractiveSession() && assistantModule.isAssistantMode()) {
+        if (!checkHasTrustDialogAccepted()) {
+          // biome-ignore lint/suspicious/noConsole:: intentional console output
+          console.warn(
+            chalk.yellow(
+              'Assistant mode disabled: directory is not trusted. Accept the trust dialog and restart.',
+            ),
+          )
+        } else {
+          // Assistant mode is enabled unconditionally once the module's own
+          // mode check passes (trust dialog accepted).
+          assistantEnabled = true
+          setAssistantActive(true)
+        }
+      }
+
+      const {
+        debug = false,
+        debugToStderr = false,
+        dangerouslySkipPermissions,
+        allowDangerouslySkipPermissions = false,
+        tools: baseTools = [],
+        allowedTools = [],
+        disallowedTools = [],
+        mcpConfig = [],
+        permissionMode: permissionModeCli,
+        addDir = [],
+        ide = false,
+        sessionId,
+        includeHookEvents,
+        includePartialMessages,
+      } = options
+
+      if (options.prefill) {
+        seedEarlyInput(options.prefill)
+      }
+
+      const agentsJson = options.agents
+      const agentCli = options.agent
+
+      let outputFormat = options.outputFormat
+      let inputFormat = options.inputFormat
+      let verbose = options.verbose ?? getInitialSettings().verbose ?? false
+      let print = options.print
+      const init = options.init ?? false
+      const initOnly = options.initOnly ?? false
+      const maintenance = options.maintenance ?? false
+
+      const disableSlashCommands = options.disableSlashCommands || false
+
+      const tasksOption = (options as { tasks?: boolean | string }).tasks
+      const taskListId = tasksOption
+        ? typeof tasksOption === 'string'
+          ? tasksOption
+          : DEFAULT_TASKS_MODE_TASK_LIST_ID
+        : undefined
+      if (taskListId) {
+        setTaskListIdOverride(taskListId)
+        // Tasks mode runs the main loop as a coordinator watching the task list.
+        setCoordinatorModeOverride(true)
+      }
+      if ((options as { coordinator?: boolean }).coordinator) {
+        // Explicit coordinator door — outranks a resumed session's stored mode.
+        forceCoordinatorModeFromCli()
+      }
+
+      // worktree can be true (flag without value) or a string (custom name or PR reference)
+      const worktreeOption = isWorktreeModeEnabled()
+        ? (options as { worktree?: boolean | string }).worktree
+        : undefined
+      let worktreeName =
+        typeof worktreeOption === 'string' ? worktreeOption : undefined
+      const worktreeEnabled = worktreeOption !== undefined
+
+      // Check if worktree name is a PR reference (#N or GitHub PR URL)
+      let worktreePRNumber: number | undefined
+      if (worktreeName) {
+        const prNum = parsePRReference(worktreeName)
+        if (prNum !== null) {
+          worktreePRNumber = prNum
+          worktreeName = undefined // slug will be generated in setup()
+        }
+      }
+
+      // --tmux requires --worktree
+      const tmuxEnabled =
+        isWorktreeModeEnabled() && (options as { tmux?: boolean }).tmux === true
+
+      if (tmuxEnabled) {
+        if (!worktreeEnabled) {
+          process.stderr.write(chalk.red('Error: --tmux requires --worktree\n'))
+          process.exit(1)
+        }
+        if (getPlatform() === 'windows') {
+          process.stderr.write(
+            chalk.red('Error: --tmux is not supported on Windows\n'),
+          )
+          process.exit(1)
+        }
+        if (!(await isTmuxAvailable())) {
+          process.stderr.write(
+            chalk.red(
+              `Error: tmux is not installed.\n${getTmuxInstallInstructions()}\n`,
+            ),
+          )
+          process.exit(1)
+        }
+      }
+
+      const effectiveIncludePartialMessages = includePartialMessages
+
+      // Enable all hook event types when explicitly requested via SDK option.
+      // Without this, only SessionStart and Setup events are emitted.
+      if (includeHookEvents) {
+        setAllHookEventsEnabled(true)
+      }
+
+      if (sessionId) {
+        // --session-id can be used with --continue or --resume when --fork-session is also provided
+        // (to specify a custom ID for the forked session)
+        if ((options.continue || options.resume) && !options.forkSession) {
+          process.stderr.write(
+            chalk.red(
+              'Error: --session-id can only be used with --continue or --resume if --fork-session is also specified.\n',
+            ),
+          )
+          process.exit(1)
+        }
+
+        const validatedSessionId = validateUuid(sessionId)
+        if (!validatedSessionId) {
+          process.stderr.write(
+            chalk.red('Error: Invalid session ID. Must be a valid UUID.\n'),
+          )
+          process.exit(1)
+        }
+
+        if (sessionIdExists(validatedSessionId)) {
+          process.stderr.write(
+            chalk.red(
+              `Error: Session ID ${validatedSessionId} is already in use.\n`,
+            ),
+          )
+          process.exit(1)
+        }
+      }
+
+      const isNonInteractiveSession = getIsNonInteractiveSession()
+
+      let systemPrompt = options.systemPrompt
+      if (options.systemPromptFile) {
+        if (options.systemPrompt) {
+          process.stderr.write(
+            chalk.red(
+              'Error: Cannot use both --system-prompt and --system-prompt-file. Please use only one.\n',
+            ),
+          )
+          process.exit(1)
+        }
+
+        try {
+          const filePath = resolve(options.systemPromptFile)
+          systemPrompt = readFileSync(filePath, 'utf8')
+        } catch (error) {
+          const code = getErrnoCode(error)
+          if (code === 'ENOENT') {
+            process.stderr.write(
+              chalk.red(
+                `Error: System prompt file not found: ${resolve(options.systemPromptFile)}\n`,
+              ),
+            )
+            process.exit(1)
+          }
+          process.stderr.write(
+            chalk.red(
+              `Error reading system prompt file: ${errorMessage(error)}\n`,
+            ),
+          )
+          process.exit(1)
+        }
+      }
+
+      let appendSystemPrompt = options.appendSystemPrompt
+      if (options.appendSystemPromptFile) {
+        if (options.appendSystemPrompt) {
+          process.stderr.write(
+            chalk.red(
+              'Error: Cannot use both --append-system-prompt and --append-system-prompt-file. Please use only one.\n',
+            ),
+          )
+          process.exit(1)
+        }
+
+        try {
+          const filePath = resolve(options.appendSystemPromptFile)
+          appendSystemPrompt = readFileSync(filePath, 'utf8')
+        } catch (error) {
+          const code = getErrnoCode(error)
+          if (code === 'ENOENT') {
+            process.stderr.write(
+              chalk.red(
+                `Error: Append system prompt file not found: ${resolve(options.appendSystemPromptFile)}\n`,
+              ),
+            )
+            process.exit(1)
+          }
+          process.stderr.write(
+            chalk.red(
+              `Error reading append system prompt file: ${errorMessage(error)}\n`,
+            ),
+          )
+          process.exit(1)
+        }
+      }
+
+      const { mode: permissionMode, notification: permissionModeNotification } =
+        initialPermissionModeFromCLI({
+          permissionModeCli,
+          dangerouslySkipPermissions,
+        })
+
+      setSessionBypassPermissionsMode(permissionMode === 'bypassPermissions')
+
+      let dynamicMcpConfig: Record<string, ScopedMcpServerConfig> = {}
+
+      if (mcpConfig && mcpConfig.length > 0) {
+        const processedConfigs = mcpConfig
+          .map(config => config.trim())
+          .filter(config => config.length > 0)
+
+        let allConfigs: Record<string, McpServerConfig> = {}
+        const allErrors: ValidationError[] = []
+
+        for (const configItem of processedConfigs) {
+          let configs: Record<string, McpServerConfig> | null = null
+          let errors: ValidationError[] = []
+
+          const parsedJson = safeParseJSON(configItem)
+          if (parsedJson) {
+            const result = parseMcpConfig({
+              configObject: parsedJson,
+              filePath: 'command line',
+              expandVars: true,
+              scope: 'dynamic',
+            })
+            if (result.config) {
+              configs = result.config.mcpServers
+            } else {
+              errors = result.errors
+            }
+          } else {
+            const configPath = resolve(configItem)
+            const result = parseMcpConfigFromFilePath({
+              filePath: configPath,
+              expandVars: true,
+              scope: 'dynamic',
+            })
+            if (result.config) {
+              configs = result.config.mcpServers
+            } else {
+              errors = result.errors
+            }
+          }
+
+          if (errors.length > 0) {
+            allErrors.push(...errors)
+          } else if (configs) {
+            // Merge configs, later ones override earlier ones
+            allConfigs = { ...allConfigs, ...configs }
+          }
+        }
+
+        if (allErrors.length > 0) {
+          const formattedErrors = allErrors
+            .map(err => `${err.path ? err.path + ': ' : ''}${err.message}`)
+            .join('\n')
+          logForDebugging(
+            `--mcp-config validation failed (${allErrors.length} errors): ${formattedErrors}`,
+            { level: 'error' },
+          )
+          process.stderr.write(
+            `Error: Invalid MCP configuration:\n${formattedErrors}\n`,
+          )
+          process.exit(1)
+        }
+
+        if (Object.keys(allConfigs).length > 0) {
+          // Structured hosts own their server naming and may reuse built-in
+          // names — skip reserved-name checks for type:'sdk'.
+          const nonSdkConfigNames = Object.entries(allConfigs)
+            .filter(([, config]) => config.type !== 'sdk')
+            .map(([name]) => name)
+
+          // Add dynamic scope to all configs. type:'sdk' entries pass through
+          // unchanged — they're extracted into sdkMcpConfigs downstream and
+          // passed to print.ts. The Python SDK relies on this path (it
+          // broke Coworker, inc-5122). The policy filter below already exempts
+          // type:'sdk', and the entries are inert without an SDK transport on
+          // stdin, so there's no bypass risk from letting them through.
+          const scopedConfigs = mapValues(allConfigs, config => ({
+            ...config,
+            scope: 'dynamic' as const,
+          }))
+
+          // Enforce policy (allowedMcpServers / deniedMcpServers) on
+          // --mcp-config servers. Without this, the CLI flag bypasses the
+          // allowlist that user/project/local configs go through in
+          // getClaudeCodeMcpConfigs — callers spread dynamicMcpConfig back on
+          // top of filtered results. Filter here at the source so all
+          // downstream consumers see the policy-filtered set.
+          const { allowed, blocked } = filterMcpServersByPolicy(scopedConfigs)
+          if (blocked.length > 0) {
+            process.stderr.write(
+              `Warning: MCP ${plural(blocked.length, 'server')} blocked by enterprise policy: ${blocked.join(', ')}\n`,
+            )
+          }
+          dynamicMcpConfig = { ...dynamicMcpConfig, ...allowed }
+        }
+      }
+
+      const strictMcpConfig = options.strictMcpConfig || false
+
+      setAdditionalDirectoriesForClaudeMd(addDir)
+
+      // Channel server allowlist from --channels flag — servers whose
+      // inbound push notifications should register this session. The option
+      // is read via a cast since it isn't on the options type — same pattern
+      // as --assistant.
+      // devChannels is deferred: showSetupScreens shows a confirmation dialog
+      // and only appends to allowedChannels on accept.
+      let devChannels: ChannelEntry[] | undefined
+      // Parse plugin:name@marketplace / server:Y tags into typed entries.
+      // Tag decides trust model downstream: plugin-kind hits marketplace
+      // verification + allowlist, server-kind always fails
+      // allowlist (schema is plugin-only) unless dev flag is set.
+      // Untagged or marketplace-less plugin entries are hard errors —
+      // silently not-matching in the gate would look like channels are
+      // "on" but nothing ever fires.
+      const parseChannelEntries = (
+        raw: string[],
+        flag: string,
+      ): ChannelEntry[] => {
+        const entries: ChannelEntry[] = []
+        const bad: string[] = []
+        for (const c of raw) {
+          if (c.startsWith('plugin:')) {
+            const rest = c.slice(7)
+            const at = rest.indexOf('@')
+            if (at <= 0 || at === rest.length - 1) {
+              bad.push(c)
+            } else {
+              entries.push({
+                kind: 'plugin',
+                name: rest.slice(0, at),
+                marketplace: rest.slice(at + 1),
+              })
+            }
+          } else if (c.startsWith('server:') && c.length > 7) {
+            entries.push({ kind: 'server', name: c.slice(7) })
+          } else {
+            bad.push(c)
+          }
+        }
+        if (bad.length > 0) {
+          process.stderr.write(
+            chalk.red(
+              `${flag} entries must be tagged: ${bad.join(', ')}\n` +
+                `  plugin:<name>@<marketplace>  — plugin-provided channel (allowlist enforced)\n` +
+                `  server:<name>                — manually configured MCP server\n`,
+            ),
+          )
+          process.exit(1)
+        }
+        return entries
+      }
+
+      const channelOpts = options as {
+        channels?: string[]
+        dangerouslyLoadDevelopmentChannels?: string[]
+      }
+      const rawChannels = channelOpts.channels
+      const rawDev = channelOpts.dangerouslyLoadDevelopmentChannels
+      // Always parse + set. ChannelsNotice reads getAllowedChannels() and
+      // renders the appropriate branch (disabled/noAuth/policyBlocked/
+      // listening) in the startup screen. gateChannelServer() enforces.
+      // --channels works in both interactive and print/SDK modes; dev-channels
+      // stays interactive-only (requires a confirmation dialog).
+      let channelEntries: ChannelEntry[] = []
+      if (rawChannels && rawChannels.length > 0) {
+        channelEntries = parseChannelEntries(rawChannels, '--channels')
+        setAllowedChannels(channelEntries)
+      }
+      if (!isNonInteractiveSession) {
+        if (rawDev && rawDev.length > 0) {
+          devChannels = parseChannelEntries(
+            rawDev,
+            '--dangerously-load-development-channels',
+          )
+        }
+      }
+      // Flag-usage telemetry. Plugin identifiers are logged (same tier as
+      // tengu_plugin_installed — public-registry-style names); server-kind
+      // names are not (MCP-server-name tier, opt-in-only elsewhere).
+      // Per-server gate outcomes land in tengu_mcp_channel_gate once
+      // servers connect. Dev entries go through a confirmation dialog after
+      // this — dev_plugins captures what was typed, not what was accepted.
+      if (channelEntries.length > 0 || (devChannels?.length ?? 0) > 0) {
+        const joinPluginIds = (entries: ChannelEntry[]) => {
+          const ids = entries.flatMap(e =>
+            e.kind === 'plugin' ? [`${e.name}@${e.marketplace}`] : [],
+          )
+          return ids.length > 0 ? ids.sort().join(',') : undefined
+        }
+      }
+
+      // SDK opt-in for SendUserMessage via --tools. All sessions require
+      // explicit opt-in; listing it in --tools signals intent. Runs BEFORE
+      // initializeToolPermissionContext so getToolsForDefaultPreset() sees
+      // the tool as enabled when computing the base-tools disallow filter.
+      // Conditional require avoids leaking the tool-name string into
+      // external builds.
+      if (baseTools.length > 0) {
+        const { BRIEF_TOOL_NAME, LEGACY_BRIEF_TOOL_NAME } =
+          require('./tools/BriefTool/prompt.js') as typeof import('./tools/BriefTool/prompt.js')
+        const { isBriefEntitled } =
+          require('./tools/BriefTool/BriefTool.js') as typeof import('./tools/BriefTool/BriefTool.js')
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        const parsed = parseToolListFromCLI(baseTools)
+        if (
+          (parsed.includes(BRIEF_TOOL_NAME) ||
+            parsed.includes(LEGACY_BRIEF_TOOL_NAME)) &&
+          isBriefEntitled()
+        ) {
+          setUserMsgOptIn(true)
+        }
+      }
+
+      // This await replaces blocking existsSync/statSync calls that were already in
+      // the startup path. Wall-clock time is unchanged; we just yield to the event
+      // loop during the fs I/O instead of blocking it.
+      const initResult = await initializeToolPermissionContext({
+        allowedToolsCli: allowedTools,
+        disallowedToolsCli: disallowedTools,
+        baseToolsCli: baseTools,
+        permissionMode,
+        allowDangerouslySkipPermissions,
+        addDirs: addDir,
+      })
+      let toolPermissionContext = initResult.toolPermissionContext
+      const { warnings } = initResult
+
+      warnings.forEach(warning => {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.error(warning)
+      })
+
+      // claude.ai config fetch: -p mode only (interactive uses useManageMCPConnections
+      // two-phase loading). Kicked off here to overlap with setup(); awaited
+      // before runHeadless so single-turn -p sees connectors. Skipped under
+      // strict MCP to preserve the configured boundary.
+      const claudeaiConfigPromise: Promise<
+        Record<string, ScopedMcpServerConfig>
+      > =
+        isNonInteractiveSession &&
+        !strictMcpConfig &&
+        // --bare / SIMPLE: skip claude.ai proxy servers (datadog, Gmail,
+        // Slack, BigQuery, PubMed — 6-14s each to connect). Scripted calls
+        // that need MCP pass --mcp-config explicitly.
+        !isBareMode()
+          ? fetchClaudeAIMcpConfigsIfEligible().then(configs => {
+              const { allowed, blocked } = filterMcpServersByPolicy(configs)
+              if (blocked.length > 0) {
+                process.stderr.write(
+                  `Warning: claude.ai MCP ${plural(blocked.length, 'server')} blocked by MCP settings: ${blocked.join(', ')}\n`,
+                )
+              }
+              return allowed
+            })
+          : Promise.resolve({})
+
+      // Kick off MCP config loading early (safe - just reads files, no execution).
+      // Both interactive and -p use getClaudeCodeMcpConfigs (local file reads only).
+      // The local promise is awaited later (before prefetchAllMcpResources) to
+      // overlap config I/O with setup(), commands loading, and trust dialog.
+      logForDebugging('[STARTUP] Loading MCP configs...')
+      const mcpConfigStart = Date.now()
+      let mcpConfigResolvedMs: number | undefined
+      // --bare skips auto-discovered MCP (.mcp.json, user settings, plugins) —
+      // only explicit --mcp-config works. dynamicMcpConfig is spread onto
+      // allMcpConfigs downstream so it survives this skip.
+      const mcpConfigPromise = (
+        strictMcpConfig || isBareMode()
+          ? Promise.resolve({
+              servers: {} as Record<string, ScopedMcpServerConfig>,
+            })
+          : getClaudeCodeMcpConfigs(dynamicMcpConfig)
+      ).then(result => {
+        mcpConfigResolvedMs = Date.now() - mcpConfigStart
+        return result
+      })
+
+      // NOTE: We do NOT call prefetchAllMcpResources here - that's deferred until after trust dialog
+
+      if (
+        inputFormat &&
+        inputFormat !== 'text' &&
+        inputFormat !== 'stream-json'
+      ) {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.error(`Error: Invalid input format "${inputFormat}".`)
+        process.exit(1)
+      }
+      if (inputFormat === 'stream-json' && outputFormat !== 'stream-json') {
+        // biome-ignore lint/suspicious/noConsole:: intentional console output
+        console.error(
+          `Error: --input-format=stream-json requires output-format=stream-json.`,
+        )
+        process.exit(1)
+      }
+
+      if (options.replayUserMessages) {
+        if (inputFormat !== 'stream-json' || outputFormat !== 'stream-json') {
+          // biome-ignore lint/suspicious/noConsole:: intentional console output
+          console.error(
+            `Error: --replay-user-messages requires both --input-format=stream-json and --output-format=stream-json.`,
+          )
+          process.exit(1)
+        }
+      }
+
+      if (effectiveIncludePartialMessages) {
+        if (!isNonInteractiveSession || outputFormat !== 'stream-json') {
+          writeToStderr(
+            `Error: --include-partial-messages requires --print and --output-format=stream-json.`,
+          )
+          process.exit(1)
+        }
+      }
+
+      if (options.sessionPersistence === false && !isNonInteractiveSession) {
+        writeToStderr(
+          `Error: --no-session-persistence can only be used with --print mode.`,
+        )
+        process.exit(1)
+      }
+
+      const effectivePrompt = prompt || ''
+      let inputPrompt = await getInputPrompt(
+        effectivePrompt,
+        (inputFormat ?? 'text') as 'text' | 'stream-json',
+      )
+      profileCheckpoint('action_after_input_prompt')
+
+      let tools = getTools(toolPermissionContext)
+
+      profileCheckpoint('action_tools_loaded')
+
+      let jsonSchema: ToolInputJSONSchema | undefined
+      if (
+        isSyntheticOutputToolEnabled({ isNonInteractiveSession }) &&
+        options.jsonSchema
+      ) {
+        jsonSchema = jsonParse(options.jsonSchema) as ToolInputJSONSchema
+      }
+
+      if (jsonSchema) {
+        const syntheticOutputResult = createSyntheticOutputTool(jsonSchema)
+        if ('tool' in syntheticOutputResult) {
+          // Add SyntheticOutputTool to the tools array AFTER getTools() filtering.
+          // This tool is excluded from normal filtering (see tools.ts) because it's
+          // an implementation detail for structured output, not a user-controlled tool.
+          tools = [...tools, syntheticOutputResult.tool]
+        }
+      }
+
+      // IMPORTANT: setup() must be called before any other code that depends on the cwd or worktree setup
+      profileCheckpoint('action_before_setup')
+      logForDebugging('[STARTUP] Running setup()...')
+      const setupStart = Date.now()
+      // Parallelize setup() with commands+agents loading. setup() is mostly
+      // filesystem setup and session initialization, so it doesn't contend with
+      // getCommands' file reads. Gated on !worktreeEnabled
+      // since --worktree makes setup() process.chdir() (setup.ts), and
+      // commands/agents need the post-chdir cwd.
+      const preSetupCwd = getCwd()
+      // Register bundled skills/plugins before kicking getCommands() — they're
+      // pure in-memory array pushes (<1ms, zero I/O) that getBundledSkills()
+      // reads synchronously. Previously ran inside setup() after ~20ms of
+      // await points, so the parallel getCommands() memoized an empty list.
+      if (getEntrypoint() !== 'local-agent') {
+        initBuiltinPlugins()
+        initBundledSkills()
+      }
+      const setupPromise = setup(
+        preSetupCwd,
+        permissionMode,
+        allowDangerouslySkipPermissions,
+        worktreeEnabled,
+        worktreeName,
+        tmuxEnabled,
+        sessionId ? validateUuid(sessionId) : undefined,
+        worktreePRNumber,
+      )
+      const commandsPromise = worktreeEnabled ? null : getCommands(preSetupCwd)
+      const agentDefsPromise = worktreeEnabled
+        ? null
+        : getAgentDefinitionsWithOverrides(preSetupCwd)
+      // Suppress transient unhandledRejection if these reject during the
+      // ~28ms setupPromise await before Promise.all joins them below.
+      commandsPromise?.catch(() => {})
+      agentDefsPromise?.catch(() => {})
+      await setupPromise
+      logForDebugging(
+        `[STARTUP] setup() completed in ${Date.now() - setupStart}ms`,
+      )
+      profileCheckpoint('action_after_setup')
+
+      const effectiveReplayUserMessages = !!options.replayUserMessages
+
+      if (getIsNonInteractiveSession()) {
+        // Apply full merged settings env now (including project-scoped
+        // .freecode/freecode.json PATH/GIT_DIR/GIT_WORK_TREE) so gitExe() and
+        // the git spawn below see it. Trust is implicit in -p mode; the
+        // docstring at managedEnv.ts says this applies "potentially
+        // dangerous environment variables such as LD_PRELOAD, PATH" from all
+        // sources. The later call in the isNonInteractiveSession block below
+        // is idempotent (Object.assign, configureGlobalAgents ejects prior
+        // interceptor) and picks up any plugin-contributed env after plugin
+        // init. Project settings are already loaded here:
+        // applySafeConfigEnvironmentVariables in init() called
+        // getSettings_DEPRECATED in managedEnv.ts which merges all enabled
+        // sources including projectSettings/localSettings.
+        applyConfigEnvironmentVariables()
+
+        // Spawn git status/log/branch now so the subprocess execution overlaps
+        // with the getCommands await below and startDeferredPrefetches. After
+        // setup() so cwd is final (setup.ts may process.chdir(worktreePath)
+        // for --worktree) and after the applyConfigEnvironmentVariables above
+        // so PATH/GIT_DIR/GIT_WORK_TREE from all sources (trusted + project)
+        // are applied. getSystemContext is memoized; the
+        // prefetchSystemContextIfSafe call in startDeferredPrefetches becomes
+        // a cache hit. The microtask from await getIsGit() drains at the
+        // getCommands Promise.all await below. Trust is implicit in -p mode
+        // (same gate as prefetchSystemContextIfSafe).
+        void getSystemContext()
+        // Kick getUserContext now too — its first await (fs.readFile in
+        // getMemoryFiles) yields naturally, so the AGENTS.md directory walk
+        // runs during the ~280ms overlap window before the context
+        // Promise.all join in print.ts. The void getUserContext() in
+        // startDeferredPrefetches becomes a memoize cache-hit.
+        void getUserContext()
+      }
+
+      // Apply --name: cache-only so no orphan file is created before the
+      // session ID is finalized by --continue/--resume. materializeSessionFile
+      // persists it on the first user message; REPL's useTerminalTitle reads it
+      // via getCurrentSessionTitle.
+      const sessionNameArg = options.name?.trim()
+      if (sessionNameArg) {
+        cacheSessionTitle(sessionNameArg)
+      }
+
+      // Special case the default model with the null keyword
+      // NOTE: Model resolution happens after setup() to ensure trust is established before AWS auth
+      const userSpecifiedModel =
+        options.model === 'default' ? getDefaultMainLoopModel() : options.model
+
+      // Validate --model here, before MCP/plugin boot: an unresolvable
+      // model must exit with a clear message, not die inside a
+      // fire-and-forget call and linger on open handles.
+      if (options.model && options.model !== 'default') {
+        try {
+          parseUserSpecifiedModel(options.model)
+        } catch (error) {
+          process.stderr.write(chalk.red(`Error: ${errorMessage(error)}\n`))
+          process.exit(1)
+        }
+      }
+
+      // Reuse preSetupCwd unless setup() chdir'd (worktreeEnabled). Saves a
+      // getCwd() syscall in the common path.
+      const currentCwd = worktreeEnabled ? getCwd() : preSetupCwd
+      logForDebugging('[STARTUP] Loading commands and agents...')
+      const commandsStart = Date.now()
+      // Join the promises kicked before setup() (or start fresh if
+      // worktreeEnabled gated the early kick). Both memoized by cwd.
+      const [commands, agentDefinitionsResult] = await Promise.all([
+        commandsPromise ?? getCommands(currentCwd),
+        agentDefsPromise ?? getAgentDefinitionsWithOverrides(currentCwd),
+      ])
+      logForDebugging(
+        `[STARTUP] Commands and agents loaded in ${Date.now() - commandsStart}ms`,
+      )
+      profileCheckpoint('action_commands_loaded')
+
+      let cliAgents: typeof agentDefinitionsResult.activeAgents = []
+      if (agentsJson) {
+        try {
+          const parsedAgents = safeParseJSON(agentsJson)
+          if (parsedAgents) {
+            cliAgents = parseAgentsFromJson(parsedAgents, 'flagSettings')
+          }
+        } catch (error) {
+          logError(error)
+        }
+      }
+
+      const allAgents = [...agentDefinitionsResult.allAgents, ...cliAgents]
+      const agentDefinitions = {
+        ...agentDefinitionsResult,
+        allAgents,
+        activeAgents: getActiveAgentsFromList(allAgents),
+      }
+
+      const agentSetting = agentCli ?? getInitialSettings().agent
+      let mainThreadAgentDefinition:
+        | (typeof agentDefinitions.activeAgents)[number]
+        | undefined
+      if (agentSetting) {
+        mainThreadAgentDefinition = agentDefinitions.activeAgents.find(
+          agent => agent.agentType === agentSetting,
+        )
+        if (!mainThreadAgentDefinition) {
+          logForDebugging(
+            `Warning: agent "${agentSetting}" not found. ` +
+              `Available agents: ${agentDefinitions.activeAgents.map(a => a.agentType).join(', ')}. ` +
+              `Using default behavior.`,
+          )
+        }
+      }
+
+      setMainThreadAgentType(mainThreadAgentDefinition?.agentType)
+
+      // Log agent flag usage — only log agent name for built-in agents to avoid leaking custom agent names
+
+      // Persist agent setting to session transcript for resume view display and restoration
+      if (mainThreadAgentDefinition?.agentType) {
+        saveAgentSetting(mainThreadAgentDefinition.agentType)
+      }
+
+      // Apply the agent's system prompt for non-interactive sessions
+      // (interactive mode uses buildEffectiveSystemPrompt instead)
+      if (
+        isNonInteractiveSession &&
+        mainThreadAgentDefinition &&
+        !systemPrompt &&
+        !isBuiltInAgent(mainThreadAgentDefinition)
+      ) {
+        const agentSystemPrompt = mainThreadAgentDefinition.getSystemPrompt()
+        if (agentSystemPrompt) {
+          systemPrompt = agentSystemPrompt
+        }
+      }
+
+      // initialPrompt goes first so its slash command (if any) is processed;
+      // user-provided text becomes trailing context.
+      // Only concatenate when inputPrompt is a string. When it's an
+      // AsyncIterable (SDK stream-json mode), template interpolation would
+      // call .toString() producing "[object Object]". The AsyncIterable case
+      // is handled in print.ts via structuredIO.prependUserMessage().
+      if (mainThreadAgentDefinition?.initialPrompt) {
+        if (typeof inputPrompt === 'string') {
+          inputPrompt = inputPrompt
+            ? `${mainThreadAgentDefinition.initialPrompt}\n\n${inputPrompt}`
+            : mainThreadAgentDefinition.initialPrompt
+        } else if (!inputPrompt) {
+          inputPrompt = mainThreadAgentDefinition.initialPrompt
+        }
+      }
+
+      // Compute effective model early so hooks can run in parallel with MCP
+      // If user didn't specify a model but agent has one, use the agent's model
+      let effectiveModel = userSpecifiedModel
+      if (
+        !effectiveModel &&
+        mainThreadAgentDefinition?.model &&
+        mainThreadAgentDefinition.model !== 'inherit'
+      ) {
+        effectiveModel = parseUserSpecifiedModel(
+          mainThreadAgentDefinition.model,
+        )
+      }
+
+      setMainLoopModelOverride(effectiveModel)
+      // Compute resolved model for hooks (use user-specified model at launch)
+      setInitialMainLoopModel(getUserSpecifiedModelSetting() || null)
+      const initialMainLoopModel = getInitialMainLoopModel()
+      const resolvedInitialModel = parseUserSpecifiedModel(
+        initialMainLoopModel ?? getDefaultMainLoopModel(),
+      )
+
+      if (isAdvisorEnabled()) {
+        const advisorOption = (options as { advisor?: string }).advisor
+        if (advisorOption) {
+          const resolvedAdvisor = parseUserSpecifiedModel(advisorOption)
+          updateSettingsForSource('userSettings', {
+            advisorConfig: { enabled: true, advisorModel: resolvedAdvisor },
+          })
+          logForDebugging(`[AdvisorTool] Advisor model: ${resolvedAdvisor}`)
+        } else {
+          logForDebugging(`[AdvisorTool] Advisor enabled from settings`)
+        }
+      }
+
+      maybeActivateBrief(options)
+      // defaultView: 'chat' is a persisted opt-in — check entitlement and set
+      // userMsgOptIn so the tool + prompt section activate. Interactive-only:
+      // defaultView is a display preference; SDK sessions have no display, and
+      // the assistant installer writes defaultView:'chat' to freecode.local.json
+      // which would otherwise leak into --print sessions in the same directory.
+      // Runs right after maybeActivateBrief() so all startup opt-in paths fire
+      // BEFORE any isBriefEnabled() read (the assistant_mode attachment
+      // composes the brief section from it). A persisted 'chat' falls through
+      // when entitlement fails.
+      if (
+        !getIsNonInteractiveSession() &&
+        !getUserMsgOptIn() &&
+        getInitialSettings().defaultView === 'chat'
+      ) {
+        const { isBriefEntitled } =
+          require('./tools/BriefTool/BriefTool.js') as typeof import('./tools/BriefTool/BriefTool.js')
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        if (isBriefEntitled()) {
+          setUserMsgOptIn(true)
+        }
+      }
+      // Assistant/brief guidance never enters the system prompt: it rides the
+      // `assistant_mode` attachment (src/utils/attachments.ts), so the cached
+      // block stays byte-identical across modes.
+
+      // Ink root is only needed for interactive sessions — patchConsole in the
+      // Ink constructor would swallow console output in headless mode.
+      let root!: Root
+      let getFpsMetrics!: () => FpsMetrics | undefined
+      let stats!: StatsStore
+
+      if (!isNonInteractiveSession) {
+        const ctx = getRenderContext(false)
+        getFpsMetrics = ctx.getFpsMetrics
+        stats = ctx.stats
+        root = await createRoot(ctx.renderOptions)
+
+        // Log startup time now, before any blocking dialog renders. Logging
+        // from REPL's first render (the old location) included however long
+        // the user sat on trust/OAuth/onboarding/resume-picker — p99 was ~70s
+        // dominated by dialog-wait time, not code-path startup.
+
+        logForDebugging('[STARTUP] Running showSetupScreens()...')
+        const setupScreensStart = Date.now()
+        const onboardingShown = await showSetupScreens(
+          root,
+          permissionMode,
+          allowDangerouslySkipPermissions,
+          commands,
+          devChannels,
+        )
+        logForDebugging(
+          `[STARTUP] showSetupScreens() completed in ${Date.now() - setupScreensStart}ms`,
+        )
+
+        // --assistant in the TUI: join the machine's assistant session. The
+        // assistant lives in the webui gateway; if no gateway is running this
+        // runs `web start` first (first-run password setup included).
+        if ((options as { assistant?: boolean }).assistant) {
+          const { ensureAssistantSession } =
+            await import('./webui/assistantJoin.js')
+          const joined = await ensureAssistantSession()
+          if (joined === null) {
+            // biome-ignore lint/suspicious/noConsole:: intentional console output
+            console.warn(
+              chalk.yellow(
+                'Could not reach the assistant session (assistant.enabled: false, or the gateway did not become ready).',
+              ),
+            )
+            return
+          }
+          await renderAndRun(
+            root,
+            <App getFpsMetrics={getFpsMetrics} stats={stats}>
+              <AttachedSession pid={joined.pid} />
+            </App>,
+          )
+          return
+        }
+
+        // Check for pending agent memory snapshot updates (only for --agent mode, ant-only)
+        if (
+          mainThreadAgentDefinition &&
+          isCustomAgent(mainThreadAgentDefinition) &&
+          mainThreadAgentDefinition.memory &&
+          mainThreadAgentDefinition.pendingSnapshotUpdate
+        ) {
+          const agentDef = mainThreadAgentDefinition
+          const choice = await launchSnapshotUpdateDialog(root, {
+            agentType: agentDef.agentType,
+            scope: agentDef.memory!,
+            snapshotTimestamp:
+              agentDef.pendingSnapshotUpdate!.snapshotTimestamp,
+          })
+          if (choice === 'merge') {
+            const mergePrompt = buildMergePrompt(
+              agentDef.agentType,
+              agentDef.memory!,
+            )
+            inputPrompt = inputPrompt
+              ? `${mergePrompt}\n\n${inputPrompt}`
+              : mergePrompt
+          } else if (choice === 'replace') {
+            await replaceFromSnapshot(
+              agentDef.agentType,
+              agentDef.memory!,
+              agentDef.pendingSnapshotUpdate!.snapshotTimestamp,
+            )
+          } else {
+            // 'keep' — mark snapshot as synced so we don't prompt again
+            await markSnapshotSynced(
+              agentDef.agentType,
+              agentDef.memory!,
+              agentDef.pendingSnapshotUpdate!.snapshotTimestamp,
+            )
+          }
+          agentDef.pendingSnapshotUpdate = undefined
+        }
+
+        if (onboardingShown && prompt?.trim().toLowerCase() === '/login') {
+          prompt = ''
+        }
+
+        if (onboardingShown) {
+          // Refresh auth-dependent services now that the user has logged in during onboarding.
+          // Keep in sync with the post-login logic in src/commands/login.tsx
+          void refreshPolicyLimits()
+          resetUserCache()
+        }
+      }
+
+      // If gracefulShutdown was initiated (e.g., user rejected trust dialog),
+      // process.exitCode will be set. Skip all subsequent operations that could
+      // trigger code execution before the process exits (e.g. we don't want apiKeyHelper
+      // to run if trust was not established).
+      if (process.exitCode !== undefined) {
+        logForDebugging(
+          'Graceful shutdown initiated, skipping further initialization',
+        )
+        return
+      }
+
+      // Show settings validation errors after trust is established
+      // MCP config errors don't block settings from loading, so exclude them
+      if (!isNonInteractiveSession) {
+        const { errors } = getSettingsWithErrors()
+        const nonMcpErrors = errors.filter(e => !e.mcpErrorMetadata)
+        if (nonMcpErrors.length > 0) {
+          await launchInvalidSettingsDialog(root, {
+            settingsErrors: nonMcpErrors,
+            onExit: () => gracefulShutdownSync(1),
+          })
+        }
+      }
+
+      // Check fast mode and bootstrap data after trust is established.
+      // These make API calls which could trigger apiKeyHelper execution.
+      // --bare / SIMPLE: skip — these are cache-warms for the REPL's
+      // first-turn responsiveness (fastMode, bootstrap data). Fast
+      // mode doesn't apply to generic headless sessions anyway (see getFastModeUnavailableReason).
+      const skipStartupPrefetches = isBareMode()
+
+      if (!skipStartupPrefetches) {
+        logForDebugging('Starting background startup prefetches')
+
+        void fetchBootstrapData()
+
+        void prefetchFastModeStatus()
+      } else {
+        logForDebugging('Skipping startup prefetches (bare mode)')
+        // Resolve fast mode org status from cache (no network)
+        resolveFastModeStatusFromCache()
+      }
+
+      if (!isNonInteractiveSession) {
+        void refreshExampleCommands()
+      }
+
+      const { servers: existingMcpConfigs } = await mcpConfigPromise
+      logForDebugging(
+        `[STARTUP] MCP configs resolved in ${mcpConfigResolvedMs}ms (awaited at +${Date.now() - mcpConfigStart}ms)`,
+      )
+      // CLI flag (--mcp-config) should override file-based configs, matching settings precedence
+      const allMcpConfigs = { ...existingMcpConfigs, ...dynamicMcpConfig }
+
+      const sdkMcpConfigs: Record<string, McpSdkServerConfig> = {}
+      const regularMcpConfigs: Record<string, ScopedMcpServerConfig> = {}
+
+      for (const [name, config] of Object.entries(allMcpConfigs)) {
+        const typedConfig = config as ScopedMcpServerConfig | McpSdkServerConfig
+        if (typedConfig.type === 'sdk') {
+          sdkMcpConfigs[name] = typedConfig as McpSdkServerConfig
+        } else {
+          regularMcpConfigs[name] = typedConfig as ScopedMcpServerConfig
+        }
+      }
+
+      profileCheckpoint('action_mcp_configs_loaded')
+
+      // Prefetch MCP resources after trust dialog (this is where execution happens).
+      // Interactive mode only: print mode defers connects until headlessStore exists
+      // and pushes per-server (below), so one slow server doesn't block the batch.
+      const localMcpPromise = isNonInteractiveSession
+        ? Promise.resolve({ clients: [], tools: [], commands: [] })
+        : prefetchAllMcpResources(regularMcpConfigs)
+      const claudeaiMcpPromise = isNonInteractiveSession
+        ? Promise.resolve({ clients: [], tools: [], commands: [] })
+        : claudeaiConfigPromise.then(configs =>
+            Object.keys(configs).length > 0
+              ? prefetchAllMcpResources(configs)
+              : { clients: [], tools: [], commands: [] },
+          )
+      // Merge with dedup by name: each prefetchAllMcpResources call independently
+      // adds helper tools (ListMcpResourcesTool, ReadMcpResourceTool) via
+      // local dedup flags, so merging two calls can yield duplicates. print.ts
+      // already uniqBy's the final tool pool, but dedup here keeps appState clean.
+      const mcpPromise = Promise.all([
+        localMcpPromise,
+        claudeaiMcpPromise,
+      ]).then(([local, claudeai]) => ({
+        clients: [...local.clients, ...claudeai.clients],
+        tools: uniqBy([...local.tools, ...claudeai.tools], 'name'),
+        commands: uniqBy([...local.commands, ...claudeai.commands], 'name'),
+      }))
+
+      // Start hooks early so they run in parallel with MCP connections.
+      // Skip for initOnly/init/maintenance (handled separately), non-interactive
+      // (handled via setupTrigger), and resume/continue (conversationRecovery.ts
+      // fires 'resume' instead — without this guard, hooks fire TWICE on /resume
+      // and the second systemMessage clobbers the first.
+      const hooksPromise =
+        initOnly ||
+        init ||
+        maintenance ||
+        isNonInteractiveSession ||
+        options.continue ||
+        options.resume
+          ? null
+          : processSessionStartHooks('startup', {
+              agentType: mainThreadAgentDefinition?.agentType,
+              model: resolvedInitialModel,
+            })
+
+      // MCP never blocks REPL render OR turn 1 TTFT. useManageMCPConnections
+      // populates appState.mcp async as servers connect (connectToServer is
+      // memoized — the prefetch calls above and the hook converge on the same
+      // connections). getToolUseContext reads store.getState() fresh via
+      // computeTools(), so turn 1 sees whatever's connected by query time.
+      // Slow servers populate for turn 2+. Matches interactive-no-prompt
+      // behavior. Print mode: per-server push into headlessStore (below).
+      const hookMessages: Awaited<NonNullable<typeof hooksPromise>> = []
+      // Suppress transient unhandledRejection — the prefetch warms the
+      // memoized connectToServer cache but nobody awaits it in interactive.
+      mcpPromise.catch(() => {})
+
+      const mcpClients: Awaited<typeof mcpPromise>['clients'] = []
+      const mcpTools: Awaited<typeof mcpPromise>['tools'] = []
+      const mcpCommands: Awaited<typeof mcpPromise>['commands'] = []
+
+      let thinkingEnabled = shouldEnableThinkingByDefault()
+      let thinkingConfig: ThinkingConfig =
+        thinkingEnabled !== false ? { type: 'adaptive' } : { type: 'disabled' }
+
+      if (options.thinking === 'adaptive' || options.thinking === 'enabled') {
+        thinkingEnabled = true
+        thinkingConfig = { type: 'adaptive' }
+      } else if (options.thinking === 'disabled') {
+        thinkingEnabled = false
+        thinkingConfig = { type: 'disabled' }
+      } else {
+        const maxThinkingTokens = process.env.MAX_THINKING_TOKENS
+          ? parseInt(process.env.MAX_THINKING_TOKENS, 10)
+          : options.maxThinkingTokens
+        if (maxThinkingTokens !== undefined) {
+          if (maxThinkingTokens > 0) {
+            thinkingEnabled = true
+            thinkingConfig = {
+              type: 'enabled',
+              budgetTokens: maxThinkingTokens,
+            }
+          } else if (maxThinkingTokens === 0) {
+            thinkingEnabled = false
+            thinkingConfig = { type: 'disabled' }
+          }
+        }
+      }
+
+      logForDiagnosticsNoPII('info', 'started', {
+        version: MACRO.VERSION,
+        is_native_binary: isInBundledMode(),
+      })
+
+      registerCleanup(async () => {
+        logForDiagnosticsNoPII('info', 'exited')
+      })
+
+      void logTenguInit({
+        hasInitialPrompt: Boolean(prompt),
+        hasStdin: Boolean(inputPrompt),
+        verbose,
+        debug,
+        debugToStderr,
+        print: print ?? false,
+        outputFormat: outputFormat ?? 'text',
+        inputFormat: inputFormat ?? 'text',
+        numAllowedTools: allowedTools.length,
+        numDisallowedTools: disallowedTools.length,
+        mcpClientCount: Object.keys(allMcpConfigs).length,
+        worktreeEnabled,
+        githubActionInputs: process.env.GITHUB_ACTION_INPUTS,
+        dangerouslySkipPermissionsPassed: dangerouslySkipPermissions ?? false,
+        permissionMode,
+        modeIsBypass: permissionMode === 'bypassPermissions',
+        allowDangerouslySkipPermissionsPassed: allowDangerouslySkipPermissions,
+        systemPromptFlag: systemPrompt
+          ? options.systemPromptFile
+            ? 'file'
+            : 'flag'
+          : undefined,
+        appendSystemPromptFlag: appendSystemPrompt
+          ? options.appendSystemPromptFile
+            ? 'file'
+            : 'flag'
+          : undefined,
+        thinkingConfig,
+      })
+
+      // Register PID file for concurrent-session detection (~/.freecode/sessions/)
+      // and fire multi-clauding telemetry. Lives here (not init.ts) so only the
+      // REPL path registers — not subcommands like `claude doctor`. Chained:
+      // count must run after register's write completes or it misses our own file.
+      void registerSession().then(async registered => {
+        if (!registered) return
+        if (sessionNameArg) {
+          void updateSessionName(sessionNameArg)
+        }
+        // Gate on registration: a subagent or a subcommand does not own a
+        // top-level session and must not publish an attach socket. Not
+        // awaited, so a slow listener never delays first render.
+        const { startProcessAttachHost } =
+          await import('./server/hostSingleton.js')
+        startProcessAttachHost({
+          cwd: getOriginalCwd(),
+          entrypoint: 'repl',
+        })
+        void countConcurrentSessions().then(count => {})
+      })
+
+      // Initialize versioned plugins system (triggers V1→V2 migration if
+      // needed). Then run orphan GC, THEN warm the Grep/Glob exclusion cache.
+      // Sequencing matters: the warmup scans disk for .orphaned_at markers,
+      // so it must see the GC's Pass 1 (remove markers from reinstalled
+      // versions) and Pass 2 (stamp unmarked orphans) already applied. The
+      // warm also lands before autoupdate (fires on first submit in REPL)
+      // can orphan this session's active version underneath us.
+      // --bare / SIMPLE: skip plugin version sync + orphan cleanup. These
+      // are install/upgrade bookkeeping that scripted calls don't need —
+      // the next interactive session will reconcile. The await here was
+      // blocking -p on a marketplace round-trip.
+      if (isBareMode()) {
+      } else if (isNonInteractiveSession) {
+        // In headless mode, await to ensure plugin sync completes before CLI exits
+        await initializeVersionedPlugins()
+        profileCheckpoint('action_after_plugins_init')
+        void cleanupOrphanedPluginVersionsInBackground().then(() =>
+          getGlobExclusionsForPluginCache(),
+        )
+      } else {
+        // In interactive mode, fire-and-forget — this is purely bookkeeping
+        // that doesn't affect runtime behavior of the current session
+        void initializeVersionedPlugins().then(async () => {
+          profileCheckpoint('action_after_plugins_init')
+          await cleanupOrphanedPluginVersionsInBackground()
+          void getGlobExclusionsForPluginCache()
+        })
+      }
+
+      const setupTrigger =
+        initOnly || init ? 'init' : maintenance ? 'maintenance' : null
+      if (initOnly) {
+        applyConfigEnvironmentVariables()
+        await processSetupHooks('init', { forceSyncExecution: true })
+        await processSessionStartHooks('startup', { forceSyncExecution: true })
+        gracefulShutdownSync(0)
+        return
+      }
+
+      if (isNonInteractiveSession) {
+        if (outputFormat === 'stream-json' || outputFormat === 'json') {
+          setHasFormattedOutput(true)
+        }
+
+        // Apply full environment variables in print mode since trust dialog is bypassed
+        // This includes potentially dangerous environment variables from untrusted sources
+        // but print mode is considered trusted (as documented in help text)
+        applyConfigEnvironmentVariables()
+
+        // Kick SessionStart hooks now so the subprocess spawn overlaps with
+        // MCP connect + plugin init + print.ts import below. loadInitialMessages
+        // joins this in print.ts. Guarded same as loadInitialMessages —
+        // continue/resume paths don't fire startup hooks (or fire them
+        // conditionally inside the resume branch, where this promise is
+        // undefined and the ?? fallback runs). Also skip when setupTrigger is
+        // set — those paths run setup hooks first in print.ts, and session
+        // start hooks must wait until setup completes.
+        const sessionStartHooksPromise =
+          options.continue || options.resume || setupTrigger
+            ? undefined
+            : processSessionStartHooks('startup')
+        // Suppress transient unhandledRejection if this rejects before
+        // loadInitialMessages awaits it. Downstream await still observes the
+        // rejection — this just prevents the spurious global handler fire.
+        sessionStartHooksPromise?.catch(() => {})
+
+        // Headless mode supports all prompt commands and some local commands
+        const commandsHeadless = disableSlashCommands
+          ? []
+          : commands.filter(
+              command =>
+                (command.type === 'prompt' && !command.disableNonInteractive) ||
+                (command.type === 'local' && command.supportsNonInteractive),
+            )
+
+        const defaultState = getDefaultAppState()
+        const headlessInitialState: AppState = {
+          ...defaultState,
+          mcp: {
+            ...defaultState.mcp,
+            clients: mcpClients,
+            commands: mcpCommands,
+            tools: mcpTools,
+          },
+          toolPermissionContext,
+          fastMode: getInitialFastModeSetting(effectiveModel ?? null),
+          // assistantEnabled gates the async fire-and-forget path in
+          // executeForkedSlashCommand (processSlashCommand.tsx) and
+          // AgentTool's shouldRunAsync. REPL initialState sets this;
+          // headless was defaulting to false, so the daemon child's
+          // scheduled tasks and Agent-tool calls ran synchronously — N
+          // overdue cron tasks on spawn = N serial subagent turns blocking
+          // user input. Computed earlier in this action, well before this branch.
+          assistantEnabled,
+        }
+
+        const headlessStore = createStore(
+          headlessInitialState,
+          onChangeAppState,
+        )
+
+        if (
+          toolPermissionContext.mode === 'bypassPermissions' ||
+          allowDangerouslySkipPermissions
+        ) {
+          void checkAndDisableBypassPermissions(toolPermissionContext)
+        }
+
+        if (options.sessionPersistence === false) {
+          setSessionPersistenceDisabled(true)
+        }
+
+        // Print-mode MCP: per-server incremental push into headlessStore.
+        // Mirrors useManageMCPConnections: push pending first, then replace with
+        // connected/failed as each server settles.
+        const connectMcpBatch = (
+          configs: Record<string, ScopedMcpServerConfig>,
+          label: string,
+        ): Promise<void> => {
+          if (Object.keys(configs).length === 0) return Promise.resolve()
+          headlessStore.setState(prev => ({
+            ...prev,
+            mcp: {
+              ...prev.mcp,
+              clients: [
+                ...prev.mcp.clients,
+                ...Object.entries(configs).map(([name, config]) => ({
+                  name,
+                  type: 'pending' as const,
+                  config,
+                })),
+              ],
+            },
+          }))
+          return getMcpToolsCommandsAndResources(
+            ({ client, tools, commands }) => {
+              headlessStore.setState(prev => ({
+                ...prev,
+                mcp: {
+                  ...prev.mcp,
+                  clients: prev.mcp.clients.some(c => c.name === client.name)
+                    ? prev.mcp.clients.map(c =>
+                        c.name === client.name ? client : c,
+                      )
+                    : [...prev.mcp.clients, client],
+                  tools: uniqBy([...prev.mcp.tools, ...tools], 'name'),
+                  commands: uniqBy([...prev.mcp.commands, ...commands], 'name'),
+                },
+              }))
+            },
+            configs,
+          ).catch(err =>
+            logForDebugging(`[MCP] ${label} connect error: ${err}`),
+          )
+        }
+        // Await all MCP configs — print mode is often single-turn, so
+        // "late-connecting servers visible next turn" doesn't help. SDK init
+        // message and turn-1 tool list both need configured MCP tools present.
+        // Zero-server case is free via the early return in connectMcpBatch.
+        // Connectors parallelize inside getMcpToolsCommandsAndResources
+        // (processBatched with Promise.all). claude.ai is awaited too — its
+        // fetch was kicked off early above so only residual time blocks
+        // here. --bare skips claude.ai entirely for perf-sensitive scripts.
+        profileCheckpoint('before_connectMcp')
+        await connectMcpBatch(regularMcpConfigs, 'regular')
+        profileCheckpoint('after_connectMcp')
+        // Dedup: suppress plugin MCP servers that duplicate a claude.ai
+        // connector (connector wins), then connect claude.ai servers.
+        // Bounded wait — single-turn -p sees
+        // connectors, but with 40+ slow connectors tengu_startup_perf p99
+        // climbed to 76s. If fetch+connect doesn't finish in time, proceed;
+        // the promise keeps running and updates headlessStore in the
+        // background so turn 2+ still sees connectors.
+        const CLAUDE_AI_MCP_TIMEOUT_MS = 5_000
+        const claudeaiConnect = claudeaiConfigPromise.then(claudeaiConfigs => {
+          if (Object.keys(claudeaiConfigs).length > 0) {
+            const claudeaiSigs = new Set<string>()
+            for (const config of Object.values(claudeaiConfigs)) {
+              const sig = getMcpServerSignature(config)
+              if (sig) claudeaiSigs.add(sig)
+            }
+            const suppressed = new Set<string>()
+            for (const [name, config] of Object.entries(regularMcpConfigs)) {
+              if (!name.startsWith('plugin:')) continue
+              const sig = getMcpServerSignature(config)
+              if (sig && claudeaiSigs.has(sig)) suppressed.add(name)
+            }
+            if (suppressed.size > 0) {
+              logForDebugging(
+                `[MCP] Lazy dedup: suppressing ${suppressed.size} plugin server(s) that duplicate claude.ai connectors: ${[...suppressed].join(', ')}`,
+              )
+              // Disconnect before filtering from state. Only connected
+              // servers need cleanup — clearServerCache on a never-connected
+              // server triggers a real connect just to kill it (memoize
+              // cache-miss path, see useManageMCPConnections.ts).
+              for (const c of headlessStore.getState().mcp.clients) {
+                if (!suppressed.has(c.name) || c.type !== 'connected') continue
+                c.client.onclose = undefined
+                void clearServerCache(c.name, c.config).catch(() => {})
+              }
+              headlessStore.setState(prev => {
+                let { clients, tools, commands, resources } = prev.mcp
+                clients = clients.filter(c => !suppressed.has(c.name))
+                tools = tools.filter(
+                  t => !t.mcpInfo || !suppressed.has(t.mcpInfo.serverName),
+                )
+                for (const name of suppressed) {
+                  commands = excludeCommandsByServer(commands, name)
+                  resources = excludeResourcesByServer(resources, name)
+                }
+                return {
+                  ...prev,
+                  mcp: { ...prev.mcp, clients, tools, commands, resources },
+                }
+              })
+            }
+          }
+          // Suppress claude.ai connectors that duplicate an enabled
+          // manual server (URL-signature match). Plugin dedup above only
+          // handles `plugin:*` keys; this catches manual `.mcp.json` entries.
+          // plugin:* must be excluded here — step 1 already suppressed
+          // those (claude.ai wins); leaving them in suppresses the
+          // connector too, and neither survives.
+          const nonPluginConfigs = pickBy(
+            regularMcpConfigs,
+            (_, n) => !n.startsWith('plugin:'),
+          )
+          const { servers: dedupedClaudeAi } = dedupClaudeAiMcpServers(
+            claudeaiConfigs,
+            nonPluginConfigs,
+          )
+          return connectMcpBatch(dedupedClaudeAi, 'claudeai')
+        })
+        let claudeaiTimer: ReturnType<typeof setTimeout> | undefined
+        const claudeaiTimedOut = await Promise.race([
+          claudeaiConnect.then(() => false),
+          new Promise<boolean>(resolve => {
+            claudeaiTimer = setTimeout(
+              r => r(true),
+              CLAUDE_AI_MCP_TIMEOUT_MS,
+              resolve,
+            )
+          }),
+        ])
+        if (claudeaiTimer) clearTimeout(claudeaiTimer)
+        if (claudeaiTimedOut) {
+          logForDebugging(
+            `[MCP] claude.ai connectors not ready after ${CLAUDE_AI_MCP_TIMEOUT_MS}ms — proceeding; background connection continues`,
+          )
+        }
+        profileCheckpoint('after_connectMcp_claudeai')
+
+        // In headless mode, start deferred prefetches immediately (no user typing delay)
+        // --bare / SIMPLE: startDeferredPrefetches early-returns internally.
+        // backgroundHousekeeping (initExtractMemories, pruneShellSnapshots,
+        // cleanupOldMessageFiles) is bookkeeping that scripted calls don't need —
+        // the next interactive session reconciles.
+        if (!isBareMode()) {
+          startDeferredPrefetches()
+          void startBackgroundHousekeeping()
+        }
+
+        logSessionTelemetry()
+        profileCheckpoint('before_print_import')
+        profileCheckpoint('after_print_import')
+        void runHeadless(
+          inputPrompt,
+          () => headlessStore.getState(),
+          headlessStore.setState,
+          commandsHeadless,
+          tools,
+          sdkMcpConfigs,
+          agentDefinitions.activeAgents,
+          {
+            continue: options.continue,
+            resume: options.resume,
+            verbose: verbose,
+            outputFormat: outputFormat,
+            jsonSchema,
+            permissionPromptToolName: options.permissionPromptTool,
+            allowedTools,
+            thinkingConfig,
+            maxTurns: options.maxTurns,
+            maxBudgetUsd: options.maxBudgetUsd,
+            taskBudget: options.taskBudget
+              ? { total: options.taskBudget }
+              : undefined,
+            systemPrompt,
+            appendSystemPrompt,
+            userSpecifiedModel: effectiveModel,
+            replayUserMessages: effectiveReplayUserMessages,
+            includePartialMessages: effectiveIncludePartialMessages,
+            forkSession: options.forkSession || false,
+            resumeSessionAt: options.resumeSessionAt || undefined,
+            rewindFiles: options.rewindFiles,
+            enableAuthStatus: options.enableAuthStatus,
+            agent: agentCli,
+            workload: options.workload,
+            setupTrigger: setupTrigger ?? undefined,
+            sessionStartHooksPromise,
+          },
+        )
+        return
+      }
+
+      // Get deprecation warning for the initial model (resolvedInitialModel computed earlier for hooks parallelization)
+      const deprecationWarning =
+        getModelDeprecationWarning(resolvedInitialModel)
+
+      const initialNotifications: Array<{
+        key: string
+        text: string
+        color?: 'warning'
+        priority: 'high'
+      }> = []
+      if (permissionModeNotification) {
+        initialNotifications.push({
+          key: 'permission-mode-notification',
+          text: permissionModeNotification,
+          priority: 'high',
+        })
+      }
+      if (deprecationWarning) {
+        initialNotifications.push({
+          key: 'model-deprecation-warning',
+          text: deprecationWarning,
+          color: 'warning',
+          priority: 'high',
+        })
+      }
+
+      const effectiveToolPermissionContext = toolPermissionContext
+      // All startup opt-in paths (--tools, --brief, defaultView) have fired
+      // above; initialIsBriefOnly just reads the resulting state.
+      const initialIsBriefOnly = getUserMsgOptIn()
+      const initialSettings = getInitialSettings()
+      const initialState: AppState = {
+        settings: initialSettings,
+        tasks: {},
+        agentNameRegistry: new Map(),
+        expandedAgentToolUseIds: new Set<string>(),
+        verbose: verbose ?? initialSettings.verbose ?? false,
+        toolCallDisplay: initialSettings.toolCallDisplay ?? 'compact',
+        mainLoopModel: initialMainLoopModel,
+        mainLoopModelForSession: null,
+        isBriefOnly: initialIsBriefOnly,
+        expandedView:
+          (initialSettings.showExpandedTodos ?? false) ? 'tasks' : 'none',
+        selectedIPAgentIndex: -1,
+        coordinatorTaskIndex: -1,
+        viewSelectionMode: 'none',
+        footerSelection: null,
+        toolPermissionContext: effectiveToolPermissionContext,
+        agent: mainThreadAgentDefinition?.agentType,
+        agentDefinitions,
+        mcp: {
+          clients: [],
+          tools: [],
+          commands: [],
+          resources: {},
+          pluginReconnectKey: 0,
+        },
+        plugins: {
+          enabled: [],
+          disabled: [],
+          commands: [],
+          errors: [],
+          installationStatus: {
+            marketplaces: [],
+            plugins: [],
+          },
+          needsRefresh: false,
+        },
+        statusLineText: undefined,
+        assistantEnabled,
+        remoteSessionUrl: undefined,
+        remoteConnectionStatus: 'connecting',
+        remoteBackgroundTaskCount: 0,
+        notifications: {
+          current: null,
+          queue: initialNotifications,
+        },
+        elicitation: {
+          queue: [],
+        },
+        remoteAgentTaskSuggestions: [],
+        fileHistory: {
+          snapshots: [],
+          trackedFiles: new Set(),
+          snapshotSequence: 0,
+        },
+        thinkingEnabled,
+        promptSuggestionEnabled: shouldEnablePromptSuggestion(),
+        sessionHooks: new Map(),
+        promptSuggestion: {
+          text: null,
+          promptId: null,
+          shownAt: 0,
+          acceptedAt: 0,
+          generationRequestId: null,
+        },
+        speculation: IDLE_SPECULATION_STATE,
+        speculationSessionTimeSavedMs: 0,
+        skillImprovement: {
+          suggestion: null,
+        },
+        authVersion: 0,
+        initialMessage: inputPrompt
+          ? { message: createUserMessage({ content: String(inputPrompt) }) }
+          : null,
+        activeOverlays: new Set<string>(),
+        fastMode: getInitialFastModeSetting(resolvedInitialModel),
+      }
+
+      if (inputPrompt) {
+        addToHistory(String(inputPrompt))
+      }
+
+      const initialTools = mcpTools
+
+      setImmediate(() => {
+        logSessionTelemetry()
+      })
+
+      const sessionConfig = {
+        debug: debug || debugToStderr,
+        commands: [...commands, ...mcpCommands],
+        initialTools,
+        mcpClients,
+        autoConnectIdeFlag: ide,
+        mainThreadAgentDefinition,
+        disableSlashCommands,
+        dynamicMcpConfig,
+        strictMcpConfig,
+        systemPrompt,
+        appendSystemPrompt,
+        taskListId,
+        thinkingConfig,
+      }
+
+      const resumeContext = {
+        modeApi: coordinatorModeModule,
+        mainThreadAgentDefinition,
+        agentDefinitions,
+        initialState,
+      }
+
+      // Adopting a session another live process already holds makes both
+      // append to one transcript and share every store keyed on the session
+      // ID, the task list included. Resolved inside the loader, before it
+      // copies anything or runs a resume hook, so cancelling leaves no trace.
+      let effectiveForkSession = !!options.forkSession
+      let joinTargetPid: number | null = null
+      const resumeOwnershipGuard = (
+        sessionIdOverride?: string,
+      ): LoadConversationForResumeOptions => ({
+        beforeResumeSideEffects: async ({ sessionId: loadedSessionId }) => {
+          if (effectiveForkSession) return
+          // processResumedConversation adopts the override when there is one,
+          // so that is the ID whose ownership matters.
+          const conflict = await checkResumeSessionOwnership(
+            sessionIdOverride ?? loadedSessionId,
+          )
+          if (!conflict) return
+          const choice = await launchResumeSessionConflictDialog(root, conflict)
+          if (choice === 'cancel') {
+            gracefulShutdownSync(1)
+            throw new ResumeCancelledError()
+          }
+          if (choice === 'join') {
+            joinTargetPid = conflict.holders[0]?.pid ?? null
+            throw new ResumeCancelledError()
+          }
+          if (choice === 'fork') effectiveForkSession = true
+        },
+      })
+
+      if (options.continue) {
+        let resumeSucceeded = false
+        try {
+          const resumeStart = performance.now()
+
+          // Clear stale caches before resuming to ensure fresh file/skill discovery
+          clearSessionCaches()
+
+          const result = await loadConversationForResume(
+            undefined /* sessionId */,
+            undefined /* sourceFile */,
+            resumeOwnershipGuard(),
+          )
+          if (!result) {
+            return await exitWithError(
+              root,
+              'No conversation found to continue',
+            )
+          }
+
+          const loaded = await processResumedConversation(
+            result,
+            {
+              forkSession: effectiveForkSession,
+              transcriptPath: result.fullPath,
+            },
+            resumeContext,
+          )
+
+          if (loaded.restoredAgentDef) {
+            mainThreadAgentDefinition = loaded.restoredAgentDef
+          }
+
+          maybeActivateBrief(options)
+
+          resumeSucceeded = true
+
+          await launchRepl(
+            root,
+            { getFpsMetrics, stats, initialState: loaded.initialState },
+            {
+              ...sessionConfig,
+              mainThreadAgentDefinition:
+                loaded.restoredAgentDef ?? mainThreadAgentDefinition,
+              initialMessages: loaded.messages,
+              initialFileHistorySnapshots: loaded.fileHistorySnapshots,
+              initialContentReplacements: loaded.contentReplacements,
+              initialAgentName: loaded.agentName,
+              initialAgentColor: loaded.agentColor,
+            },
+            renderAndRun,
+          )
+        } catch (error) {
+          if (error instanceof ResumeCancelledError) {
+            if (joinTargetPid !== null) {
+              await renderAndRun(
+                root,
+                <App getFpsMetrics={getFpsMetrics} stats={stats}>
+                  <AttachedSession pid={joinTargetPid} />
+                </App>,
+              )
+            }
+            return
+          }
+          logError(error)
+          process.exit(1)
+        }
+      } else if (options.resume || options.fromPr) {
+        // Clear stale caches before resuming to ensure fresh file/skill discovery
+        clearSessionCaches()
+
+        let processedResume: ProcessedResume | undefined = undefined
+
+        let maybeSessionId = validateUuid(options.resume)
+        let searchTerm: string | undefined = undefined
+        let matchedLog: LogOption | null = null
+        let filterByPr: boolean | number | string | undefined = undefined
+
+        if (options.fromPr) {
+          if (options.fromPr === true) {
+            // Show all sessions with linked PRs
+            filterByPr = true
+          } else if (typeof options.fromPr === 'string') {
+            // Could be a PR number or URL
+            filterByPr = options.fromPr
+          }
+        }
+
+        // If resume value is not a UUID, try exact match by custom title first
+        if (
+          options.resume &&
+          typeof options.resume === 'string' &&
+          !maybeSessionId
+        ) {
+          const trimmedValue = options.resume.trim()
+          if (trimmedValue) {
+            const matches = await searchSessionsByCustomTitle(trimmedValue, {
+              exact: true,
+            })
+
+            if (matches.length === 1) {
+              matchedLog = matches[0]!
+              maybeSessionId = getSessionIdFromLog(matchedLog) ?? null
+            } else {
+              // No match or multiple matches - use as search term for picker
+              searchTerm = trimmedValue
+            }
+          }
+        }
+
+        if (maybeSessionId) {
+          const sessionId = maybeSessionId
+          try {
+            const resumeStart = performance.now()
+            // Use matchedLog if available (for cross-worktree resume by custom title)
+            // Otherwise fall back to sessionId string (for direct UUID resume)
+            const result = await loadConversationForResume(
+              matchedLog ?? sessionId,
+              undefined,
+              resumeOwnershipGuard(sessionId),
+            )
+
+            if (!result) {
+              return await exitWithError(
+                root,
+                `No conversation found with session ID: ${sessionId}`,
+              )
+            }
+
+            const fullPath = matchedLog?.fullPath ?? result.fullPath
+            processedResume = await processResumedConversation(
+              result,
+              {
+                forkSession: effectiveForkSession,
+                sessionIdOverride: sessionId,
+                transcriptPath: fullPath,
+              },
+              resumeContext,
+            )
+
+            if (processedResume.restoredAgentDef) {
+              mainThreadAgentDefinition = processedResume.restoredAgentDef
+            }
+          } catch (error) {
+            if (error instanceof ResumeCancelledError) {
+              if (joinTargetPid !== null) {
+                await renderAndRun(
+                  root,
+                  <App getFpsMetrics={getFpsMetrics} stats={stats}>
+                    <AttachedSession pid={joinTargetPid} />
+                  </App>,
+                )
+              }
+              return
+            }
+            logError(error)
+            await exitWithError(root, `Failed to resume session ${sessionId}`)
+          }
+        }
+
+        if (processedResume) {
+          maybeActivateBrief(options)
+
+          await launchRepl(
+            root,
+            {
+              getFpsMetrics,
+              stats,
+              initialState: processedResume.initialState,
+            },
+            {
+              ...sessionConfig,
+              mainThreadAgentDefinition:
+                processedResume.restoredAgentDef ?? mainThreadAgentDefinition,
+              initialMessages: processedResume.messages,
+              initialFileHistorySnapshots: processedResume.fileHistorySnapshots,
+              initialContentReplacements: processedResume.contentReplacements,
+              initialAgentName: processedResume.agentName,
+              initialAgentColor: processedResume.agentColor,
+            },
+            renderAndRun,
+          )
+        } else {
+          // Show interactive selector (includes same-repo worktrees)
+          // Note: ResumeConversation loads logs internally to ensure proper GC after selection
+          await launchResumeChooser(
+            root,
+            { getFpsMetrics, stats, initialState },
+            getWorktreePaths(getOriginalCwd()),
+            {
+              ...sessionConfig,
+              initialSearchQuery: searchTerm,
+              forkSession: options.forkSession,
+              filterByPr,
+            },
+          )
+        }
+      } else {
+        // Pass unresolved hooks promise to REPL so it can render immediately
+        // instead of blocking ~500ms waiting for SessionStart hooks to finish.
+        // REPL will inject hook messages when they resolve and await them before
+        // the first API call so the model always sees hook context.
+        const pendingHookMessages =
+          hooksPromise && hookMessages.length === 0 ? hooksPromise : undefined
+
+        profileCheckpoint('action_after_hooks')
+        maybeActivateBrief(options)
+        // Persist the current mode for fresh sessions so future resumes know what mode was used
+        saveMode(
+          coordinatorModeModule.isCoordinatorMode() ? 'coordinator' : 'normal',
+        )
+
+        const initialMessages =
+          hookMessages.length > 0 ? hookMessages : undefined
+
+        await launchRepl(
+          root,
+          { getFpsMetrics, stats, initialState },
+          {
+            ...sessionConfig,
+            initialMessages,
+            pendingHookMessages,
+          },
+          renderAndRun,
+        )
+      }
+    })
+    .version(
+      `${MACRO.VERSION} (Free Code)`,
+      '-v, --version',
+      'Output the version number',
+    )
+
+  program.option(
+    '-w, --worktree [name]',
+    'Create a new git worktree for this session (optionally specify a name)',
+  )
+  program.option(
+    '--tmux',
+    'Create a tmux session for the worktree (requires --worktree). Uses iTerm2 native panes when available; use --tmux=classic for traditional tmux.',
+  )
+
+  program.addOption(
+    new Option(
+      '--advisor <model>',
+      'Enable the advisor tool with the specified model (e.g. "anthropic:claude-opus-4-6-20250820").',
+    ).hideHelp(),
+  )
+
+  program.addOption(
+    new Option(
+      '--tasks [id]',
+      'Tasks mode: watch for tasks and auto-process them. Optional id is used as both the task list ID and agent ID (defaults to "tasklist").',
+    )
+      .argParser(String)
+      .hideHelp(),
+  )
+  program.addOption(
+    new Option(
+      '--brief',
+      'Enable SendUserMessage tool for agent-to-user communication',
+    ),
+  )
+  program.addOption(
+    new Option('--assistant', 'Force assistant daemon mode').hideHelp(),
+  )
+  program.addOption(
+    new Option(
+      '--coordinator',
+      'Run the main loop as a coordinator over subagent workers',
+    ).hideHelp(),
+  )
+  program.addOption(
+    new Option(
+      '--channels <servers...>',
+      'MCP servers whose channel notifications (inbound push) should register this session. Space-separated server names.',
+    ).hideHelp(),
+  )
+  program.addOption(
+    new Option(
+      '--dangerously-load-development-channels <servers...>',
+      'Load channel servers not on the approved allowlist. For local channel development only. Shows a confirmation dialog at startup.',
+    ).hideHelp(),
+  )
+
+  program.addOption(
+    new Option(
+      '--hard-fail',
+      'Crash on logError calls instead of silently logging',
+    ).hideHelp(),
+  )
+
+  profileCheckpoint('run_main_options_built')
+
+  // -p/--print mode: skip subcommand registration. The subcommands
+  // (mcp, auth, plugin, skill, task, config, doctor, update, etc.) are
+  // never dispatched in print mode — commander routes the prompt to the
+  // default action. The subcommand registration path was measured at ~65ms
+  // on baseline — mostly the isBridgeEnabled() call (25ms settings Zod
+  // parse), hidden by the try/catch that always returns false before
+  // enableConfigs().
+  const isPrintMode =
+    process.argv.includes('-p') || process.argv.includes('--print')
+  if (isPrintMode) {
+    profileCheckpoint('run_before_parse')
+    try {
+      await program.parseAsync(process.argv)
+    } catch (error) {
+      reportFatalActionError(error)
+    }
+    profileCheckpoint('run_after_parse')
+    return program
+  }
+
+  const mcp = program
+    .command('mcp')
+    .description('Configure and manage MCP servers')
+    .configureHelp(createSortedHelpConfig())
+    .enablePositionalOptions()
+
+  mcp
+    .command('serve')
+    .description(`Start the Free Code MCP server`)
+    .option('-d, --debug', 'Enable debug mode', () => true)
+    .option(
+      '--verbose',
+      'Override verbose mode setting from config',
+      () => true,
+    )
+    .action(
+      async ({ debug, verbose }: { debug?: boolean; verbose?: boolean }) => {
+        await mcpServeHandler({ debug, verbose })
+      },
+    )
+
+  // Register the mcp add subcommand (extracted for testability)
+  registerMcpAddCommand(mcp)
+
+  registerMcpXaaIdpCommand(mcp)
+
+  mcp
+    .command('remove <name>')
+    .description('Remove an MCP server')
+    .option(
+      '-s, --scope <scope>',
+      'Configuration scope (local, user, or project) - if not specified, removes from whichever scope it exists in',
+    )
+    .action(async (name: string, options: { scope?: string }) => {
+      await mcpRemoveHandler(name, options)
+    })
+
+  mcp
+    .command('list')
+    .description(
+      'List configured MCP servers. Note: The workspace trust dialog is skipped and stdio servers from .mcp.json are spawned for health checks. Only use this command in directories you trust.',
+    )
+    .action(async () => {
+      await mcpListHandler()
+    })
+
+  mcp
+    .command('get <name>')
+    .description(
+      'Get details about an MCP server. Note: The workspace trust dialog is skipped and stdio servers from .mcp.json are spawned for health checks. Only use this command in directories you trust.',
+    )
+    .action(async (name: string) => {
+      await mcpGetHandler(name)
+    })
+
+  mcp
+    .command('add-json <name> <json>')
+    .description('Add an MCP server (stdio or SSE) with a JSON string')
+    .option(
+      '-s, --scope <scope>',
+      'Configuration scope (local, user, or project)',
+      'local',
+    )
+    .option(
+      '--client-secret',
+      'Prompt for OAuth client secret (or set MCP_CLIENT_SECRET env var)',
+    )
+    .action(
+      async (
+        name: string,
+        json: string,
+        options: { scope?: string; clientSecret?: true },
+      ) => {
+        await mcpAddJsonHandler(name, json, options)
+      },
+    )
+
+  mcp
+    .command('add-from-claude-desktop')
+    .description('Import MCP servers from Claude Desktop (Mac and WSL only)')
+    .option(
+      '-s, --scope <scope>',
+      'Configuration scope (local, user, or project)',
+      'local',
+    )
+    .action(async (options: { scope?: string }) => {
+      await mcpAddFromDesktopHandler(options)
+    })
+
+  mcp
+    .command('reset-project-choices')
+    .description(
+      'Reset all approved and rejected project-scoped (.mcp.json) servers within this project',
+    )
+    .action(async () => {
+      await mcpResetChoicesHandler()
+    })
+
+  const auth = program
+    .command('auth')
+    .description('Manage authentication')
+    .configureHelp(createSortedHelpConfig())
+
+  auth
+    .command('login')
+    .description('Sign in to your Anthropic or OpenAI (ChatGPT) account')
+    .option('--email <email>', 'Pre-populate email address on the login page')
+    .option('--sso', 'Force SSO login flow')
+    .option(
+      '--console',
+      'Use Anthropic Console (API usage billing) instead of Claude subscription',
+    )
+    .option('--claudeai', 'Use Claude subscription (default)')
+    .option('--codex', 'Sign in with OpenAI (ChatGPT) via Codex OAuth')
+    .action(
+      async ({
+        email,
+        sso,
+        console: useConsole,
+        claudeai,
+        codex,
+      }: {
+        email?: string
+        sso?: boolean
+        console?: boolean
+        claudeai?: boolean
+        codex?: boolean
+      }) => {
+        await authLogin({ email, sso, console: useConsole, claudeai, codex })
+      },
+    )
+
+  auth
+    .command('status')
+    .description('Show authentication status')
+    .option('--json', 'Output as JSON (default)')
+    .option('--text', 'Output as human-readable text')
+    .action(async (opts: { json?: boolean; text?: boolean }) => {
+      await authStatus(opts)
+    })
+
+  auth
+    .command('logout')
+    .description('Log out from your Anthropic account')
+    .action(async () => {
+      await authLogout()
+    })
+
+  // Hidden flag on all plugin/marketplace subcommands to target cowork_plugins.
+  const coworkOption = () =>
+    new Option('--cowork', 'Use cowork_plugins directory').hideHelp()
+
+  const pluginCmd = program
+    .command('plugin')
+    .alias('plugins')
+    .description('Manage Free Code plugins')
+    .configureHelp(createSortedHelpConfig())
+
+  pluginCmd
+    .command('validate <path>')
+    .description('Validate a plugin or marketplace manifest')
+    .addOption(coworkOption())
+    .action(async (manifestPath: string, options: { cowork?: boolean }) => {
+      await pluginValidateHandler(manifestPath, options)
+    })
+
+  pluginCmd
+    .command('list')
+    .description('List installed plugins')
+    .option('--json', 'Output as JSON')
+    .option(
+      '--available',
+      'Include available plugins from marketplaces (requires --json)',
+    )
+    .addOption(coworkOption())
+    .action(
+      async (options: {
+        json?: boolean
+        available?: boolean
+        cowork?: boolean
+      }) => {
+        await pluginListHandler(options)
+      },
+    )
+
+  const marketplaceCmd = pluginCmd
+    .command('marketplace')
+    .description('Manage Free Code marketplaces')
+    .configureHelp(createSortedHelpConfig())
+
+  marketplaceCmd
+    .command('add <source>')
+    .description('Add a marketplace from a URL, path, or GitHub repo')
+    .addOption(coworkOption())
+    .option(
+      '--sparse <paths...>',
+      'Limit checkout to specific directories via git sparse-checkout (for monorepos). Example: --sparse .claude-plugin plugins',
+    )
+    .option(
+      '--scope <scope>',
+      'Where to declare the marketplace: user (default), project, or local',
+    )
+    .action(
+      async (
+        source: string,
+        options: { cowork?: boolean; sparse?: string[]; scope?: string },
+      ) => {
+        await marketplaceAddHandler(source, options)
+      },
+    )
+
+  marketplaceCmd
+    .command('list')
+    .description('List all configured marketplaces')
+    .option('--json', 'Output as JSON')
+    .addOption(coworkOption())
+    .action(async (options: { json?: boolean; cowork?: boolean }) => {
+      await marketplaceListHandler(options)
+    })
+
+  marketplaceCmd
+    .command('remove <name>')
+    .alias('rm')
+    .description('Remove a configured marketplace')
+    .addOption(coworkOption())
+    .action(async (name: string, options: { cowork?: boolean }) => {
+      await marketplaceRemoveHandler(name, options)
+    })
+
+  marketplaceCmd
+    .command('update [name]')
+    .description(
+      'Update marketplace(s) from their source - updates all if no name specified',
+    )
+    .addOption(coworkOption())
+    .action(async (name: string | undefined, options: { cowork?: boolean }) => {
+      await marketplaceUpdateHandler(name, options)
+    })
+
+  pluginCmd
+    .command('install <plugin>')
+    .alias('i')
+    .description(
+      'Install a plugin from available marketplaces (use plugin@marketplace for specific marketplace)',
+    )
+    .option(
+      '-s, --scope <scope>',
+      'Installation scope: user, project, or local',
+      'user',
+    )
+    .addOption(coworkOption())
+    .action(
+      async (plugin: string, options: { scope?: string; cowork?: boolean }) => {
+        await pluginInstallHandler(plugin, options)
+      },
+    )
+
+  pluginCmd
+    .command('uninstall <plugin>')
+    .alias('remove')
+    .alias('rm')
+    .description('Uninstall an installed plugin')
+    .option(
+      '-s, --scope <scope>',
+      'Uninstall from scope: user, project, or local',
+      'user',
+    )
+    .option(
+      '--keep-data',
+      `Preserve the plugin's persistent data directory (${globalConfigDir()}/plugins/data/{id}/)`,
+    )
+    .addOption(coworkOption())
+    .action(
+      async (
+        plugin: string,
+        options: { scope?: string; cowork?: boolean; keepData?: boolean },
+      ) => {
+        await pluginUninstallHandler(plugin, options)
+      },
+    )
+
+  pluginCmd
+    .command('enable <plugin>')
+    .description('Enable a disabled plugin')
+    .option(
+      '-s, --scope <scope>',
+      `Installation scope: ${VALID_INSTALLABLE_SCOPES.join(', ')} (default: auto-detect)`,
+    )
+    .addOption(coworkOption())
+    .action(
+      async (plugin: string, options: { scope?: string; cowork?: boolean }) => {
+        await pluginEnableHandler(plugin, options)
+      },
+    )
+
+  pluginCmd
+    .command('disable [plugin]')
+    .description('Disable an enabled plugin')
+    .option('-a, --all', 'Disable all enabled plugins')
+    .option(
+      '-s, --scope <scope>',
+      `Installation scope: ${VALID_INSTALLABLE_SCOPES.join(', ')} (default: auto-detect)`,
+    )
+    .addOption(coworkOption())
+    .action(
+      async (
+        plugin: string | undefined,
+        options: { scope?: string; cowork?: boolean; all?: boolean },
+      ) => {
+        await pluginDisableHandler(plugin, options)
+      },
+    )
+
+  pluginCmd
+    .command('update <plugin>')
+    .description(
+      'Update a plugin to the latest version (restart required to apply)',
+    )
+    .option(
+      '-s, --scope <scope>',
+      `Installation scope: ${VALID_INSTALLABLE_SCOPES.join(', ')} (default: user)`,
+    )
+    .addOption(coworkOption())
+    .action(
+      async (plugin: string, options: { scope?: string; cowork?: boolean }) => {
+        await pluginUpdateHandler(plugin, options)
+      },
+    )
+  // END ANT-ONLY
+
+  program
+    .command('setup-token')
+    .description(
+      'Set up a long-lived authentication token (requires Claude subscription)',
+    )
+    .action(async () => {
+      const root = await createRoot(getBaseRenderOptions(false))
+      await setupTokenHandler(root)
+    })
+
+  program
+    .command('agents')
+    .description('List configured agents')
+    .option(
+      '--setting-sources <sources>',
+      'Comma-separated list of setting sources to load (user, project, local).',
+    )
+    .action(async () => {
+      await agentsHandler()
+      process.exit(0)
+    })
+
+  program
+    .command('doctor')
+    .description(
+      'Check the health of your Free Code auto-updater. Note: The workspace trust dialog is skipped and stdio servers from .mcp.json are spawned for health checks. Only use this command in directories you trust.',
+    )
+    .action(async () => {
+      const root = await createRoot(getBaseRenderOptions(false))
+      await doctorHandler(root)
+    })
+
+  // claude update/upgrade removed — auto-updater disabled for custom fork
+
+  // freecode up — run the nearest AGENTS.md's "# freecode up" setup instructions.
+  program
+    .command('up')
+    .description(
+      'Initialize or upgrade the local dev environment using the "# freecode up" section of the nearest AGENTS.md',
+    )
+    .action(async () => {
+      await up()
+      process.exit(0)
+    })
+
+  // claude log — list recent conversation logs, or render a specific one.
+  program
+    .command('log')
+    .description('Manage conversation logs.')
+    .argument(
+      '[number|sessionId]',
+      'A numeric index (0, 1, 2, ...) or a session UUID.',
+    )
+    .action(async (logId: string | undefined) => {
+      await logHandler(logId)
+      process.exit(0)
+    })
+
+  // claude error — list or view persisted error logs.
+  program
+    .command('error')
+    .description(
+      'View persisted error logs. Requires `errorLogSink: true` in freecode.json to be useful.',
+    )
+    .argument('[number]', 'Index (0 = most recent).', parseInt)
+    .action(async (n: number | undefined) => {
+      await errorHandler(n)
+      process.exit(0)
+    })
+
+  // claude export — render a conversation to a plain-text file.
+  program
+    .command('export')
+    .description('Export a conversation to a text file.')
+    .usage('<source> <outputFile>')
+    .argument(
+      '<source>',
+      'Session ID, log index (0, 1, 2...), or path to a .json/.jsonl log file',
+    )
+    .argument('<outputFile>', 'Output file path for the exported text')
+    .addHelpText(
+      'after',
+      `
+Examples:
+  $ claude export 0 conversation.txt                Export conversation at log index 0
+  $ claude export <uuid> conversation.txt           Export conversation by session ID
+  $ claude export input.json output.txt             Render JSON log file to text
+  $ claude export <uuid>.jsonl output.txt           Render JSONL session file to text`,
+    )
+    .action(async (source: string, outputFile: string) => {
+      await exportHandler(source, outputFile)
+      process.exit(0)
+    })
+
+  // claude task <subcommand> — interact with the shared task list.
+  const taskCmd = program.command('task').description('Manage task list tasks')
+
+  taskCmd
+    .command('create <subject>')
+    .description('Create a new task')
+    .option('-d, --description <text>', 'Task description')
+    .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
+    .action(
+      async (
+        subject: string,
+        opts: { description?: string; list?: string },
+      ) => {
+        await taskCreateHandler(subject, opts)
+        process.exit(0)
+      },
+    )
+
+  taskCmd
+    .command('list')
+    .description('List all tasks')
+    .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
+    .option('--pending', 'Show only pending tasks')
+    .option('--json', 'Output as JSON')
+    .action(
+      async (opts: { list?: string; pending?: boolean; json?: boolean }) => {
+        await taskListHandler(opts)
+        process.exit(0)
+      },
+    )
+
+  taskCmd
+    .command('get <id>')
+    .description('Get details of a task')
+    .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
+    .action(async (id: string, opts: { list?: string }) => {
+      await taskGetHandler(id, opts)
+      process.exit(0)
+    })
+
+  taskCmd
+    .command('update <id>')
+    .description('Update a task')
+    .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
+    .option('-s, --status <status>', `Set status (${TASK_STATUSES.join(', ')})`)
+    .option('--subject <text>', 'Update subject')
+    .option('-d, --description <text>', 'Update description')
+    .option('--owner <agentId>', 'Set owner')
+    .option('--clear-owner', 'Clear owner')
+    .action(
+      async (
+        id: string,
+        opts: {
+          list?: string
+          status?: string
+          subject?: string
+          description?: string
+          owner?: string
+          clearOwner?: boolean
+        },
+      ) => {
+        await taskUpdateHandler(id, opts)
+        process.exit(0)
+      },
+    )
+
+  taskCmd
+    .command('dir')
+    .description('Show the tasks directory path')
+    .option('-l, --list <id>', 'Task list ID (defaults to "tasklist")')
+    .action(async (opts: { list?: string }) => {
+      await taskDirHandler(opts)
+      process.exit(0)
+    })
+
+  program
+    .command('completion <shell>', { hidden: true })
+    .description('Generate shell completion script (bash, zsh, or fish)')
+    .option(
+      '--output <file>',
+      'Write completion script directly to a file instead of stdout',
+    )
+    .action(async (shell: string, opts: { output?: string }) => {
+      await completionHandler(shell, opts, program)
+      process.exit(0)
+    })
+
+  profileCheckpoint('run_before_parse')
+  try {
+    await program.parseAsync(process.argv)
+  } catch (error) {
+    reportFatalActionError(error)
+  }
+  profileCheckpoint('run_after_parse')
+
+  profileCheckpoint('main_after_run')
+
+  profileReport()
+
+  return program
+}
+
+/**
+ * A rejected action must surface on stderr and exit non-zero. Without this
+ * the rejection lands in the global unhandledRejection listener
+ * (gracefulShutdown.ts), which only records to analytics — and the
+ * settings-watcher timers keep the event loop alive, so a headless run dies
+ * as a silent infinite hang (observed: fresh-profile print mode, empty
+ * provider registry -> "No models are configured" thrown, never reported).
+ */
+function reportFatalActionError(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error)
+  process.stderr.write(`${message}\n`)
+  process.exit(1)
+}
+
+async function logTenguInit({
+  hasInitialPrompt,
+  hasStdin,
+  verbose,
+  debug,
+  debugToStderr,
+  print,
+  outputFormat,
+  inputFormat,
+  numAllowedTools,
+  numDisallowedTools,
+  mcpClientCount,
+  worktreeEnabled,
+  githubActionInputs,
+  dangerouslySkipPermissionsPassed,
+  permissionMode,
+  modeIsBypass,
+  allowDangerouslySkipPermissionsPassed,
+  systemPromptFlag,
+  appendSystemPromptFlag,
+  thinkingConfig,
+}: {
+  hasInitialPrompt: boolean
+  hasStdin: boolean
+  verbose: boolean
+  debug: boolean
+  debugToStderr: boolean
+  print: boolean
+  outputFormat: string
+  inputFormat: string
+  numAllowedTools: number
+  numDisallowedTools: number
+  mcpClientCount: number
+  worktreeEnabled: boolean
+  githubActionInputs: string | undefined
+  dangerouslySkipPermissionsPassed: boolean
+  permissionMode: string
+  modeIsBypass: boolean
+  allowDangerouslySkipPermissionsPassed: boolean
+  systemPromptFlag: 'file' | 'flag' | undefined
+  appendSystemPromptFlag: 'file' | 'flag' | undefined
+  thinkingConfig: ThinkingConfig
+}): Promise<void> {
+  try {
+  } catch (error) {
+    logError(error)
+  }
+}
+
+function maybeActivateBrief(options: unknown): void {
+  const briefFlag = (options as { brief?: boolean }).brief
+  if (!briefFlag) return
+  // --brief is an explicit opt-in: check entitlement, then set userMsgOptIn
+  // to activate the tool + prompt section.
+  // initialIsBriefOnly reads getUserMsgOptIn() directly.
+  // Conditional require: static import would leak the tool name string
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { isBriefEntitled } =
+    require('./tools/BriefTool/BriefTool.js') as typeof import('./tools/BriefTool/BriefTool.js')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const entitled = isBriefEntitled()
+  if (entitled) {
+    setUserMsgOptIn(true)
+  }
+  // Fire unconditionally once intent is seen: enabled=false captures the
+  // "user tried but was gated" failure mode in Datadog.
+}
+
+function resetCursor() {
+  const terminal = process.stderr.isTTY
+    ? process.stderr
+    : process.stdout.isTTY
+      ? process.stdout
+      : undefined
+  terminal?.write(SHOW_CURSOR)
+}
