@@ -1,0 +1,4755 @@
+// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
+import { readFile, stat } from 'fs/promises'
+import { dirname } from 'path'
+import { StructuredIO } from 'src/cli/structuredIO.js'
+import {
+  type Command,
+  formatDescriptionWithSource,
+  getCommandName,
+} from 'src/commands.js'
+import { createStreamlinedTransformer } from 'src/utils/streamlinedTransform.js'
+import { installStreamJsonStdoutGuard } from 'src/utils/streamJsonStdoutGuard.js'
+import type { ToolPermissionContext, CanUseToolFn } from 'src/Tool.js'
+import type { ThinkingConfig } from 'src/utils/thinking.js'
+import { assembleToolPool, filterToolsByDenyRules } from 'src/tools.js'
+import uniqBy from 'lodash-es/uniqBy.js'
+import { uniq } from 'src/utils/array.js'
+import { mergeAndFilterTools } from 'src/utils/toolPool.js'
+import { logForDebugging } from 'src/utils/debug.js'
+import { logForDiagnosticsNoPII } from 'src/utils/diagLogs.js'
+import { toolMatchesName, type Tool, type Tools } from 'src/Tool.js'
+import {
+  type AgentDefinition,
+  isBuiltInAgent,
+  parseAgentsFromJson,
+} from 'src/tools/AgentTool/loadAgentsDir.js'
+import type { Message, NormalizedUserMessage } from 'src/types/message.js'
+import type { QueuedCommand } from 'src/types/textInputTypes.js'
+import type { AgentId } from 'src/types/ids.js'
+import {
+  dequeue,
+  dequeueAllMatching,
+  enqueue,
+  hasCommandsInQueue,
+  peek,
+  subscribeToCommandQueue,
+  getCommandsByMaxPriority,
+} from 'src/utils/messageQueueManager.js'
+import { notifyCommandLifecycle } from 'src/utils/commandLifecycle.js'
+import {
+  getSessionState,
+  notifySessionStateChanged,
+  notifySessionMetadataChanged,
+  setPermissionModeChangedListener,
+  type RequiresActionDetails,
+  type SessionExternalMetadata,
+} from 'src/utils/sessionState.js'
+import { externalMetadataToAppState } from 'src/state/onChangeAppState.js'
+import { getInMemoryErrors, logError, logMCPDebug } from 'src/utils/log.js'
+import {
+  writeToStdout,
+  registerProcessOutputErrorHandlers,
+} from 'src/utils/process.js'
+import type { Stream } from 'src/utils/stream.js'
+import { EMPTY_USAGE } from 'src/services/api/logging.js'
+import {
+  loadConversationForResume,
+  type LoadConversationForResumeOptions,
+  type TurnInterruptionState,
+} from 'src/utils/conversationRecovery.js'
+import { maybeRebuildTaskListForResume } from 'src/utils/taskListRebuild.js'
+import type {
+  MCPServerConnection,
+  McpSdkServerConfig,
+  ScopedMcpServerConfig,
+} from 'src/services/mcp/types.js'
+import {
+  CHANNEL_MESSAGE_METHOD,
+  ChannelMessageParamsSchema,
+  gateChannelServer,
+  wrapChannelMessage,
+  findChannelEntry,
+} from 'src/services/mcp/channelNotification.js'
+import { isChannelAllowlisted } from 'src/services/mcp/channelAllowlist.js'
+import { parsePluginIdentifier } from 'src/utils/plugins/pluginIdentifier.js'
+import { validateUuid } from 'src/utils/uuid.js'
+import { fromArray } from 'src/utils/generators.js'
+import { ask } from 'src/QueryEngine.js'
+import { SessionCore, type TurnExecutor } from 'src/session/SessionCore.js'
+import { QueryGuard } from 'src/utils/QueryGuard.js'
+import type { PermissionPromptTool } from 'src/utils/queryHelpers.js'
+import {
+  createFileStateCacheWithSizeLimit,
+  mergeFileStateCaches,
+  READ_FILE_STATE_CACHE_SIZE,
+} from 'src/utils/fileStateCache.js'
+import { expandPath } from 'src/utils/path.js'
+import { extractReadFilesFromMessages } from 'src/utils/queryHelpers.js'
+import { registerHookEventHandler } from 'src/utils/hooks/hookEvents.js'
+import { finalizePendingAsyncHooks } from 'src/utils/hooks/AsyncHookRegistry.js'
+import {
+  gracefulShutdown,
+  gracefulShutdownSync,
+  isShuttingDown,
+} from 'src/utils/gracefulShutdown.js'
+import { registerCleanup } from 'src/utils/cleanupRegistry.js'
+import { createIdleTimeoutManager } from 'src/utils/idleTimeout.js'
+import type {
+  SDKStatus,
+  ModelInfo,
+  SDKMessage,
+  SDKUserMessage,
+  SDKUserMessageReplay,
+  PermissionResult,
+  McpServerConfigForProcessTransport,
+  McpServerStatus,
+  RewindFilesResult,
+} from 'src/structuredProtocol/index.js'
+import type {
+  StdoutMessage,
+  SDKControlInitializeRequest,
+  SDKControlInitializeResponse,
+  SDKControlRequest,
+  SDKControlResponse,
+  SDKControlMcpSetServersResponse,
+  SDKControlReloadPluginsResponse,
+} from 'src/structuredProtocol/controlTypes.js'
+import type {
+  ExternalPermissionMode as PermissionMode,
+  PermissionMode as InternalPermissionMode,
+} from 'src/types/permissions.js'
+import { EXTERNAL_PERMISSION_MODES } from 'src/types/permissions.js'
+import { cwd } from 'process'
+import { getCwd } from 'src/utils/cwd.js'
+import omit from 'lodash-es/omit.js'
+import reject from 'lodash-es/reject.js'
+import { isPolicyAllowed } from 'src/services/policyLimits/index.js'
+import { hasPermissionsToUseTool } from 'src/utils/permissions/permissions.js'
+import { safeParseJSON } from 'src/utils/json.js'
+import {
+  outputSchema as permissionToolOutputSchema,
+  permissionPromptToolResultToPermissionDecision,
+} from 'src/utils/permissions/PermissionPromptToolResultSchema.js'
+import { createAbortController } from 'src/utils/abortController.js'
+import { messageAgentTask } from 'src/tools/AgentTool/resumeAgent.js'
+import { isLocalAgentTask } from 'src/tasks/LocalAgentTask/LocalAgentTask.js'
+import { findAgentName } from 'src/server/taskSummaries.js'
+import { createCombinedAbortSignal } from 'src/utils/combinedAbortSignal.js'
+import { generateSessionTitle } from 'src/utils/sessionTitle.js'
+import { buildSideQuestionFallbackParams } from 'src/utils/queryContext.js'
+import { runSideQuestion } from 'src/utils/sideQuestion.js'
+import {
+  processSessionStartHooks,
+  processSetupHooks,
+  takeInitialUserMessage,
+} from 'src/utils/sessionStart.js'
+import {
+  getInitialSettings,
+  getSettings_DEPRECATED,
+  getSettingsWithSources,
+} from 'src/utils/settings/settings.js'
+import { settingsChangeDetector } from 'src/utils/settings/changeDetector.js'
+import { applySettingsChange } from 'src/utils/settings/applySettingsChange.js'
+import {
+  getInitialFastModeSetting,
+  isFastModeAvailable,
+  isFastModeSupportedByModel,
+  getFastModeState,
+} from 'src/utils/fastMode.js'
+import {
+  isAutoModeGateEnabled,
+  getAutoModeUnavailableNotification,
+  getAutoModeUnavailableReason,
+  isBypassPermissionsModeDisabled,
+  transitionPermissionMode,
+} from 'src/utils/permissions/permissionSetup.js'
+import {
+  tryGenerateSuggestion,
+  logSuggestionOutcome,
+  logSuggestionSuppressed,
+  type PromptVariant,
+} from 'src/services/PromptSuggestion/promptSuggestion.js'
+import { getLastCacheSafeParams } from 'src/utils/forkedAgent.js'
+import { getAccountInformation } from 'src/utils/auth.js'
+import {
+  getProviderRegistry,
+  resetProviderRegistry,
+} from 'src/utils/model/providerRegistry.js'
+import type { HookCallbackMatcher } from 'src/types/hooks.js'
+import { AwsAuthStatusManager } from 'src/utils/awsAuthStatusManager.js'
+import type { HookEvent } from 'src/structuredProtocol/index.js'
+import {
+  registerHookCallbacks,
+  setInitJsonSchema,
+  getInitJsonSchema,
+  setSdkAgentProgressSummariesEnabled,
+} from 'src/bootstrap/state.js'
+import { createSyntheticOutputTool } from 'src/tools/SyntheticOutputTool/SyntheticOutputTool.js'
+import { parseSessionIdentifier } from 'src/utils/sessionUrl.js'
+import {
+  resetSessionFilePointer,
+  doesMessageExistInSession,
+  findUnresolvedToolUse,
+  saveAgentSetting,
+  saveMode,
+  saveAiGeneratedTitle,
+  restoreSessionMetadata,
+} from 'src/utils/sessionStorage.js'
+import {
+  setupSdkMcpClients,
+  connectToServer,
+  clearServerCache,
+  fetchToolsForClient,
+  areMcpConfigsEqual,
+  reconnectMcpServerImpl,
+} from 'src/services/mcp/client.js'
+import {
+  filterMcpServersByPolicy,
+  getMcpConfigByName,
+  isMcpServerDisabled,
+  setMcpServerEnabled,
+} from 'src/services/mcp/config.js'
+import {
+  performMCPOAuthFlow,
+  revokeServerTokens,
+} from 'src/services/mcp/auth.js'
+import {
+  runElicitationHooks,
+  runElicitationResultHooks,
+} from 'src/services/mcp/elicitationHandler.js'
+import { executeNotificationHooks } from 'src/utils/hooks.js'
+import { getMcpPrefix } from 'src/services/mcp/mcpStringUtils.js'
+import {
+  commandBelongsToServer,
+  filterToolsByServer,
+} from 'src/services/mcp/utils.js'
+import { setupVscodeSdkMcp } from 'src/services/mcp/vscodeSdkMcp.js'
+import { getAllMcpConfigs } from 'src/services/mcp/config.js'
+import {
+  toInternalMessages,
+  toSDKRateLimitInfo,
+} from 'src/utils/messages/mappers.js'
+import { createModelSwitchBreadcrumbs } from 'src/utils/messages.js'
+import { collectContextData } from 'src/commands/context/context-noninteractive.js'
+import { LOCAL_COMMAND_STDOUT_TAG } from 'src/constants/xml.js'
+import {
+  statusListeners,
+  type ClaudeAILimits,
+} from 'src/services/claudeAiLimits.js'
+import {
+  getDefaultMainLoopModel,
+  getMainLoopModel,
+  modelDisplayString,
+  parseUserSpecifiedModel,
+} from 'src/utils/model/model.js'
+import { getModelOptions } from 'src/utils/model/modelOptions.js'
+import {
+  modelSupportsEffort,
+  modelSupportsMaxEffort,
+  EFFORT_LEVELS,
+  resolveAppliedEffort,
+} from 'src/utils/effort.js'
+import { modelSupportsAdaptiveThinking } from 'src/utils/thinking.js'
+import {
+  getSessionId,
+  setMainLoopModelOverride,
+  setMainThreadAgentType,
+  switchSession,
+  isSessionPersistenceDisabled,
+  getFlagSettingsInline,
+  setFlagSettingsInline,
+  getMainThreadAgentType,
+  getAllowedChannels,
+  setAllowedChannels,
+  type ChannelEntry,
+} from 'src/bootstrap/state.js'
+import { runWithWorkload, WORKLOAD_CRON } from 'src/utils/workloadContext.js'
+import type { UUID } from 'crypto'
+import { randomUUID } from 'crypto'
+import type { DomainUserContentBlock } from 'src/types/domain.js'
+import type { AppState } from 'src/state/AppStateStore.js'
+import {
+  fileHistoryRewind,
+  fileHistoryCanRestore,
+  fileHistoryEnabled,
+  fileHistoryGetDiffStats,
+} from 'src/utils/fileHistory.js'
+import {
+  checkResumeSessionOwnership,
+  restoreAgentFromSession,
+  ResumeSessionInUseError,
+  restoreSessionStateFromLog,
+} from 'src/utils/sessionRestore.js'
+import {
+  headlessProfilerStartTurn,
+  headlessProfilerCheckpoint,
+  logHeadlessProfilerTurn,
+} from 'src/utils/headlessProfiler.js'
+import {
+  startQueryProfile,
+  logQueryProfileReport,
+} from 'src/utils/queryProfiler.js'
+import { asSessionId } from 'src/types/ids.js'
+import { jsonStringify } from '../utils/slowOperations.js'
+import { skillChangeDetector } from '../utils/skills/skillChangeDetector.js'
+import { getCommands, clearCommandsCache } from '../commands.js'
+import { isBareMode, isEnvTruthy } from '../utils/envUtils.js'
+import { installPluginsForHeadless } from '../utils/plugins/headlessPluginInstall.js'
+import { refreshActivePlugins } from '../utils/plugins/refresh.js'
+import { loadAllPluginsCacheOnly } from '../utils/plugins/pluginLoader.js'
+import { getRunningTasks } from '../utils/task/framework.js'
+import { isBackgroundTask } from '../tasks/types.js'
+import { stopTask } from '../tasks/stopTask.js'
+import { drainStructuredEvents } from '../utils/structuredEventQueue.js'
+import { errorMessage, toError } from '../utils/errors.js'
+import { sleep } from '../utils/sleep.js'
+import { isExtractModeActive } from '../memdir/paths.js'
+import { setupPluginHookHotReload } from '../utils/plugins/loadPluginHooks.js'
+
+import {
+  isCoordinatorMode,
+  matchSessionMode,
+} from '../coordinator/coordinatorMode.js'
+import {
+  publishHeadlessTranscript,
+  shouldAttachHeadless,
+  startHeadlessAttach,
+  wrapCanUseToolWithWebUI,
+} from '../server/headlessBridge.js'
+import {
+  publishAttachMeta,
+  publishAttachPendingCommands,
+} from '../server/hostSingleton.js'
+import { createCronScheduler } from '../utils/cronScheduler.js'
+import { getCronJitterConfig } from '../utils/cronJitterConfig.js'
+import { isAssistantCronEnabled } from '../tools/ScheduleCronTool/prompt.js'
+import { drainPendingExtraction } from '../services/extractMemories/extractMemories.js'
+
+const MAX_RECEIVED_UUIDS = 10_000
+const receivedMessageUuids = new Set<UUID>()
+const receivedMessageUuidsOrder: UUID[] = []
+
+function trackReceivedMessageUuid(uuid: UUID): boolean {
+  if (receivedMessageUuids.has(uuid)) {
+    return false
+  }
+  receivedMessageUuids.add(uuid)
+  receivedMessageUuidsOrder.push(uuid)
+  if (receivedMessageUuidsOrder.length > MAX_RECEIVED_UUIDS) {
+    const toEvict = receivedMessageUuidsOrder.splice(
+      0,
+      receivedMessageUuidsOrder.length - MAX_RECEIVED_UUIDS,
+    )
+    for (const old of toEvict) {
+      receivedMessageUuids.delete(old)
+    }
+  }
+  return true
+}
+
+type PromptValue =
+  | string
+  | DomainUserContentBlock[]
+  | DomainUserContentBlock[]
+  | Array<DomainUserContentBlock | DomainUserContentBlock>
+
+function toBlocks(
+  v: PromptValue,
+): Array<DomainUserContentBlock | DomainUserContentBlock> {
+  return typeof v === 'string' ? [{ type: 'text', text: v }] : v
+}
+
+/**
+ * Join prompt values from multiple queued commands into one. Strings are
+ * newline-joined; if any value is a block array, all values are normalized
+ * to blocks and concatenated.
+ */
+export function joinPromptValues(values: PromptValue[]): PromptValue {
+  if (values.length === 1) return values[0]!
+  if (values.every(v => typeof v === 'string')) {
+    return values.join('\n')
+  }
+  return values.flatMap(toBlocks)
+}
+
+/**
+ * Whether `next` can be batched into the same ask() call as `head`. Only
+ * prompt-mode commands batch, and only when the workload tag matches (so the
+ * combined turn is attributed correctly) and the isMeta flag matches (so a
+ * scheduled-task prompt can't merge into a user prompt and lose its hidden-in-
+ * transcript marking when the head is spread over the merged command).
+ */
+export function canBatchWith(
+  head: QueuedCommand,
+  next: QueuedCommand | undefined,
+): boolean {
+  return (
+    next !== undefined &&
+    next.mode === 'prompt' &&
+    next.workload === head.workload &&
+    next.isMeta === head.isMeta
+  )
+}
+
+export async function runHeadless(
+  inputPrompt: string | AsyncIterable<string>,
+  getAppState: () => AppState,
+  setAppState: (f: (prev: AppState) => AppState) => void,
+  commands: Command[],
+  tools: Tools,
+  sdkMcpConfigs: Record<string, McpSdkServerConfig>,
+  agents: AgentDefinition[],
+  options: {
+    continue: boolean | undefined
+    resume: string | boolean | undefined
+    resumeSessionAt: string | undefined
+    verbose: boolean | undefined
+    outputFormat: string | undefined
+    jsonSchema: Record<string, unknown> | undefined
+    permissionPromptToolName: string | undefined
+    allowedTools: string[] | undefined
+    thinkingConfig: ThinkingConfig | undefined
+    maxTurns: number | undefined
+    maxBudgetUsd: number | undefined
+    taskBudget: { total: number } | undefined
+    systemPrompt: string | undefined
+    appendSystemPrompt: string | undefined
+    userSpecifiedModel: string | undefined
+    replayUserMessages: boolean | undefined
+    includePartialMessages: boolean | undefined
+    forkSession: boolean | undefined
+    rewindFiles: string | undefined
+    enableAuthStatus: boolean | undefined
+    agent: string | undefined
+    workload: string | undefined
+    setupTrigger?: 'init' | 'maintenance' | undefined
+    sessionStartHooksPromise?: ReturnType<typeof processSessionStartHooks>
+    setSDKStatus?: (status: SDKStatus) => void
+  },
+): Promise<void> {
+  // In headless mode there is no React tree, so the useSettingsChange hook
+  // never runs. Subscribe directly so that settings changes are fully applied.
+  settingsChangeDetector.subscribe(source => {
+    applySettingsChange(source, setAppState)
+
+    // Fast mode rides on the model entry in modelSettings.json: rebuild the
+    // registry view and re-derive the denormalized field for the active model.
+    resetProviderRegistry()
+    setAppState(prev => ({
+      ...prev,
+      fastMode: getInitialFastModeSetting(prev.mainLoopModel),
+    }))
+  })
+
+  if (typeof Bun !== 'undefined') {
+    const gcTimer = setInterval(Bun.gc, 1000)
+    gcTimer.unref()
+  }
+
+  headlessProfilerStartTurn()
+  headlessProfilerCheckpoint('runHeadless_entry')
+
+  if (options.resumeSessionAt && !options.resume) {
+    process.stderr.write(`Error: --resume-session-at requires --resume\n`)
+    gracefulShutdownSync(1)
+    return
+  }
+
+  if (options.rewindFiles && !options.resume) {
+    process.stderr.write(`Error: --rewind-files requires --resume\n`)
+    gracefulShutdownSync(1)
+    return
+  }
+
+  if (options.rewindFiles && inputPrompt) {
+    process.stderr.write(
+      `Error: --rewind-files is a standalone operation and cannot be used with a prompt\n`,
+    )
+    gracefulShutdownSync(1)
+    return
+  }
+
+  const structuredIO = getStructuredIO(inputPrompt, options)
+
+  // When emitting NDJSON for SDK clients, any stray write to stdout breaks
+  // the client's line-by-line JSON parser. Must run before the first
+  // structuredIO.write below.
+  if (options.outputFormat === 'stream-json') {
+    installStreamJsonStdoutGuard()
+  }
+
+  if (options.outputFormat === 'stream-json' && options.verbose) {
+    registerHookEventHandler(event => {
+      const message: StdoutMessage = (() => {
+        switch (event.type) {
+          case 'started':
+            return {
+              type: 'system' as const,
+              subtype: 'hook_started' as const,
+              hook_id: event.hookId,
+              hook_name: event.hookName,
+              hook_event: event.hookEvent,
+              uuid: randomUUID(),
+              session_id: getSessionId(),
+            }
+          case 'progress':
+            return {
+              type: 'system' as const,
+              subtype: 'hook_progress' as const,
+              hook_id: event.hookId,
+              hook_name: event.hookName,
+              hook_event: event.hookEvent,
+              stdout: event.stdout,
+              stderr: event.stderr,
+              output: event.output,
+              uuid: randomUUID(),
+              session_id: getSessionId(),
+            }
+          case 'response':
+            return {
+              type: 'system' as const,
+              subtype: 'hook_response' as const,
+              hook_id: event.hookId,
+              hook_name: event.hookName,
+              hook_event: event.hookEvent,
+              output: event.output,
+              stdout: event.stdout,
+              stderr: event.stderr,
+              exit_code: event.exitCode,
+              outcome: event.outcome,
+              uuid: randomUUID(),
+              session_id: getSessionId(),
+            }
+        }
+      })()
+      void structuredIO.write(message)
+    })
+  }
+
+  if (options.setupTrigger) {
+    await processSetupHooks(options.setupTrigger)
+  }
+
+  headlessProfilerCheckpoint('before_loadInitialMessages')
+  const appState = getAppState()
+  const {
+    messages: initialMessages,
+    turnInterruptionState,
+    agentSetting: resumedAgentSetting,
+  } = await loadInitialMessages(setAppState, {
+    continue: options.continue,
+    resume: options.resume,
+    resumeSessionAt: options.resumeSessionAt,
+    forkSession: options.forkSession,
+    outputFormat: options.outputFormat,
+    sessionStartHooksPromise: options.sessionStartHooksPromise,
+    restoredWorkerState: structuredIO.restoredWorkerState,
+  })
+
+  // SessionStart hooks can emit initialUserMessage — the first user turn for
+  // headless orchestrator sessions where stdin is empty and additionalContext
+  // alone (an attachment, not a turn) would leave the REPL with nothing to
+  // respond to. The hook promise is awaited inside loadInitialMessages, so the
+  // module-level pending value is set by the time we get here.
+  const hookInitialUserMessage = takeInitialUserMessage()
+  if (hookInitialUserMessage) {
+    structuredIO.prependUserMessage(hookInitialUserMessage)
+  }
+
+  if (!options.agent && !getMainThreadAgentType() && resumedAgentSetting) {
+    const { agentDefinition: restoredAgent } = restoreAgentFromSession(
+      resumedAgentSetting,
+      undefined,
+      { activeAgents: agents, allAgents: agents },
+    )
+    if (restoredAgent) {
+      setAppState(prev => ({ ...prev, agent: restoredAgent.agentType }))
+      if (!options.systemPrompt && !isBuiltInAgent(restoredAgent)) {
+        const agentSystemPrompt = restoredAgent.getSystemPrompt()
+        if (agentSystemPrompt) {
+          options.systemPrompt = agentSystemPrompt
+        }
+      }
+      saveAgentSetting(restoredAgent.agentType)
+    }
+  }
+
+  // gracefulShutdownSync schedules an async shutdown and sets process.exitCode.
+  // If a loadInitialMessages error path triggered it, bail early to avoid
+  // unnecessary work while the process winds down.
+  if (initialMessages.length === 0 && process.exitCode !== undefined) {
+    return
+  }
+
+  if (options.rewindFiles) {
+    // File history snapshots are only created for user messages,
+    // so we require the target to be a user message
+    const targetMessage = initialMessages.find(
+      m => m.uuid === options.rewindFiles,
+    )
+
+    if (!targetMessage || targetMessage.type !== 'user') {
+      process.stderr.write(
+        `Error: --rewind-files requires a user message UUID, but ${options.rewindFiles} is not a user message in this session\n`,
+      )
+      gracefulShutdownSync(1)
+      return
+    }
+
+    const currentAppState = getAppState()
+    const result = await handleRewindFiles(
+      options.rewindFiles as UUID,
+      currentAppState,
+      setAppState,
+      false,
+    )
+    if (!result.canRewind) {
+      process.stderr.write(`Error: ${result.error || 'Unexpected error'}\n`)
+      gracefulShutdownSync(1)
+      return
+    }
+
+    process.stdout.write(
+      `Files rewound to state at message ${options.rewindFiles}\n`,
+    )
+    gracefulShutdownSync(0)
+    return
+  }
+
+  const hasValidResumeSessionId =
+    typeof options.resume === 'string' &&
+    (Boolean(validateUuid(options.resume)) || options.resume.endsWith('.jsonl'))
+  if (!inputPrompt && !hasValidResumeSessionId) {
+    process.stderr.write(
+      `Error: Input must be provided either through stdin or as a prompt argument when using --print\n`,
+    )
+    gracefulShutdownSync(1)
+    return
+  }
+
+  if (options.outputFormat === 'stream-json' && !options.verbose) {
+    process.stderr.write(
+      'Error: When using --print, --output-format=stream-json requires --verbose\n',
+    )
+    gracefulShutdownSync(1)
+    return
+  }
+
+  const allowedMcpTools = filterToolsByDenyRules(
+    appState.mcp.tools,
+    appState.toolPermissionContext,
+  )
+  let filteredTools = [...tools, ...allowedMcpTools]
+
+  const effectivePermissionPromptToolName = options.permissionPromptToolName
+
+  const onPermissionPrompt = (details: RequiresActionDetails) => {
+    notifySessionStateChanged('requires_action', details)
+  }
+
+  let canUseTool = getCanUseToolFn(
+    effectivePermissionPromptToolName,
+    structuredIO,
+    () => getAppState().mcp.tools,
+    onPermissionPrompt,
+  )
+  // A gateway-owned session has no terminal and no SDK host, so an 'ask'
+  // decision would otherwise be a silent denial. Route it to the browser.
+  if (shouldAttachHeadless()) {
+    canUseTool = wrapCanUseToolWithWebUI(canUseTool)
+  }
+  if (options.permissionPromptToolName) {
+    filteredTools = filteredTools.filter(
+      tool => !toolMatchesName(tool, options.permissionPromptToolName!),
+    )
+  }
+
+  // Install errors handlers to gracefully handle broken pipes (e.g., when parent process dies)
+  registerProcessOutputErrorHandlers()
+
+  headlessProfilerCheckpoint('after_loadInitialMessages')
+
+  headlessProfilerCheckpoint('after_modelStrings')
+
+  // Only `json` + `verbose` needs the full array (jsonStringify(messages) below).
+  // For stream-json (SDK/CCR) and default text output, only the last message is
+  // read for the exit code / final result. Avoid accumulating every message in
+  // memory for the entire session.
+  const needsFullArray = options.outputFormat === 'json' && options.verbose
+  const messages: SDKMessage[] = []
+  let lastMessage: SDKMessage | undefined
+  const transformToStreamlined =
+    getInitialSettings().streamlinedOutput === true &&
+    options.outputFormat === 'stream-json'
+      ? createStreamlinedTransformer()
+      : null
+
+  headlessProfilerCheckpoint('before_runHeadlessStreaming')
+  for await (const message of runHeadlessStreaming(
+    structuredIO,
+    appState.mcp.clients,
+    [...commands, ...appState.mcp.commands],
+    filteredTools,
+    initialMessages,
+    canUseTool,
+    sdkMcpConfigs,
+    getAppState,
+    setAppState,
+    agents,
+    options,
+    turnInterruptionState,
+  )) {
+    if (transformToStreamlined) {
+      const transformed = transformToStreamlined(message)
+      if (transformed) {
+        await structuredIO.write(transformed)
+      }
+    } else if (options.outputFormat === 'stream-json' && options.verbose) {
+      await structuredIO.write(message)
+    }
+    // Should not be getting control messages or stream events in non-stream mode.
+    // Also filter out streamlined types since they're only produced by the transformer.
+    // SDK-only system events are excluded so lastMessage stays at the result
+    // (session_state_changed(idle) and any late task_notification drain after
+    // result in the finally block).
+    if (
+      message.type !== 'control_response' &&
+      message.type !== 'control_request' &&
+      message.type !== 'control_cancel_request' &&
+      !(
+        message.type === 'system' &&
+        (message.subtype === 'session_state_changed' ||
+          message.subtype === 'task_notification' ||
+          message.subtype === 'task_started' ||
+          message.subtype === 'task_progress' ||
+          message.subtype === 'post_turn_summary')
+      ) &&
+      message.type !== 'stream_event' &&
+      message.type !== 'keep_alive' &&
+      message.type !== 'streamlined_text' &&
+      message.type !== 'streamlined_tool_use_summary' &&
+      message.type !== 'prompt_suggestion'
+    ) {
+      if (needsFullArray) {
+        messages.push(message)
+      }
+      lastMessage = message
+    }
+  }
+
+  switch (options.outputFormat) {
+    case 'json':
+      if (!lastMessage || lastMessage.type !== 'result') {
+        throw new Error('No messages returned')
+      }
+      if (options.verbose) {
+        writeToStdout(jsonStringify(messages) + '\n')
+        break
+      }
+      writeToStdout(jsonStringify(lastMessage) + '\n')
+      break
+    case 'stream-json':
+      break
+    default:
+      if (!lastMessage || lastMessage.type !== 'result') {
+        throw new Error('No messages returned')
+      }
+      switch (lastMessage.subtype) {
+        case 'success':
+          writeToStdout(
+            lastMessage.result.endsWith('\n')
+              ? lastMessage.result
+              : lastMessage.result + '\n',
+          )
+          break
+        case 'error_during_execution':
+          writeToStdout(`Execution error`)
+          break
+        case 'error_max_turns':
+          writeToStdout(`Error: Reached max turns (${options.maxTurns})`)
+          break
+        case 'error_max_budget_usd':
+          writeToStdout(`Error: Exceeded USD budget (${options.maxBudgetUsd})`)
+          break
+        case 'error_max_structured_output_retries':
+          writeToStdout(
+            `Error: Failed to provide valid structured output after maximum retries`,
+          )
+      }
+  }
+
+  logHeadlessProfilerTurn()
+
+  // Drain any in-flight memory extraction before shutdown. The response is
+  // already flushed above, so this adds no user-visible latency — it just
+  // delays process exit so gracefulShutdownSync's 5s failsafe doesn't kill
+  // the forked agent mid-flight.
+  if (isExtractModeActive()) {
+    await drainPendingExtraction()
+  }
+
+  gracefulShutdownSync(
+    lastMessage?.type === 'result' && lastMessage?.is_error ? 1 : 0,
+  )
+}
+
+function runHeadlessStreaming(
+  structuredIO: StructuredIO,
+  mcpClients: MCPServerConnection[],
+  commands: Command[],
+  tools: Tools,
+  initialMessages: Message[],
+  canUseTool: CanUseToolFn,
+  sdkMcpConfigs: Record<string, McpSdkServerConfig>,
+  getAppState: () => AppState,
+  setAppState: (f: (prev: AppState) => AppState) => void,
+  agents: AgentDefinition[],
+  options: {
+    verbose: boolean | undefined
+    jsonSchema: Record<string, unknown> | undefined
+    permissionPromptToolName: string | undefined
+    allowedTools: string[] | undefined
+    thinkingConfig: ThinkingConfig | undefined
+    maxTurns: number | undefined
+    maxBudgetUsd: number | undefined
+    taskBudget: { total: number } | undefined
+    systemPrompt: string | undefined
+    appendSystemPrompt: string | undefined
+    userSpecifiedModel: string | undefined
+    replayUserMessages?: boolean | undefined
+    includePartialMessages?: boolean | undefined
+    enableAuthStatus?: boolean | undefined
+    agent?: string | undefined
+    setSDKStatus?: (status: SDKStatus) => void
+    promptSuggestions?: boolean | undefined
+    workload?: string | undefined
+  },
+  turnInterruptionState?: TurnInterruptionState,
+): AsyncIterable<StdoutMessage> {
+  let running = false
+  let runPhase:
+    | 'draining_commands'
+    | 'waiting_for_agents'
+    | 'finally_flush'
+    | 'finally_post_flush'
+    | undefined
+  let inputClosed = false
+  let shutdownPromptInjected = false
+  let heldBackResult: StdoutMessage | null = null
+  let abortController: AbortController | undefined
+  // Same queue sendRequest() enqueues to — one FIFO for everything.
+  const output = structuredIO.outbound
+
+  // Ctrl+C in -p mode: abort the in-flight query, then shut down gracefully.
+  // gracefulShutdown persists session state and flushes analytics, with a
+  // failsafe timer that force-exits if cleanup hangs.
+  const sigintHandler = () => {
+    logForDiagnosticsNoPII('info', 'shutdown_signal', { signal: 'SIGINT' })
+    if (abortController && !abortController.signal.aborted) {
+      abortController.abort()
+    }
+    void gracefulShutdown(0)
+  }
+  process.on('SIGINT', sigintHandler)
+
+  // Dump run()'s state at SIGTERM so a stuck session's healthsweep can name
+  // the do/while(waitingForAgents) poll without reading the transcript.
+  registerCleanup(async () => {
+    const bg: Record<string, number> = {}
+    for (const t of getRunningTasks(getAppState())) {
+      if (isBackgroundTask(t)) bg[t.type] = (bg[t.type] ?? 0) + 1
+    }
+    logForDiagnosticsNoPII('info', 'run_state_at_shutdown', {
+      run_active: running,
+      run_phase: runPhase,
+      worker_status: getSessionState(),
+      internal_events_pending: structuredIO.internalEventsPending,
+      bg_tasks: bg,
+    })
+  })
+
+  // Fires whenever ANY code path mutates toolPermissionContext.mode —
+  // Shift+Tab, ExitPlanMode dialog, /plan slash command, rewind,
+  // set_permission_mode, the query loop, stop_task. A bespoke wrapper here
+  // would double-emit status messages.
+  setPermissionModeChangedListener(newMode => {
+    // Only emit for SDK-exposed modes.
+    if (
+      newMode === 'default' ||
+      newMode === 'acceptEdits' ||
+      newMode === 'bypassPermissions' ||
+      newMode === 'plan' ||
+      newMode === 'auto' ||
+      newMode === 'dontAsk'
+    ) {
+      output.enqueue({
+        type: 'system',
+        subtype: 'status',
+        status: null,
+        permissionMode: newMode as PermissionMode,
+        uuid: randomUUID(),
+        session_id: getSessionId(),
+      })
+    }
+  })
+
+  const suggestionState: {
+    abortController: AbortController | null
+    inflightPromise: Promise<void> | null
+    lastEmitted: {
+      text: string
+      emittedAt: number
+      promptId: PromptVariant
+      generationRequestId: string | null
+    } | null
+    pendingSuggestion: {
+      type: 'prompt_suggestion'
+      suggestion: string
+      uuid: UUID
+      session_id: string
+    } | null
+    pendingLastEmittedEntry: {
+      text: string
+      promptId: PromptVariant
+      generationRequestId: string | null
+    } | null
+  } = {
+    abortController: null,
+    inflightPromise: null,
+    lastEmitted: null,
+    pendingSuggestion: null,
+    pendingLastEmittedEntry: null,
+  }
+
+  // WebUI Stop / SDK interrupt latch. Beyond aborting the in-flight turn it
+  // stops running background tasks (the same kill path as the per-task Stop
+  // button) and latches stopRequested: the agent-wait park below refuses to
+  // park again, and queued task-notifications are held back (see the drain
+  // filter) so a killed agent's terminal notification cannot immediately
+  // start a fresh turn and flip the session back to busy. The latch clears
+  // when the next prompt command is dequeued.
+  let stopRequested = false
+  const requestStop = () => {
+    stopRequested = true
+    abortController?.abort('user-cancel')
+    suggestionState.abortController?.abort()
+    suggestionState.abortController = null
+    suggestionState.lastEmitted = null
+    suggestionState.pendingSuggestion = null
+    for (const task of getRunningTasks(getAppState())) {
+      if (
+        isBackgroundTask(task) &&
+        // The main session registers itself as a local_agent task for the
+        // terminal panel; it is not a subagent to kill.
+        !(task.type === 'local_agent' && task.agentType === 'main-session')
+      ) {
+        void stopTask(
+          task.id,
+          { getAppState, setAppState },
+          { byUser: true },
+        ).catch(logError)
+      }
+    }
+  }
+
+  let unsubscribeAuthStatus: (() => void) | undefined
+  if (options.enableAuthStatus) {
+    const authStatusManager = AwsAuthStatusManager.getInstance()
+    unsubscribeAuthStatus = authStatusManager.subscribe(status => {
+      output.enqueue({
+        type: 'auth_status',
+        isAuthenticating: status.isAuthenticating,
+        output: status.output,
+        error: status.error,
+        uuid: randomUUID(),
+        session_id: getSessionId(),
+      })
+    })
+  }
+
+  // Set up rate limit status listener to emit SDKRateLimitEvent for all status changes.
+  // Emitting for all statuses (including 'allowed') ensures consumers can clear warnings
+  // when rate limits reset. The upstream emitStatusChange already deduplicates via isEqual.
+  const rateLimitListener = (limits: ClaudeAILimits) => {
+    const rateLimitInfo = toSDKRateLimitInfo(limits)
+    if (rateLimitInfo) {
+      output.enqueue({
+        type: 'rate_limit_event',
+        rate_limit_info: rateLimitInfo,
+        uuid: randomUUID(),
+        session_id: getSessionId(),
+      })
+    }
+  }
+  statusListeners.add(rateLimitListener)
+
+  // Messages for internal tracking, directly mutated by ask(). These messages
+  // include Assistant, User, Attachment, and Progress messages.
+  // The headless transcript is deliberately a mutable array (same design as
+  // QueryEngine.mutableMessages): ask() appends in place so every closure
+  // holding this reference — SDK stream emitters, result builders, resume
+  // snapshots — observes new messages without re-threading a snapshot.
+  const mutableMessages: Message[] = initialMessages
+
+  // Seed the readFileState cache from the transcript (content the model saw,
+  // with message timestamps) so getChangedFiles can detect external edits.
+  // This cache instance must persist across ask() calls, since the edit tool
+  // relies on this as a global state.
+  let readFileState = extractReadFilesFromMessages(
+    initialMessages,
+    cwd(),
+    READ_FILE_STATE_CACHE_SIZE,
+  )
+
+  // Client-supplied readFileState seeds (via seed_read_state control request).
+  // The stdin IIFE runs concurrently with ask() — a seed arriving mid-turn
+  // would be lost to ask()'s clone-then-replace (QueryEngine.ts finally block)
+  // if written directly into readFileState. Instead, seeds land here, merge
+  // into getReadFileCache's view (readFileState-wins-ties: seeds fill gaps),
+  // and are re-applied then CLEARED in setReadFileCache. One-shot: each seed
+  // survives exactly one clone-replace cycle, then becomes a regular
+  // readFileState entry subject to compact's clear like everything else.
+  const pendingSeeds = createFileStateCacheWithSizeLimit(
+    READ_FILE_STATE_CACHE_SIZE,
+  )
+
+  // Auto-resume interrupted turns on restart so CC continues from where it
+  // left off without requiring the SDK to re-send the prompt.
+  const resumeInterruptedTurnEnv =
+    process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN
+  if (
+    turnInterruptionState &&
+    turnInterruptionState.kind !== 'none' &&
+    resumeInterruptedTurnEnv
+  ) {
+    logForDebugging(
+      `[print.ts] Auto-resuming interrupted turn (kind: ${turnInterruptionState.kind})`,
+    )
+
+    // Remove the interrupted message and its sentinel, then re-enqueue so
+    // the model sees it exactly once. For mid-turn interruptions, the
+    // deserialization layer transforms them into interrupted_prompt by
+    // appending a synthetic "Continue from where you left off." message.
+    removeInterruptedMessage(mutableMessages, turnInterruptionState.message)
+    enqueue({
+      mode: 'prompt',
+      value: turnInterruptionState.message.message.content,
+      uuid: randomUUID(),
+    })
+  }
+
+  const modelOptions = getModelOptions()
+  const modelInfos = modelOptions.map(option => {
+    const modelId = option.value === null ? 'default' : option.value
+    const resolvedModel =
+      modelId === 'default'
+        ? getDefaultMainLoopModel()
+        : parseUserSpecifiedModel(modelId)
+    const hasEffort = modelSupportsEffort(resolvedModel)
+    const hasAdaptiveThinking = modelSupportsAdaptiveThinking(resolvedModel)
+    const hasFastMode = isFastModeSupportedByModel(option.value)
+    const hasAutoMode = true
+    return {
+      value: modelId,
+      displayName: option.label,
+      description: option.description,
+      ...(hasEffort && {
+        supportsEffort: true,
+        supportedEffortLevels: modelSupportsMaxEffort(resolvedModel)
+          ? [...EFFORT_LEVELS]
+          : EFFORT_LEVELS.filter(l => l !== 'max'),
+      }),
+      ...(hasAdaptiveThinking && { supportsAdaptiveThinking: true }),
+      ...(hasFastMode && { supportsFastMode: true }),
+      ...(hasAutoMode && { supportsAutoMode: true }),
+    }
+  })
+  let activeUserSpecifiedModel = options.userSpecifiedModel
+
+  function injectModelSwitchBreadcrumbs(
+    modelArg: string,
+    resolvedModel: string,
+  ): void {
+    const breadcrumbs = createModelSwitchBreadcrumbs(
+      modelArg,
+      modelDisplayString(resolvedModel),
+    )
+    mutableMessages.push(...breadcrumbs)
+    for (const crumb of breadcrumbs) {
+      if (
+        typeof crumb.message.content === 'string' &&
+        crumb.message.content.includes(`<${LOCAL_COMMAND_STDOUT_TAG}>`)
+      ) {
+        output.enqueue({
+          type: 'user',
+          message: crumb.message,
+          session_id: getSessionId(),
+          parent_tool_use_id: null,
+          uuid: crumb.uuid,
+          timestamp: crumb.timestamp,
+          isReplay: true,
+        } satisfies SDKUserMessageReplay)
+      }
+    }
+  }
+
+  /** Applies a mid-session model switch. `default` resolves to the default. */
+  function applyModelSwitch(requestedModel: string): void {
+    const model =
+      requestedModel === 'default' ? getDefaultMainLoopModel() : requestedModel
+    activeUserSpecifiedModel = model
+    setMainLoopModelOverride(model)
+    notifySessionMetadataChanged({ model })
+    injectModelSwitchBreadcrumbs(requestedModel, model)
+  }
+
+  // This must stay below `activeUserSpecifiedModel`. A browser can connect the
+  // instant the socket exists, and reading that binding from above its
+  // declaration throws a temporal-dead-zone error inside the socket handler,
+  // which leaves the connection accepted but never answered.
+  let headlessCommands: Command[] = commands
+  if (shouldAttachHeadless()) {
+    startHeadlessAttach({
+      cwd: cwd(),
+      getMessages: () => mutableMessages,
+      getAppState,
+      setAppState,
+      // `running` spans the whole drain loop and is cleared in its finally.
+      // `abortController` is only ever assigned, so it would report a turn in
+      // flight for the life of the process after the first one.
+      isRunning: () => running,
+      // An unset `--model` means the default, which is what ask() resolves it
+      // to, so report that rather than nothing: the browser's model picker fell
+      // back to showing its first option, and the context meter had no window
+      // to measure against.
+      getModel: () => {
+        if (activeUserSpecifiedModel) return activeUserSpecifiedModel
+        try {
+          return getDefaultMainLoopModel()
+        } catch {
+          // No models configured. Attaching must still work.
+          return undefined
+        }
+      },
+      // Internal-only modes are not part of the wire enum.
+      getPermissionMode: () =>
+        (EXTERNAL_PERMISSION_MODES as readonly string[]).includes(
+          getAppState().toolPermissionContext.mode,
+        )
+          ? (getAppState().toolPermissionContext.mode as PermissionMode)
+          : undefined,
+      getCommands: () =>
+        uniqBy([...headlessCommands, ...getAppState().mcp.commands], 'name'),
+      messageTask: (taskId, content) => messageTaskImpl(taskId, content),
+      interrupt: () => requestStop(),
+      // `run` is declared below, but only a browser command calls this.
+      requestRun: () => void run(),
+      // null means the account/config default, which is what an unset
+      // --model resolves to.
+      setModel: model => applyModelSwitch(model ?? 'default'),
+      setPermissionMode: mode => {
+        setAppState(prev => {
+          const context = prev.toolPermissionContext
+          // Not a bare assignment: the transition is what records `prePlanMode`
+          // on the way into plan mode and restores it on the way out.
+          const next = transitionPermissionMode(context.mode, mode, context)
+          return {
+            ...prev,
+            toolPermissionContext: { ...next, mode },
+          }
+        })
+      },
+    })
+  }
+
+  /**
+   * Deliver a composer message to a background subagent (WebUI task viewer).
+   *
+   * The auto-resume half needs a main-thread ToolUseContext, and none exists
+   * between turns here — reuse the one stopHooks snapshotted from the last
+   * completed main-thread turn, with a fresh abort controller so a resume is
+   * not killed by a stale turn's signal. A subagent only exists after some
+   * main turn ran, so the snapshot is virtually always present.
+   */
+  async function messageTaskImpl(
+    taskId: string,
+    content: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const task = getAppState().tasks?.[taskId]
+    if (!task) {
+      return { ok: false, message: 'no task with that id' }
+    }
+    if (!isLocalAgentTask(task)) {
+      return {
+        ok: false,
+        message: 'only a subagent transcript can receive messages',
+      }
+    }
+    const saved = getLastCacheSafeParams()
+    if (!saved) {
+      return {
+        ok: false,
+        message: 'the session has not completed a turn yet; resume unavailable',
+      }
+    }
+    const label =
+      findAgentName(getAppState(), task.agentId as AgentId) ?? task.description
+    const result = await messageAgentTask({
+      agentId: task.agentId,
+      label,
+      message: content,
+      getAppState,
+      setAppStateForTasks: setAppState,
+      toolUseContext: {
+        ...saved.toolUseContext,
+        abortController: createAbortController(),
+      },
+      canUseTool,
+    })
+    return { ok: result.success, message: result.message }
+  }
+
+  // One core per process. This path drives it in executor mode: the core
+  // owns the guard and announces the turn lifecycle; the per-turn
+  // QueryEngine executor below owns the loop itself, so the SDKMessage
+  // stdout contract stays exactly as the pre-core drain loop produced it.
+  // The transcript remains the in-place-mutated `mutableMessages` array —
+  // every closure holding it (engine, result builders, resume snapshots)
+  // must observe appends through the same array instance.
+  const queryGuard = new QueryGuard()
+  const sessionCore = new SessionCore({
+    transcriptHost: { current: mutableMessages },
+    turnInputs: {
+      queryGuard,
+      canUseTool,
+      store: { getState: getAppState, setState: setAppState },
+      toolPermissionContext: getAppState().toolPermissionContext,
+      setAppState,
+      // Titles are set through the control protocol here; the drain path
+      // never auto-titled pre-core and still doesn't.
+      title: {
+        disabled: true,
+        current: undefined,
+        agentTitle: undefined,
+        onAutoTitle: () => {},
+      },
+    },
+  })
+
+  // The stdout projector: mirrors every driver-delivered message onto the
+  // stream in the order the pre-core loop body did — structured events
+  // flush first, and a result is held back while background agents run.
+  sessionCore.subscribe(event => {
+    if (event.type !== 'sdk_message') return
+    const message = event.message
+    for (const structuredEvent of drainStructuredEvents()) {
+      output.enqueue(structuredEvent)
+    }
+    if (
+      message.type === 'result' &&
+      getRunningTasks(getAppState()).some(
+        t => t.type === 'local_agent' && isBackgroundTask(t),
+      )
+    ) {
+      heldBackResult = message
+    } else {
+      if (message.type === 'result') heldBackResult = null
+      output.enqueue(message)
+    }
+  })
+
+  // The wire projector: the engine mutates `mutableMessages` in place, so an
+  // attached browser learns about each message when the driver delivers it
+  // and about the turn's end when the core announces it. The 400 ms attach
+  // poll of the pre-core world is gone: every publish now rides an event.
+  if (shouldAttachHeadless()) {
+    sessionCore.subscribe(event => {
+      if (event.type === 'sdk_message' || event.type === 'turn_finished') {
+        publishHeadlessTranscript()
+      }
+      if (event.type === 'activity') {
+        publishAttachMeta()
+      }
+    })
+    subscribeToCommandQueue(() => publishAttachPendingCommands())
+  }
+
+  // Cache SDK MCP clients to avoid reconnecting on each run
+  let sdkClients: MCPServerConnection[] = []
+  let sdkTools: Tools = []
+  // True once every SDK MCP client has settled; see the turn-start refresh
+  // in run().
+  let sdkMcpSettled = false
+
+  const elicitationRegistered = new Set<string>()
+
+  /**
+   * Register elicitation request/completion handlers on connected MCP clients
+   * that haven't been registered yet. SDK MCP servers are excluded because they
+   * route through StructuredControlClientTransport. Hooks run first (matching REPL
+   * behavior); if no hook responds, the request is forwarded to the SDK
+   * consumer via the control protocol.
+   */
+  function registerElicitationHandlers(clients: MCPServerConnection[]): void {
+    for (const connection of clients) {
+      if (
+        connection.type !== 'connected' ||
+        elicitationRegistered.has(connection.name)
+      ) {
+        continue
+      }
+      if (connection.config.type === 'sdk') {
+        continue
+      }
+      const serverName = connection.name
+
+      try {
+        connection.client.setRequestHandler(
+          'elicitation/create',
+          async (request, ctx) => {
+            logMCPDebug(
+              serverName,
+              `Elicitation request received in print mode: ${jsonStringify(request)}`,
+            )
+
+            const mode = request.params.mode === 'url' ? 'url' : 'form'
+
+            const hookResponse = await runElicitationHooks(
+              serverName,
+              request.params,
+              ctx.mcpReq.signal,
+            )
+            if (hookResponse) {
+              logMCPDebug(
+                serverName,
+                `Elicitation resolved by hook: ${jsonStringify(hookResponse)}`,
+              )
+              return hookResponse
+            }
+
+            const url =
+              'url' in request.params
+                ? (request.params.url as string)
+                : undefined
+            const requestedSchema =
+              'requestedSchema' in request.params
+                ? (request.params.requestedSchema as
+                    | Record<string, unknown>
+                    | undefined)
+                : undefined
+
+            const elicitationId =
+              'elicitationId' in request.params
+                ? (request.params.elicitationId as string | undefined)
+                : undefined
+
+            const rawResult = await structuredIO.handleElicitation(
+              serverName,
+              request.params.message,
+              requestedSchema,
+              ctx.mcpReq.signal,
+              mode,
+              url,
+              elicitationId,
+            )
+
+            const result = await runElicitationResultHooks(
+              serverName,
+              rawResult,
+              ctx.mcpReq.signal,
+              mode,
+              elicitationId,
+            )
+
+            return result
+          },
+        )
+
+        connection.client.setNotificationHandler(
+          'notifications/elicitation/complete',
+          notification => {
+            const { elicitationId } = notification.params
+            logMCPDebug(
+              serverName,
+              `Elicitation completion notification: ${elicitationId}`,
+            )
+            void executeNotificationHooks({
+              message: `MCP server "${serverName}" confirmed elicitation ${elicitationId} complete`,
+              notificationType: 'elicitation_complete',
+            })
+            output.enqueue({
+              type: 'system',
+              subtype: 'elicitation_complete',
+              mcp_server_name: serverName,
+              elicitation_id: elicitationId,
+              uuid: randomUUID(),
+              session_id: getSessionId(),
+            })
+          },
+        )
+
+        elicitationRegistered.add(serverName)
+      } catch {
+        // setRequestHandler throws if the client wasn't created with
+        // elicitation capability — skip silently
+      }
+    }
+  }
+
+  async function updateSdkMcp() {
+    const currentServerNames = new Set(Object.keys(sdkMcpConfigs))
+    const connectedServerNames = new Set(sdkClients.map(c => c.name))
+
+    const hasNewServers = Array.from(currentServerNames).some(
+      name => !connectedServerNames.has(name),
+    )
+    const hasRemovedServers = Array.from(connectedServerNames).some(
+      name => !currentServerNames.has(name),
+    )
+    const hasPendingSdkClients = sdkClients.some(c => c.type === 'pending')
+    // Check if any SDK clients failed their handshake and need to be retried.
+    // Without this, a client that lands in 'failed' (e.g. handshake timeout on
+    // a WS reconnect race) stays failed forever — its name satisfies the
+    // connectedServerNames diff but it contributes zero tools.
+    const hasFailedSdkClients = sdkClients.some(c => c.type === 'failed')
+
+    const haveServersChanged =
+      hasNewServers ||
+      hasRemovedServers ||
+      hasPendingSdkClients ||
+      hasFailedSdkClients
+
+    if (haveServersChanged) {
+      for (const client of sdkClients) {
+        if (!currentServerNames.has(client.name)) {
+          if (client.type === 'connected') {
+            await client.cleanup()
+          }
+        }
+      }
+
+      const sdkSetup = await setupSdkMcpClients(
+        sdkMcpConfigs,
+        (serverName, message) =>
+          structuredIO.sendMcpMessage(serverName, message),
+      )
+      sdkClients = sdkSetup.clients
+      sdkTools = sdkSetup.tools
+
+      // Store SDK MCP tools in appState so subagents can access them via
+      // assembleToolPool. Only tools are stored here — SDK clients are already
+      // merged separately in the query loop (allMcpClients) and mcp_status handler.
+      // Use both old (connectedServerNames) and new (currentServerNames) to remove
+      // stale SDK tools when servers are added or removed.
+      const allSdkNames = uniq([...connectedServerNames, ...currentServerNames])
+      setAppState(prev => ({
+        ...prev,
+        mcp: {
+          ...prev.mcp,
+          tools: [
+            ...prev.mcp.tools.filter(
+              t =>
+                !allSdkNames.some(name =>
+                  t.name.startsWith(getMcpPrefix(name)),
+                ),
+            ),
+            ...sdkTools,
+          ],
+        },
+      }))
+
+      setupVscodeSdkMcp(sdkClients)
+    }
+  }
+
+  void updateSdkMcp()
+
+  let dynamicMcpState: DynamicMcpState = {
+    clients: [],
+    tools: [],
+    configs: {},
+  }
+
+  // Shared tool assembly for ask() and the get_context_usage control request.
+  // Closes over the mutable sdkTools/dynamicMcpState bindings so both call
+  // sites see late-connecting servers.
+  const buildAllTools = (appState: AppState): Tools => {
+    const assembledTools = assembleToolPool(
+      appState.toolPermissionContext,
+      appState.mcp.tools,
+    )
+    let allTools = uniqBy(
+      mergeAndFilterTools(
+        [...tools, ...sdkTools, ...dynamicMcpState.tools],
+        assembledTools,
+        appState.toolPermissionContext.mode,
+      ),
+      'name',
+    )
+    if (options.permissionPromptToolName) {
+      allTools = allTools.filter(
+        tool => !toolMatchesName(tool, options.permissionPromptToolName!),
+      )
+    }
+    const initJsonSchema = getInitJsonSchema()
+    if (initJsonSchema && !options.jsonSchema) {
+      const syntheticOutputResult = createSyntheticOutputTool(initJsonSchema)
+      if ('tool' in syntheticOutputResult) {
+        allTools = [...allTools, syntheticOutputResult.tool]
+      }
+    }
+    return allTools
+  }
+
+  let mcpChangesPromise: Promise<{
+    response: SDKControlMcpSetServersResponse
+    sdkServersChanged: boolean
+  }> = Promise.resolve({
+    response: {
+      added: [] as string[],
+      removed: [] as string[],
+      errors: {} as Record<string, string>,
+    },
+    sdkServersChanged: false,
+  })
+
+  function applyMcpServerChanges(
+    servers: Record<string, McpServerConfigForProcessTransport>,
+  ): Promise<{
+    response: SDKControlMcpSetServersResponse
+    sdkServersChanged: boolean
+  }> {
+    // Serialize calls to prevent race conditions between concurrent callers
+    // (background plugin install and mcp_set_servers control messages)
+    const doWork = async (): Promise<{
+      response: SDKControlMcpSetServersResponse
+      sdkServersChanged: boolean
+    }> => {
+      const oldSdkClientNames = new Set(sdkClients.map(c => c.name))
+
+      const result = await handleMcpSetServers(
+        servers,
+        { configs: sdkMcpConfigs, clients: sdkClients, tools: sdkTools },
+        dynamicMcpState,
+        setAppState,
+      )
+
+      // Update SDK state (need to mutate sdkMcpConfigs since it's shared)
+      for (const key of Object.keys(sdkMcpConfigs)) {
+        delete sdkMcpConfigs[key]
+      }
+      Object.assign(sdkMcpConfigs, result.newSdkState.configs)
+      sdkClients = result.newSdkState.clients
+      sdkTools = result.newSdkState.tools
+      dynamicMcpState = result.newDynamicState
+
+      // Keep appState.mcp.tools in sync so subagents can see SDK MCP tools.
+      // Use both old and new SDK client names to remove stale tools.
+      if (result.sdkServersChanged) {
+        const newSdkClientNames = new Set(sdkClients.map(c => c.name))
+        const allSdkNames = uniq([...oldSdkClientNames, ...newSdkClientNames])
+        setAppState(prev => ({
+          ...prev,
+          mcp: {
+            ...prev.mcp,
+            tools: [
+              ...prev.mcp.tools.filter(
+                t =>
+                  !allSdkNames.some(name =>
+                    t.name.startsWith(getMcpPrefix(name)),
+                  ),
+              ),
+              ...sdkTools,
+            ],
+          },
+        }))
+      }
+
+      return {
+        response: result.response,
+        sdkServersChanged: result.sdkServersChanged,
+      }
+    }
+
+    mcpChangesPromise = mcpChangesPromise.then(doWork, doWork)
+    return mcpChangesPromise
+  }
+
+  // Shared by mcp_status and reload_plugins handlers. Reads closure state:
+  // sdkClients, dynamicMcpState.
+  function buildMcpServerStatuses(): McpServerStatus[] {
+    const currentAppState = getAppState()
+    const currentMcpClients = currentAppState.mcp.clients
+    const allMcpTools = uniqBy(
+      [...currentAppState.mcp.tools, ...dynamicMcpState.tools],
+      'name',
+    )
+    const existingNames = new Set([
+      ...currentMcpClients.map(c => c.name),
+      ...sdkClients.map(c => c.name),
+    ])
+    return [
+      ...currentMcpClients,
+      ...sdkClients,
+      ...dynamicMcpState.clients.filter(c => !existingNames.has(c.name)),
+    ].map(connection => {
+      let config
+      if (
+        connection.config.type === 'sse' ||
+        connection.config.type === 'http'
+      ) {
+        config = {
+          type: connection.config.type,
+          url: connection.config.url,
+          headers: connection.config.headers,
+          oauth: connection.config.oauth,
+        }
+      } else if (connection.config.type === 'claudeai-proxy') {
+        config = {
+          type: 'claudeai-proxy' as const,
+          url: connection.config.url,
+          id: connection.config.id,
+        }
+      } else if (
+        connection.config.type === 'stdio' ||
+        connection.config.type === undefined
+      ) {
+        config = {
+          type: 'stdio' as const,
+          command: connection.config.command,
+          args: connection.config.args,
+        }
+      }
+      const serverTools =
+        connection.type === 'connected'
+          ? filterToolsByServer(allMcpTools, connection.name).map(tool => ({
+              name: tool.mcpInfo?.toolName ?? tool.name,
+              annotations: {
+                readOnly: tool.isReadOnly({}) || undefined,
+                destructive: tool.isDestructive?.({}) || undefined,
+                openWorld: tool.isOpenWorld?.({}) || undefined,
+              },
+            }))
+          : undefined
+      // Capabilities passthrough with allowlist pre-filter. The IDE reads
+      // experimental['claude/channel'] to decide whether to show the
+      // Enable-channel prompt — only echo it if channel_enable would
+      // actually pass the allowlist. Not a security boundary (the
+      // handler re-runs the full gate); just avoids dead buttons.
+      let capabilities: { experimental?: Record<string, unknown> } | undefined
+      if (
+        connection.type === 'connected' &&
+        connection.capabilities.experimental
+      ) {
+        const exp = { ...connection.capabilities.experimental }
+        if (
+          exp['claude/channel'] &&
+          !isChannelAllowlisted(connection.config.pluginSource)
+        ) {
+          delete exp['claude/channel']
+        }
+        if (Object.keys(exp).length > 0) {
+          capabilities = { experimental: exp }
+        }
+      }
+      return {
+        name: connection.name,
+        status: connection.type,
+        serverInfo:
+          connection.type === 'connected' ? connection.serverInfo : undefined,
+        error: connection.type === 'failed' ? connection.error : undefined,
+        config,
+        scope: connection.config.scope,
+        tools: serverTools,
+        capabilities,
+      }
+    })
+  }
+
+  async function installPluginsAndApplyMcpInBackground(): Promise<void> {
+    try {
+      const pluginsInstalled = await installPluginsForHeadless()
+
+      if (pluginsInstalled) {
+        await applyPluginMcpDiff()
+      }
+    } catch (error) {
+      logError(error)
+    }
+  }
+
+  // Background plugin installation for all headless users
+  // Installs marketplaces from extraKnownMarketplaces and missing enabled plugins
+  // CLAUDE_CODE_SYNC_PLUGIN_INSTALL=true: resolved in run() before the first
+  // query so plugins are guaranteed available on the first ask().
+  let pluginInstallPromise: Promise<void> | null = null
+  // --bare / SIMPLE: skip plugin install. Scripted calls don't add plugins
+  // mid-session; the next interactive run reconciles.
+  if (!isBareMode()) {
+    if (isEnvTruthy(process.env.CLAUDE_CODE_SYNC_PLUGIN_INSTALL)) {
+      pluginInstallPromise = installPluginsAndApplyMcpInBackground()
+    } else {
+      void installPluginsAndApplyMcpInBackground()
+    }
+  }
+
+  const idleTimeout = createIdleTimeoutManager(() => !running)
+
+  let currentCommands = commands
+  let currentAgents = agents
+
+  // refreshActivePlugins calls clearAllCaches() which is required because
+  // loadAllPlugins() may have run during main.tsx startup BEFORE user settings
+  // were fetched. Without clearing, getCommands() would rebuild from a stale
+  // plugin list.
+  async function refreshPluginState(): Promise<void> {
+    const { agentDefinitions: freshAgentDefs } =
+      await refreshActivePlugins(setAppState)
+
+    // Headless-specific: currentCommands/currentAgents are local mutable refs
+    // captured by the query loop (REPL uses AppState instead). getCommands is
+    // fresh because refreshActivePlugins cleared its cache.
+    currentCommands = await getCommands(cwd())
+    headlessCommands = currentCommands
+
+    // Preserve SDK-provided agents (--agents CLI flag or SDK initialize
+    // control_request) — both inject via parseAgentsFromJson with
+    // source='flagSettings'. loadMarkdownFilesForSubdir never assigns this
+    // source, so it cleanly discriminates "injected, not disk-loadable".
+    const sdkAgents = currentAgents.filter(a => a.source === 'flagSettings')
+    currentAgents = [...freshAgentDefs.allAgents, ...sdkAgents]
+  }
+
+  // Filters to process-transport-supported types and carries SDK-mode
+  // servers through so applyMcpServerChanges' diff doesn't close their
+  // transports.
+  async function applyPluginMcpDiff(): Promise<void> {
+    const { servers: newConfigs } = await getAllMcpConfigs()
+    const supportedConfigs: Record<string, McpServerConfigForProcessTransport> =
+      {}
+    for (const [name, config] of Object.entries(newConfigs)) {
+      const type = config.type
+      if (
+        type === undefined ||
+        type === 'stdio' ||
+        type === 'sse' ||
+        type === 'http' ||
+        type === 'sdk'
+      ) {
+        supportedConfigs[name] = config
+      }
+    }
+    for (const [name, config] of Object.entries(sdkMcpConfigs)) {
+      if (config.type === 'sdk' && !(name in supportedConfigs)) {
+        supportedConfigs[name] = config
+      }
+    }
+    const { response, sdkServersChanged } =
+      await applyMcpServerChanges(supportedConfigs)
+    if (sdkServersChanged) {
+      void updateSdkMcp()
+    }
+    logForDebugging(
+      `Headless MCP refresh: added=${response.added.length}, removed=${response.removed.length}`,
+    )
+  }
+
+  const unsubscribeSkillChanges = skillChangeDetector.subscribe(() => {
+    clearCommandsCache()
+    void getCommands(cwd()).then(newCommands => {
+      currentCommands = newCommands
+      headlessCommands = currentCommands
+    })
+  })
+
+  subscribeToCommandQueue(() => {
+    if (abortController && getCommandsByMaxPriority('now').length > 0) {
+      abortController.abort('interrupt')
+    }
+  })
+
+  const run = async () => {
+    if (running) {
+      return
+    }
+
+    running = true
+    runPhase = undefined
+    notifySessionStateChanged('running')
+    idleTimeout.stop()
+
+    headlessProfilerCheckpoint('run_entry')
+    // The first turn blocks on the SDK MCP handshake so the system/init
+    // message carries the real tool list, like browser MCP registration.
+    // Once every SDK client has settled, later turns refresh in the
+    // background: additions and removals are already kicked off
+    // event-driven (mcp_set_servers, plugin refresh) and each turn's init
+    // message re-reads the assembled tool list, so awaiting the handshake
+    // here would just add latency to every user prompt.
+    if (sdkMcpSettled) {
+      void updateSdkMcp()
+    } else {
+      await updateSdkMcp()
+      sdkMcpSettled = !sdkClients.some(client => client.type === 'pending')
+    }
+    headlessProfilerCheckpoint('after_updateSdkMcp')
+
+    // Resolve deferred plugin installation (CLAUDE_CODE_SYNC_PLUGIN_INSTALL).
+    // The promise was started eagerly so installation overlaps with other init.
+    // Awaiting here guarantees plugins are available before the first ask().
+    // If CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS is set, races against that
+    // deadline and proceeds without plugins on timeout (logging an error).
+    if (pluginInstallPromise) {
+      const timeoutMs = parseInt(
+        process.env.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS || '',
+        10,
+      )
+      if (timeoutMs > 0) {
+        const timeout = sleep(timeoutMs).then(() => 'timeout' as const)
+        const result = await Promise.race([pluginInstallPromise, timeout])
+        if (result === 'timeout') {
+          logError(
+            new Error(
+              `CLAUDE_CODE_SYNC_PLUGIN_INSTALL: plugin installation timed out after ${timeoutMs}ms`,
+            ),
+          )
+        }
+      } else {
+        await pluginInstallPromise
+      }
+      pluginInstallPromise = null
+
+      await refreshPluginState()
+
+      // Set up hot-reload for plugin hooks now that the initial install is done.
+      // In sync-install mode, setup.ts skips this to avoid racing with the install.
+      setupPluginHookHotReload()
+    }
+
+    // Only main-thread commands (agentId===undefined) — subagent
+    // notifications are drained by the subagent's mid-turn gate in query.ts.
+    // Defined outside the try block so it's accessible in the post-finally
+    // queue re-checks at the bottom of run().
+    const isMainThread = (cmd: QueuedCommand) => cmd.agentId === undefined
+
+    // While a stop is latched, non-prompt commands (task-notifications) are
+    // held in the queue: a killed agent's terminal notification must not wake
+    // the session into a fresh turn until the user drives it again. The
+    // filter reads the latch live, so dequeuing a prompt re-admits them.
+    const mainThreadNotHeld = (cmd: QueuedCommand) =>
+      isMainThread(cmd) &&
+      !(stopRequested && cmd.mode !== 'prompt' && cmd.mode !== 'bash')
+
+    try {
+      let command: QueuedCommand | undefined
+      let waitingForAgents = false
+
+      // Drains the queue, batching consecutive prompt-mode commands into one
+      // ask() call so messages that queued up during a long turn coalesce
+      // into a single follow-up turn instead of N separate turns.
+      const drainCommandQueue = async () => {
+        while ((command = dequeue(mainThreadNotHeld))) {
+          if (
+            command.mode !== 'prompt' &&
+            command.mode !== 'bash' &&
+            command.mode !== 'orphaned-permission' &&
+            command.mode !== 'task-notification'
+          ) {
+            throw new Error(
+              'only prompt commands are supported in streaming mode',
+            )
+          }
+          // Bash-mode commands (webui `!` submits) drain singly — canBatchWith
+          // only joins prompts, so a '!'-prefixed value can never be merged
+          // into a model prompt by joinPromptValues below. They release the
+          // stop latch like prompts: a held `!` submit must run, not park.
+          if (
+            stopRequested &&
+            (command.mode === 'prompt' || command.mode === 'bash')
+          ) {
+            stopRequested = false
+          }
+
+          // Any prompt — user message, cron fire, attach submit — releases
+          // the stop latch before it is processed, so the notifications held
+          // behind it join this drain.
+          if (stopRequested && command.mode === 'prompt') {
+            stopRequested = false
+          }
+
+          // Non-prompt commands (task-notification, orphaned-permission) carry
+          // side effects or orphanedPermission state, so they process singly.
+          // Prompt commands greedily collect followers with matching workload.
+          const batch: QueuedCommand[] = [command]
+          if (command.mode === 'prompt') {
+            while (canBatchWith(command, peek(mainThreadNotHeld))) {
+              batch.push(dequeue(mainThreadNotHeld)!)
+            }
+            if (batch.length > 1) {
+              command = {
+                ...command,
+                value: joinPromptValues(
+                  batch.map(c => c.value),
+                ) as QueuedCommand['value'],
+                uuid: batch.findLast(c => c.uuid)?.uuid ?? command.uuid,
+              }
+            }
+          }
+          const batchUuids = batch.map(c => c.uuid).filter(u => u !== undefined)
+
+          // QueryEngine will emit a replay for command.uuid (the last uuid in
+          // the batch) via its messagesToAck path. Emit replays here for the
+          // rest so consumers that track per-uuid delivery (clank's
+          // asyncMessages footer, CCR) see an ack for every message they sent,
+          // not just the one that survived the merge.
+          if (options.replayUserMessages && batch.length > 1) {
+            for (const c of batch) {
+              if (c.uuid && c.uuid !== command!.uuid) {
+                output.enqueue({
+                  type: 'user',
+                  message: { role: 'user', content: c.value },
+                  session_id: getSessionId(),
+                  parent_tool_use_id: null,
+                  uuid: c.uuid,
+                  isReplay: true,
+                } satisfies SDKUserMessageReplay)
+              }
+            }
+          }
+
+          // Combine all MCP clients. appState.mcp is populated incrementally
+          // per-server by main.tsx (mirrors useManageMCPConnections). Reading
+          // fresh per-command means late-connecting servers are visible on the
+          // next turn. registerElicitationHandlers is idempotent (tracking set).
+          const appState = getAppState()
+          const allMcpClients = [
+            ...appState.mcp.clients,
+            ...sdkClients,
+            ...dynamicMcpState.clients,
+          ]
+          registerElicitationHandlers(allMcpClients)
+          // Channel handlers for servers allowlisted via --channels at
+          // construction time (or enableChannel() mid-session). Runs every
+          // turn like registerElicitationHandlers — idempotent per-client
+          // (setNotificationHandler replaces, not stacks) and no-ops for
+          // non-allowlisted servers (one cheap gate check).
+          for (const client of allMcpClients) {
+            reregisterChannelHandlerAfterReconnect(client)
+          }
+
+          const allTools = buildAllTools(appState)
+
+          for (const uuid of batchUuids) {
+            notifyCommandLifecycle(uuid, 'started')
+          }
+
+          // Task notifications arrive when background agents complete.
+          // Emit an structured system event for structured consumers, then fall through
+          // to ask() so the model sees the agent result and can act on it.
+          // This matches TUI behavior where useQueueProcessor always feeds
+          // notifications to the model regardless of coordinator mode.
+          if (command!.mode === 'task-notification') {
+            const notificationText =
+              typeof command!.value === 'string' ? command!.value : ''
+            const taskIdMatch = notificationText.match(
+              /<task-id>([^<]+)<\/task-id>/,
+            )
+            const toolUseIdMatch = notificationText.match(
+              /<tool-use-id>([^<]+)<\/tool-use-id>/,
+            )
+            const outputFileMatch = notificationText.match(
+              /<output-file>([^<]+)<\/output-file>/,
+            )
+            const statusMatch = notificationText.match(
+              /<status>([^<]+)<\/status>/,
+            )
+            const summaryMatch = notificationText.match(
+              /<summary>([^<]+)<\/summary>/,
+            )
+
+            const isValidStatus = (
+              s: string | undefined,
+            ): s is 'completed' | 'failed' | 'stopped' | 'killed' =>
+              s === 'completed' ||
+              s === 'failed' ||
+              s === 'stopped' ||
+              s === 'killed'
+            const rawStatus = statusMatch?.[1]
+            const status = isValidStatus(rawStatus)
+              ? rawStatus === 'killed'
+                ? 'stopped'
+                : rawStatus
+              : 'completed'
+
+            const usageMatch = notificationText.match(
+              /<usage>([\s\S]*?)<\/usage>/,
+            )
+            const usageContent = usageMatch?.[1] ?? ''
+            const totalTokensMatch = usageContent.match(
+              /<total_tokens>(\d+)<\/total_tokens>/,
+            )
+            const toolUsesMatch = usageContent.match(
+              /<tool_uses>(\d+)<\/tool_uses>/,
+            )
+            const durationMsMatch = usageContent.match(
+              /<duration_ms>(\d+)<\/duration_ms>/,
+            )
+
+            // Only emit a task_notification SDK event when a <status> tag is
+            // present — that means this is a terminal notification (completed/
+            // failed/stopped). Stream events from enqueueStreamEvent carry no
+            // <status> (they're progress pings); emitting them here would
+            // default to 'completed' and falsely close the task for SDK
+            // consumers. Terminal bookends are now emitted directly via
+            // emitTaskTerminatedStructured, so skipping statusless events is safe.
+            if (statusMatch) {
+              output.enqueue({
+                type: 'system',
+                subtype: 'task_notification',
+                task_id: taskIdMatch?.[1] ?? '',
+                tool_use_id: toolUseIdMatch?.[1],
+                status,
+                output_file: outputFileMatch?.[1] ?? '',
+                summary: summaryMatch?.[1] ?? '',
+                usage:
+                  totalTokensMatch && toolUsesMatch
+                    ? {
+                        total_tokens: parseInt(totalTokensMatch[1]!, 10),
+                        tool_uses: parseInt(toolUsesMatch[1]!, 10),
+                        duration_ms: durationMsMatch
+                          ? parseInt(durationMsMatch[1]!, 10)
+                          : 0,
+                      }
+                    : undefined,
+                session_id: getSessionId(),
+                uuid: randomUUID(),
+              })
+            }
+            // No continue -- fall through to ask() so the model processes the result
+          }
+
+          const input = command!.value
+
+          suggestionState.abortController?.abort()
+          suggestionState.abortController = null
+          suggestionState.pendingSuggestion = null
+          suggestionState.pendingLastEmittedEntry = null
+          if (suggestionState.lastEmitted) {
+            if (command!.mode === 'prompt') {
+              const inputText =
+                typeof input === 'string'
+                  ? input
+                  : (
+                      input.find(b => b.type === 'text') as
+                        | { type: 'text'; text: string }
+                        | undefined
+                    )?.text
+              if (typeof inputText === 'string') {
+                logSuggestionOutcome(
+                  suggestionState.lastEmitted.text,
+                  inputText,
+                  suggestionState.lastEmitted.emittedAt,
+                  suggestionState.lastEmitted.promptId,
+                  suggestionState.lastEmitted.generationRequestId,
+                )
+              }
+              suggestionState.lastEmitted = null
+            }
+          }
+
+          const turnAbort = createAbortController()
+          abortController = turnAbort
+
+          headlessProfilerCheckpoint('before_ask')
+          startQueryProfile()
+          // Per-iteration ALS context so bg agents spawned inside ask()
+          // inherit workload across their detached awaits. In-process cron
+          // stamps cmd.workload; the SDK --workload flag is options.workload.
+          // const-capture: TS loses `while ((command = dequeue()))` narrowing
+          // inside the closure.
+          const cmd = command!
+          const executor: TurnExecutor = async deliver => {
+            for await (const message of ask({
+              commands: uniqBy(
+                [...currentCommands, ...appState.mcp.commands],
+                'name',
+              ),
+              prompt: input,
+              promptUuid: cmd.uuid,
+              isMeta: cmd.isMeta,
+              cwd: cwd(),
+              tools: allTools,
+              verbose: options.verbose,
+              mcpClients: allMcpClients,
+              thinkingConfig: options.thinkingConfig,
+              maxTurns: options.maxTurns,
+              maxBudgetUsd: options.maxBudgetUsd,
+              taskBudget: options.taskBudget,
+              canUseTool,
+              userSpecifiedModel: activeUserSpecifiedModel,
+              jsonSchema: getInitJsonSchema() ?? options.jsonSchema,
+              mutableMessages,
+              getReadFileCache: () =>
+                pendingSeeds.size === 0
+                  ? readFileState
+                  : mergeFileStateCaches(readFileState, pendingSeeds),
+              setReadFileCache: cache => {
+                readFileState = cache
+                for (const [path, seed] of pendingSeeds.entries()) {
+                  const existing = readFileState.get(path)
+                  if (!existing || seed.timestamp > existing.timestamp) {
+                    readFileState.set(path, seed)
+                  }
+                }
+                pendingSeeds.clear()
+              },
+              customSystemPrompt: options.systemPrompt,
+              appendSystemPrompt: options.appendSystemPrompt,
+              getAppState,
+              setAppState,
+              abortController,
+              replayUserMessages: options.replayUserMessages,
+              includePartialMessages: options.includePartialMessages,
+              handleElicitation: (serverName, params, elicitSignal) =>
+                structuredIO.handleElicitation(
+                  serverName,
+                  params.message,
+                  undefined,
+                  elicitSignal,
+                  params.mode,
+                  params.url,
+                  'elicitationId' in params ? params.elicitationId : undefined,
+                ),
+              agents: currentAgents,
+              orphanedPermission: cmd.orphanedPermission,
+              setSDKStatus: status => {
+                output.enqueue({
+                  type: 'system',
+                  subtype: 'status',
+                  status,
+                  session_id: getSessionId(),
+                  uuid: randomUUID(),
+                })
+              },
+            })) {
+              // The core mirrors this onto its bus as `sdk_message`; the
+              // stdout projector subscribed above does the stream writes.
+              deliver(message)
+            }
+          }
+          await runWithWorkload(cmd.workload ?? options.workload, async () => {
+            await sessionCore.submitTurn({
+              newMessages: [],
+              abortController: turnAbort,
+              shouldQuery: true,
+              additionalAllowedTools: [],
+              // Unused in executor mode: the driver resolves the model itself.
+              mainLoopModel: activeUserSpecifiedModel ?? '',
+              input: typeof input === 'string' ? input : undefined,
+              executor,
+            })
+          }) // end runWithWorkload
+
+          for (const uuid of batchUuids) {
+            notifyCommandLifecycle(uuid, 'completed')
+          }
+
+          if (options.promptSuggestions) {
+            // TS narrows suggestionState to never in the while loop body;
+            // cast via unknown to reset narrowing.
+            const state = suggestionState as unknown as typeof suggestionState
+            state.abortController?.abort()
+            const localAbort = new AbortController()
+            suggestionState.abortController = localAbort
+
+            const cacheSafeParams = getLastCacheSafeParams()
+            if (!cacheSafeParams) {
+              logSuggestionSuppressed(
+                'sdk_no_params',
+                undefined,
+                undefined,
+                'sdk',
+              )
+            } else {
+              // Use a ref object so the IIFE's finally can compare against its own
+              // promise without a self-reference (which upsets TypeScript's flow analysis).
+              const ref: { promise: Promise<void> | null } = { promise: null }
+              ref.promise = (async () => {
+                try {
+                  const result = await tryGenerateSuggestion(
+                    localAbort,
+                    mutableMessages,
+                    getAppState,
+                    cacheSafeParams,
+                    'sdk',
+                  )
+                  if (!result || localAbort.signal.aborted) return
+                  const suggestionMsg = {
+                    type: 'prompt_suggestion' as const,
+                    suggestion: result.suggestion,
+                    uuid: randomUUID(),
+                    session_id: getSessionId(),
+                  }
+                  const lastEmittedEntry = {
+                    text: result.suggestion,
+                    emittedAt: Date.now(),
+                    promptId: result.promptId,
+                    generationRequestId: result.generationRequestId,
+                  }
+                  // Defer emission if the result is being held for background agents,
+                  // so that prompt_suggestion always arrives after result.
+                  // Only set lastEmitted when the suggestion is actually delivered
+                  // to the consumer; deferred suggestions may be discarded before
+                  // delivery if a new command arrives first.
+                  if (heldBackResult) {
+                    suggestionState.pendingSuggestion = suggestionMsg
+                    suggestionState.pendingLastEmittedEntry = {
+                      text: lastEmittedEntry.text,
+                      promptId: lastEmittedEntry.promptId,
+                      generationRequestId: lastEmittedEntry.generationRequestId,
+                    }
+                  } else {
+                    suggestionState.lastEmitted = lastEmittedEntry
+                    output.enqueue(suggestionMsg)
+                  }
+                } catch (error) {
+                  if (
+                    error instanceof Error &&
+                    (error.name === 'AbortError' ||
+                      error.name === 'APIUserAbortError')
+                  ) {
+                    logSuggestionSuppressed(
+                      'aborted',
+                      undefined,
+                      undefined,
+                      'sdk',
+                    )
+                    return
+                  }
+                  logError(toError(error))
+                } finally {
+                  if (suggestionState.inflightPromise === ref.promise) {
+                    suggestionState.inflightPromise = null
+                  }
+                }
+              })()
+              suggestionState.inflightPromise = ref.promise
+            }
+          }
+
+          logHeadlessProfilerTurn()
+          logQueryProfileReport()
+          headlessProfilerStartTurn()
+        }
+      }
+
+      // Use a do-while loop to drain commands and then wait for any
+      // background agents that are still running. When agents complete,
+      // their notifications are enqueued and the loop re-drains.
+      do {
+        // Drain SDK events (task_started, task_progress) before command queue
+        // so progress events precede task_notification on the stream.
+        for (const event of drainStructuredEvents()) {
+          output.enqueue(event)
+        }
+
+        runPhase = 'draining_commands'
+        await drainCommandQueue()
+
+        waitingForAgents = false
+        {
+          const state = getAppState()
+          const hasRunningBg = getRunningTasks(state).some(t =>
+            isBackgroundTask(t),
+          )
+          const hasMainThreadQueued = peek(mainThreadNotHeld) !== undefined
+          // A latched stop means the park below would just wait out kills in
+          // flight: exit the loop, flush the result, and let the session go
+          // idle — held notifications ride in the queue for the next prompt.
+          if ((hasRunningBg && !stopRequested) || hasMainThreadQueued) {
+            waitingForAgents = true
+            if (!hasMainThreadQueued) {
+              runPhase = 'waiting_for_agents'
+              await sleep(100)
+            }
+          }
+        }
+      } while (waitingForAgents)
+
+      if (heldBackResult) {
+        output.enqueue(heldBackResult)
+        heldBackResult = null
+        if (suggestionState.pendingSuggestion) {
+          output.enqueue(suggestionState.pendingSuggestion)
+          if (suggestionState.pendingLastEmittedEntry) {
+            suggestionState.lastEmitted = {
+              ...suggestionState.pendingLastEmittedEntry,
+              emittedAt: Date.now(),
+            }
+            suggestionState.pendingLastEmittedEntry = null
+          }
+          suggestionState.pendingSuggestion = null
+        }
+      }
+    } catch (error) {
+      // Write directly to structuredIO to ensure immediate delivery
+      try {
+        await structuredIO.write({
+          type: 'result',
+          subtype: 'error_during_execution',
+          duration_ms: 0,
+          duration_api_ms: 0,
+          is_error: true,
+          num_turns: 0,
+          stop_reason: null,
+          session_id: getSessionId(),
+          total_cost_usd: 0,
+          usage: EMPTY_USAGE,
+          modelUsage: {},
+          permission_denials: [],
+          uuid: randomUUID(),
+          errors: [
+            errorMessage(error),
+            ...getInMemoryErrors().map(_ => _.error),
+          ],
+        })
+      } catch {
+        // If we can't emit the error result, continue with shutdown anyway
+      }
+      suggestionState.abortController?.abort()
+      gracefulShutdownSync(1)
+      return
+    } finally {
+      runPhase = 'finally_flush'
+      await structuredIO.flushInternalEvents()
+      runPhase = 'finally_post_flush'
+      if (!isShuttingDown()) {
+        notifySessionStateChanged('idle')
+        // Drain so the idle session_state_changed SDK event (plus any
+        // terminal task_notification bookends emitted during bg-agent
+        // teardown) reach the output stream before we block on the next
+        // command. The do-while drain above only runs while
+        // waitingForAgents; once we're here the next drain would be the
+        // top of the next run(), which won't come if input is idle.
+        for (const event of drainStructuredEvents()) {
+          output.enqueue(event)
+        }
+      }
+      running = false
+      publishHeadlessTranscript()
+      idleTimeout.start()
+    }
+
+    // Re-check the queue after releasing the mutex. A message may have
+    // arrived (and called run()) between the last dequeue() returning
+    // undefined and `running = false` above. In that case the caller
+    // saw `running === true` and returned immediately, leaving the
+    // message stranded in the queue with no one to process it. Held
+    // notifications do not count — re-running for them alone would spin.
+    if (peek(mainThreadNotHeld) !== undefined) {
+      void run()
+      return
+    }
+
+    if (inputClosed) {
+      // Wait for any in-flight push suggestion before closing the output stream.
+      if (suggestionState.inflightPromise) {
+        await Promise.race([suggestionState.inflightPromise, sleep(5000)])
+      }
+      suggestionState.abortController?.abort()
+      suggestionState.abortController = null
+      await finalizePendingAsyncHooks()
+      unsubscribeSkillChanges()
+      unsubscribeAuthStatus?.()
+      statusListeners.delete(rateLimitListener)
+      output.done()
+    }
+  }
+
+  // Cron scheduler: runs scheduled_tasks.json tasks in SDK/-p mode.
+  // Mirrors REPL's useScheduledTasks hook. Fired prompts enqueue + kick
+  // off run() directly — unlike REPL, there's no queue subscriber here
+  // that drains on enqueue while idle. The run() mutex makes this safe
+  // during an active turn: the call no-ops and the post-run recheck at
+  // the end of run() picks up the queued command.
+  let cronScheduler: import('../utils/cronScheduler.js').CronScheduler | null =
+    null
+  if (isAssistantCronEnabled()) {
+    cronScheduler = createCronScheduler({
+      onFire: prompt => {
+        if (inputClosed) return
+        enqueue({
+          mode: 'prompt',
+          value: prompt,
+          uuid: randomUUID(),
+          priority: 'later',
+          // System-generated — matches useScheduledTasks.ts REPL equivalent.
+          // Without this, messages.ts metaProp eval is {} → prompt leaks
+          // into visible transcript when cron fires mid-turn in -p mode.
+          isMeta: true,
+          // Threaded to cc_workload= in the billing-header attribution block
+          // so the API can serve cron requests at lower QoS. drainCommandQueue
+          // reads this per-iteration and hoists it into bootstrap state for
+          // the ask() call.
+          workload: WORKLOAD_CRON,
+        })
+        void run()
+      },
+      isLoading: () => running || inputClosed,
+      getJitterConfig: getCronJitterConfig,
+      isKilled: () => !isAssistantCronEnabled(),
+    })
+    cronScheduler.start()
+  }
+
+  const sendControlResponseSuccess = function (
+    message: SDKControlRequest,
+    response?: Record<string, unknown>,
+  ) {
+    output.enqueue({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: message.request_id,
+        response: response,
+      },
+    })
+  }
+
+  const sendControlResponseError = function (
+    message: SDKControlRequest,
+    errorMessage: string,
+  ) {
+    output.enqueue({
+      type: 'control_response',
+      response: {
+        subtype: 'error',
+        request_id: message.request_id,
+        error: errorMessage,
+      },
+    })
+  }
+
+  const handledOrphanedToolUseIds = new Set<string>()
+  structuredIO.setUnexpectedResponseCallback(async message => {
+    await handleOrphanedPermissionResponse({
+      message,
+      setAppState,
+      handledToolUseIds: handledOrphanedToolUseIds,
+      onEnqueued: () => {
+        // The first message of a session might be the orphaned permission
+        // check rather than a user prompt, so kick off the loop.
+        void run()
+      },
+    })
+  })
+
+  // Track active OAuth flows per server so we can abort a previous flow
+  // when a new mcp_authenticate request arrives for the same server.
+  const activeOAuthFlows = new Map<string, AbortController>()
+  // Track manual callback URL submit functions for active OAuth flows.
+  // Used when localhost is not reachable (e.g., browser-based IDEs).
+  const oauthCallbackSubmitters = new Map<
+    string,
+    (callbackUrl: string) => void
+  >()
+  // Track servers where the manual callback was actually invoked (so the
+  // automatic reconnect path knows to skip — the extension will reconnect).
+  const oauthManualCallbackUsed = new Set<string>()
+  // Track OAuth auth-only promises so mcp_oauth_callback_url can await
+  // token exchange completion. Reconnect is handled separately by the
+  // extension via handleAuthDone → mcp_reconnect.
+  const oauthAuthPromises = new Map<string, Promise<void>>()
+
+  void (async () => {
+    let initialized = false
+    logForDiagnosticsNoPII('info', 'cli_message_loop_started')
+    for await (const message of structuredIO.structuredInput) {
+      // Non-user events are handled inline (no queue). started→completed in
+      // the same tick carries no information, so only fire completed.
+      // control_response is reported by StructuredIO.processLine (which also
+      // sees orphans that never yield here).
+      const eventId = 'uuid' in message ? message.uuid : undefined
+      if (
+        eventId &&
+        message.type !== 'user' &&
+        message.type !== 'control_response'
+      ) {
+        notifyCommandLifecycle(eventId, 'completed')
+      }
+
+      if (message.type === 'control_request') {
+        if (message.request.subtype === 'interrupt') {
+          requestStop()
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'end_session') {
+          logForDebugging(
+            `[print.ts] end_session received, reason=${message.request.reason ?? 'unspecified'}`,
+          )
+          if (abortController) {
+            abortController.abort()
+          }
+          suggestionState.abortController?.abort()
+          suggestionState.abortController = null
+          suggestionState.lastEmitted = null
+          suggestionState.pendingSuggestion = null
+          sendControlResponseSuccess(message)
+          break // exits for-await → falls through to inputClosed=true drain below
+        } else if (message.request.subtype === 'initialize') {
+          // SDK MCP server names from the initialize message
+          // Populated by both browser and ProcessTransport sessions
+          if (
+            message.request.sdkMcpServers &&
+            message.request.sdkMcpServers.length > 0
+          ) {
+            for (const serverName of message.request.sdkMcpServers) {
+              // Create placeholder config for SDK MCP servers
+              // The actual server connection is managed by the SDK Query class
+              sdkMcpConfigs[serverName] = {
+                type: 'sdk',
+                name: serverName,
+              }
+            }
+          }
+
+          await handleInitializeRequest(
+            message.request,
+            message.request_id,
+            initialized,
+            output,
+            commands,
+            modelInfos,
+            structuredIO,
+            !!options.enableAuthStatus,
+            options,
+            agents,
+            getAppState,
+          )
+
+          // Enable prompt suggestions in AppState when structured consumer opts in.
+          // shouldEnablePromptSuggestion() returns false for non-interactive
+          // sessions, but the structured consumer explicitly requested suggestions.
+          if (message.request.promptSuggestions) {
+            setAppState(prev => {
+              if (prev.promptSuggestionEnabled) return prev
+              return { ...prev, promptSuggestionEnabled: true }
+            })
+          }
+
+          if (message.request.agentProgressSummaries) {
+            setSdkAgentProgressSummariesEnabled(true)
+          }
+
+          initialized = true
+
+          // If the auto-resume logic pre-enqueued a command, drain it now
+          // that initialize has set up systemPrompt, agents, hooks, etc.
+          if (hasCommandsInQueue()) {
+            void run()
+          }
+        } else if (message.request.subtype === 'set_permission_mode') {
+          // Local alias keeps the narrowed subtype across the callback
+          // boundary below (message.request re-widens inside closures).
+          const m = message.request
+          setAppState(prev => ({
+            ...prev,
+            toolPermissionContext: handleSetPermissionMode(
+              m,
+              message.request_id,
+              prev.toolPermissionContext,
+              output,
+            ),
+          }))
+        } else if (message.request.subtype === 'set_model') {
+          applyModelSwitch(message.request.model ?? 'default')
+
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'set_max_thinking_tokens') {
+          if (message.request.max_thinking_tokens === null) {
+            options.thinkingConfig = undefined
+          } else if (message.request.max_thinking_tokens === 0) {
+            options.thinkingConfig = { type: 'disabled' }
+          } else {
+            options.thinkingConfig = {
+              type: 'enabled',
+              budgetTokens: message.request.max_thinking_tokens,
+            }
+          }
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'mcp_status') {
+          sendControlResponseSuccess(message, {
+            mcpServers: buildMcpServerStatuses(),
+          })
+        } else if (message.request.subtype === 'get_context_usage') {
+          try {
+            const appState = getAppState()
+            const data = await collectContextData({
+              messages: mutableMessages,
+              getAppState,
+              options: {
+                mainLoopModel: getMainLoopModel(),
+                tools: buildAllTools(appState),
+                agentDefinitions: appState.agentDefinitions,
+                customSystemPrompt: options.systemPrompt,
+                appendSystemPrompt: options.appendSystemPrompt,
+              },
+            })
+            sendControlResponseSuccess(message, { ...data })
+          } catch (error) {
+            sendControlResponseError(message, errorMessage(error))
+          }
+        } else if (message.request.subtype === 'mcp_message') {
+          const mcpRequest = message.request
+          const sdkClient = sdkClients.find(
+            client => client.name === mcpRequest.server_name,
+          )
+          // Check client exists - dynamically added SDK servers may have
+          // placeholder clients with null client until updateSdkMcp() runs
+          if (
+            sdkClient &&
+            sdkClient.type === 'connected' &&
+            sdkClient.client?.transport?.onmessage
+          ) {
+            sdkClient.client.transport.onmessage(
+              mcpRequest.message as import('@modelcontextprotocol/client').JSONRPCMessage,
+            )
+          }
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'rewind_files') {
+          const appState = getAppState()
+          const result = await handleRewindFiles(
+            message.request.user_message_id as UUID,
+            appState,
+            setAppState,
+            message.request.dry_run ?? false,
+          )
+          if (result.canRewind || message.request.dry_run) {
+            sendControlResponseSuccess(message, result)
+          } else {
+            sendControlResponseError(
+              message,
+              result.error ?? 'Unexpected error',
+            )
+          }
+        } else if (message.request.subtype === 'cancel_async_message') {
+          const targetUuid = message.request.message_uuid
+          const removed = dequeueAllMatching(cmd => cmd.uuid === targetUuid)
+          sendControlResponseSuccess(message, {
+            cancelled: removed.length > 0,
+          })
+        } else if (message.request.subtype === 'seed_read_state') {
+          // Client observed a Read that was later removed from active context,
+          // so transcript-based seeding missed it. Queued into pendingSeeds;
+          // applied at the next clone-replace boundary.
+          try {
+            // expandPath: all other readFileState writers normalize (~, relative,
+            // session cwd vs process cwd). FileEditTool looks up by expandPath'd
+            // key — a verbatim client path would miss.
+            const normalizedPath = expandPath(message.request.path)
+            // Check disk mtime before reading content. If the file changed
+            // since the client's observation, readFile would return C_current
+            // but we'd store it with the client's M_observed — getChangedFiles
+            // then sees disk > cache.timestamp, re-reads, diffs C_current vs
+            // C_current = empty, emits no attachment, and the model is never
+            // told about the C_observed → C_current change. Skipping the seed
+            // makes Edit fail "file not read yet" → forces a fresh Read.
+            // Math.floor matches FileReadTool and getFileModificationTime.
+            const diskMtime = Math.floor((await stat(normalizedPath)).mtimeMs)
+            if (diskMtime <= message.request.mtime) {
+              const raw = await readFile(normalizedPath, 'utf-8')
+              // Strip BOM + normalize CRLF→LF to match readFileInRange and
+              // readFileSyncWithMetadata. FileEditTool's content-compare
+              // fallback (for Windows mtime bumps without content change)
+              // compares against LF-normalized disk reads.
+              const content = (
+                raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
+              ).replaceAll('\r\n', '\n')
+              pendingSeeds.set(normalizedPath, {
+                content,
+                timestamp: diskMtime,
+                offset: undefined,
+                limit: undefined,
+              })
+            }
+          } catch {
+            // ENOENT etc — skip seeding but still succeed
+          }
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'mcp_set_servers') {
+          const { response, sdkServersChanged } = await applyMcpServerChanges(
+            message.request.servers,
+          )
+          sendControlResponseSuccess(message, response)
+
+          // Connect SDK servers AFTER response to avoid deadlock
+          if (sdkServersChanged) {
+            void updateSdkMcp()
+          }
+        } else if (message.request.subtype === 'reload_plugins') {
+          try {
+            const r = await refreshActivePlugins(setAppState)
+
+            const sdkAgents = currentAgents.filter(
+              a => a.source === 'flagSettings',
+            )
+            currentAgents = [...r.agentDefinitions.allAgents, ...sdkAgents]
+
+            // Reload succeeded — gather response data best-effort so a
+            // read failure doesn't mask the successful state change.
+            // allSettled so one failure doesn't discard the others.
+            let plugins: SDKControlReloadPluginsResponse['plugins'] = []
+            const [cmdsR, mcpR, pluginsR] = await Promise.allSettled([
+              getCommands(cwd()),
+              applyPluginMcpDiff(),
+              loadAllPluginsCacheOnly(),
+            ])
+            if (cmdsR.status === 'fulfilled') {
+              currentCommands = cmdsR.value
+              headlessCommands = currentCommands
+            } else {
+              logError(cmdsR.reason)
+            }
+            if (mcpR.status === 'rejected') {
+              logError(mcpR.reason)
+            }
+            if (pluginsR.status === 'fulfilled') {
+              plugins = pluginsR.value.enabled.map(p => ({
+                name: p.name,
+                path: p.path,
+                source: p.source,
+              }))
+            } else {
+              logError(pluginsR.reason)
+            }
+
+            sendControlResponseSuccess(message, {
+              commands: currentCommands
+                .filter(cmd => cmd.userInvocable !== false)
+                .map(cmd => ({
+                  name: getCommandName(cmd),
+                  description: formatDescriptionWithSource(cmd),
+                  argumentHint: cmd.argumentHint || '',
+                })),
+              agents: currentAgents.map(a => ({
+                name: a.agentType,
+                description: a.whenToUse,
+                model: a.model === 'inherit' ? undefined : a.model,
+              })),
+              plugins,
+              mcpServers: buildMcpServerStatuses(),
+              error_count: r.error_count,
+            } satisfies SDKControlReloadPluginsResponse)
+          } catch (error) {
+            sendControlResponseError(message, errorMessage(error))
+          }
+        } else if (message.request.subtype === 'mcp_reconnect') {
+          const currentAppState = getAppState()
+          const { serverName } = message.request
+          elicitationRegistered.delete(serverName)
+          // Config-existence gate must cover the SAME sources as the
+          // operations below. SDK-injected servers (query({mcpServers:{...}}))
+          // and dynamically-added servers were missing here, so
+          // toggleMcpServer/reconnect returned "Server not found" even though
+          // the disconnect/reconnect would have worked.
+          const config =
+            getMcpConfigByName(serverName) ??
+            mcpClients.find(c => c.name === serverName)?.config ??
+            sdkClients.find(c => c.name === serverName)?.config ??
+            dynamicMcpState.clients.find(c => c.name === serverName)?.config ??
+            currentAppState.mcp.clients.find(c => c.name === serverName)
+              ?.config ??
+            null
+          if (!config) {
+            sendControlResponseError(message, `Server not found: ${serverName}`)
+          } else {
+            const result = await reconnectMcpServerImpl(serverName, config)
+            const prefix = getMcpPrefix(serverName)
+            setAppState(prev => ({
+              ...prev,
+              mcp: {
+                ...prev.mcp,
+                clients: prev.mcp.clients.map(c =>
+                  c.name === serverName ? result.client : c,
+                ),
+                tools: [
+                  ...reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
+                  ...result.tools,
+                ],
+                commands: [
+                  ...reject(prev.mcp.commands, c =>
+                    commandBelongsToServer(c, serverName),
+                  ),
+                  ...result.commands,
+                ],
+                resources:
+                  result.resources && result.resources.length > 0
+                    ? { ...prev.mcp.resources, [serverName]: result.resources }
+                    : omit(prev.mcp.resources, serverName),
+              },
+            }))
+            // Also update dynamicMcpState so run() picks up the new tools
+            // on the next turn (run() reads dynamicMcpState, not appState)
+            dynamicMcpState = {
+              ...dynamicMcpState,
+              clients: [
+                ...dynamicMcpState.clients.filter(c => c.name !== serverName),
+                result.client,
+              ],
+              tools: [
+                ...dynamicMcpState.tools.filter(
+                  t => !t.name?.startsWith(prefix),
+                ),
+                ...result.tools,
+              ],
+            }
+            if (result.client.type === 'connected') {
+              registerElicitationHandlers([result.client])
+              reregisterChannelHandlerAfterReconnect(result.client)
+              sendControlResponseSuccess(message)
+            } else {
+              const errorMessage =
+                result.client.type === 'failed'
+                  ? (result.client.error ?? 'Connection failed')
+                  : `Server status: ${result.client.type}`
+              sendControlResponseError(message, errorMessage)
+            }
+          }
+        } else if (message.request.subtype === 'mcp_toggle') {
+          const currentAppState = getAppState()
+          const { serverName, enabled } = message.request
+          elicitationRegistered.delete(serverName)
+          // Gate must match the client-lookup spread below (which
+          // includes sdkClients and dynamicMcpState.clients).
+          const config =
+            getMcpConfigByName(serverName) ??
+            mcpClients.find(c => c.name === serverName)?.config ??
+            sdkClients.find(c => c.name === serverName)?.config ??
+            dynamicMcpState.clients.find(c => c.name === serverName)?.config ??
+            currentAppState.mcp.clients.find(c => c.name === serverName)
+              ?.config ??
+            null
+
+          if (!config) {
+            sendControlResponseError(message, `Server not found: ${serverName}`)
+          } else if (!enabled) {
+            // Disabling: persist + mark disabled + disconnect (matches TUI
+            // toggleMcpServer behavior, including the ordering: the store
+            // shows 'disabled' before the transport closes).
+            setMcpServerEnabled(serverName, false)
+            const client = [
+              ...mcpClients,
+              ...sdkClients,
+              ...dynamicMcpState.clients,
+              ...currentAppState.mcp.clients,
+            ].find(c => c.name === serverName)
+            const prefix = getMcpPrefix(serverName)
+            setAppState(prev => ({
+              ...prev,
+              mcp: {
+                ...prev.mcp,
+                clients: prev.mcp.clients.map(c =>
+                  c.name === serverName
+                    ? { name: serverName, type: 'disabled' as const, config }
+                    : c,
+                ),
+                tools: reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
+                commands: reject(prev.mcp.commands, c =>
+                  commandBelongsToServer(c, serverName),
+                ),
+                resources: omit(prev.mcp.resources, serverName),
+              },
+            }))
+            if (client && client.type === 'connected') {
+              await clearServerCache(serverName, config)
+            }
+            sendControlResponseSuccess(message)
+          } else {
+            setMcpServerEnabled(serverName, true)
+            const result = await reconnectMcpServerImpl(serverName, config)
+            const prefix = getMcpPrefix(serverName)
+            setAppState(prev => ({
+              ...prev,
+              mcp: {
+                ...prev.mcp,
+                clients: prev.mcp.clients.map(c =>
+                  c.name === serverName ? result.client : c,
+                ),
+                tools: [
+                  ...reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
+                  ...result.tools,
+                ],
+                commands: [
+                  ...reject(prev.mcp.commands, c =>
+                    commandBelongsToServer(c, serverName),
+                  ),
+                  ...result.commands,
+                ],
+                resources:
+                  result.resources && result.resources.length > 0
+                    ? { ...prev.mcp.resources, [serverName]: result.resources }
+                    : omit(prev.mcp.resources, serverName),
+              },
+            }))
+            if (result.client.type === 'connected') {
+              registerElicitationHandlers([result.client])
+              reregisterChannelHandlerAfterReconnect(result.client)
+              sendControlResponseSuccess(message)
+            } else {
+              const errorMessage =
+                result.client.type === 'failed'
+                  ? (result.client.error ?? 'Connection failed')
+                  : `Server status: ${result.client.type}`
+              sendControlResponseError(message, errorMessage)
+            }
+          }
+        } else if (message.request.subtype === 'channel_enable') {
+          const currentAppState = getAppState()
+          handleChannelEnable(
+            message.request_id,
+            message.request.serverName,
+            // Pool spread matches mcp_status — all three client sources.
+            [
+              ...currentAppState.mcp.clients,
+              ...sdkClients,
+              ...dynamicMcpState.clients,
+            ],
+            output,
+          )
+        } else if (message.request.subtype === 'mcp_authenticate') {
+          const { serverName } = message.request
+          const currentAppState = getAppState()
+          const config =
+            getMcpConfigByName(serverName) ??
+            mcpClients.find(c => c.name === serverName)?.config ??
+            currentAppState.mcp.clients.find(c => c.name === serverName)
+              ?.config ??
+            null
+          if (!config) {
+            sendControlResponseError(message, `Server not found: ${serverName}`)
+          } else if (config.type !== 'sse' && config.type !== 'http') {
+            sendControlResponseError(
+              message,
+              `Server type "${config.type}" does not support OAuth authentication`,
+            )
+          } else {
+            try {
+              activeOAuthFlows.get(serverName)?.abort()
+              const controller = new AbortController()
+              activeOAuthFlows.set(serverName, controller)
+
+              let resolveAuthUrl: (url: string) => void
+              const authUrlPromise = new Promise<string>(resolve => {
+                resolveAuthUrl = resolve
+              })
+
+              const oauthPromise = performMCPOAuthFlow(
+                serverName,
+                config,
+                url => resolveAuthUrl!(url),
+                controller.signal,
+                {
+                  skipBrowserOpen: true,
+                  onWaitingForCallback: submit => {
+                    oauthCallbackSubmitters.set(serverName, submit)
+                  },
+                },
+              )
+
+              const authUrl = await Promise.race([
+                authUrlPromise,
+                oauthPromise.then(() => null as string | null),
+              ])
+
+              if (authUrl) {
+                sendControlResponseSuccess(message, {
+                  authUrl,
+                  requiresUserAction: true,
+                })
+              } else {
+                sendControlResponseSuccess(message, {
+                  requiresUserAction: false,
+                })
+              }
+
+              // Store auth-only promise for mcp_oauth_callback_url handler.
+              // Don't swallow errors — the callback handler needs to detect
+              // auth failures and report them to the caller.
+              oauthAuthPromises.set(serverName, oauthPromise)
+
+              // Handle background completion — reconnect after auth.
+              // When manual callback is used, skip the reconnect here;
+              // the extension's handleAuthDone → mcp_reconnect handles it
+              // (which also updates dynamicMcpState for tool registration).
+              const fullFlowPromise = oauthPromise
+                .then(async () => {
+                  // Don't reconnect if the server was disabled during the OAuth flow
+                  if (isMcpServerDisabled(serverName)) {
+                    return
+                  }
+                  // Skip reconnect if the manual callback path was used —
+                  // handleAuthDone will do it via mcp_reconnect (which
+                  // updates dynamicMcpState for tool registration).
+                  if (oauthManualCallbackUsed.has(serverName)) {
+                    return
+                  }
+                  const result = await reconnectMcpServerImpl(
+                    serverName,
+                    config,
+                  )
+                  const prefix = getMcpPrefix(serverName)
+                  setAppState(prev => ({
+                    ...prev,
+                    mcp: {
+                      ...prev.mcp,
+                      clients: prev.mcp.clients.map(c =>
+                        c.name === serverName ? result.client : c,
+                      ),
+                      tools: [
+                        ...reject(prev.mcp.tools, t =>
+                          t.name?.startsWith(prefix),
+                        ),
+                        ...result.tools,
+                      ],
+                      commands: [
+                        ...reject(prev.mcp.commands, c =>
+                          commandBelongsToServer(c, serverName),
+                        ),
+                        ...result.commands,
+                      ],
+                      resources:
+                        result.resources && result.resources.length > 0
+                          ? {
+                              ...prev.mcp.resources,
+                              [serverName]: result.resources,
+                            }
+                          : omit(prev.mcp.resources, serverName),
+                    },
+                  }))
+                  // Also update dynamicMcpState so run() picks up the new tools
+                  // on the next turn (run() reads dynamicMcpState, not appState)
+                  dynamicMcpState = {
+                    ...dynamicMcpState,
+                    clients: [
+                      ...dynamicMcpState.clients.filter(
+                        c => c.name !== serverName,
+                      ),
+                      result.client,
+                    ],
+                    tools: [
+                      ...dynamicMcpState.tools.filter(
+                        t => !t.name?.startsWith(prefix),
+                      ),
+                      ...result.tools,
+                    ],
+                  }
+                })
+                .catch(error => {
+                  logForDebugging(
+                    `MCP OAuth failed for ${serverName}: ${error}`,
+                    { level: 'error' },
+                  )
+                })
+                .finally(() => {
+                  // Clean up only if this is still the active flow
+                  if (activeOAuthFlows.get(serverName) === controller) {
+                    activeOAuthFlows.delete(serverName)
+                    oauthCallbackSubmitters.delete(serverName)
+                    oauthManualCallbackUsed.delete(serverName)
+                    oauthAuthPromises.delete(serverName)
+                  }
+                })
+              void fullFlowPromise
+            } catch (error) {
+              sendControlResponseError(message, errorMessage(error))
+            }
+          }
+        } else if (message.request.subtype === 'mcp_oauth_callback_url') {
+          const { serverName, callbackUrl } = message.request
+          const submit = oauthCallbackSubmitters.get(serverName)
+          if (submit) {
+            // Validate the callback URL before submitting. The submit
+            // callback in auth.ts silently ignores URLs missing a code
+            // param, which would leave the auth promise unresolved and
+            // block the control message loop until timeout.
+            let hasCodeOrError = false
+            try {
+              const parsed = new URL(callbackUrl)
+              hasCodeOrError =
+                parsed.searchParams.has('code') ||
+                parsed.searchParams.has('error')
+            } catch {
+              // Invalid URL
+            }
+            if (!hasCodeOrError) {
+              sendControlResponseError(
+                message,
+                'Invalid callback URL: missing authorization code. Please paste the full redirect URL including the code parameter.',
+              )
+            } else {
+              oauthManualCallbackUsed.add(serverName)
+              submit(callbackUrl)
+              // Wait for auth (token exchange) to complete before responding.
+              // Reconnect is handled by the extension via handleAuthDone →
+              // mcp_reconnect (which updates dynamicMcpState for tools).
+              const authPromise = oauthAuthPromises.get(serverName)
+              if (authPromise) {
+                try {
+                  await authPromise
+                  sendControlResponseSuccess(message)
+                } catch (error) {
+                  sendControlResponseError(
+                    message,
+                    error instanceof Error
+                      ? error.message
+                      : 'OAuth authentication failed',
+                  )
+                }
+              } else {
+                sendControlResponseSuccess(message)
+              }
+            }
+          } else {
+            sendControlResponseError(
+              message,
+              `No active OAuth flow for server: ${serverName}`,
+            )
+          }
+        } else if (message.request.subtype === 'mcp_clear_auth') {
+          const { serverName } = message.request
+          const currentAppState = getAppState()
+          const config =
+            getMcpConfigByName(serverName) ??
+            mcpClients.find(c => c.name === serverName)?.config ??
+            currentAppState.mcp.clients.find(c => c.name === serverName)
+              ?.config ??
+            null
+          if (!config) {
+            sendControlResponseError(message, `Server not found: ${serverName}`)
+          } else if (config.type !== 'sse' && config.type !== 'http') {
+            sendControlResponseError(
+              message,
+              `Cannot clear auth for server type "${config.type}"`,
+            )
+          } else {
+            await revokeServerTokens(serverName, config)
+            const result = await reconnectMcpServerImpl(serverName, config)
+            const prefix = getMcpPrefix(serverName)
+            setAppState(prev => ({
+              ...prev,
+              mcp: {
+                ...prev.mcp,
+                clients: prev.mcp.clients.map(c =>
+                  c.name === serverName ? result.client : c,
+                ),
+                tools: [
+                  ...reject(prev.mcp.tools, t => t.name?.startsWith(prefix)),
+                  ...result.tools,
+                ],
+                commands: [
+                  ...reject(prev.mcp.commands, c =>
+                    commandBelongsToServer(c, serverName),
+                  ),
+                  ...result.commands,
+                ],
+                resources:
+                  result.resources && result.resources.length > 0
+                    ? {
+                        ...prev.mcp.resources,
+                        [serverName]: result.resources,
+                      }
+                    : omit(prev.mcp.resources, serverName),
+              },
+            }))
+            sendControlResponseSuccess(message, {})
+          }
+        } else if (message.request.subtype === 'apply_flag_settings') {
+          // Snapshot the current model before applying — we need to detect
+          // model switches so we can inject breadcrumbs and notify listeners.
+          const prevModel = getMainLoopModel()
+
+          const existing = getFlagSettingsInline() ?? {}
+          const incoming = message.request.settings
+          // Shallow-merge top-level keys; getSettingsForSource handles
+          // the deep merge with file-based flag settings via mergeWith.
+          // JSON serialization drops `undefined`, so callers use `null`
+          // to signal "clear this key". Convert nulls to deletions so
+          // SettingsSchema().safeParse() doesn't reject the whole object
+          // (z.string().optional() accepts string | undefined, not null).
+          const merged = { ...existing, ...incoming }
+          for (const key of Object.keys(merged)) {
+            if (merged[key as keyof typeof merged] === null) {
+              delete merged[key as keyof typeof merged]
+            }
+          }
+          setFlagSettingsInline(merged)
+          // Route through notifyChange so fanOut() resets the settings cache
+          // before listeners run; a direct applySettingsChange() call would
+          // read stale cached settings and silently drop the update. Going
+          // through notifyChange also tells the other subscribers
+          // (loadPluginHooks) about the change.
+          settingsChangeDetector.notifyChange('flagSettings')
+
+          // If the incoming settings include a model change, update the
+          // override so getMainLoopModel() reflects it. The override has
+          // higher priority than the settings cascade in
+          // getUserSpecifiedModelSetting(), so without this update,
+          // getMainLoopModel() returns the stale override and the model
+          // change is silently ignored.
+          if ('model' in incoming) {
+            if (incoming.model != null) {
+              setMainLoopModelOverride(String(incoming.model))
+            } else {
+              setMainLoopModelOverride(undefined)
+            }
+          }
+
+          // If the model changed, inject breadcrumbs so the model sees the
+          // mid-conversation switch, and notify metadata listeners (CCR).
+          const newModel = getMainLoopModel()
+          if (newModel !== prevModel) {
+            activeUserSpecifiedModel = newModel
+            const modelArg = incoming.model ? String(incoming.model) : 'default'
+            notifySessionMetadataChanged({ model: newModel })
+            injectModelSwitchBreadcrumbs(modelArg, newModel)
+          }
+
+          sendControlResponseSuccess(message)
+        } else if (message.request.subtype === 'get_settings') {
+          const model = getMainLoopModel()
+          // modelSupportsEffort gate matches claude.ts — applied.effort must
+          // mirror what actually goes to the API, not just what's configured.
+          const effort = modelSupportsEffort(model)
+            ? resolveAppliedEffort(model, undefined)
+            : undefined
+          sendControlResponseSuccess(message, {
+            ...getSettingsWithSources(),
+            applied: {
+              model,
+              // Numeric effort (ant-only) → null; SDK schema is string-level only.
+              effort: typeof effort === 'string' ? effort : null,
+            },
+          })
+        } else if (message.request.subtype === 'stop_task') {
+          const { task_id: taskId } = message.request
+          try {
+            // An SDK client stop is the user acting through the client; the
+            // killed notification should say so.
+            await stopTask(
+              taskId,
+              {
+                getAppState,
+                setAppState,
+              },
+              { byUser: true },
+            )
+            sendControlResponseSuccess(message, {})
+          } catch (error) {
+            sendControlResponseError(message, errorMessage(error))
+          }
+        } else if (message.request.subtype === 'generate_session_title') {
+          // Fire-and-forget so the Haiku call does not block the stdin loop
+          // (which would delay processing of subsequent user messages /
+          // interrupts for the duration of the API roundtrip).
+          const { description, persist } = message.request
+          // Reuse the live controller only if it has not already been aborted
+          // (e.g. by interrupt()); an aborted signal would cause queryHaiku to
+          // immediately throw APIUserAbortError → {title: null}.
+          const titleSignal = (
+            abortController && !abortController.signal.aborted
+              ? abortController
+              : createAbortController()
+          ).signal
+          void (async () => {
+            try {
+              const title = await generateSessionTitle(description, titleSignal)
+              if (title && persist) {
+                try {
+                  saveAiGeneratedTitle(getSessionId() as UUID, title)
+                } catch (e) {
+                  logError(e)
+                }
+              }
+              sendControlResponseSuccess(message, { title })
+            } catch (e) {
+              // Unreachable in practice — generateSessionTitle wraps its
+              // own body and returns null, saveAiGeneratedTitle is wrapped
+              // above. Propagate (not swallow) so unexpected failures are
+              // visible to the SDK caller (hostComms.ts catches and logs).
+              sendControlResponseError(message, errorMessage(e))
+            }
+          })()
+        } else if (message.request.subtype === 'side_question') {
+          // Same fire-and-forget pattern as generate_session_title above —
+          // the forked agent's API roundtrip must not block the stdin loop.
+          //
+          // The snapshot captured by stopHooks (for querySource === 'sdk')
+          // holds the exact systemPrompt/userContext/systemContext/messages
+          // sent on the last main-thread turn. Reusing them gives a byte-
+          // identical prefix → prompt cache hit.
+          //
+          // Fallback (resume before first turn completes — no snapshot yet):
+          // rebuild from scratch. buildSideQuestionFallbackParams mirrors
+          // QueryEngine.ts:ask()'s system prompt assembly (including
+          // --system-prompt / --append-system-prompt) so the rebuilt prefix
+          // matches in the common case. May still miss the cache for
+          // coordinator mode or memory-mechanics extras — acceptable, the
+          // alternative is the side question failing entirely.
+          const { question } = message.request
+          void (async () => {
+            try {
+              const saved = getLastCacheSafeParams()
+              const cacheSafeParams = saved
+                ? {
+                    ...saved,
+                    // If the last turn was interrupted, the snapshot holds an
+                    // already-aborted controller; createChildAbortController in
+                    // createSubagentContext would propagate it and the fork
+                    // would die before sending a request. The controller is
+                    // not part of the cache key — swapping in a fresh one is
+                    // safe. Same guard as generate_session_title above.
+                    toolUseContext: {
+                      ...saved.toolUseContext,
+                      abortController: createAbortController(),
+                    },
+                  }
+                : await buildSideQuestionFallbackParams({
+                    tools: buildAllTools(getAppState()),
+                    commands: currentCommands,
+                    mcpClients: [
+                      ...getAppState().mcp.clients,
+                      ...sdkClients,
+                      ...dynamicMcpState.clients,
+                    ],
+                    messages: mutableMessages,
+                    readFileState,
+                    getAppState,
+                    setAppState,
+                    customSystemPrompt: options.systemPrompt,
+                    appendSystemPrompt: options.appendSystemPrompt,
+                    thinkingConfig: options.thinkingConfig,
+                    agents: currentAgents,
+                  })
+              const result = await runSideQuestion({
+                question,
+                cacheSafeParams,
+              })
+              sendControlResponseSuccess(message, { response: result.response })
+            } catch (e) {
+              sendControlResponseError(message, errorMessage(e))
+            }
+          })()
+        } else {
+          // Unknown control request subtype — send an error response so
+          // the caller doesn't hang waiting for a reply that never comes.
+          sendControlResponseError(
+            message,
+            `Unsupported control request subtype: ${(message.request as { subtype: string }).subtype}`,
+          )
+        }
+        continue
+      } else if (message.type === 'control_response') {
+        if (options.replayUserMessages) {
+          output.enqueue(message)
+        }
+        continue
+      } else if (message.type === 'keep_alive') {
+        continue
+      } else if (message.type === 'update_environment_variables') {
+        // Handled in structuredIO.ts, but TypeScript needs the type guard
+        continue
+      } else if (message.type === 'assistant' || message.type === 'system') {
+        // History replay: inject into mutableMessages as conversation
+        // context so the model sees prior turns.
+        const internalMsgs = toInternalMessages([message])
+        mutableMessages.push(...internalMsgs)
+        // Echo assistant messages back so CCR displays them
+        if (message.type === 'assistant' && options.replayUserMessages) {
+          output.enqueue(message)
+        }
+        continue
+      }
+      // After handling control, keep-alive, env-var, assistant, and system
+      // messages above, only user messages should remain.
+      if (message.type !== 'user') {
+        continue
+      }
+
+      // First prompt message implicitly initializes if not already done.
+      initialized = true
+
+      if (message.uuid) {
+        const msgUuid = message.uuid as UUID
+        const sessionId = getSessionId() as UUID
+        const existsInSession = await doesMessageExistInSession(
+          sessionId,
+          msgUuid,
+        )
+
+        // Check both historical duplicates (from file) and runtime duplicates (this session)
+        if (existsInSession || receivedMessageUuids.has(msgUuid)) {
+          logForDebugging(`Skipping duplicate user message: ${msgUuid}`)
+          if (options.replayUserMessages) {
+            logForDebugging(
+              `Sending acknowledgment for duplicate user message: ${msgUuid}`,
+            )
+            output.enqueue({
+              type: 'user',
+              message: message.message,
+              session_id: sessionId,
+              parent_tool_use_id: null,
+              uuid: msgUuid,
+              timestamp: message.timestamp,
+              isReplay: true,
+            } as SDKUserMessageReplay)
+          }
+          // Historical dup = transcript already has this turn's output, so it
+          // ran but its lifecycle was never closed (interrupted before ack).
+          // Runtime dups don't need this — the original enqueue path closes them.
+          if (existsInSession) {
+            notifyCommandLifecycle(msgUuid, 'completed')
+          }
+          continue
+        }
+
+        trackReceivedMessageUuid(msgUuid)
+      }
+
+      enqueue({
+        mode: 'prompt' as const,
+        value: (
+          message.message as {
+            content: string | DomainUserContentBlock[]
+          }
+        ).content,
+        uuid: message.uuid as UUID | undefined,
+        priority: message.priority,
+      })
+      void run()
+    }
+    inputClosed = true
+    cronScheduler?.stop()
+    if (!running) {
+      // If a push-suggestion is in-flight, wait for it to emit before closing
+      // the output stream (5 s safety timeout to prevent hanging).
+      if (suggestionState.inflightPromise) {
+        await Promise.race([suggestionState.inflightPromise, sleep(5000)])
+      }
+      suggestionState.abortController?.abort()
+      suggestionState.abortController = null
+      await finalizePendingAsyncHooks()
+      unsubscribeSkillChanges()
+      unsubscribeAuthStatus?.()
+      statusListeners.delete(rateLimitListener)
+      output.done()
+    }
+  })()
+
+  return output
+}
+
+export function createCanUseToolWithPermissionPrompt(
+  permissionPromptTool: PermissionPromptTool,
+): CanUseToolFn {
+  const canUseTool: CanUseToolFn = async (
+    tool,
+    input,
+    toolUseContext,
+    assistantMessage,
+    toolUseId,
+    forceDecision,
+  ) => {
+    const mainPermissionResult =
+      forceDecision ??
+      (await hasPermissionsToUseTool(
+        tool,
+        input,
+        toolUseContext,
+        assistantMessage,
+        toolUseId,
+      ))
+
+    if (
+      mainPermissionResult.behavior === 'allow' ||
+      mainPermissionResult.behavior === 'deny'
+    ) {
+      return mainPermissionResult
+    }
+
+    // Race the permission prompt tool against the abort signal.
+    //
+    // Why we need this: The permission prompt tool may block indefinitely waiting
+    // for user input (e.g., via stdin or a UI dialog). If the user triggers an
+    // interrupt (Ctrl+C), we need to detect it even while the tool is blocked.
+    // Without this race, the abort check would only run AFTER the tool completes,
+    // which may never happen if the tool is waiting for input that will never come.
+    //
+    // The second check (combinedSignal.aborted) handles a race condition where
+    // abort fires after Promise.race resolves but before we reach this check.
+    const { signal: combinedSignal, cleanup: cleanupAbortListener } =
+      createCombinedAbortSignal(toolUseContext.abortController.signal)
+
+    if (combinedSignal.aborted) {
+      cleanupAbortListener()
+      return {
+        behavior: 'deny',
+        message: 'Permission prompt was aborted.',
+        decisionReason: {
+          type: 'permissionPromptTool' as const,
+          permissionPromptToolName: tool.name,
+          toolResult: undefined,
+        },
+      }
+    }
+
+    const abortPromise = new Promise<'aborted'>(resolve => {
+      combinedSignal.addEventListener('abort', () => resolve('aborted'), {
+        once: true,
+      })
+    })
+
+    const toolCallPromise = permissionPromptTool.call(
+      {
+        tool_name: tool.name,
+        input,
+        tool_use_id: toolUseId,
+      },
+      toolUseContext,
+      canUseTool,
+      assistantMessage,
+    )
+
+    const raceResult = await Promise.race([toolCallPromise, abortPromise])
+    cleanupAbortListener()
+
+    if (raceResult === 'aborted' || combinedSignal.aborted) {
+      return {
+        behavior: 'deny',
+        message: 'Permission prompt was aborted.',
+        decisionReason: {
+          type: 'permissionPromptTool' as const,
+          permissionPromptToolName: tool.name,
+          toolResult: undefined,
+        },
+      }
+    }
+
+    // TypeScript narrowing: after the abort check, raceResult must be ToolResult
+    const result = raceResult as Awaited<typeof toolCallPromise>
+
+    const permissionToolResultBlockParam =
+      permissionPromptTool.mapToolResultToToolResultBlockParam(result.data, '1')
+    if (
+      !permissionToolResultBlockParam.content ||
+      !Array.isArray(permissionToolResultBlockParam.content) ||
+      !permissionToolResultBlockParam.content[0] ||
+      permissionToolResultBlockParam.content[0].type !== 'text' ||
+      typeof permissionToolResultBlockParam.content[0].text !== 'string'
+    ) {
+      throw new Error(
+        'Permission prompt tool returned an invalid result. Expected a single text block param with type="text" and a string text value.',
+      )
+    }
+    return permissionPromptToolResultToPermissionDecision(
+      permissionToolOutputSchema.parse(
+        safeParseJSON(permissionToolResultBlockParam.content[0].text),
+      ),
+      permissionPromptTool,
+      input,
+      toolUseContext,
+    )
+  }
+  return canUseTool
+}
+
+// Exported for testing
+export function getCanUseToolFn(
+  permissionPromptToolName: string | undefined,
+  structuredIO: StructuredIO,
+  getMcpTools: () => Tool[],
+  onPermissionPrompt?: (details: RequiresActionDetails) => void,
+): CanUseToolFn {
+  if (permissionPromptToolName === 'stdio') {
+    return structuredIO.createCanUseTool(onPermissionPrompt)
+  }
+  if (!permissionPromptToolName) {
+    return async (
+      tool,
+      input,
+      toolUseContext,
+      assistantMessage,
+      toolUseId,
+      forceDecision,
+    ) =>
+      forceDecision ??
+      (await hasPermissionsToUseTool(
+        tool,
+        input,
+        toolUseContext,
+        assistantMessage,
+        toolUseId,
+      ))
+  }
+  // Lazy lookup: MCP connects are per-server incremental in print mode, so
+  // the tool may not be in appState yet at init time. Resolve on first call
+  // (first permission prompt), by which point connects have had time to finish.
+  let resolved: CanUseToolFn | null = null
+  return async (
+    tool,
+    input,
+    toolUseContext,
+    assistantMessage,
+    toolUseId,
+    forceDecision,
+  ) => {
+    if (!resolved) {
+      const mcpTools = getMcpTools()
+      const permissionPromptTool = mcpTools.find(t =>
+        toolMatchesName(t, permissionPromptToolName),
+      ) as PermissionPromptTool | undefined
+      if (!permissionPromptTool) {
+        const error = `Error: MCP tool ${permissionPromptToolName} (passed via --permission-prompt-tool) not found. Available MCP tools: ${mcpTools.map(t => t.name).join(', ') || 'none'}`
+        process.stderr.write(`${error}\n`)
+        gracefulShutdownSync(1)
+        throw new Error(error)
+      }
+      if (!permissionPromptTool.inputJSONSchema) {
+        const error = `Error: tool ${permissionPromptToolName} (passed via --permission-prompt-tool) must be an MCP tool`
+        process.stderr.write(`${error}\n`)
+        gracefulShutdownSync(1)
+        throw new Error(error)
+      }
+      resolved = createCanUseToolWithPermissionPrompt(permissionPromptTool)
+    }
+    return resolved(
+      tool,
+      input,
+      toolUseContext,
+      assistantMessage,
+      toolUseId,
+      forceDecision,
+    )
+  }
+}
+
+async function handleInitializeRequest(
+  request: SDKControlInitializeRequest,
+  requestId: string,
+  initialized: boolean,
+  output: Stream<StdoutMessage>,
+  commands: Command[],
+  modelInfos: ModelInfo[],
+  structuredIO: StructuredIO,
+  enableAuthStatus: boolean,
+  options: {
+    systemPrompt: string | undefined
+    appendSystemPrompt: string | undefined
+    agent?: string | undefined
+    userSpecifiedModel?: string | undefined
+    [key: string]: unknown
+  },
+  agents: AgentDefinition[],
+  getAppState: () => AppState,
+): Promise<void> {
+  if (initialized) {
+    output.enqueue({
+      type: 'control_response',
+      response: {
+        subtype: 'error',
+        error: 'Already initialized',
+        request_id: requestId,
+        pending_permission_requests:
+          structuredIO.getPendingPermissionRequests(),
+      },
+    })
+    return
+  }
+
+  // Apply systemPrompt/appendSystemPrompt from stdin to avoid ARG_MAX limits
+  if (request.systemPrompt !== undefined) {
+    options.systemPrompt = request.systemPrompt
+  }
+  if (request.appendSystemPrompt !== undefined) {
+    options.appendSystemPrompt = request.appendSystemPrompt
+  }
+  if (request.promptSuggestions !== undefined) {
+    options.promptSuggestions = request.promptSuggestions
+  }
+
+  // Merge agents from stdin to avoid ARG_MAX limits
+  if (request.agents) {
+    const stdinAgents = parseAgentsFromJson(request.agents, 'flagSettings')
+    agents.push(...stdinAgents)
+  }
+
+  // Re-evaluate main thread agent after SDK agents are merged
+  // This allows --agent to reference agents defined via SDK
+  if (options.agent) {
+    // If main.tsx already found this agent (filesystem-defined), it already
+    // applied systemPrompt/model/initialPrompt. Skip to avoid double-apply.
+    const alreadyResolved = getMainThreadAgentType() === options.agent
+    const mainThreadAgent = agents.find(a => a.agentType === options.agent)
+    if (mainThreadAgent && !alreadyResolved) {
+      setMainThreadAgentType(mainThreadAgent.agentType)
+
+      // Apply the agent's system prompt if user hasn't specified a custom one
+      // SDK agents are always custom agents (not built-in), so getSystemPrompt() takes no args
+      if (!options.systemPrompt && !isBuiltInAgent(mainThreadAgent)) {
+        const agentSystemPrompt = mainThreadAgent.getSystemPrompt()
+        if (agentSystemPrompt) {
+          options.systemPrompt = agentSystemPrompt
+        }
+      }
+
+      if (
+        !options.userSpecifiedModel &&
+        mainThreadAgent.model &&
+        mainThreadAgent.model !== 'inherit'
+      ) {
+        const agentModel = parseUserSpecifiedModel(mainThreadAgent.model)
+        setMainLoopModelOverride(agentModel)
+      }
+
+      // SDK-defined agents arrive via init, so main.tsx's lookup missed them.
+      if (mainThreadAgent.initialPrompt) {
+        structuredIO.prependUserMessage(mainThreadAgent.initialPrompt)
+      }
+    } else if (mainThreadAgent?.initialPrompt) {
+      // Filesystem-defined agent (alreadyResolved by main.tsx). main.tsx
+      // handles initialPrompt for the string inputPrompt case, but when
+      // inputPrompt is an AsyncIterable (SDK stream-json), it can't
+      // concatenate — fall back to prependUserMessage here.
+      structuredIO.prependUserMessage(mainThreadAgent.initialPrompt)
+    }
+  }
+
+  const accountInfo = getAccountInformation()
+  if (request.hooks) {
+    const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {}
+    for (const [event, matchers] of Object.entries(request.hooks)) {
+      hooks[event as HookEvent] = matchers.map(matcher => {
+        const callbacks = matcher.hookCallbackIds.map(callbackId => {
+          return structuredIO.createHookCallback(callbackId, matcher.timeout)
+        })
+        return {
+          matcher: matcher.matcher,
+          hooks: callbacks,
+        }
+      })
+    }
+    registerHookCallbacks(hooks)
+  }
+  if (request.jsonSchema) {
+    setInitJsonSchema(request.jsonSchema)
+  }
+  const initResponse: SDKControlInitializeResponse = {
+    commands: commands
+      .filter(cmd => cmd.userInvocable !== false)
+      .map(cmd => ({
+        name: getCommandName(cmd),
+        description: formatDescriptionWithSource(cmd),
+        argumentHint: cmd.argumentHint || '',
+      })),
+    agents: agents.map(agent => ({
+      name: agent.agentType,
+      description: agent.whenToUse,
+      // 'inherit' is an internal sentinel; normalize to undefined for the public API
+      model: agent.model === 'inherit' ? undefined : agent.model,
+    })),
+    models: modelInfos,
+    account: {
+      email: accountInfo?.email,
+      organization: accountInfo?.organization,
+      subscriptionType: accountInfo?.subscription,
+      tokenSource: accountInfo?.tokenSource,
+      apiKeySource: accountInfo?.apiKeySource,
+      // getAccountInformation() returns undefined under 3P providers, so the
+      // other fields are all absent. apiProvider disambiguates "not logged
+      // in" (firstParty + tokenSource:none) from "3P, login not applicable".
+      apiProvider: (getProviderRegistry().getDefaultProvider()?.config.type ??
+        'anthropic') as
+        | 'firstParty'
+        | 'bedrock'
+        | 'vertex'
+        | 'foundry'
+        | undefined,
+    },
+    pid: process.pid,
+  }
+
+  if (isFastModeAvailable()) {
+    const appState = getAppState()
+    initResponse.fast_mode_state = getFastModeState(
+      options.userSpecifiedModel ?? null,
+      appState.fastMode,
+    )
+  }
+
+  output.enqueue({
+    type: 'control_response',
+    response: {
+      subtype: 'success',
+      request_id: requestId,
+      response: initResponse,
+    },
+  })
+
+  // After the initialize message, check the auth status-
+  // This will get notified of changes, but we also want to send the
+  // initial state.
+  if (enableAuthStatus) {
+    const authStatusManager = AwsAuthStatusManager.getInstance()
+    const status = authStatusManager.getStatus()
+    if (status) {
+      output.enqueue({
+        type: 'auth_status',
+        isAuthenticating: status.isAuthenticating,
+        output: status.output,
+        error: status.error,
+        uuid: randomUUID(),
+        session_id: getSessionId(),
+      })
+    }
+  }
+}
+
+async function handleRewindFiles(
+  userMessageId: UUID,
+  appState: AppState,
+  setAppState: (updater: (prev: AppState) => AppState) => void,
+  dryRun: boolean,
+): Promise<RewindFilesResult> {
+  if (!fileHistoryEnabled()) {
+    return { canRewind: false, error: 'File rewinding is not enabled.' }
+  }
+  if (!fileHistoryCanRestore(appState.fileHistory, userMessageId)) {
+    return {
+      canRewind: false,
+      error: 'No file checkpoint found for this message.',
+    }
+  }
+
+  if (dryRun) {
+    const diffStats = await fileHistoryGetDiffStats(
+      appState.fileHistory,
+      userMessageId,
+    )
+    return {
+      canRewind: true,
+      filesChanged: diffStats?.filesChanged,
+      insertions: diffStats?.insertions,
+      deletions: diffStats?.deletions,
+    }
+  }
+
+  try {
+    await fileHistoryRewind(
+      updater =>
+        setAppState(prev => ({
+          ...prev,
+          fileHistory: updater(prev.fileHistory),
+        })),
+      userMessageId,
+    )
+  } catch (error) {
+    return {
+      canRewind: false,
+      error: `Failed to rewind: ${errorMessage(error)}`,
+    }
+  }
+
+  return { canRewind: true }
+}
+
+function handleSetPermissionMode(
+  request: { mode: InternalPermissionMode },
+  requestId: string,
+  toolPermissionContext: ToolPermissionContext,
+  output: Stream<StdoutMessage>,
+): ToolPermissionContext {
+  if (request.mode === 'bypassPermissions') {
+    if (isBypassPermissionsModeDisabled()) {
+      output.enqueue({
+        type: 'control_response',
+        response: {
+          subtype: 'error',
+          request_id: requestId,
+          error:
+            'Cannot set permission mode to bypassPermissions because it is disabled by settings or configuration',
+        },
+      })
+      return toolPermissionContext
+    }
+    if (!toolPermissionContext.isBypassPermissionsModeAvailable) {
+      output.enqueue({
+        type: 'control_response',
+        response: {
+          subtype: 'error',
+          request_id: requestId,
+          error:
+            'Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions',
+        },
+      })
+      return toolPermissionContext
+    }
+  }
+
+  if (request.mode === 'auto' && !isAutoModeGateEnabled()) {
+    const reason = getAutoModeUnavailableReason()
+    output.enqueue({
+      type: 'control_response',
+      response: {
+        subtype: 'error',
+        request_id: requestId,
+        error: reason
+          ? `Cannot set permission mode to auto: ${getAutoModeUnavailableNotification(reason)}`
+          : 'Cannot set permission mode to auto',
+      },
+    })
+    return toolPermissionContext
+  }
+
+  output.enqueue({
+    type: 'control_response',
+    response: {
+      subtype: 'success',
+      request_id: requestId,
+      response: {
+        mode: request.mode,
+      },
+    },
+  })
+
+  return {
+    ...transitionPermissionMode(
+      toolPermissionContext.mode,
+      request.mode,
+      toolPermissionContext,
+    ),
+    mode: request.mode,
+  }
+}
+
+/**
+ * IDE-triggered channel enable. Derives the ChannelEntry from the connection's
+ * pluginSource (IDE can't spoof kind/marketplace — we only take the server
+ * name), appends it to session allowedChannels, and runs the full gate. On
+ * gate failure, rolls back the append. On success, registers a notification
+ * handler that enqueues channel messages at priority:'next' — drainCommandQueue
+ * picks them up between turns.
+ *
+ * Intentionally does NOT register the claude/channel/permission handler that
+ * useManageMCPConnections sets up for interactive mode. That handler resolves
+ * a pending dialog inside handleInteractivePermission — but print.ts never
+ * calls handleInteractivePermission. When SDK permission lands on 'ask', it
+ * goes to the consumer's canUseTool callback over stdio; there is no CLI-side
+ * dialog for a remote "yes tbxkq" to resolve. If an IDE wants channel-relayed
+ * tool approval, that's IDE-side plumbing against its own pending-map. (Also
+ * gated separately by tengu_harbor_permissions — not yet shipping on
+ * interactive either.)
+ */
+function handleChannelEnable(
+  requestId: string,
+  serverName: string,
+  connectionPool: readonly MCPServerConnection[],
+  output: Stream<StdoutMessage>,
+): void {
+  const respondError = (error: string) =>
+    output.enqueue({
+      type: 'control_response',
+      response: { subtype: 'error', request_id: requestId, error },
+    })
+
+  // Only a 'connected' client has .capabilities and .client to register the
+  // handler on. The pool spread at the call site matches mcp_status.
+  const connection = connectionPool.find(
+    c => c.name === serverName && c.type === 'connected',
+  )
+  if (!connection || connection.type !== 'connected') {
+    return respondError(`server ${serverName} is not connected`)
+  }
+
+  const pluginSource = connection.config.pluginSource
+  const parsed = pluginSource ? parsePluginIdentifier(pluginSource) : undefined
+  if (!parsed?.marketplace) {
+    // No pluginSource or @-less source — can never pass the {plugin,
+    // marketplace}-keyed allowlist. Short-circuit with the same reason the
+    // gate would produce.
+    return respondError(
+      `server ${serverName} is not plugin-sourced; channel_enable requires a marketplace plugin`,
+    )
+  }
+
+  const entry: ChannelEntry = {
+    kind: 'plugin',
+    name: parsed.name,
+    marketplace: parsed.marketplace,
+  }
+  // Idempotency: don't double-append on repeat enable.
+  const prior = getAllowedChannels()
+  const already = prior.some(
+    e =>
+      e.kind === 'plugin' &&
+      e.name === entry.name &&
+      e.marketplace === entry.marketplace,
+  )
+  if (!already) setAllowedChannels([...prior, entry])
+
+  const gate = gateChannelServer(
+    serverName,
+    connection.capabilities,
+    pluginSource,
+  )
+  if (gate.action === 'skip') {
+    // Rollback — only remove the entry we appended.
+    if (!already) setAllowedChannels(prior)
+    return respondError(gate.reason)
+  }
+
+  const pluginId = `${entry.name}@${entry.marketplace}`
+  logMCPDebug(serverName, 'Channel notifications registered')
+
+  // Identical enqueue shape to the interactive register block in
+  // useManageMCPConnections. drainCommandQueue processes it between turns —
+  // channel messages queue at priority 'next' and are seen by the model on
+  // the turn after they arrive.
+  connection.client.setNotificationHandler(
+    CHANNEL_MESSAGE_METHOD,
+    { params: ChannelMessageParamsSchema },
+    async ({ content, meta }) => {
+      logMCPDebug(
+        serverName,
+        `notifications/claude/channel: ${content.slice(0, 80)}`,
+      )
+      enqueue({
+        mode: 'prompt',
+        value: wrapChannelMessage(serverName, content, meta),
+        priority: 'next',
+        isMeta: true,
+        origin: { kind: 'channel', server: serverName },
+        skipSlashCommands: true,
+      })
+    },
+  )
+
+  output.enqueue({
+    type: 'control_response',
+    response: {
+      subtype: 'success',
+      request_id: requestId,
+      response: undefined,
+    },
+  })
+}
+
+/**
+ * Re-register the channel notification handler after mcp_reconnect /
+ * mcp_toggle creates a new client. handleChannelEnable bound the handler to
+ * the OLD client object; allowedChannels survives the reconnect but the
+ * handler binding does not. Without this, channel messages silently drop
+ * after a reconnect while the IDE still believes the channel is live.
+ *
+ * Mirrors the interactive CLI's onConnectionAttempt in
+ * useManageMCPConnections, which re-gates on every new connection. Paired
+ * with registerElicitationHandlers at the same call sites.
+ *
+ * No-op if the server was never channel-enabled: gateChannelServer calls
+ * findChannelEntry internally and returns skip/session for an unlisted
+ * server, so reconnecting a non-channel MCP server costs one gate check.
+ */
+function reregisterChannelHandlerAfterReconnect(
+  connection: MCPServerConnection,
+): void {
+  if (connection.type !== 'connected') return
+
+  const gate = gateChannelServer(
+    connection.name,
+    connection.capabilities,
+    connection.config.pluginSource,
+  )
+  if (gate.action !== 'register') return
+
+  const entry = findChannelEntry(connection.name, getAllowedChannels())
+  const pluginId =
+    entry?.kind === 'plugin' ? `${entry.name}@${entry.marketplace}` : undefined
+
+  logMCPDebug(
+    connection.name,
+    'Channel notifications re-registered after reconnect',
+  )
+  connection.client.setNotificationHandler(
+    CHANNEL_MESSAGE_METHOD,
+    { params: ChannelMessageParamsSchema },
+    async ({ content, meta }) => {
+      logMCPDebug(
+        connection.name,
+        `notifications/claude/channel: ${content.slice(0, 80)}`,
+      )
+      enqueue({
+        mode: 'prompt',
+        value: wrapChannelMessage(connection.name, content, meta),
+        priority: 'next',
+        isMeta: true,
+        origin: { kind: 'channel', server: connection.name },
+        skipSlashCommands: true,
+      })
+    },
+  )
+}
+
+/**
+ * Emits an error message in the correct format based on outputFormat.
+ * When using stream-json, writes JSON to stdout; otherwise writes plain text to stderr.
+ */
+function emitLoadError(
+  message: string,
+  outputFormat: string | undefined,
+): void {
+  if (outputFormat === 'stream-json') {
+    const errorResult = {
+      type: 'result',
+      subtype: 'error_during_execution',
+      duration_ms: 0,
+      duration_api_ms: 0,
+      is_error: true,
+      num_turns: 0,
+      stop_reason: null,
+      session_id: getSessionId(),
+      total_cost_usd: 0,
+      usage: EMPTY_USAGE,
+      modelUsage: {},
+      permission_denials: [],
+      uuid: randomUUID(),
+      errors: [message],
+    }
+    process.stdout.write(jsonStringify(errorResult) + '\n')
+  } else {
+    process.stderr.write(message + '\n')
+  }
+}
+
+/**
+ * Removes an interrupted user message and its synthetic assistant sentinel
+ * from the message array. Used during gateway-triggered restarts to clean up
+ * the message history before re-enqueuing the interrupted prompt.
+ *
+ * @internal Exported for testing
+ */
+export function removeInterruptedMessage(
+  messages: Message[],
+  interruptedUserMessage: NormalizedUserMessage,
+): void {
+  const idx = messages.findIndex(m => m.uuid === interruptedUserMessage.uuid)
+  if (idx !== -1) {
+    // Remove the user message and the sentinel that immediately follows it.
+    // splice safely handles the case where idx is the last element.
+    messages.splice(idx, 2)
+  }
+}
+
+type LoadInitialMessagesResult = {
+  messages: Message[]
+  turnInterruptionState?: TurnInterruptionState
+  agentSetting?: string
+}
+
+async function loadInitialMessages(
+  setAppState: (f: (prev: AppState) => AppState) => void,
+  options: {
+    continue: boolean | undefined
+    resume: string | boolean | undefined
+    resumeSessionAt: string | undefined
+    forkSession: boolean | undefined
+    outputFormat: string | undefined
+    sessionStartHooksPromise?: ReturnType<typeof processSessionStartHooks>
+    restoredWorkerState: Promise<SessionExternalMetadata | null>
+  },
+): Promise<LoadInitialMessagesResult> {
+  const persistSession = !isSessionPersistenceDisabled()
+  // No dialog is possible here, so a session another live process already
+  // holds is a hard failure rather than a prompt. Refusing inside the loader
+  // means nothing has been copied and no resume hook has run.
+  const resumeOwnershipGuard: LoadConversationForResumeOptions = {
+    beforeResumeSideEffects: async ({ sessionId }) => {
+      if (options.forkSession) return
+      const conflict = await checkResumeSessionOwnership(sessionId)
+      if (conflict) throw new ResumeSessionInUseError(conflict)
+    },
+  }
+  if (options.continue) {
+    try {
+      const result = await loadConversationForResume(
+        undefined /* sessionId */,
+        undefined /* file path */,
+        resumeOwnershipGuard,
+      )
+      if (result) {
+        {
+          const warning = matchSessionMode(result.mode)
+          if (warning) {
+            process.stderr.write(warning + '\n')
+            const {
+              getAgentDefinitionsWithOverrides,
+              getActiveAgentsFromList,
+            } =
+              require('../tools/AgentTool/loadAgentsDir.js') as typeof import('../tools/AgentTool/loadAgentsDir.js')
+            getAgentDefinitionsWithOverrides.cache.clear?.()
+            const freshAgentDefs =
+              await getAgentDefinitionsWithOverrides(getCwd())
+
+            setAppState(prev => ({
+              ...prev,
+              agentDefinitions: {
+                ...freshAgentDefs,
+                allAgents: freshAgentDefs.allAgents,
+                activeAgents: getActiveAgentsFromList(freshAgentDefs.allAgents),
+              },
+            }))
+          }
+        }
+
+        if (!options.forkSession) {
+          if (result.sessionId) {
+            switchSession(
+              asSessionId(result.sessionId),
+              result.fullPath ? dirname(result.fullPath) : null,
+            )
+            if (persistSession) {
+              await resetSessionFilePointer()
+            }
+          }
+        }
+        restoreSessionStateFromLog(result, setAppState)
+
+        // Restore session metadata so it's re-appended on exit via reAppendSessionMetadata
+        restoreSessionMetadata(
+          options.forkSession
+            ? { ...result, worktreeSession: undefined }
+            : result,
+        )
+
+        saveMode(isCoordinatorMode() ? 'coordinator' : 'normal')
+
+        await maybeRebuildTaskListForResume({
+          sessionId: result.sessionId ?? undefined,
+          ...(result.fullPath ? { transcriptPath: result.fullPath } : {}),
+        })
+
+        return {
+          messages: result.messages,
+          turnInterruptionState: result.turnInterruptionState,
+          agentSetting: result.agentSetting,
+        }
+      }
+    } catch (error) {
+      if (error instanceof ResumeSessionInUseError) {
+        emitLoadError(error.message, options.outputFormat)
+      } else {
+        logError(error)
+      }
+      gracefulShutdownSync(1)
+      return { messages: [] }
+    }
+  }
+
+  // URLs are [ANT-ONLY]
+  if (options.resume) {
+    try {
+      const parsedSessionId = parseSessionIdentifier(
+        typeof options.resume === 'string' ? options.resume : '',
+      )
+      if (!parsedSessionId) {
+        let errorMessage =
+          'Error: --resume requires a valid session ID when used with --print. Usage: claude -p --resume <session-id>'
+        if (typeof options.resume === 'string') {
+          errorMessage += `. Session IDs must be in UUID format (e.g., 550e8400-e29b-41d4-a716-446655440000). Provided value "${options.resume}" is not a valid UUID`
+        }
+        emitLoadError(errorMessage, options.outputFormat)
+        gracefulShutdownSync(1)
+        return { messages: [] }
+      }
+
+      const result = await loadConversationForResume(
+        parsedSessionId.sessionId,
+        parsedSessionId.jsonlFile || undefined,
+        resumeOwnershipGuard,
+      )
+
+      if (!result || result.messages.length === 0) {
+        if (parsedSessionId.isUrl) {
+          return {
+            messages: await (options.sessionStartHooksPromise ??
+              processSessionStartHooks('startup')),
+          }
+        } else {
+          emitLoadError(
+            `No conversation found with session ID: ${parsedSessionId.sessionId}`,
+            options.outputFormat,
+          )
+          gracefulShutdownSync(1)
+          return { messages: [] }
+        }
+      }
+
+      if (options.resumeSessionAt) {
+        const index = result.messages.findIndex(
+          m => m.uuid === options.resumeSessionAt,
+        )
+        if (index < 0) {
+          emitLoadError(
+            `No message found with message.uuid of: ${options.resumeSessionAt}`,
+            options.outputFormat,
+          )
+          gracefulShutdownSync(1)
+          return { messages: [] }
+        }
+
+        result.messages = index >= 0 ? result.messages.slice(0, index + 1) : []
+      }
+
+      {
+        const warning = matchSessionMode(result.mode)
+        if (warning) {
+          process.stderr.write(warning + '\n')
+          const { getAgentDefinitionsWithOverrides, getActiveAgentsFromList } =
+            require('../tools/AgentTool/loadAgentsDir.js') as typeof import('../tools/AgentTool/loadAgentsDir.js')
+          getAgentDefinitionsWithOverrides.cache.clear?.()
+          const freshAgentDefs =
+            await getAgentDefinitionsWithOverrides(getCwd())
+
+          setAppState(prev => ({
+            ...prev,
+            agentDefinitions: {
+              ...freshAgentDefs,
+              allAgents: freshAgentDefs.allAgents,
+              activeAgents: getActiveAgentsFromList(freshAgentDefs.allAgents),
+            },
+          }))
+        }
+      }
+
+      if (!options.forkSession && result.sessionId) {
+        switchSession(
+          asSessionId(result.sessionId),
+          result.fullPath ? dirname(result.fullPath) : null,
+        )
+        if (persistSession) {
+          await resetSessionFilePointer()
+        }
+      }
+      restoreSessionStateFromLog(result, setAppState)
+
+      // Restore session metadata so it's re-appended on exit via reAppendSessionMetadata
+      restoreSessionMetadata(
+        options.forkSession
+          ? { ...result, worktreeSession: undefined }
+          : result,
+      )
+
+      saveMode(isCoordinatorMode() ? 'coordinator' : 'normal')
+
+      await maybeRebuildTaskListForResume({
+        sessionId: result.sessionId ?? undefined,
+        ...(result.fullPath ? { transcriptPath: result.fullPath } : {}),
+      })
+
+      return {
+        messages: result.messages,
+        turnInterruptionState: result.turnInterruptionState,
+        agentSetting: result.agentSetting,
+      }
+    } catch (error) {
+      if (error instanceof ResumeSessionInUseError) {
+        emitLoadError(error.message, options.outputFormat)
+        gracefulShutdownSync(1)
+        return { messages: [] }
+      }
+      logError(error)
+      const errorMessage =
+        error instanceof Error
+          ? `Failed to resume session: ${error.message}`
+          : 'Failed to resume session with --print mode'
+      emitLoadError(errorMessage, options.outputFormat)
+      gracefulShutdownSync(1)
+      return { messages: [] }
+    }
+  }
+
+  // Join the SessionStart hooks promise kicked in main.tsx (or run fresh if
+  // it wasn't kicked — e.g. --continue with no prior session falls through
+  // here with sessionStartHooksPromise undefined because main.tsx guards on continue)
+  return {
+    messages: await (options.sessionStartHooksPromise ??
+      processSessionStartHooks('startup')),
+  }
+}
+
+function getStructuredIO(
+  inputPrompt: string | AsyncIterable<string>,
+  options: {
+    replayUserMessages?: boolean
+  },
+): StructuredIO {
+  let inputStream: AsyncIterable<string>
+  if (typeof inputPrompt === 'string') {
+    if (inputPrompt.trim() !== '') {
+      inputStream = fromArray([
+        jsonStringify({
+          type: 'user',
+          session_id: '',
+          message: {
+            role: 'user',
+            content: inputPrompt,
+          },
+          parent_tool_use_id: null,
+        } satisfies SDKUserMessage),
+      ])
+    } else {
+      inputStream = fromArray([])
+    }
+  } else {
+    inputStream = inputPrompt
+  }
+
+  return new StructuredIO(inputStream, options.replayUserMessages)
+}
+
+/**
+ * Handles unexpected permission responses by looking up the unresolved tool
+ * call in the transcript and enqueuing it for execution.
+ *
+ * Returns true if a permission was enqueued, false otherwise.
+ */
+export async function handleOrphanedPermissionResponse({
+  message,
+  setAppState,
+  onEnqueued,
+  handledToolUseIds,
+}: {
+  message: SDKControlResponse
+  setAppState: (f: (prev: AppState) => AppState) => void
+  onEnqueued?: () => void
+  handledToolUseIds: Set<string>
+}): Promise<boolean> {
+  if (
+    message.response.subtype === 'success' &&
+    message.response.response?.toolUseID &&
+    typeof message.response.response.toolUseID === 'string'
+  ) {
+    const permissionResult = message.response.response as { toolUseID: string }
+    const { toolUseID } = permissionResult
+    if (!toolUseID) {
+      return false
+    }
+
+    logForDebugging(
+      `handleOrphanedPermissionResponse: received orphaned control_response for toolUseID=${toolUseID} request_id=${message.response.request_id}`,
+    )
+
+    // Prevent re-processing the same orphaned tool_use. Without this guard,
+    // duplicate control_response deliveries (e.g. from WebSocket reconnect)
+    // cause the same tool to be executed multiple times, producing duplicate
+    // tool_use IDs in the messages array and a 400 error from the API.
+    // Once corrupted, every retry accumulates more duplicates.
+    if (handledToolUseIds.has(toolUseID)) {
+      logForDebugging(
+        `handleOrphanedPermissionResponse: skipping duplicate orphaned permission for toolUseID=${toolUseID} (already handled)`,
+      )
+      return false
+    }
+
+    const assistantMessage = await findUnresolvedToolUse(toolUseID)
+    if (!assistantMessage) {
+      logForDebugging(
+        `handleOrphanedPermissionResponse: no unresolved tool_use found for toolUseID=${toolUseID} (already resolved in transcript)`,
+      )
+      return false
+    }
+
+    handledToolUseIds.add(toolUseID)
+    logForDebugging(
+      `handleOrphanedPermissionResponse: enqueuing orphaned permission for toolUseID=${toolUseID} messageID=${assistantMessage.message.id}`,
+    )
+    enqueue({
+      mode: 'orphaned-permission' as const,
+      value: [],
+      orphanedPermission: {
+        permissionResult:
+          permissionResult as unknown as import('src/structuredProtocol/coreTypes.generated.js').PermissionResult,
+        assistantMessage,
+      },
+    })
+
+    onEnqueued?.()
+    return true
+  }
+  return false
+}
+
+export type DynamicMcpState = {
+  clients: MCPServerConnection[]
+  tools: Tools
+  configs: Record<string, ScopedMcpServerConfig>
+}
+
+/**
+ * Converts a process transport config to a scoped config.
+ * The types are structurally compatible, so we just add the scope.
+ */
+function toScopedConfig(
+  config: McpServerConfigForProcessTransport,
+): ScopedMcpServerConfig {
+  return { ...config, scope: 'dynamic' } as ScopedMcpServerConfig
+}
+
+/**
+ * State for SDK MCP servers that run in the SDK process.
+ */
+export type SdkMcpState = {
+  configs: Record<string, McpSdkServerConfig>
+  clients: MCPServerConnection[]
+  tools: Tools
+}
+
+export type McpSetServersResult = {
+  response: SDKControlMcpSetServersResponse
+  newSdkState: SdkMcpState
+  newDynamicState: DynamicMcpState
+  sdkServersChanged: boolean
+}
+
+/**
+ * Handles mcp_set_servers requests by processing both SDK and process-based servers.
+ * SDK servers run in the SDK process; process-based servers are spawned by the CLI.
+ *
+ * Applies enterprise allowedMcpServers/deniedMcpServers policy — same filter as
+ * --mcp-config (see filterMcpServersByPolicy call in main.tsx). Without this,
+ * SDK V2 Query.setMcpServers() was a second policy bypass vector. Blocked servers
+ * are reported in response.errors so the structured consumer knows why they weren't added.
+ */
+export async function handleMcpSetServers(
+  servers: Record<string, McpServerConfigForProcessTransport>,
+  sdkState: SdkMcpState,
+  dynamicState: DynamicMcpState,
+  setAppState: (f: (prev: AppState) => AppState) => void,
+): Promise<McpSetServersResult> {
+  // Enforce enterprise MCP policy on process-based servers (stdio/http/sse).
+  // Mirrors the --mcp-config filter in main.tsx — both user-controlled injection
+  // paths must have the same gate. type:'sdk' servers are exempt (SDK-managed,
+  // CLI never spawns/connects for them — see filterMcpServersByPolicy jsdoc).
+  // Blocked servers go into response.errors so the SDK caller sees why.
+  const { allowed: allowedServers, blocked } = filterMcpServersByPolicy(servers)
+  const policyErrors: Record<string, string> = {}
+  for (const name of blocked) {
+    policyErrors[name] =
+      'Blocked by enterprise policy (allowedMcpServers/deniedMcpServers)'
+  }
+
+  const sdkServers: Record<string, McpSdkServerConfig> = {}
+  const processServers: Record<string, McpServerConfigForProcessTransport> = {}
+
+  for (const [name, config] of Object.entries(allowedServers)) {
+    if (config.type === 'sdk') {
+      sdkServers[name] = config
+    } else {
+      processServers[name] = config
+    }
+  }
+
+  const currentSdkNames = new Set(Object.keys(sdkState.configs))
+  const newSdkNames = new Set(Object.keys(sdkServers))
+  const sdkAdded: string[] = []
+  const sdkRemoved: string[] = []
+
+  const newSdkConfigs = { ...sdkState.configs }
+  let newSdkClients = [...sdkState.clients]
+  let newSdkTools = [...sdkState.tools]
+
+  for (const name of currentSdkNames) {
+    if (!newSdkNames.has(name)) {
+      const client = newSdkClients.find(c => c.name === name)
+      if (client && client.type === 'connected') {
+        await client.cleanup()
+      }
+      newSdkClients = newSdkClients.filter(c => c.name !== name)
+      const prefix = `mcp__${name}__`
+      newSdkTools = newSdkTools.filter(t => !t.name.startsWith(prefix))
+      delete newSdkConfigs[name]
+      sdkRemoved.push(name)
+    }
+  }
+
+  // Add new SDK servers as pending - they'll be upgraded to connected
+  // when updateSdkMcp() runs on the next query
+  for (const [name, config] of Object.entries(sdkServers)) {
+    if (!currentSdkNames.has(name)) {
+      newSdkConfigs[name] = config
+      const pendingClient: MCPServerConnection = {
+        type: 'pending',
+        name,
+        config: { ...config, scope: 'dynamic' as const },
+      }
+      newSdkClients = [...newSdkClients, pendingClient]
+      sdkAdded.push(name)
+    }
+  }
+
+  const processResult = await reconcileMcpServers(
+    processServers,
+    dynamicState,
+    setAppState,
+  )
+
+  return {
+    response: {
+      added: [...sdkAdded, ...processResult.response.added],
+      removed: [...sdkRemoved, ...processResult.response.removed],
+      errors: { ...policyErrors, ...processResult.response.errors },
+    },
+    newSdkState: {
+      configs: newSdkConfigs,
+      clients: newSdkClients,
+      tools: newSdkTools,
+    },
+    newDynamicState: processResult.newState,
+    sdkServersChanged: sdkAdded.length > 0 || sdkRemoved.length > 0,
+  }
+}
+
+/**
+ * Reconciles the current set of dynamic MCP servers with a new desired state.
+ * Handles additions, removals, and config changes.
+ */
+export async function reconcileMcpServers(
+  desiredConfigs: Record<string, McpServerConfigForProcessTransport>,
+  currentState: DynamicMcpState,
+  setAppState: (f: (prev: AppState) => AppState) => void,
+): Promise<{
+  response: SDKControlMcpSetServersResponse
+  newState: DynamicMcpState
+}> {
+  const currentNames = new Set(Object.keys(currentState.configs))
+  const desiredNames = new Set(Object.keys(desiredConfigs))
+
+  const toRemove = [...currentNames].filter(n => !desiredNames.has(n))
+  const toAdd = [...desiredNames].filter(n => !currentNames.has(n))
+
+  const toCheck = [...currentNames].filter(n => desiredNames.has(n))
+  const toReplace = toCheck.filter(name => {
+    const currentConfig = currentState.configs[name]
+    const desiredConfigRaw = desiredConfigs[name]
+    if (!currentConfig || !desiredConfigRaw) return true
+    const desiredConfig = toScopedConfig(desiredConfigRaw)
+    return !areMcpConfigsEqual(currentConfig, desiredConfig)
+  })
+
+  const removed: string[] = []
+  const added: string[] = []
+  const errors: Record<string, string> = {}
+
+  let newClients = [...currentState.clients]
+  let newTools = [...currentState.tools]
+
+  for (const name of [...toRemove, ...toReplace]) {
+    const client = newClients.find(c => c.name === name)
+    const config = currentState.configs[name]
+    if (client && config) {
+      if (client.type === 'connected') {
+        try {
+          await client.cleanup()
+        } catch (e) {
+          logError(e)
+        }
+      }
+      await clearServerCache(name, config)
+    }
+
+    const prefix = `mcp__${name}__`
+    newTools = newTools.filter(t => !t.name.startsWith(prefix))
+
+    newClients = newClients.filter(c => c.name !== name)
+
+    // Track removal (only for actually removed, not replaced)
+    if (toRemove.includes(name)) {
+      removed.push(name)
+    }
+  }
+
+  for (const name of [...toAdd, ...toReplace]) {
+    const config = desiredConfigs[name]
+    if (!config) continue
+    const scopedConfig = toScopedConfig(config)
+
+    // SDK servers are managed by the SDK process, not the CLI.
+    // Just track them without trying to connect.
+    if (config.type === 'sdk') {
+      added.push(name)
+      continue
+    }
+
+    try {
+      const client = await connectToServer(name, scopedConfig)
+      newClients.push(client)
+
+      if (client.type === 'connected') {
+        const serverTools = await fetchToolsForClient(client)
+        newTools.push(...serverTools)
+      } else if (client.type === 'failed') {
+        errors[name] = client.error || 'Connection failed'
+      }
+
+      added.push(name)
+    } catch (e) {
+      const err = toError(e)
+      errors[name] = err.message
+      logError(err)
+    }
+  }
+
+  const newConfigs: Record<string, ScopedMcpServerConfig> = {}
+  for (const name of desiredNames) {
+    const config = desiredConfigs[name]
+    if (config) {
+      newConfigs[name] = toScopedConfig(config)
+    }
+  }
+
+  const newState: DynamicMcpState = {
+    clients: newClients,
+    tools: newTools,
+    configs: newConfigs,
+  }
+
+  setAppState(prev => {
+    const allDynamicServerNames = new Set([
+      ...Object.keys(currentState.configs),
+      ...Object.keys(newConfigs),
+    ])
+
+    const nonDynamicTools = prev.mcp.tools.filter(t => {
+      for (const serverName of allDynamicServerNames) {
+        if (t.name.startsWith(`mcp__${serverName}__`)) {
+          return false
+        }
+      }
+      return true
+    })
+
+    const nonDynamicClients = prev.mcp.clients.filter(c => {
+      return !allDynamicServerNames.has(c.name)
+    })
+
+    return {
+      ...prev,
+      mcp: {
+        ...prev.mcp,
+        tools: [...nonDynamicTools, ...newTools],
+        clients: [...nonDynamicClients, ...newClients],
+      },
+    }
+  })
+
+  return {
+    response: { added, removed, errors },
+    newState,
+  }
+}

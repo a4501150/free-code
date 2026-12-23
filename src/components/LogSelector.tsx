@@ -1,0 +1,1150 @@
+import chalk from 'chalk'
+import figures from 'figures'
+import React from 'react'
+import { getOriginalCwd, getSessionId } from '../bootstrap/state.js'
+import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
+import { useSearchInput } from '../hooks/useSearchInput.js'
+import { useTerminalSize } from '../hooks/useTerminalSize.js'
+import { applyColor } from '../ink/colorize.js'
+import type { Color } from '../ink/styles.js'
+import { Box, Text, useInput, useTerminalFocus, useTheme } from '../ink.js'
+import { useKeybinding } from '../keybindings/useKeybinding.js'
+import { useShortcutDisplay } from '../keybindings/useShortcutDisplay.js'
+
+import type { LogOption } from '../types/logs.js'
+import {
+  collapseHomePath,
+  formatLogMetadata,
+  truncateToWidth,
+} from '../utils/format.js'
+import { getWorktreePaths } from '../utils/getWorktreePaths.js'
+import { getBranch } from '../utils/git.js'
+import { getLogDisplayTitle } from '../utils/log.js'
+import {
+  getFirstMeaningfulUserMessageTextContent,
+  getSessionIdFromLog,
+  isCustomTitleEnabled,
+  saveCustomTitle,
+} from '../utils/sessionStorage.js'
+import { getTheme } from '../utils/theme.js'
+import { Select } from './CustomSelect/select.js'
+import { Divider } from './design-system/Divider.js'
+import { SearchBox } from './SearchBox.js'
+import { SessionPreview } from './SessionPreview.js'
+import { Spinner } from './Spinner.js'
+import { TagTabs } from './TagTabs.js'
+import TextInput from './TextInput.js'
+import { type TreeNode, TreeSelect } from './ui/TreeSelect.js'
+
+type AgenticSearchState =
+  | { status: 'idle' }
+  | { status: 'searching' }
+  | { status: 'results'; results: LogOption[]; query: string }
+  | { status: 'error'; message: string }
+
+export type LogSelectorProps = {
+  logs: LogOption[]
+  maxHeight?: number
+  forceWidth?: number
+  onCancel?: () => void
+  onSelect: (log: LogOption) => void
+  onLogsChanged?: () => void
+  onLoadMore?: (count: number) => void
+  initialSearchQuery?: string
+  showAllProjects?: boolean
+  onToggleAllProjects?: () => void
+  onAgenticSearch?: (
+    query: string,
+    logs: LogOption[],
+    signal?: AbortSignal,
+  ) => Promise<LogOption[]>
+}
+
+type LogTreeNode = TreeNode<{ log: LogOption; indexInFiltered: number }>
+
+function normalizeAndTruncateToWidth(text: string, maxWidth: number): string {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  return truncateToWidth(normalized, maxWidth)
+}
+
+// Width of prefixes that TreeSelect will add
+const PARENT_PREFIX_WIDTH = 2 // '▼ ' or '▶ '
+const CHILD_PREFIX_WIDTH = 4 // '  ▸ '
+
+const SNIPPET_CONTEXT_CHARS = 50
+
+type Snippet = { before: string; match: string; after: string }
+
+function formatSnippet(
+  { before, match, after }: Snippet,
+  highlightColor: (text: string) => string,
+): string {
+  return chalk.dim(before) + highlightColor(match) + chalk.dim(after)
+}
+
+function extractSnippet(
+  text: string,
+  query: string,
+  contextChars: number,
+): Snippet | null {
+  // Exact lookup: Fuse does fuzzy matching, so this may miss fuzzy matches.
+  const matchIndex = text.toLowerCase().indexOf(query.toLowerCase())
+  if (matchIndex === -1) return null
+
+  const matchEnd = matchIndex + query.length
+  const snippetStart = Math.max(0, matchIndex - contextChars)
+  const snippetEnd = Math.min(text.length, matchEnd + contextChars)
+
+  const beforeRaw = text.slice(snippetStart, matchIndex)
+  const matchText = text.slice(matchIndex, matchEnd)
+  const afterRaw = text.slice(matchEnd, snippetEnd)
+
+  return {
+    before:
+      (snippetStart > 0 ? '…' : '') +
+      beforeRaw.replace(/\s+/g, ' ').trimStart(),
+    match: matchText.trim(),
+    after:
+      afterRaw.replace(/\s+/g, ' ').trimEnd() +
+      (snippetEnd < text.length ? '…' : ''),
+  }
+}
+
+function buildLogLabel(
+  log: LogOption,
+  maxLabelWidth: number,
+  options?: {
+    isGroupHeader?: boolean
+    isChild?: boolean
+    forkCount?: number
+  },
+): string {
+  const {
+    isGroupHeader = false,
+    isChild = false,
+    forkCount = 0,
+  } = options || {}
+
+  // TreeSelect will add the prefix, so we just need to account for its width
+  const prefixWidth =
+    isGroupHeader && forkCount > 0
+      ? PARENT_PREFIX_WIDTH
+      : isChild
+        ? CHILD_PREFIX_WIDTH
+        : 0
+
+  const sessionCountSuffix =
+    isGroupHeader && forkCount > 0
+      ? ` (+${forkCount} other ${forkCount === 1 ? 'session' : 'sessions'})`
+      : ''
+
+  const sidechainSuffix = log.isSidechain ? ' (sidechain)' : ''
+
+  const maxSummaryWidth =
+    maxLabelWidth -
+    prefixWidth -
+    sidechainSuffix.length -
+    sessionCountSuffix.length
+  const truncatedSummary = normalizeAndTruncateToWidth(
+    getLogDisplayTitle(log),
+    maxSummaryWidth,
+  )
+  return `${truncatedSummary}${sidechainSuffix}${sessionCountSuffix}`
+}
+
+function buildLogMetadata(
+  log: LogOption,
+  options?: { isChild?: boolean; showProjectPath?: boolean },
+): string {
+  const { isChild = false, showProjectPath = false } = options || {}
+  // Match the child prefix width for proper alignment
+  const childPadding = isChild ? '    ' : '' // 4 spaces to match '  ▸ '
+  const baseMetadata = formatLogMetadata(log)
+  const projectSuffix =
+    showProjectPath && log.projectPath
+      ? ` · ${collapseHomePath(log.projectPath)}`
+      : ''
+  return childPadding + baseMetadata + projectSuffix
+}
+
+export function LogSelector({
+  logs,
+  maxHeight = Infinity,
+  forceWidth,
+  onCancel,
+  onSelect,
+  onLogsChanged,
+  onLoadMore,
+  initialSearchQuery,
+  showAllProjects = false,
+  onToggleAllProjects,
+  onAgenticSearch,
+}: LogSelectorProps): React.ReactNode {
+  const terminalSize = useTerminalSize()
+  const columns = forceWidth === undefined ? terminalSize.columns : forceWidth
+  const exitState = useExitOnCtrlCDWithKeybindings(onCancel)
+  const isTerminalFocused = useTerminalFocus()
+  const isResumeWithRenameEnabled = isCustomTitleEnabled()
+  const [themeName] = useTheme()
+  const theme = getTheme(themeName)
+  const highlightColor = React.useMemo(
+    () => (text: string) => applyColor(text, theme.warning as Color),
+    [theme.warning],
+  )
+  const [currentBranch, setCurrentBranch] = React.useState<string | null>(null)
+  const [branchFilterEnabled, setBranchFilterEnabled] = React.useState(false)
+  const [showAllWorktrees, setShowAllWorktrees] = React.useState(false)
+  const [hasMultipleWorktrees, setHasMultipleWorktrees] = React.useState(false)
+  const currentCwd = React.useMemo(() => getOriginalCwd(), [])
+  const [renameValue, setRenameValue] = React.useState('')
+  const [renameCursorOffset, setRenameCursorOffset] = React.useState(0)
+  const [expandedGroupSessionIds, setExpandedGroupSessionIds] = React.useState<
+    Set<string>
+  >(new Set())
+  const [focusedNode, setFocusedNode] = React.useState<LogTreeNode | null>(null)
+  const [focusedIndex, setFocusedIndex] = React.useState(1)
+  const [viewMode, setViewMode] = React.useState<
+    'list' | 'preview' | 'rename' | 'search'
+  >('list')
+  const [previewLog, setPreviewLog] = React.useState<LogOption | null>(null)
+  const prevFocusedIdRef = React.useRef<string | null>(null)
+  const [selectedTagIndex, setSelectedTagIndex] = React.useState(0)
+  // Display text for the (possibly user-rebound) cancel shortcut, used in the
+  // footer hint strings. Rename mode binds confirm:no under the Settings
+  // context; everything else uses Confirmation.
+  const escHint = useShortcutDisplay('confirm:no', 'Confirmation')
+  const escHintSettings = useShortcutDisplay('confirm:no', 'Settings')
+
+  const [agenticSearchState, setAgenticSearchState] =
+    React.useState<AgenticSearchState>({ status: 'idle' })
+  const [isAgenticSearchOptionFocused, setIsAgenticSearchOptionFocused] =
+    React.useState(false)
+  const agenticSearchAbortRef = React.useRef<AbortController | null>(null)
+
+  const {
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    cursorOffset: searchCursorOffset,
+    handleKeyDown: searchInputKeyDown,
+  } = useSearchInput({
+    isActive:
+      viewMode === 'search' && agenticSearchState.status !== 'searching',
+    onExit: () => {
+      setViewMode('list')
+    },
+    onExitUp: () => {
+      setViewMode('list')
+    },
+    passthroughCtrlKeys: ['n'],
+    initialQuery: initialSearchQuery || '',
+  })
+
+  // Debounce transcript search for performance (title search is instant)
+  const deferredSearchQuery = React.useDeferredValue(searchQuery)
+
+  React.useEffect(() => {
+    void getBranch().then(branch => setCurrentBranch(branch))
+    void getWorktreePaths(currentCwd).then(paths => {
+      setHasMultipleWorktrees(paths.length > 1)
+    })
+  }, [currentCwd])
+
+  // Compute unique tags from logs (before any filtering)
+  const uniqueTags = React.useMemo(() => getUniqueTags(logs), [logs])
+  const hasTags = uniqueTags.length > 0
+  const tagTabs = React.useMemo(
+    () => (hasTags ? ['All', ...uniqueTags] : []),
+    [hasTags, uniqueTags],
+  )
+
+  // Clamp out-of-bounds index (e.g., after logs change) without an extra render
+  const effectiveTagIndex =
+    tagTabs.length > 0 && selectedTagIndex < tagTabs.length
+      ? selectedTagIndex
+      : 0
+  const selectedTab = tagTabs[effectiveTagIndex]
+  const tagFilter = selectedTab === 'All' ? undefined : selectedTab
+
+  const baseFilteredLogs = React.useMemo(() => {
+    let filtered = logs
+    if (isResumeWithRenameEnabled) {
+      filtered = logs.filter(log => {
+        const currentSessionId = getSessionId()
+        const logSessionId = getSessionIdFromLog(log)
+        const isCurrentSession =
+          currentSessionId && logSessionId === currentSessionId
+        if (isCurrentSession) {
+          return true
+        }
+        // Always show sessions with custom titles (e.g., loop mode sessions)
+        if (log.customTitle) {
+          return true
+        }
+        const fromMessages = getFirstMeaningfulUserMessageTextContent(
+          log.messages,
+        )
+        if (fromMessages) {
+          return true
+        }
+        // All logs reaching this component are enriched — include if
+        // they have a prompt or custom title
+        if (log.firstPrompt || log.customTitle) {
+          return true
+        }
+        return false
+      })
+    }
+
+    if (tagFilter !== undefined) {
+      filtered = filtered.filter(log => log.tag === tagFilter)
+    }
+
+    if (branchFilterEnabled && currentBranch) {
+      filtered = filtered.filter(log => log.gitBranch === currentBranch)
+    }
+
+    if (hasMultipleWorktrees && !showAllWorktrees) {
+      filtered = filtered.filter(log => log.projectPath === currentCwd)
+    }
+
+    return filtered
+  }, [
+    logs,
+    isResumeWithRenameEnabled,
+    tagFilter,
+    branchFilterEnabled,
+    currentBranch,
+    hasMultipleWorktrees,
+    showAllWorktrees,
+    currentCwd,
+  ])
+
+  const titleFilteredLogs = React.useMemo(() => {
+    if (!searchQuery) {
+      return baseFilteredLogs
+    }
+    const query = searchQuery.toLowerCase()
+    return baseFilteredLogs.filter(log => {
+      const displayedTitle = getLogDisplayTitle(log).toLowerCase()
+      const branch = (log.gitBranch || '').toLowerCase()
+      const tag = (log.tag || '').toLowerCase()
+      const prInfo = log.prNumber
+        ? `pr #${log.prNumber} ${log.prRepository || ''}`.toLowerCase()
+        : ''
+      return (
+        displayedTitle.includes(query) ||
+        branch.includes(query) ||
+        tag.includes(query) ||
+        prInfo.includes(query)
+      )
+    })
+  }, [baseFilteredLogs, searchQuery])
+
+  const { filteredLogs, snippets } = React.useMemo(() => {
+    const snippetMap = new Map<LogOption, Snippet>()
+    return { filteredLogs: titleFilteredLogs, snippets: snippetMap }
+  }, [titleFilteredLogs])
+
+  const displayedLogs = React.useMemo(() => {
+    if (
+      agenticSearchState.status === 'results' &&
+      agenticSearchState.results.length > 0
+    ) {
+      return agenticSearchState.results
+    }
+    return filteredLogs
+  }, [agenticSearchState, filteredLogs])
+
+  const maxLabelWidth = Math.max(30, columns - 4)
+
+  const treeNodes = React.useMemo<LogTreeNode[]>(() => {
+    if (!isResumeWithRenameEnabled) {
+      return []
+    }
+
+    const showProjectPath = showAllProjects || showAllWorktrees
+    const sessionGroups = groupLogsBySessionId(displayedLogs)
+
+    return Array.from(sessionGroups.entries()).map(
+      ([sessionId, groupLogs]): LogTreeNode => {
+        const latestLog = groupLogs[0]!
+        const indexInFiltered = displayedLogs.indexOf(latestLog)
+        const snippet = snippets.get(latestLog)
+        const snippetStr = snippet
+          ? formatSnippet(snippet, highlightColor)
+          : null
+
+        if (groupLogs.length === 1) {
+          const metadata = buildLogMetadata(latestLog, { showProjectPath })
+          return {
+            id: `log:${sessionId}:0`,
+            value: { log: latestLog, indexInFiltered },
+            label: buildLogLabel(latestLog, maxLabelWidth),
+            description: snippetStr ? `${metadata}\n  ${snippetStr}` : metadata,
+            dimDescription: true,
+          }
+        }
+
+        const forkCount = groupLogs.length - 1
+        const children: LogTreeNode[] = groupLogs.slice(1).map((log, index) => {
+          const childIndexInFiltered = displayedLogs.indexOf(log)
+          const childSnippet = snippets.get(log)
+          const childSnippetStr = childSnippet
+            ? formatSnippet(childSnippet, highlightColor)
+            : null
+          const childMetadata = buildLogMetadata(log, {
+            isChild: true,
+            showProjectPath,
+          })
+          return {
+            id: `log:${sessionId}:${index + 1}`,
+            value: { log, indexInFiltered: childIndexInFiltered },
+            label: buildLogLabel(log, maxLabelWidth, { isChild: true }),
+            description: childSnippetStr
+              ? `${childMetadata}\n      ${childSnippetStr}`
+              : childMetadata,
+            dimDescription: true,
+          }
+        })
+
+        const parentMetadata = buildLogMetadata(latestLog, {
+          showProjectPath,
+        })
+        return {
+          id: `group:${sessionId}`,
+          value: { log: latestLog, indexInFiltered },
+          label: buildLogLabel(latestLog, maxLabelWidth, {
+            isGroupHeader: true,
+            forkCount,
+          }),
+          description: snippetStr
+            ? `${parentMetadata}\n  ${snippetStr}`
+            : parentMetadata,
+          dimDescription: true,
+          children,
+        }
+      },
+    )
+  }, [
+    isResumeWithRenameEnabled,
+    displayedLogs,
+    maxLabelWidth,
+    showAllProjects,
+    showAllWorktrees,
+    snippets,
+    highlightColor,
+  ])
+
+  const flatOptions = React.useMemo(() => {
+    if (isResumeWithRenameEnabled) {
+      return []
+    }
+
+    return displayedLogs.map((log, index) => {
+      const rawSummary = getLogDisplayTitle(log)
+      const summaryWithSidechain =
+        rawSummary + (log.isSidechain ? ' (sidechain)' : '')
+      const summary = normalizeAndTruncateToWidth(
+        summaryWithSidechain,
+        maxLabelWidth,
+      )
+
+      const showProjectPath = showAllProjects || showAllWorktrees
+      const metadata = buildLogMetadata(log, { showProjectPath })
+      const snippet = snippets.get(log)
+      const snippetStr = snippet ? formatSnippet(snippet, highlightColor) : null
+
+      return {
+        label: summary,
+        description: snippetStr ? `${metadata}\n  ${snippetStr}` : metadata,
+        dimDescription: true,
+        value: index.toString(),
+      }
+    })
+  }, [
+    isResumeWithRenameEnabled,
+    displayedLogs,
+    highlightColor,
+    maxLabelWidth,
+    showAllProjects,
+    showAllWorktrees,
+    snippets,
+  ])
+
+  const isEmpty = logs.length === 0
+
+  // Derive the focused log from focusedNode. focusedNode survives a filter
+  // toggle that empties the list, and a log that is no longer displayed must not
+  // keep driving preview/rename or their footer hints.
+  const focusedLog = isEmpty ? null : (focusedNode?.value.log ?? null)
+
+  const getExpandCollapseHint = (): string => {
+    if (!isResumeWithRenameEnabled || !focusedLog) return ''
+    const sessionId = getSessionIdFromLog(focusedLog)
+    if (!sessionId) return ''
+
+    const sessionLogs = displayedLogs.filter(
+      log => getSessionIdFromLog(log) === sessionId,
+    )
+    const hasMultipleLogs = sessionLogs.length > 1
+
+    if (!hasMultipleLogs) return ''
+
+    const isExpanded = expandedGroupSessionIds.has(sessionId)
+    const isChildNode = sessionLogs.indexOf(focusedLog) > 0
+
+    if (isChildNode) {
+      return '← to collapse'
+    }
+
+    return isExpanded ? '← to collapse' : '→ to expand'
+  }
+
+  const handleRenameSubmit = React.useCallback(async () => {
+    const sessionId = focusedLog ? getSessionIdFromLog(focusedLog) : undefined
+    if (!focusedLog || !sessionId) {
+      setViewMode('list')
+      setRenameValue('')
+      return
+    }
+
+    if (renameValue.trim()) {
+      // Pass fullPath for cross-project sessions (different worktrees)
+      await saveCustomTitle(sessionId, renameValue.trim(), focusedLog.fullPath)
+      if (isResumeWithRenameEnabled && onLogsChanged) {
+        onLogsChanged()
+      }
+    }
+    setViewMode('list')
+    setRenameValue('')
+  }, [focusedLog, renameValue, onLogsChanged, isResumeWithRenameEnabled])
+
+  const exitSearchMode = React.useCallback(() => {
+    setViewMode('list')
+  }, [])
+
+  const enterSearchMode = React.useCallback(() => {
+    setViewMode('search')
+  }, [])
+
+  const handleAgenticSearch = React.useCallback(async () => {
+    if (!searchQuery.trim() || !onAgenticSearch) {
+      return
+    }
+
+    agenticSearchAbortRef.current?.abort()
+    const abortController = new AbortController()
+    agenticSearchAbortRef.current = abortController
+
+    setAgenticSearchState({ status: 'searching' })
+
+    try {
+      const results = await onAgenticSearch(
+        searchQuery,
+        logs,
+        abortController.signal,
+      )
+      if (abortController.signal.aborted) {
+        return
+      }
+      setAgenticSearchState({ status: 'results', results, query: searchQuery })
+    } catch (error) {
+      if (abortController.signal.aborted) {
+        return
+      }
+      setAgenticSearchState({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'Search failed',
+      })
+    }
+  }, [searchQuery, onAgenticSearch, logs])
+
+  React.useEffect(() => {
+    if (
+      agenticSearchState.status !== 'idle' &&
+      agenticSearchState.status !== 'searching'
+    ) {
+      if (
+        (agenticSearchState.status === 'results' &&
+          agenticSearchState.query !== searchQuery) ||
+        agenticSearchState.status === 'error'
+      ) {
+        setAgenticSearchState({ status: 'idle' })
+      }
+    }
+  }, [searchQuery, agenticSearchState])
+
+  React.useEffect(() => {
+    return () => {
+      agenticSearchAbortRef.current?.abort()
+    }
+  }, [])
+
+  const prevAgenticStatusRef = React.useRef(agenticSearchState.status)
+  React.useEffect(() => {
+    const prevStatus = prevAgenticStatusRef.current
+    prevAgenticStatusRef.current = agenticSearchState.status
+
+    if (prevStatus === 'searching' && agenticSearchState.status === 'results') {
+      if (isResumeWithRenameEnabled && treeNodes.length > 0) {
+        setFocusedNode(treeNodes[0]!)
+      } else if (!isResumeWithRenameEnabled && displayedLogs.length > 0) {
+        const firstLog = displayedLogs[0]!
+        setFocusedNode({
+          id: '0',
+          value: { log: firstLog, indexInFiltered: 0 },
+          label: '',
+        })
+      }
+    }
+  }, [
+    agenticSearchState.status,
+    isResumeWithRenameEnabled,
+    treeNodes,
+    displayedLogs,
+  ])
+
+  const handleFlatOptionsSelectFocus = React.useCallback(
+    (value: string) => {
+      const index = parseInt(value, 10)
+      const log = displayedLogs[index]
+      if (!log || prevFocusedIdRef.current === index.toString()) {
+        return
+      }
+      prevFocusedIdRef.current = index.toString()
+      setFocusedNode({
+        id: index.toString(),
+        value: { log, indexInFiltered: index },
+        label: '',
+      })
+      setFocusedIndex(index + 1)
+    },
+    [displayedLogs],
+  )
+
+  const handleTreeSelectFocus = React.useCallback(
+    (node: LogTreeNode) => {
+      setFocusedNode(node)
+      const index = displayedLogs.findIndex(
+        log => getSessionIdFromLog(log) === getSessionIdFromLog(node.value.log),
+      )
+      if (index >= 0) {
+        setFocusedIndex(index + 1)
+      }
+    },
+    [displayedLogs],
+  )
+
+  // Escape to abort agentic search in progress
+  useKeybinding(
+    'confirm:no',
+    () => {
+      agenticSearchAbortRef.current?.abort()
+      setAgenticSearchState({ status: 'idle' })
+    },
+    {
+      context: 'Confirmation',
+      isActive:
+        viewMode !== 'preview' && agenticSearchState.status === 'searching',
+    },
+  )
+
+  // Escape in rename mode - exit rename mode
+  // Use Settings context so 'n' key doesn't exit (allows typing 'n' in rename input)
+  useKeybinding(
+    'confirm:no',
+    () => {
+      setViewMode('list')
+      setRenameValue('')
+    },
+    {
+      context: 'Settings',
+      isActive:
+        viewMode === 'rename' && agenticSearchState.status !== 'searching',
+    },
+  )
+
+  useKeybinding(
+    'confirm:no',
+    () => {
+      setSearchQuery('')
+      setIsAgenticSearchOptionFocused(false)
+      onCancel?.()
+    },
+    {
+      context: 'Confirmation',
+      isActive:
+        viewMode !== 'preview' &&
+        viewMode !== 'rename' &&
+        viewMode !== 'search' &&
+        isAgenticSearchOptionFocused &&
+        agenticSearchState.status !== 'searching',
+    },
+  )
+
+  // Escape with an empty list — neither Select nor TreeSelect is mounted, so
+  // nothing else owns escape and the picker would be unexitable.
+  useKeybinding(
+    'confirm:no',
+    () => {
+      onCancel?.()
+    },
+    {
+      context: 'Confirmation',
+      isActive:
+        isEmpty &&
+        viewMode !== 'preview' &&
+        viewMode !== 'rename' &&
+        viewMode !== 'search' &&
+        !isAgenticSearchOptionFocused &&
+        agenticSearchState.status !== 'searching',
+    },
+  )
+
+  useInput(
+    (input, key) => {
+      if (viewMode === 'preview') {
+        // Preview mode handles its own input
+        return
+      }
+
+      if (agenticSearchState.status === 'searching') {
+        return
+      }
+
+      if (viewMode === 'rename') {
+        // Rename escape goes through the keybinding above; TextInput owns other input
+      } else if (viewMode === 'search') {
+        if (input.toLowerCase() === 'n' && key.ctrl) {
+          exitSearchMode()
+        } else if (key.return || key.downArrow) {
+          if (
+            searchQuery.trim() &&
+            onAgenticSearch &&
+            agenticSearchState.status !== 'results'
+          ) {
+            setIsAgenticSearchOptionFocused(true)
+          }
+        }
+      } else {
+        if (isAgenticSearchOptionFocused) {
+          if (key.return) {
+            void handleAgenticSearch()
+            setIsAgenticSearchOptionFocused(false)
+            return
+          } else if (key.downArrow) {
+            setIsAgenticSearchOptionFocused(false)
+            return
+          } else if (key.upArrow) {
+            setViewMode('search')
+            setIsAgenticSearchOptionFocused(false)
+            return
+          }
+        }
+
+        if (hasTags && key.tab) {
+          const offset = key.shift ? -1 : 1
+          setSelectedTagIndex(prev => {
+            const current = prev < tagTabs.length ? prev : 0
+            const newIndex =
+              (current + tagTabs.length + offset) % tagTabs.length
+            const newTab = tagTabs[newIndex]
+            return newIndex
+          })
+          return
+        }
+
+        const keyIsNotCtrlOrMeta = !key.ctrl && !key.meta
+        const lowerInput = input.toLowerCase()
+        // Ctrl+letter shortcuts for actions (freeing up plain letters for type-to-search)
+        if (lowerInput === 'a' && key.ctrl && onToggleAllProjects) {
+          onToggleAllProjects()
+        } else if (lowerInput === 'b' && key.ctrl) {
+          const newEnabled = !branchFilterEnabled
+          setBranchFilterEnabled(newEnabled)
+        } else if (lowerInput === 'w' && key.ctrl && hasMultipleWorktrees) {
+          const newValue = !showAllWorktrees
+          setShowAllWorktrees(newValue)
+        } else if (lowerInput === '/' && keyIsNotCtrlOrMeta) {
+          setViewMode('search')
+        } else if (lowerInput === 'r' && key.ctrl && focusedLog) {
+          setViewMode('rename')
+          setRenameValue('')
+        } else if (
+          lowerInput === 'v' &&
+          key.ctrl &&
+          focusedLog &&
+          isResumeWithRenameEnabled
+        ) {
+          setPreviewLog(focusedLog)
+          setViewMode('preview')
+        } else if (
+          // When empty there is no focusedLog to gate on, but the empty state
+          // still advertises "Type to search" (useful after Ctrl+A).
+          (focusedLog || isEmpty) &&
+          keyIsNotCtrlOrMeta &&
+          input.length > 0 &&
+          !/^\s+$/.test(input)
+        ) {
+          setViewMode('search')
+          setSearchQuery(input)
+        }
+      }
+    },
+    { isActive: true },
+  )
+
+  // Persistent scope line: what set of transcripts the list (and search)
+  // covers. Always rendered — including while searching — so the scope is
+  // never ambiguous.
+  const branchScopeSuffix =
+    branchFilterEnabled && currentBranch ? ` · branch ${currentBranch}` : ''
+  const worktreeScopeSuffix = hasMultipleWorktrees
+    ? showAllWorktrees
+      ? ' · all worktrees'
+      : ' · current worktree'
+    : ''
+  const scopeLabel = showAllProjects
+    ? `ALL PROJECTS${branchScopeSuffix}`
+    : `${collapseHomePath(currentCwd)}${branchScopeSuffix}${worktreeScopeSuffix}`
+
+  // Search box takes 3 lines (border top, content, border bottom)
+  const searchBoxLines = 3
+  // Non-search-box header lines: divider, blank, title/tag tabs, scope, blank
+  const headerLines = 5 + searchBoxLines
+  // footer divider + hint line
+  const footerLines = 2
+  const visibleCount = Math.max(
+    1,
+    Math.floor((maxHeight - headerLines - footerLines) / 3),
+  )
+
+  // Progressive loading: request more logs when user scrolls near the end
+  React.useEffect(() => {
+    if (!onLoadMore) return
+    const buffer = visibleCount * 2
+    if (focusedIndex + buffer >= displayedLogs.length) {
+      onLoadMore(visibleCount * 3)
+    }
+  }, [focusedIndex, visibleCount, displayedLogs.length, onLoadMore])
+
+  if (viewMode === 'preview' && previewLog && isResumeWithRenameEnabled) {
+    return (
+      <SessionPreview
+        log={previewLog}
+        onExit={() => {
+          setViewMode('list')
+          setPreviewLog(null)
+        }}
+        onSelect={onSelect}
+      />
+    )
+  }
+
+  // Pinned footer: a dim divider plus a single hint line, truncated to the
+  // panel width so it can never wrap into the list.
+  const footerHints: string[] = []
+  if (exitState.pending) {
+    footerHints.push(`Press ${exitState.keyName} again to exit`)
+  } else if (viewMode === 'rename') {
+    footerHints.push('Enter to save', `${escHintSettings} to cancel`)
+  } else if (agenticSearchState.status === 'searching') {
+    footerHints.push('Searching with Claude…', `${escHint} to cancel`)
+  } else if (isAgenticSearchOptionFocused) {
+    footerHints.push('Enter to search', '↓ to skip', `${escHint} to cancel`)
+  } else if (viewMode === 'search') {
+    footerHints.push('Type to Search', 'Enter to select', `${escHint} to clear`)
+  } else {
+    if (onToggleAllProjects) {
+      footerHints.push(
+        `Ctrl+A to show ${showAllProjects ? 'current dir' : 'all projects'}`,
+      )
+    }
+    if (currentBranch) {
+      footerHints.push('Ctrl+B to toggle branch')
+    }
+    if (hasMultipleWorktrees) {
+      footerHints.push(
+        `Ctrl+W to show ${showAllWorktrees ? 'current worktree' : 'all worktrees'}`,
+      )
+    }
+    // Preview only renders with the rename/custom-title feature; advertising
+    // it in flat view would trap the user in a phantom mode.
+    if (focusedLog && isResumeWithRenameEnabled) {
+      footerHints.push('Ctrl+V to preview')
+    }
+    if (focusedLog) {
+      footerHints.push('Ctrl+R to rename')
+    }
+    footerHints.push('Type to search', `${escHint} to cancel`)
+    const expandCollapseHint = getExpandCollapseHint()
+    if (expandCollapseHint) {
+      footerHints.push(expandCollapseHint)
+    }
+  }
+  const footerText = truncateToWidth(
+    footerHints.join(' · '),
+    Math.max(20, columns - 2),
+  )
+
+  return (
+    <Box
+      flexDirection="column"
+      height={maxHeight - 1}
+      // Dispatch target for search editing: useSearchInput's handleKeyDown
+      // runs here (before useInput listeners) and self-gates on isActive,
+      // so list/rename/agent-focus modes fall through to the emitter.
+      tabIndex={0}
+      autoFocus
+      onKeyDown={searchInputKeyDown}
+    >
+      <Box flexShrink={0}>
+        <Divider color="suggestion" />
+      </Box>
+      <Box flexShrink={0}>
+        <Text> </Text>
+      </Box>
+
+      {hasTags ? (
+        <TagTabs
+          tabs={tagTabs}
+          selectedIndex={effectiveTagIndex}
+          availableWidth={columns}
+          showAllProjects={showAllProjects}
+        />
+      ) : (
+        <Box flexShrink={0}>
+          <Text bold color="suggestion">
+            Resume Session
+            {viewMode === 'list' && displayedLogs.length > visibleCount && (
+              <Text dimColor>
+                {' '}
+                ({focusedIndex} of {displayedLogs.length})
+              </Text>
+            )}
+          </Text>
+        </Box>
+      )}
+      <SearchBox
+        query={searchQuery}
+        isFocused={viewMode === 'search'}
+        isTerminalFocused={isTerminalFocused}
+        cursorOffset={searchCursorOffset}
+      />
+      <Box flexShrink={0} paddingLeft={2}>
+        <Text dimColor>
+          Scope:{' '}
+          {showAllProjects ? (
+            <Text bold color="suggestion">
+              {scopeLabel}
+            </Text>
+          ) : (
+            <Text>{scopeLabel}</Text>
+          )}
+        </Text>
+      </Box>
+      <Box flexShrink={0}>
+        <Text> </Text>
+      </Box>
+
+      {agenticSearchState.status === 'searching' && (
+        <Box paddingLeft={1} flexShrink={0}>
+          <Spinner />
+          <Text> Searching…</Text>
+        </Box>
+      )}
+
+      {agenticSearchState.status === 'results' &&
+        agenticSearchState.results.length > 0 && (
+          <Box paddingLeft={1} marginBottom={1} flexShrink={0}>
+            <Text dimColor italic>
+              Claude found these results:
+            </Text>
+          </Box>
+        )}
+
+      {agenticSearchState.status === 'results' &&
+        agenticSearchState.results.length === 0 &&
+        filteredLogs.length === 0 && (
+          <Box paddingLeft={1} marginBottom={1} flexShrink={0}>
+            <Text dimColor italic>
+              No matching sessions found.
+            </Text>
+          </Box>
+        )}
+
+      {agenticSearchState.status === 'error' && filteredLogs.length === 0 && (
+        <Box paddingLeft={1} marginBottom={1} flexShrink={0}>
+          <Text dimColor italic>
+            No matching sessions found.
+          </Text>
+        </Box>
+      )}
+
+      {Boolean(searchQuery.trim()) &&
+        onAgenticSearch &&
+        agenticSearchState.status !== 'searching' &&
+        agenticSearchState.status !== 'results' &&
+        agenticSearchState.status !== 'error' && (
+          <Box flexShrink={0} flexDirection="column">
+            <Box flexDirection="row" gap={1}>
+              <Text
+                color={isAgenticSearchOptionFocused ? 'suggestion' : undefined}
+              >
+                {isAgenticSearchOptionFocused ? figures.pointer : ' '}
+              </Text>
+              <Text
+                color={isAgenticSearchOptionFocused ? 'suggestion' : undefined}
+                bold={isAgenticSearchOptionFocused}
+              >
+                Search deeply using Claude →
+              </Text>
+            </Box>
+            <Box height={1} />
+          </Box>
+        )}
+
+      {agenticSearchState.status === 'searching' ? null : isEmpty ? (
+        <Box paddingLeft={2} flexDirection="column" flexShrink={0}>
+          <Text>
+            No conversations found in{' '}
+            {showAllProjects ? 'any project' : 'this project'}.
+          </Text>
+          {onToggleAllProjects && (
+            <Text dimColor>
+              Ctrl+A to show {showAllProjects ? 'current dir' : 'all projects'}
+            </Text>
+          )}
+        </Box>
+      ) : viewMode === 'rename' && focusedLog ? (
+        <Box paddingLeft={2} flexDirection="column">
+          <Text bold>Rename session:</Text>
+          <Box paddingTop={1}>
+            <TextInput
+              value={renameValue}
+              onChange={setRenameValue}
+              onSubmit={handleRenameSubmit}
+              placeholder={getLogDisplayTitle(
+                focusedLog!,
+                'Enter new session name',
+              )}
+              columns={columns}
+              cursorOffset={renameCursorOffset}
+              onChangeCursorOffset={setRenameCursorOffset}
+              showCursor={true}
+            />
+          </Box>
+        </Box>
+      ) : isResumeWithRenameEnabled ? (
+        <TreeSelect
+          nodes={treeNodes}
+          onSelect={node => {
+            onSelect(node.value.log)
+          }}
+          onFocus={handleTreeSelectFocus}
+          onCancel={onCancel}
+          focusNodeId={focusedNode?.id}
+          visibleOptionCount={visibleCount}
+          layout="expanded"
+          isDisabled={viewMode === 'search' || isAgenticSearchOptionFocused}
+          hideIndexes={false}
+          isNodeExpanded={nodeId => {
+            if (viewMode === 'search' || branchFilterEnabled) {
+              return true
+            }
+            // Extract sessionId from node ID (format: "group:sessionId")
+            const sessionId =
+              typeof nodeId === 'string' && nodeId.startsWith('group:')
+                ? nodeId.substring(6)
+                : null
+            return sessionId ? expandedGroupSessionIds.has(sessionId) : false
+          }}
+          onExpand={nodeId => {
+            const sessionId =
+              typeof nodeId === 'string' && nodeId.startsWith('group:')
+                ? nodeId.substring(6)
+                : null
+            if (sessionId) {
+              setExpandedGroupSessionIds(prev => new Set(prev).add(sessionId))
+            }
+          }}
+          onCollapse={nodeId => {
+            const sessionId =
+              typeof nodeId === 'string' && nodeId.startsWith('group:')
+                ? nodeId.substring(6)
+                : null
+            if (sessionId) {
+              setExpandedGroupSessionIds(prev => {
+                const newSet = new Set(prev)
+                newSet.delete(sessionId)
+                return newSet
+              })
+            }
+          }}
+          onUpFromFirstItem={enterSearchMode}
+        />
+      ) : (
+        <Select
+          options={flatOptions}
+          onChange={value => {
+            // Old flat list mode - index directly maps to displayedLogs
+            const itemIndex = parseInt(value, 10)
+            const log = displayedLogs[itemIndex]
+            if (log) {
+              onSelect(log)
+            }
+          }}
+          visibleOptionCount={visibleCount}
+          onCancel={onCancel}
+          onFocus={handleFlatOptionsSelectFocus}
+          defaultFocusValue={focusedNode?.id.toString()}
+          layout="expanded"
+          isDisabled={viewMode === 'search' || isAgenticSearchOptionFocused}
+          onUpFromFirstItem={enterSearchMode}
+        />
+      )}
+      <Box flexShrink={0} flexDirection="column">
+        <Divider />
+        <Box paddingLeft={2}>
+          <Text dimColor>{footerText}</Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+function groupLogsBySessionId(
+  filteredLogs: LogOption[],
+): Map<string, LogOption[]> {
+  const groups = new Map<string, LogOption[]>()
+
+  for (const log of filteredLogs) {
+    const sessionId = getSessionIdFromLog(log)
+    if (sessionId) {
+      const existing = groups.get(sessionId)
+      if (existing) {
+        existing.push(log)
+      } else {
+        groups.set(sessionId, [log])
+      }
+    }
+  }
+
+  groups.forEach(logs =>
+    logs.sort(
+      (a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime(),
+    ),
+  )
+
+  return groups
+}
+
+function getUniqueTags(logs: LogOption[]): string[] {
+  const tags = new Set<string>()
+  for (const log of logs) {
+    if (log.tag) {
+      tags.add(log.tag)
+    }
+  }
+  return Array.from(tags).sort((a, b) => a.localeCompare(b))
+}

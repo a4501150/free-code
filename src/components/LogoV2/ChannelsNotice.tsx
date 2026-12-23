@@ -1,0 +1,126 @@
+import * as React from 'react'
+import { useState } from 'react'
+import {
+  type ChannelEntry,
+  getAllowedChannels,
+  getHasDevChannels,
+} from '../../bootstrap/state.js'
+import { Box, Text } from '../../ink.js'
+import { getChannelAllowlist } from '../../services/mcp/channelAllowlist.js'
+import { getMcpConfigsByScope } from '../../services/mcp/config.js'
+import { loadInstalledPluginsV2 } from '../../utils/plugins/installedPluginsManager.js'
+import { getSettingsForSource } from '../../utils/settings/settings.js'
+
+export function ChannelsNotice(): React.ReactNode {
+  // Snapshot all reads at mount. This notice enters scrollback immediately
+  // after the logo; any re-render past that point forces a full terminal
+  // reset, so these must be captured once so a later re-render cannot flip
+  // branches.
+  const [{ channels, list, unmatched }] = useState(() => {
+    const ch = getAllowedChannels()
+    if (ch.length === 0)
+      return {
+        channels: ch,
+        list: '',
+        unmatched: [] as Unmatched[],
+      }
+    return {
+      channels: ch,
+      list: ch.map(formatEntry).join(', '),
+      unmatched: findUnmatched(ch),
+    }
+  })
+  if (channels.length === 0) return null
+
+  // When both flags are passed, the list mixes entries and a single flag
+  // name would be wrong for half of it. entry.dev distinguishes origin.
+  const hasNonDev = channels.some(c => !c.dev)
+  const flag =
+    getHasDevChannels() && hasNonDev
+      ? 'Channels'
+      : getHasDevChannels()
+        ? '--dangerously-load-development-channels'
+        : '--channels'
+
+  // "Listening for" not "active" — at this point we only know the allowlist
+  // was set. Server connection, capability declaration, and whether the name
+  // even matches a configured MCP server are all still unknown.
+  return (
+    <Box paddingLeft={2} flexDirection="column">
+      <Text color="error">Listening for channel messages from: {list}</Text>
+      <Text dimColor>
+        Experimental · inbound messages will be pushed into this session, this
+        carries prompt injection risks. Restart Claude Code without {flag} to
+        disable.
+      </Text>
+      {unmatched.map(u => (
+        <Text key={`${formatEntry(u.entry)}:${u.why}`} color="warning">
+          {formatEntry(u.entry)} · {u.why}
+        </Text>
+      ))}
+    </Box>
+  )
+}
+
+function formatEntry(c: ChannelEntry): string {
+  return c.kind === 'plugin'
+    ? `plugin:${c.name}@${c.marketplace}`
+    : `server:${c.name}`
+}
+
+type Unmatched = { entry: ChannelEntry; why: string }
+
+function findUnmatched(entries: readonly ChannelEntry[]): Unmatched[] {
+  // Server-kind: build one Set from all scopes up front. getMcpConfigsByScope
+  // is not cached (project scope walks the dir tree); getMcpConfigByName would
+  // redo that walk per entry.
+  const scopes = ['user', 'project', 'local'] as const
+  const configured = new Set<string>()
+  for (const scope of scopes) {
+    for (const name of Object.keys(getMcpConfigsByScope(scope).servers)) {
+      configured.add(name)
+    }
+  }
+
+  // Plugin-kind installed check: installed_plugins.json keys are
+  // `name@marketplace`. loadInstalledPluginsV2 is cached.
+  const installedPluginIds = new Set(
+    Object.keys(loadInstalledPluginsV2().plugins),
+  )
+
+  // Plugin-kind allowlist check: same {marketplace, plugin} test as the
+  // gate at channelNotification.ts. entry.dev bypasses (dev flag opts out
+  // of the allowlist). Cold cache yields [] so every plugin entry warns;
+  // same tradeoff the gate already accepts.
+  const allowed = getChannelAllowlist()
+
+  // Independent ifs — a plugin entry that's both uninstalled AND
+  // unlisted shows two lines. Server kind checks config + dev flag.
+  const out: Unmatched[] = []
+  for (const entry of entries) {
+    if (entry.kind === 'server') {
+      if (!configured.has(entry.name)) {
+        out.push({ entry, why: 'no MCP server configured with that name' })
+      }
+      if (!entry.dev) {
+        out.push({
+          entry,
+          why: 'server: entries need --dangerously-load-development-channels',
+        })
+      }
+      continue
+    }
+    if (!installedPluginIds.has(`${entry.name}@${entry.marketplace}`)) {
+      out.push({ entry, why: 'plugin not installed' })
+    }
+    if (
+      !entry.dev &&
+      !allowed.some(
+        e => e.plugin === entry.name && e.marketplace === entry.marketplace,
+      )
+    ) {
+      out.push({ entry, why: 'not on the approved channels allowlist' })
+    }
+  }
+  return out
+}

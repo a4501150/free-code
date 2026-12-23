@@ -1,0 +1,11 @@
+export const DESCRIPTION = 'Create a new task in the task list'
+
+export function getPrompt(): string {
+  return `Use this tool to create tasks in the task list — it tracks progress for you and shows the user how the work is unfolding.
+
+- Use it for complex multi-step work (3 or more distinct steps or operations), in plan mode, or when the user hands over multiple tasks. Skip it for a single straightforward task or a conversational request — just do the work.
+- Check TaskList first to avoid duplicates. Give each task a clear, specific subject that describes the outcome; after creating, use TaskUpdate to set dependencies (blocks/blockedBy) when needed.
+- Keep the list accurate: mark a task \`in_progress\` BEFORE you start it, keep exactly one of your own tasks \`in_progress\` at a time, and mark it \`completed\` as soon as it is done; do not batch completions.
+- Add follow-up tasks as you discover them, and delete tasks that are no longer relevant.
+`
+}

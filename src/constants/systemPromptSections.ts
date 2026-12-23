@@ -1,0 +1,49 @@
+import {
+  clearSystemPromptSectionState,
+  getSystemPromptSectionCache,
+  setSystemPromptSectionCacheEntry,
+} from '../bootstrap/state.js'
+import { clearBetaHeaderLatches } from '../services/api/adapters/anthropicFeatures.js'
+
+type ComputeFn = () => string | null | Promise<string | null>
+
+type SystemPromptSection = {
+  name: string
+  compute: ComputeFn
+}
+
+/**
+ * Computed once, cached until /clear or /compact. Every section must be
+ * byte-stable for the session's lifetime; mid-session-dynamic content rides
+ * attachments instead (src/utils/attachments.ts).
+ */
+export function systemPromptSection(
+  name: string,
+  compute: ComputeFn,
+): SystemPromptSection {
+  return { name, compute }
+}
+
+export async function resolveSystemPromptSections(
+  sections: SystemPromptSection[],
+): Promise<(string | null)[]> {
+  const cache = getSystemPromptSectionCache()
+
+  return Promise.all(
+    sections.map(async s => {
+      if (cache.has(s.name)) {
+        return cache.get(s.name) ?? null
+      }
+      const value = await s.compute()
+      setSystemPromptSectionCacheEntry(s.name, value)
+      return value
+    }),
+  )
+}
+
+// Also resets beta header latches so a fresh conversation gets fresh
+// evaluation of AFK/fast-mode/cache-editing headers.
+export function clearSystemPromptSections(): void {
+  clearSystemPromptSectionState()
+  clearBetaHeaderLatches()
+}

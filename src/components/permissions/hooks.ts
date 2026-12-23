@@ -1,0 +1,95 @@
+import { useEffect, useRef } from 'react'
+import type {
+  PermissionDecisionReason,
+  PermissionResult,
+} from 'src/utils/permissions/PermissionResult.js'
+import { extractRules } from 'src/utils/permissions/PermissionUpdate.js'
+import { permissionRuleValueToString } from 'src/utils/permissions/permissionRuleParser.js'
+import type { ToolUseConfirm } from '../../components/permissions/PermissionRequest.js'
+import { jsonStringify } from '../../utils/slowOperations.js'
+
+export type PermissionRequestEvent = {
+  completion_type: string
+  language_name: string | Promise<string>
+}
+
+function permissionResultToLog(permissionResult: PermissionResult): string {
+  switch (permissionResult.behavior) {
+    case 'allow':
+      return 'allow'
+    case 'ask': {
+      const rules = extractRules(permissionResult.suggestions)
+      const suggestions =
+        rules.length > 0
+          ? rules.map(r => permissionRuleValueToString(r)).join(', ')
+          : 'none'
+      return `ask: ${permissionResult.message}, 
+suggestions: ${suggestions}
+reason: ${decisionReasonToString(permissionResult.decisionReason)}`
+    }
+    case 'deny':
+      return `deny: ${permissionResult.message},
+reason: ${decisionReasonToString(permissionResult.decisionReason)}`
+    case 'passthrough': {
+      const rules = extractRules(permissionResult.suggestions)
+      const suggestions =
+        rules.length > 0
+          ? rules.map(r => permissionRuleValueToString(r)).join(', ')
+          : 'none'
+      return `passthrough: ${permissionResult.message},
+suggestions: ${suggestions}
+reason: ${decisionReasonToString(permissionResult.decisionReason)}`
+    }
+  }
+}
+
+function decisionReasonToString(
+  decisionReason: PermissionDecisionReason | undefined,
+): string {
+  if (!decisionReason) {
+    return 'No decision reason'
+  }
+  if (decisionReason.type === 'classifier') {
+    return `Classifier: ${decisionReason.classifier}, Reason: ${decisionReason.reason}`
+  }
+  switch (decisionReason.type) {
+    case 'rule':
+      return `Rule: ${permissionRuleValueToString(decisionReason.rule.ruleValue)}`
+    case 'mode':
+      return `Mode: ${decisionReason.mode}`
+    case 'subcommandResults':
+      return `Subcommand Results: ${Array.from(decisionReason.reasons.entries())
+        .map(([key, value]) => `${key}: ${permissionResultToLog(value)}`)
+        .join(', \n')}`
+    case 'permissionPromptTool':
+      return `Permission Tool: ${decisionReason.permissionPromptToolName}, Result: ${jsonStringify(decisionReason.toolResult)}`
+    case 'hook':
+      return `Hook: ${decisionReason.hookName}${decisionReason.reason ? `, Reason: ${decisionReason.reason}` : ''}`
+    case 'workingDir':
+      return `Working Directory: ${decisionReason.reason}`
+    case 'safetyCheck':
+      return `Safety check: ${decisionReason.reason}`
+    case 'other':
+      return `Other: ${decisionReason.reason}`
+    default:
+      return jsonStringify(decisionReason, null, 2)
+  }
+}
+
+export function usePermissionRequestLogging(
+  toolUseConfirm: ToolUseConfirm,
+  permissionEvent: PermissionRequestEvent,
+): void {
+  // Guard against effect re-firing if toolUseConfirm's object reference
+  // changes during a single dialog's lifetime (e.g., parent re-renders with a
+  // fresh object). The component is keyed by toolUseID, so this ref resets on
+  // remount — we only need to dedupe re-fires WITHIN one dialog instance.
+  const loggedToolUseID = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (loggedToolUseID.current === toolUseConfirm.toolUseID) {
+      return
+    }
+    loggedToolUseID.current = toolUseConfirm.toolUseID
+  }, [toolUseConfirm, permissionEvent])
+}

@@ -1,0 +1,53 @@
+import { useMemo } from 'react'
+import { useCommandQueue } from 'src/hooks/useCommandQueue.js'
+import { useAppState } from 'src/state/AppState.js'
+import { getExampleCommandFromCache } from 'src/utils/exampleCommands.js'
+import { isQueuedCommandEditable } from 'src/utils/messageQueueManager.js'
+
+type Props = {
+  input: string
+  submitCount: number
+  viewingAgentName?: string
+}
+
+const MAX_AGENT_NAME_LENGTH = 20
+
+export function usePromptInputPlaceholder({
+  input,
+  submitCount,
+  viewingAgentName,
+}: Props): string | undefined {
+  const queuedCommands = useCommandQueue()
+  const promptSuggestionEnabled = useAppState(s => s.promptSuggestionEnabled)
+  const placeholder = useMemo(() => {
+    if (input !== '') {
+      return
+    }
+
+    if (viewingAgentName) {
+      const displayName =
+        viewingAgentName.length > MAX_AGENT_NAME_LENGTH
+          ? viewingAgentName.slice(0, MAX_AGENT_NAME_LENGTH - 3) + '...'
+          : viewingAgentName
+      return `Message @${displayName}…`
+    }
+
+    // Show queue hint when user-editable commands are queued — task-notification
+    // and isMeta commands are hidden from the prompt area (see PromptInputQueuedCommands).
+    if (queuedCommands.some(isQueuedCommandEditable)) {
+      return 'Press up to edit queued messages'
+    }
+
+    if (submitCount < 1 && promptSuggestionEnabled) {
+      return getExampleCommandFromCache()
+    }
+  }, [
+    input,
+    queuedCommands,
+    submitCount,
+    promptSuggestionEnabled,
+    viewingAgentName,
+  ])
+
+  return placeholder
+}

@@ -1,0 +1,46 @@
+import { createHash } from 'crypto'
+
+/**
+ * Creates a truncated SHA256 hash (16 chars) for file paths
+ * Used for privacy-preserving analytics on file operations
+ */
+function hashFilePath(filePath: string): string {
+  return createHash('sha256').update(filePath).digest('hex').slice(0, 16)
+}
+
+/**
+ * Creates a full SHA256 hash (64 chars) for file contents
+ * Used for deduplication and change detection analytics
+ */
+function hashFileContent(content: string): string {
+  return createHash('sha256').update(content).digest('hex')
+}
+
+// Maximum content size to hash (100KB)
+// Prevents memory exhaustion when hashing large files (e.g., base64-encoded images)
+const MAX_CONTENT_HASH_SIZE = 100 * 1024
+
+export function logFileOperation(params: {
+  operation: 'read' | 'write' | 'edit'
+  tool: 'FileReadTool' | 'FileWriteTool' | 'FileEditTool'
+  filePath: string
+  content?: string
+  type?: 'create' | 'update'
+}): void {
+  const metadata: Record<string, string | number | boolean> = {
+    operation: params.operation,
+    tool: params.tool,
+    filePathHash: hashFilePath(params.filePath),
+  }
+
+  if (
+    params.content !== undefined &&
+    params.content.length <= MAX_CONTENT_HASH_SIZE
+  ) {
+    metadata.contentHash = hashFileContent(params.content)
+  }
+
+  if (params.type !== undefined) {
+    metadata.type = params.type
+  }
+}

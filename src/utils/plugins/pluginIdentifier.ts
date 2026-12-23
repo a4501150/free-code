@@ -1,0 +1,81 @@
+import type {
+  EditableSettingSource,
+  SettingSource,
+} from '../settings/constants.js'
+import {
+  ALLOWED_OFFICIAL_MARKETPLACE_NAMES,
+  type PluginScope,
+} from './schemas.js'
+
+/**
+ * Extended scope type that includes 'flag' for session-only plugins.
+ * 'flag' scope is NOT persisted to installed_plugins.json.
+ */
+export type ExtendedPluginScope = PluginScope | 'flag'
+
+/**
+ * Scopes that are persisted to installed_plugins.json.
+ * Excludes 'flag' which is session-only.
+ */
+export type PersistablePluginScope = Exclude<ExtendedPluginScope, 'flag'>
+
+/**
+ * Map from SettingSource to plugin scope.
+ * Note: flagSettings maps to 'flag' which is session-only and not persisted.
+ */
+export const SETTING_SOURCE_TO_SCOPE = {
+  userSettings: 'user',
+  projectSettings: 'project',
+  localSettings: 'local',
+  flagSettings: 'flag',
+} as const satisfies Record<SettingSource, ExtendedPluginScope>
+
+export type ParsedPluginIdentifier = {
+  name: string
+  marketplace?: string
+}
+
+// Only the first '@' separates: for "plugin@market@place" everything after the
+// second '@' is ignored — intentional, marketplace names must not contain '@'.
+export function parsePluginIdentifier(plugin: string): ParsedPluginIdentifier {
+  if (plugin.includes('@')) {
+    const parts = plugin.split('@')
+    return { name: parts[0] || '', marketplace: parts[1] }
+  }
+  return { name: plugin }
+}
+
+/**
+ * Check if a marketplace name is an official (Anthropic-controlled) marketplace.
+ * Used for telemetry redaction — official plugin identifiers are safe to log to
+ * general-access additional_metadata; third-party identifiers go only to the
+ * PII-tagged _PROTO_* BQ columns.
+ */
+export function isOfficialMarketplaceName(
+  marketplace: string | undefined,
+): boolean {
+  return (
+    marketplace !== undefined &&
+    ALLOWED_OFFICIAL_MARKETPLACE_NAMES.has(marketplace.toLowerCase())
+  )
+}
+
+// Inverse of SETTING_SOURCE_TO_SCOPE for editable scopes only.
+const SCOPE_TO_EDITABLE_SOURCE: Record<PluginScope, EditableSettingSource> = {
+  user: 'userSettings',
+  project: 'projectSettings',
+  local: 'localSettings',
+}
+
+export function scopeToSettingSource(
+  scope: PluginScope,
+): EditableSettingSource {
+  return SCOPE_TO_EDITABLE_SOURCE[scope]
+}
+
+// Inverse of SETTING_SOURCE_TO_SCOPE, derived so there is a single source of truth.
+export function settingSourceToScope(
+  source: EditableSettingSource,
+): PluginScope {
+  return SETTING_SOURCE_TO_SCOPE[source] as PluginScope
+}

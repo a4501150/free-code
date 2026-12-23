@@ -1,0 +1,22 @@
+/**
+ * Import manifest, lowest precedence first.
+ *
+ * Every rule lives in a file named for the component that owns it, so the
+ * surface can be audited one piece at a time. Bun inlines these in the order
+ * below, which is why the cascade is readable here rather than being an
+ * accident of the JavaScript module graph.
+ *
+ * Keep every @import above every ordinary rule. That is a CSS requirement, not
+ * a bundler one.
+ */
+
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/shell.css';
+@import './styles/sessions.css';
+@import './styles/transcript.css';
+@import './styles/math.css';
+@import './styles/permission.css';
+@import './styles/composer.css';
+@import './styles/instruments.css';
+@import './styles/login.css';

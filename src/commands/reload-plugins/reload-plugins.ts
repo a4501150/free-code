@@ -1,0 +1,38 @@
+import { feature } from 'bun:bundle'
+import type { LocalCommandCall } from '../../types/command.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
+import { refreshActivePlugins } from '../../utils/plugins/refresh.js'
+import { settingsChangeDetector } from '../../utils/settings/changeDetector.js'
+import { plural } from '../../utils/stringUtils.js'
+
+export const call: LocalCommandCall = async (_args, context) => {
+  // CCR: re-pull user settings before the cache sweep so enabledPlugins /
+  // extraKnownMarketplaces pushed from the user's local CLI (settingsSync)
+  // take effect. Non-CCR headless (e.g. vscode SDK subprocess) shares disk
+  // with whoever writes settings — the file watcher delivers changes, no
+  // re-pull needed there.
+
+  const r = await refreshActivePlugins(context.setAppState)
+
+  const parts = [
+    n(r.enabled_count, 'plugin'),
+    n(r.command_count, 'skill'),
+    n(r.agent_count, 'agent'),
+    n(r.hook_count, 'hook'),
+    // "plugin MCP" disambiguates from user-config/built-in servers,
+    // which /reload-plugins doesn't touch. Commands/hooks are plugin-only;
+    // agent_count is total agents (incl. built-ins).
+    n(r.mcp_count, 'plugin MCP server'),
+  ]
+  let msg = `Reloaded: ${parts.join(' · ')}`
+
+  if (r.error_count > 0) {
+    msg += `\n${n(r.error_count, 'error')} during load. Run /doctor for details.`
+  }
+
+  return { type: 'text', value: msg }
+}
+
+function n(count: number, noun: string): string {
+  return `${count} ${plural(count, noun)}`
+}

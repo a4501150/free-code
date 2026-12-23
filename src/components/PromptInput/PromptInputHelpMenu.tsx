@@ -1,0 +1,123 @@
+import * as React from 'react'
+import { Box, Text } from 'src/ink.js'
+import { getPlatform } from 'src/utils/platform.js'
+import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
+import { isFastModeAvailable } from '../../utils/fastMode.js'
+import { getNewlineInstructions } from './utils.js'
+
+/** Format a shortcut for display in the help menu (e.g., "ctrl+o" → "ctrl + o") */
+function formatShortcut(shortcut: string): string {
+  return shortcut.replace(/\+/g, ' + ')
+}
+
+type Props = {
+  dimColor?: boolean
+  fixedWidth?: boolean
+  gap?: number
+  paddingX?: number
+}
+
+export function PromptInputHelpMenu(props: Props): React.ReactNode {
+  const { dimColor, fixedWidth, gap, paddingX } = props
+
+  const transcriptShortcut = formatShortcut(
+    useShortcutDisplay('app:toggleTranscript', 'Global'),
+  )
+  const todosShortcut = formatShortcut(
+    useShortcutDisplay('app:toggleTodos', 'Global'),
+  )
+  const undoShortcut = formatShortcut(useShortcutDisplay('chat:undo', 'Chat'))
+  const stashShortcut = formatShortcut(useShortcutDisplay('chat:stash', 'Chat'))
+  const cycleModeShortcut = formatShortcut(
+    useShortcutDisplay('chat:cycleMode', 'Chat'),
+  )
+  const modelPickerShortcut = formatShortcut(
+    useShortcutDisplay('chat:modelPicker', 'Chat'),
+  )
+  const fastModeShortcut = formatShortcut(
+    useShortcutDisplay('chat:fastMode', 'Chat'),
+  )
+  const externalEditorShortcut = formatShortcut(
+    useShortcutDisplay('chat:externalEditor', 'Chat'),
+  )
+  const imagePasteShortcut = formatShortcut(
+    useShortcutDisplay('chat:imagePaste', 'Chat'),
+  )
+
+  return (
+    <Box paddingX={paddingX} flexDirection="row" gap={gap}>
+      <Box flexDirection="column" width={fixedWidth ? 24 : undefined}>
+        <Box>
+          <Text dimColor={dimColor}>! for bash mode</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>/ for commands</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>@ for file paths</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>& for background</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>/btw for side question</Text>
+        </Box>
+      </Box>
+      <Box flexDirection="column" width={fixedWidth ? 35 : undefined}>
+        <Box>
+          <Text dimColor={dimColor}>double tap esc to clear input</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>
+            {cycleModeShortcut} {'to auto-accept edits'}
+          </Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>
+            {transcriptShortcut} for verbose output
+          </Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>{todosShortcut} to toggle tasks</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>{getNewlineInstructions()}</Text>
+        </Box>
+      </Box>
+      <Box flexDirection="column">
+        <Box>
+          <Text dimColor={dimColor}>{undoShortcut} to undo</Text>
+        </Box>
+        {getPlatform() !== 'windows' && (
+          <Box>
+            <Text dimColor={dimColor}>ctrl + z to suspend</Text>
+          </Box>
+        )}
+        <Box>
+          <Text dimColor={dimColor}>{imagePasteShortcut} to paste images</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>{modelPickerShortcut} to switch model</Text>
+        </Box>
+        {isFastModeAvailable() && (
+          <Box>
+            <Text dimColor={dimColor}>
+              {fastModeShortcut} to toggle fast mode
+            </Text>
+          </Box>
+        )}
+        <Box>
+          <Text dimColor={dimColor}>{stashShortcut} to stash prompt</Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>
+            {externalEditorShortcut} to edit in $EDITOR
+          </Text>
+        </Box>
+        <Box>
+          <Text dimColor={dimColor}>/keybindings to customize</Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}

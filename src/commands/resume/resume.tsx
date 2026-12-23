@@ -1,0 +1,302 @@
+import chalk from 'chalk'
+import type { UUID } from 'crypto'
+import figures from 'figures'
+import * as React from 'react'
+import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
+import type { CommandResultDisplay, ResumeEntrypoint } from '../../commands.js'
+import { LogSelector } from '../../components/LogSelector.js'
+import { MessageResponse } from '../../components/MessageResponse.js'
+import { Spinner } from '../../components/Spinner.js'
+import { useIsInsideModal } from '../../context/modalContext.js'
+import { useResumeSessionLogs } from '../../hooks/useResumeSessionLogs.js'
+import { useTerminalSize } from '../../hooks/useTerminalSize.js'
+import { setClipboard } from '../../ink/termio/osc.js'
+import { Box, Text } from '../../ink.js'
+import type { LocalJSXCommandCall } from '../../types/command.js'
+import type { LogOption } from '../../types/logs.js'
+import { agenticSessionSearch } from '../../utils/agenticSessionSearch.js'
+import { checkCrossProjectResume } from '../../utils/crossProjectResume.js'
+import { getWorktreePaths } from '../../utils/getWorktreePaths.js'
+import { logError } from '../../utils/log.js'
+import {
+  getLastSessionLog,
+  getSessionIdFromLog,
+  isCustomTitleEnabled,
+  isLiteLog,
+  loadFullLog,
+  loadSameRepoMessageLogs,
+  searchSessionsByCustomTitle,
+} from '../../utils/sessionStorage.js'
+import { validateUuid } from '../../utils/uuid.js'
+
+type ResumeResult =
+  | { resultType: 'sessionNotFound'; arg: string }
+  | { resultType: 'multipleMatches'; arg: string; count: number }
+
+function resumeHelpMessage(result: ResumeResult): string {
+  switch (result.resultType) {
+    case 'sessionNotFound':
+      return `Session ${chalk.bold(result.arg)} was not found.`
+    case 'multipleMatches':
+      return `Found ${result.count} sessions matching ${chalk.bold(result.arg)}. Please use /resume to pick a specific session.`
+  }
+}
+
+function ResumeError({
+  message,
+  args,
+  onDone,
+}: {
+  message: string
+  args: string
+  onDone: () => void
+}): React.ReactNode {
+  React.useEffect(() => {
+    const timer = setTimeout(onDone, 0)
+    return () => clearTimeout(timer)
+  }, [onDone])
+
+  return (
+    <Box flexDirection="column">
+      <Text dimColor>
+        {figures.pointer} /resume {args}
+      </Text>
+      <MessageResponse>
+        <Text>{message}</Text>
+      </MessageResponse>
+    </Box>
+  )
+}
+
+function ResumeCommand({
+  onDone,
+  onResume,
+}: {
+  onDone: (
+    result?: string,
+    options?: { display?: CommandResultDisplay },
+  ) => void
+  onResume: (
+    sessionId: UUID,
+    log: LogOption,
+    entrypoint: ResumeEntrypoint,
+  ) => Promise<void>
+}): React.ReactNode {
+  const [worktreePaths, setWorktreePaths] = React.useState<string[] | null>(
+    null,
+  )
+  const [resuming, setResuming] = React.useState(false)
+  const { rows } = useTerminalSize()
+  const insideModal = useIsInsideModal()
+  const {
+    logs,
+    loading,
+    showAllProjects,
+    loadMoreLogs,
+    toggleAllProjects,
+    reload,
+  } = useResumeSessionLogs({
+    worktreePaths,
+    onError: () => onDone('Failed to load conversations'),
+  })
+
+  // Same as the --resume startup screen, minus the current session.
+  const resumableLogs = React.useMemo(
+    () => filterResumableSessions(logs, getSessionId()),
+    [logs],
+  )
+
+  React.useEffect(() => {
+    void getWorktreePaths(getOriginalCwd())
+      .then(setWorktreePaths)
+      .catch(error => {
+        logError(error)
+        setWorktreePaths([])
+      })
+  }, [])
+
+  async function handleSelect(log: LogOption) {
+    const sessionId = validateUuid(getSessionIdFromLog(log))
+    if (!sessionId) {
+      onDone('Failed to resume conversation')
+      return
+    }
+
+    const fullLog = isLiteLog(log) ? await loadFullLog(log) : log
+
+    // The picker is only reachable after loading, which waits for worktree
+    // paths to resolve.
+    const crossProjectCheck = checkCrossProjectResume(
+      fullLog,
+      showAllProjects,
+      worktreePaths ?? [],
+    )
+    if (crossProjectCheck.isCrossProject) {
+      if (crossProjectCheck.isSameRepoWorktree) {
+        setResuming(true)
+        void onResume(sessionId, fullLog, 'slash_command_picker')
+        return
+      }
+
+      const raw = await setClipboard(crossProjectCheck.command)
+      if (raw) process.stdout.write(raw)
+
+      const message = [
+        '',
+        'This conversation is from a different directory.',
+        '',
+        'To resume, run:',
+        `  ${crossProjectCheck.command}`,
+        '',
+        '(Command copied to clipboard)',
+        '',
+      ].join('\n')
+
+      onDone(message, { display: 'user' })
+      return
+    }
+
+    setResuming(true)
+    void onResume(sessionId, fullLog, 'slash_command_picker')
+  }
+
+  function handleCancel() {
+    onDone('Resume cancelled', { display: 'system' })
+  }
+
+  if (loading) {
+    return (
+      <Box>
+        <Spinner />
+        <Text> Loading conversations…</Text>
+      </Box>
+    )
+  }
+
+  if (resuming) {
+    return (
+      <Box>
+        <Spinner />
+        <Text> Resuming conversation…</Text>
+      </Box>
+    )
+  }
+
+  return (
+    <LogSelector
+      logs={resumableLogs}
+      maxHeight={insideModal ? Math.floor(rows / 2) : rows - 2}
+      onCancel={handleCancel}
+      onSelect={handleSelect}
+      onLogsChanged={reload}
+      onLoadMore={loadMoreLogs}
+      showAllProjects={showAllProjects}
+      onToggleAllProjects={toggleAllProjects}
+      onAgenticSearch={agenticSessionSearch}
+    />
+  )
+}
+
+export function filterResumableSessions(
+  logs: LogOption[],
+  currentSessionId: string,
+): LogOption[] {
+  return logs.filter(
+    l => !l.isSidechain && getSessionIdFromLog(l) !== currentSessionId,
+  )
+}
+
+export const call: LocalJSXCommandCall = async (onDone, context, args) => {
+  const onResume = async (
+    sessionId: UUID,
+    log: LogOption,
+    entrypoint: ResumeEntrypoint,
+  ) => {
+    try {
+      await context.resume?.(sessionId, log, entrypoint)
+      onDone(undefined, { display: 'skip' })
+    } catch (error) {
+      logError(error as Error)
+      onDone(`Failed to resume: ${(error as Error).message}`)
+    }
+  }
+
+  const arg = args?.trim()
+
+  if (!arg) {
+    return (
+      <ResumeCommand key={Date.now()} onDone={onDone} onResume={onResume} />
+    )
+  }
+
+  const worktreePaths = await getWorktreePaths(getOriginalCwd())
+  const logs = await loadSameRepoMessageLogs(worktreePaths)
+  if (logs.length === 0) {
+    const message = 'No conversations found to resume.'
+    return (
+      <ResumeError
+        message={message}
+        args={arg}
+        onDone={() => onDone(message)}
+      />
+    )
+  }
+
+  const maybeSessionId = validateUuid(arg)
+  if (maybeSessionId) {
+    const matchingLogs = logs
+      .filter(l => getSessionIdFromLog(l) === maybeSessionId)
+      .sort((a, b) => b.modified.getTime() - a.modified.getTime())
+
+    if (matchingLogs.length > 0) {
+      const log = matchingLogs[0]!
+      const fullLog = isLiteLog(log) ? await loadFullLog(log) : log
+      void onResume(maybeSessionId, fullLog, 'slash_command_session_id')
+      return null
+    }
+
+    // Enriched logs didn't find it — try direct file lookup. This handles
+    // sessions filtered out by enrichLogs (e.g., first message >16KB makes
+    // firstPrompt extraction fail, causing the session to be dropped).
+    const directLog = await getLastSessionLog(maybeSessionId)
+    if (directLog) {
+      void onResume(maybeSessionId, directLog, 'slash_command_session_id')
+      return null
+    }
+  }
+
+  if (isCustomTitleEnabled()) {
+    const titleMatches = await searchSessionsByCustomTitle(arg, {
+      exact: true,
+    })
+    if (titleMatches.length === 1) {
+      const log = titleMatches[0]!
+      const sessionId = getSessionIdFromLog(log)
+      if (sessionId) {
+        const fullLog = isLiteLog(log) ? await loadFullLog(log) : log
+        void onResume(sessionId, fullLog, 'slash_command_title')
+        return null
+      }
+    }
+
+    if (titleMatches.length > 1) {
+      const message = resumeHelpMessage({
+        resultType: 'multipleMatches',
+        arg,
+        count: titleMatches.length,
+      })
+      return (
+        <ResumeError
+          message={message}
+          args={arg}
+          onDone={() => onDone(message)}
+        />
+      )
+    }
+  }
+
+  const message = resumeHelpMessage({ resultType: 'sessionNotFound', arg })
+  return (
+    <ResumeError message={message} args={arg} onDone={() => onDone(message)} />
+  )
+}

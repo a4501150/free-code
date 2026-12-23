@@ -1,0 +1,104 @@
+import type { ToolPermissionContext } from '../../../Tool.js'
+import {
+  CLAUDE_FOLDER_PERMISSION_PATTERN,
+  FILE_EDIT_TOOL_NAME,
+  GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN,
+} from '../../../tools/FileEditTool/constants.js'
+import { generateSuggestions } from '../../../utils/permissions/filesystem.js'
+import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
+import type { ToolUseConfirm } from '../PermissionRequest.js'
+import type {
+  FileOperationType,
+  PermissionOption,
+} from './permissionOptions.js'
+
+export type PermissionHandlerParams = {
+  messageId: string
+  path: string | null
+  toolUseConfirm: ToolUseConfirm
+  toolPermissionContext: ToolPermissionContext
+  onDone: () => void
+  onReject: () => void
+  completionType: string
+  languageName: string | Promise<string>
+  operationType: FileOperationType
+}
+
+export type PermissionHandlerOptions = {
+  hasFeedback?: boolean
+  feedback?: string
+  enteredFeedbackMode?: boolean
+  scope?: 'claude-folder' | 'global-claude-folder'
+}
+
+function handleAcceptOnce(
+  params: PermissionHandlerParams,
+  options?: PermissionHandlerOptions,
+): void {
+  const { toolUseConfirm, onDone } = params
+
+  onDone()
+  toolUseConfirm.onAllow(toolUseConfirm.input, [], options?.feedback)
+}
+
+function handleAcceptSession(
+  params: PermissionHandlerParams,
+  options?: PermissionHandlerOptions,
+): void {
+  const { path, toolUseConfirm, toolPermissionContext, onDone, operationType } =
+    params
+
+  // For claude-folder scope, grant session-level access to all .claude/ files
+  if (
+    options?.scope === 'claude-folder' ||
+    options?.scope === 'global-claude-folder'
+  ) {
+    const pattern =
+      options.scope === 'global-claude-folder'
+        ? GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN
+        : CLAUDE_FOLDER_PERMISSION_PATTERN
+    const suggestions: PermissionUpdate[] = [
+      {
+        type: 'addRules',
+        rules: [
+          {
+            toolName: FILE_EDIT_TOOL_NAME,
+            ruleContent: pattern,
+          },
+        ],
+        behavior: 'allow',
+        destination: 'session',
+      },
+    ]
+    onDone()
+    toolUseConfirm.onAllow(toolUseConfirm.input, suggestions)
+    return
+  }
+
+  const suggestions = path
+    ? generateSuggestions(path, operationType, toolPermissionContext)
+    : []
+
+  onDone()
+  toolUseConfirm.onAllow(toolUseConfirm.input, suggestions)
+}
+
+function handleReject(
+  params: PermissionHandlerParams,
+  options?: PermissionHandlerOptions,
+): void {
+  const { toolUseConfirm, onDone, onReject } = params
+
+  onDone()
+  onReject()
+  toolUseConfirm.onReject(options?.feedback)
+}
+
+export const PERMISSION_HANDLERS: Record<
+  PermissionOption['type'],
+  (params: PermissionHandlerParams, options?: PermissionHandlerOptions) => void
+> = {
+  'accept-once': handleAcceptOnce,
+  'accept-session': handleAcceptSession,
+  reject: handleReject,
+}

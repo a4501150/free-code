@@ -1,0 +1,610 @@
+type SystemBlock = { text: string }
+type ToolSchema = Record<string, any>
+import { createPatch } from 'diff'
+import { mkdir, writeFile } from 'fs/promises'
+import { join } from 'path'
+import type { AgentId } from 'src/types/ids.js'
+import type { Message } from 'src/types/message.js'
+import { logForDebugging } from 'src/utils/debug.js'
+import { djb2Hash } from 'src/utils/hash.js'
+import { recordMainCacheBreak } from './promptCacheStats.js'
+import { logError } from 'src/utils/log.js'
+import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
+import { getClaudeTempDir } from 'src/utils/permissions/filesystem.js'
+import { jsonStringify } from 'src/utils/slowOperations.js'
+import type { QuerySource } from '../../constants/querySource.js'
+import type { ProviderCacheType } from '../../utils/settings/types.js'
+
+function getCacheBreakDiffPath(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  let suffix = ''
+  for (let i = 0; i < 4; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return join(getClaudeTempDir(), `cache-break-${suffix}.diff`)
+}
+
+type PreviousState = {
+  systemHash: number
+  toolsHash: number
+  /** Hash of system blocks WITH cache_control intact. Catches scope/TTL flips
+   *  (global↔org, 1h↔5m) that stripCacheControl erases from systemHash. */
+  cacheControlHash: number
+  toolNames: string[]
+  /** Per-tool schema hash. Diffed to name which tool's description changed
+   *  when toolSchemasChanged but added=removed=0 (77% of tool breaks per
+   *  BQ 2026-03-22). AgentTool/SkillTool embed dynamic agent/command lists. */
+  perToolHashes: Record<string, number>
+  systemCharCount: number
+  model: string
+  /** Adapter-declared cache-relevant request-shape fields (e.g. the beta
+   *  header set, sticky wire latches). Diffed per key; keys only exist for
+   *  providers whose wire acts on them. */
+  features: Record<string, string>
+  /** Resolved effort (env → options → model default). Goes into output_config
+   *  or anthropic_internal.effort_override. */
+  effortValue: string
+  /** Hash of getExtraBodyParams() — catches the extraBody setting and
+   *  anthropic_internal changes. */
+  extraBodyHash: number
+  callCount: number
+  pendingChanges: PendingChanges | null
+  prevCacheReadTokens: number | null
+  buildDiffableContent: () => string
+}
+
+export type ChangedFeature = { name: string; prev: string; next: string }
+
+export type PendingChanges = {
+  systemPromptChanged: boolean
+  toolSchemasChanged: boolean
+  modelChanged: boolean
+  cacheControlChanged: boolean
+  effortChanged: boolean
+  extraBodyChanged: boolean
+  addedToolCount: number
+  removedToolCount: number
+  systemCharDelta: number
+  addedTools: string[]
+  removedTools: string[]
+  changedToolSchemas: string[]
+  previousModel: string
+  newModel: string
+  /** Adapter-declared feature keys whose values flipped. */
+  changedFeatures: ChangedFeature[]
+  prevEffortValue: string
+  newEffortValue: string
+  buildPrevDiffableContent: () => string
+}
+
+const previousStateBySource = new Map<string, PreviousState>()
+
+// Cap the number of tracked sources to prevent unbounded memory growth.
+// Each entry stores a ~300KB+ diffableContent string (serialized system prompt
+// + tool schemas). Without a cap, spawning many subagents (each with a unique
+// agentId key) causes the map to grow indefinitely.
+const MAX_TRACKED_SOURCES = 10
+
+const TRACKED_SOURCE_PREFIXES = [
+  'repl_main_thread',
+  'sdk',
+  'agent:custom',
+  'agent:default',
+  'agent:builtin',
+]
+
+// Minimum absolute token drop required to trigger a cache break warning.
+// Small drops (e.g., a few thousand tokens) can happen due to normal variation
+// and aren't worth alerting on.
+const MIN_CACHE_MISS_TOKENS = 2_000
+
+// No model exclusions — all models go through cache break detection
+function isExcludedModel(_model: string): boolean {
+  return false
+}
+
+/**
+ * Returns the tracking key for a querySource, or null if untracked.
+ * Compact shares the same server-side cache as repl_main_thread
+ * (same cacheSafeParams), so they share tracking state.
+ *
+ * For subagents with a tracked querySource, uses the unique agentId to
+ * isolate tracking state. This prevents false positive cache break
+ * notifications when multiple instances of the same agent type run
+ * concurrently.
+ *
+ * Untracked sources (speculation, session_memory, prompt_suggestion, etc.)
+ * are short-lived forked agents where cache break detection provides no
+ * value — they run 1-3 turns with a fresh agentId each time, so there's
+ * nothing meaningful to compare against. Their cache metrics are still
+ * logged via tengu_api_success for analytics.
+ */
+function getTrackingKey(
+  querySource: QuerySource,
+  agentId?: AgentId,
+): string | null {
+  if (querySource === 'compact') return 'repl_main_thread'
+  for (const prefix of TRACKED_SOURCE_PREFIXES) {
+    if (querySource.startsWith(prefix)) return agentId || querySource
+  }
+  return null
+}
+
+function stripCacheControl(
+  items: ReadonlyArray<Record<string, unknown>>,
+): unknown[] {
+  return items.map(item => {
+    if (!('cache_control' in item)) return item
+    const { cache_control: _, ...rest } = item
+    return rest
+  })
+}
+
+function computeHash(data: unknown): number {
+  const str = jsonStringify(data)
+  if (typeof Bun !== 'undefined') {
+    const hash = Bun.hash(str)
+    // Bun.hash can return bigint for large inputs; convert to number safely
+    return typeof hash === 'bigint' ? Number(hash & 0xffffffffn) : hash
+  }
+  // Fallback for non-Bun runtimes (e.g. Node.js via npm global install)
+  return djb2Hash(str)
+}
+
+/** MCP tool names are user-controlled (server config) and may leak filepaths.
+ *  Collapse them to 'mcp'; built-in names are a fixed vocabulary. */
+function sanitizeToolName(name: string): string {
+  return name.startsWith('mcp__') ? 'mcp' : name
+}
+
+function computePerToolHashes(
+  strippedTools: ReadonlyArray<unknown>,
+  names: string[],
+): Record<string, number> {
+  const hashes: Record<string, number> = {}
+  for (let i = 0; i < strippedTools.length; i++) {
+    hashes[names[i] ?? `__idx_${i}`] = computeHash(strippedTools[i])
+  }
+  return hashes
+}
+
+function getSystemCharCount(system: SystemBlock[]): number {
+  let total = 0
+  for (const block of system) {
+    total += block.text.length
+  }
+  return total
+}
+
+function buildDiffableContent(
+  system: SystemBlock[],
+  tools: ToolSchema[],
+  model: string,
+): string {
+  const systemText = system.map(b => b.text).join('\n\n')
+  const toolDetails = tools
+    .map(t => {
+      if (!('name' in t)) return 'unknown'
+      const desc = 'description' in t ? t.description : ''
+      const schema = 'input_schema' in t ? jsonStringify(t.input_schema) : ''
+      return `${t.name}\n  description: ${desc}\n  input_schema: ${schema}`
+    })
+    .sort()
+    .join('\n\n')
+  return `Model: ${model}\n\n=== System Prompt ===\n\n${systemText}\n\n=== Tools (${tools.length}) ===\n\n${toolDetails}\n`
+}
+
+/** Extended tracking snapshot — everything that could affect the server-side
+ *  cache key that we can observe from the client. All fields are optional so
+ *  the call site can add incrementally; undefined fields compare as stable. */
+export type PromptStateSnapshot = {
+  system: SystemBlock[]
+  toolSchemas: ToolSchema[]
+  querySource: QuerySource
+  model: string
+  agentId?: AgentId
+  /** From the active adapter's describeCacheRelevantFeatures — only the
+   *  fields that provider's wire treats as part of the cache key. */
+  features?: Record<string, string>
+  effortValue?: string | number
+  extraBodyParams?: unknown
+}
+
+/**
+ * Phase 1 (pre-call): Record the current prompt/tool state and detect what changed.
+ * Does NOT fire events — just stores pending changes for phase 2 to use.
+ */
+export function recordPromptState(snapshot: PromptStateSnapshot): void {
+  try {
+    const {
+      system,
+      toolSchemas,
+      querySource,
+      model,
+      agentId,
+      features = {},
+      effortValue,
+      extraBodyParams,
+    } = snapshot
+    const key = getTrackingKey(querySource, agentId)
+    if (!key) return
+
+    const strippedSystem = stripCacheControl(
+      system as unknown as ReadonlyArray<Record<string, unknown>>,
+    )
+    const strippedTools = stripCacheControl(
+      toolSchemas as unknown as ReadonlyArray<Record<string, unknown>>,
+    )
+
+    const systemHash = computeHash(strippedSystem)
+    const toolsHash = computeHash(strippedTools)
+    // Hash the full system array INCLUDING cache_control — this catches
+    // scope flips (global↔org/none) and TTL flips (1h↔5m) that the stripped
+    // hash can't see because the text content is identical.
+    const cacheControlHash = computeHash(
+      system.map(b => ('cache_control' in b ? b.cache_control : null)),
+    )
+    const toolNames = toolSchemas.map(t => t.name ?? 'unknown')
+    // Only compute per-tool hashes when the aggregate changed — common case
+    // (tools unchanged) skips N extra jsonStringify calls.
+    const computeToolHashes = () =>
+      computePerToolHashes(strippedTools, toolNames)
+    const systemCharCount = getSystemCharCount(system)
+    const lazyDiffableContent = () =>
+      buildDiffableContent(system, toolSchemas, model)
+    const effortStr = effortValue === undefined ? '' : String(effortValue)
+    const extraBodyHash =
+      extraBodyParams === undefined ? 0 : computeHash(extraBodyParams)
+
+    const prev = previousStateBySource.get(key)
+
+    if (!prev) {
+      while (previousStateBySource.size >= MAX_TRACKED_SOURCES) {
+        const oldest = previousStateBySource.keys().next().value
+        if (oldest !== undefined) previousStateBySource.delete(oldest)
+      }
+
+      previousStateBySource.set(key, {
+        systemHash,
+        toolsHash,
+        cacheControlHash,
+        toolNames,
+        systemCharCount,
+        model,
+        features,
+        effortValue: effortStr,
+        extraBodyHash,
+        callCount: 1,
+        pendingChanges: null,
+        prevCacheReadTokens: null,
+        buildDiffableContent: lazyDiffableContent,
+        perToolHashes: computeToolHashes(),
+      })
+      return
+    }
+
+    prev.callCount++
+
+    const systemPromptChanged = systemHash !== prev.systemHash
+    const toolSchemasChanged = toolsHash !== prev.toolsHash
+    const modelChanged = model !== prev.model
+    const cacheControlChanged = cacheControlHash !== prev.cacheControlHash
+    const effortChanged = effortStr !== prev.effortValue
+    const extraBodyChanged = extraBodyHash !== prev.extraBodyHash
+
+    const featureNames = [
+      ...new Set([...Object.keys(prev.features), ...Object.keys(features)]),
+    ].sort()
+    const changedFeatures: ChangedFeature[] = []
+    for (const name of featureNames) {
+      const p = prev.features[name] ?? ''
+      const n = features[name] ?? ''
+      if (p !== n) changedFeatures.push({ name, prev: p, next: n })
+    }
+
+    if (
+      systemPromptChanged ||
+      toolSchemasChanged ||
+      modelChanged ||
+      cacheControlChanged ||
+      changedFeatures.length > 0 ||
+      effortChanged ||
+      extraBodyChanged
+    ) {
+      const prevToolSet = new Set(prev.toolNames)
+      const newToolSet = new Set(toolNames)
+      const addedTools = toolNames.filter(n => !prevToolSet.has(n))
+      const removedTools = prev.toolNames.filter(n => !newToolSet.has(n))
+      const changedToolSchemas: string[] = []
+      if (toolSchemasChanged) {
+        const newHashes = computeToolHashes()
+        for (const name of toolNames) {
+          if (!prevToolSet.has(name)) continue
+          if (newHashes[name] !== prev.perToolHashes[name]) {
+            changedToolSchemas.push(name)
+          }
+        }
+        prev.perToolHashes = newHashes
+      }
+      prev.pendingChanges = {
+        systemPromptChanged,
+        toolSchemasChanged,
+        modelChanged,
+        cacheControlChanged,
+        effortChanged,
+        extraBodyChanged,
+        addedToolCount: addedTools.length,
+        removedToolCount: removedTools.length,
+        addedTools,
+        removedTools,
+        changedToolSchemas,
+        systemCharDelta: systemCharCount - prev.systemCharCount,
+        previousModel: prev.model,
+        newModel: model,
+        changedFeatures,
+        prevEffortValue: prev.effortValue,
+        newEffortValue: effortStr,
+        buildPrevDiffableContent: prev.buildDiffableContent,
+      }
+    } else {
+      prev.pendingChanges = null
+    }
+
+    prev.systemHash = systemHash
+    prev.toolsHash = toolsHash
+    prev.cacheControlHash = cacheControlHash
+    prev.toolNames = toolNames
+    prev.systemCharCount = systemCharCount
+    prev.model = model
+    prev.features = features
+    prev.effortValue = effortStr
+    prev.extraBodyHash = extraBodyHash
+    prev.buildDiffableContent = lazyDiffableContent
+  } catch (e: unknown) {
+    logError(e)
+  }
+}
+
+/**
+ * Build the human-readable explanation for a confirmed cache break.
+ *
+ * Attribution is filtered by the provider's cache model. Explicit-breakpoint
+ * (Anthropic-family) providers act on cache_control markers, beta headers and
+ * the 5min/1h TTLs, so those are legitimate causes and the TTL time-gaps
+ * explain an otherwise-unattributed break. Automatic-prefix providers have
+ * the markers stripped by the adapter and eviction timing that is entirely
+ * provider-dependent (vLLM: memory pressure only; OpenAI: its own idle
+ * window), so marker changes cannot cause a break there and Anthropic TTL
+ * wording would mislead — an unattributed break is labeled server-side
+ * eviction with the observed gap as context.
+ *
+ * Exported pure for testing; callers confirm the break before asking why.
+ */
+export function explainCacheBreak(input: {
+  changes: PendingChanges | null
+  gapMsSinceLastAssistant: number | null
+  cacheType: ProviderCacheType
+  /** Idle-expiry tiers (minutes) the provider declares; see
+   *  ProviderCacheSchema.idleTtlMinutes. Anthropic-family providers get
+   *  [5, 60] from the registry; an empty list means the provider does not
+   *  document expiry, so an unattributed break gets the eviction label. */
+  idleTtlMinutes: number[]
+}): string {
+  const { changes, gapMsSinceLastAssistant, cacheType, idleTtlMinutes } = input
+  const anthropicCache = cacheType === 'explicit-breakpoint'
+  const parts: string[] = []
+  if (changes) {
+    if (changes.modelChanged) {
+      parts.push(
+        `model changed (${changes.previousModel} → ${changes.newModel})`,
+      )
+    }
+    if (changes.systemPromptChanged) {
+      const charDelta = changes.systemCharDelta
+      const charInfo =
+        charDelta === 0
+          ? ''
+          : charDelta > 0
+            ? ` (+${charDelta} chars)`
+            : ` (${charDelta} chars)`
+      parts.push(`system prompt changed${charInfo}`)
+    }
+    if (changes.toolSchemasChanged) {
+      const toolDiff =
+        changes.addedToolCount > 0 || changes.removedToolCount > 0
+          ? ` (+${changes.addedToolCount}/-${changes.removedToolCount} tools)`
+          : ' (tool prompt/schema changed, same tool set)'
+      parts.push(`tools changed${toolDiff}`)
+    }
+    // Anthropic-wire-only: the adapter drops markers for automatic-prefix
+    // providers, so a marker flip cannot break that cache.
+    if (
+      anthropicCache &&
+      changes.cacheControlChanged &&
+      !changes.systemPromptChanged
+    ) {
+      // Only report as standalone cause if nothing else explains it —
+      // otherwise the scope/TTL flip is a consequence, not the root cause.
+      parts.push('cache_control changed (scope or TTL)')
+    }
+    // Adapter-declared features: a key only appears for providers whose
+    // wire acts on it, so no cacheType filtering is needed here.
+    for (const f of changes.changedFeatures) {
+      parts.push(
+        `${f.name} changed (${f.prev || 'none'} → ${f.next || 'none'})`,
+      )
+    }
+    if (changes.effortChanged) {
+      parts.push(
+        `effort changed (${changes.prevEffortValue || 'default'} → ${changes.newEffortValue || 'default'})`,
+      )
+    }
+    if (changes.extraBodyChanged) {
+      parts.push('extra body params changed')
+    }
+  }
+
+  // When all client-side flags are false and the gap is under TTL, most breaks
+  // are server-side routing/eviction or billed/inference disagreement. Label
+  // accordingly instead of implying a CC bug hunt.
+  if (parts.length > 0) return parts.join(', ')
+  const gapInfo =
+    gapMsSinceLastAssistant !== null
+      ? `prompt unchanged, ${Math.round(gapMsSinceLastAssistant / 60_000)}min gap`
+      : 'unknown cause'
+  const tierLabel = (min: number): string =>
+    min >= 60 && min % 60 === 0 ? `${min / 60}h` : `${min}min`
+  const expiredTier = [...idleTtlMinutes]
+    .sort((a, b) => a - b)
+    .findLast(
+      tier =>
+        gapMsSinceLastAssistant !== null &&
+        gapMsSinceLastAssistant > tier * 60_000,
+    )
+  if (expiredTier !== undefined) {
+    return `possible ${tierLabel(expiredTier)} TTL expiry (prompt unchanged)`
+  }
+  if (idleTtlMinutes.length === 0 && !anthropicCache) {
+    return `server-side eviction/routing (automatic-prefix cache; expiry is provider-dependent${
+      gapMsSinceLastAssistant !== null
+        ? `, ${Math.round(gapMsSinceLastAssistant / 60_000)}min idle gap`
+        : ''
+    })`
+  }
+  if (gapMsSinceLastAssistant !== null) {
+    return `likely server-side (${gapInfo})`
+  }
+  return 'unknown cause'
+}
+
+/**
+ * Phase 2 (post-call): Check the API response's cache tokens to determine
+ * if a cache break actually occurred. If it did, use the pending changes
+ * from phase 1 to explain why.
+ */
+export async function checkResponseForCacheBreak(
+  querySource: QuerySource,
+  cacheReadTokens: number,
+  cacheCreationTokens: number,
+  messages: Message[],
+  agentId?: AgentId,
+  requestId?: string | null,
+): Promise<void> {
+  try {
+    const key = getTrackingKey(querySource, agentId)
+    if (!key) return
+
+    const state = previousStateBySource.get(key)
+    if (!state) return
+
+    if (isExcludedModel(state.model)) return
+
+    const prevCacheRead = state.prevCacheReadTokens
+    state.prevCacheReadTokens = cacheReadTokens
+
+    // Calculate time since last call for TTL detection by finding the most recent
+    // assistant message timestamp in the messages array (before the current response)
+    const lastAssistantMessage = messages.findLast(m => m.type === 'assistant')
+    const timeSinceLastAssistantMsg = lastAssistantMessage
+      ? Date.now() - new Date(lastAssistantMessage.timestamp).getTime()
+      : null
+
+    if (prevCacheRead === null) return
+
+    const changes = state.pendingChanges
+
+    // Detect a cache break: cache read dropped >5% from previous AND
+    // the absolute drop exceeds the minimum threshold.
+    const tokenDrop = prevCacheRead - cacheReadTokens
+    if (
+      cacheReadTokens >= prevCacheRead * 0.95 ||
+      tokenDrop < MIN_CACHE_MISS_TOKENS
+    ) {
+      state.pendingChanges = null
+      return
+    }
+
+    const reason = explainCacheBreak({
+      changes,
+      gapMsSinceLastAssistant: timeSinceLastAssistantMsg,
+      cacheType: getProviderRegistry().getProviderCacheType(state.model),
+      idleTtlMinutes: getProviderRegistry().getProviderCacheIdleTtlMinutes(
+        state.model,
+      ),
+    })
+
+    // Write diff file for ant debugging via --debug. The path is included in
+    // the summary log so ants can find it.
+    let diffPath: string | undefined
+    if (changes?.buildPrevDiffableContent) {
+      diffPath = await writeCacheBreakDiff(
+        changes.buildPrevDiffableContent(),
+        state.buildDiffableContent(),
+      )
+    }
+
+    const diffSuffix = diffPath ? `, diff: ${diffPath}` : ''
+    const summary = `[PROMPT CACHE BREAK] ${reason} [source=${querySource}, call #${state.callCount}, cache read: ${prevCacheRead} → ${cacheReadTokens}, creation: ${cacheCreationTokens}${diffSuffix}]`
+
+    logForDebugging(summary, { level: 'warn' })
+
+    // Feed the usage-tab cache row's cause attribution. Main conversation
+    // only — subagent breaks have no consumer and would misattribute against
+    // the main-thread miss timestamps.
+    if (
+      !agentId &&
+      (key.startsWith('repl_main_thread') || key.startsWith('sdk'))
+    ) {
+      recordMainCacheBreak(Date.now(), reason)
+    }
+
+    state.pendingChanges = null
+  } catch (e: unknown) {
+    logError(e)
+  }
+}
+
+/**
+ * Call after compaction to reset the cache read baseline.
+ * Compaction legitimately reduces message count, so cache read tokens
+ * will naturally drop on the next call — that's not a break.
+ */
+export function notifyCompaction(
+  querySource: QuerySource,
+  agentId?: AgentId,
+): void {
+  const key = getTrackingKey(querySource, agentId)
+  const state = key ? previousStateBySource.get(key) : undefined
+  if (state) {
+    state.prevCacheReadTokens = null
+  }
+}
+
+export function cleanupAgentTracking(agentId: AgentId): void {
+  previousStateBySource.delete(agentId)
+}
+
+export function resetPromptCacheBreakDetection(): void {
+  previousStateBySource.clear()
+}
+
+async function writeCacheBreakDiff(
+  prevContent: string,
+  newContent: string,
+): Promise<string | undefined> {
+  try {
+    const diffPath = getCacheBreakDiffPath()
+    await mkdir(getClaudeTempDir(), { recursive: true })
+    const patch = createPatch(
+      'prompt-state',
+      prevContent,
+      newContent,
+      'before',
+      'after',
+    )
+    await writeFile(diffPath, patch)
+    return diffPath
+  } catch {
+    return undefined
+  }
+}

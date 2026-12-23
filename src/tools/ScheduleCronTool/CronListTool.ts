@@ -1,0 +1,83 @@
+import { z } from 'zod/v4'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import { cronToHuman } from '../../utils/cron.js'
+import { listAllCronTasks } from '../../utils/cronTasks.js'
+import { truncate } from '../../utils/format.js'
+import {
+  CRON_LIST_DESCRIPTION,
+  CRON_LIST_PROMPT,
+  CRON_LIST_TOOL_NAME,
+  isAssistantCronEnabled,
+} from './prompt.js'
+import { renderListResultMessage, renderListToolUseMessage } from './UI.js'
+
+const inputSchema = z.strictObject({})
+type InputSchema = typeof inputSchema
+
+const outputSchema = z.object({
+  jobs: z.array(
+    z.object({
+      id: z.string(),
+      humanSchedule: z.string(),
+      prompt: z.string(),
+      recurring: z.boolean().optional(),
+      durable: z.boolean().optional(),
+    }),
+  ),
+})
+type OutputSchema = typeof outputSchema
+export type ListOutput = z.infer<OutputSchema>
+
+export const CronListTool = buildTool({
+  name: CRON_LIST_TOOL_NAME,
+  maxResultSizeChars: 100_000,
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  isEnabled() {
+    return isAssistantCronEnabled()
+  },
+  isConcurrencySafe() {
+    return true
+  },
+  isReadOnly() {
+    return true
+  },
+  async description() {
+    return CRON_LIST_DESCRIPTION
+  },
+  async prompt() {
+    return CRON_LIST_PROMPT
+  },
+  async call() {
+    const allTasks = await listAllCronTasks()
+    const jobs = allTasks.map(t => ({
+      id: t.id,
+      humanSchedule: cronToHuman(t.cron),
+      prompt: t.prompt,
+      ...(t.recurring ? { recurring: true } : {}),
+      ...(t.durable === false ? { durable: false } : {}),
+    }))
+    return { data: { jobs } }
+  },
+  mapToolResultToToolResultBlockParam(output, toolUseID) {
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content:
+        output.jobs.length > 0
+          ? output.jobs
+              .map(
+                j =>
+                  `${j.id} — ${j.humanSchedule}${j.recurring ? ' (recurring)' : ' (one-shot)'}${j.durable === false ? ' [session-only]' : ''}: ${truncate(j.prompt, 80, true)}`,
+              )
+              .join('\n')
+          : 'No scheduled jobs.',
+    }
+  },
+  renderToolUseMessage: renderListToolUseMessage,
+  renderToolResultMessage: renderListResultMessage,
+} satisfies ToolDef<InputSchema, ListOutput>)

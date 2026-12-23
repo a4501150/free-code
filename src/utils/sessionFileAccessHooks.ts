@@ -1,0 +1,125 @@
+/**
+ * Session file access analytics hooks.
+ * Tracks access to session memory and transcript files via Read, Grep, Glob tools.
+ * Also tracks memdir file access via Read, Grep, Glob, Edit, and Write tools.
+ */
+import { registerHookCallbacks } from '../bootstrap/state.js'
+import type { HookInput, HookJSONOutput } from 'src/structuredProtocol/index.js'
+import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
+import { inputSchema as editInputSchema } from '../tools/FileEditTool/types.js'
+import { FileReadTool } from '../tools/FileReadTool/FileReadTool.js'
+import { FILE_READ_TOOL_NAME } from '../tools/FileReadTool/prompt.js'
+import { FileWriteTool } from '../tools/FileWriteTool/FileWriteTool.js'
+import { FILE_WRITE_TOOL_NAME } from '../tools/FileWriteTool/prompt.js'
+import type { HookCallback } from '../types/hooks.js'
+import { detectSessionFileType, isAutoMemFile } from './memoryFileDetection.js'
+
+import * as teamMemPaths from '../memdir/teamMemPaths.js'
+import * as teamMemWatcher from '../services/teamMemorySync/watcher.js'
+
+import { getSubagentLogName } from './agentContext.js'
+
+/**
+ * Extract the file path from a tool input for memdir detection.
+ * Covers Read (file_path), Edit (file_path), and Write (file_path).
+ */
+function getFilePathFromInput(
+  toolName: string,
+  toolInput: unknown,
+): string | null {
+  switch (toolName) {
+    case FILE_READ_TOOL_NAME: {
+      const parsed = FileReadTool.inputSchema.safeParse(toolInput)
+      return parsed.success ? parsed.data.file_path : null
+    }
+    case FILE_EDIT_TOOL_NAME: {
+      const parsed = editInputSchema.safeParse(toolInput)
+      return parsed.success ? parsed.data.file_path : null
+    }
+    case FILE_WRITE_TOOL_NAME: {
+      const parsed = FileWriteTool.inputSchema.safeParse(toolInput)
+      return parsed.success ? parsed.data.file_path : null
+    }
+    default:
+      return null
+  }
+}
+
+function getSessionFileTypeFromInput(
+  toolName: string,
+  toolInput: unknown,
+): 'session_memory' | 'session_transcript' | null {
+  switch (toolName) {
+    case FILE_READ_TOOL_NAME: {
+      const parsed = FileReadTool.inputSchema.safeParse(toolInput)
+      if (!parsed.success) return null
+      return detectSessionFileType(parsed.data.file_path)
+    }
+    default:
+      return null
+  }
+}
+
+async function handleSessionFileAccess(
+  input: HookInput,
+  _toolUseID: string | null,
+  _signal: AbortSignal | undefined,
+): Promise<HookJSONOutput> {
+  if (input.hook_event_name !== 'PostToolUse') return {}
+
+  const fileType = getSessionFileTypeFromInput(
+    input.tool_name,
+    input.tool_input,
+  )
+
+  const subagentName = getSubagentLogName()
+  const subagentProps = subagentName ? { subagent_name: subagentName } : {}
+
+  const filePath = getFilePathFromInput(input.tool_name, input.tool_input)
+  if (filePath && isAutoMemFile(filePath)) {
+    switch (input.tool_name) {
+      case FILE_READ_TOOL_NAME:
+        break
+      case FILE_EDIT_TOOL_NAME:
+        break
+      case FILE_WRITE_TOOL_NAME:
+        break
+    }
+  }
+
+  if (filePath && teamMemPaths.isTeamMemFile(filePath)) {
+    switch (input.tool_name) {
+      case FILE_READ_TOOL_NAME:
+        break
+      case FILE_EDIT_TOOL_NAME:
+        teamMemWatcher.notifyTeamMemoryWrite()
+        break
+      case FILE_WRITE_TOOL_NAME:
+        teamMemWatcher.notifyTeamMemoryWrite()
+        break
+    }
+  }
+
+  return {}
+}
+
+/**
+ * Register session file access tracking hooks.
+ * Called during CLI initialization.
+ */
+export function registerSessionFileAccessHooks(): void {
+  const hook: HookCallback = {
+    type: 'callback',
+    callback: handleSessionFileAccess,
+    timeout: 1, // Very short timeout - just logging
+    internal: true,
+  }
+
+  registerHookCallbacks({
+    PostToolUse: [
+      { matcher: FILE_READ_TOOL_NAME, hooks: [hook] },
+      { matcher: FILE_EDIT_TOOL_NAME, hooks: [hook] },
+      { matcher: FILE_WRITE_TOOL_NAME, hooks: [hook] },
+    ],
+  })
+}

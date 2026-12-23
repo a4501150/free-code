@@ -1,0 +1,85 @@
+import { z } from 'zod/v4'
+import { semanticBoolean } from '../../utils/semanticBoolean.js'
+
+// One edit per call. For multiple changes in one file or across files, the
+// model issues several Edit calls in the same turn — same-file calls
+// serialize on the per-file lock and each re-plans against current disk.
+// _overrideContent is intentionally absent so the model cannot bypass match
+// validation by supplying raw file content.
+// Placement is content-anchored: there are deliberately no line-range
+// parameters — disambiguation happens by extending old_string's context,
+// which keeps the call shape minimal for structured-output models.
+const editFields = {
+  file_path: z.string().describe('Must be absolute.'),
+  old_string: z
+    .string()
+    .optional()
+    .describe(
+      'The exact text to replace, matching the file content verbatim including indentation. Strip any Read line-number prefix (`N:`) from copied lines — never include the prefix in this string.',
+    ),
+  new_string: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      'Must differ from old_string. null, an empty string, or omission all delete the matched text.',
+    ),
+  replace_all: semanticBoolean(z.boolean().optional()),
+}
+
+const inputSchema = z.strictObject(editFields)
+type InputSchema = typeof inputSchema
+
+// Full schema includes the internal _overrideContent field, set by the IDE-amend
+// flow after the user edits the proposed diff in their editor.
+const fullInputSchema = z.strictObject({
+  ...editFields,
+  _overrideContent: z
+    .object({ newContent: z.string() })
+    .optional()
+    .describe('Internal: pre-computed full file content from an IDE amend.'),
+})
+
+// Parsed output — what call()/validateInput receive (includes _overrideContent).
+export type FileEditInput = z.output<typeof fullInputSchema>
+
+export const hunkSchema = z.object({
+  oldStart: z.number(),
+  oldLines: z.number(),
+  newStart: z.number(),
+  newLines: z.number(),
+  lines: z.array(z.string()),
+})
+
+export const approvalNoteSchema = z.enum([
+  'fresh',
+  'recovered',
+  'blind-modified',
+  'blind-placement',
+  'blind',
+])
+
+const outputSchema = z.object({
+  filePath: z.string().describe('The file path that was edited'),
+  originalFile: z
+    .string()
+    .describe('The original file contents before editing'),
+  structuredPatch: z
+    .array(hunkSchema)
+    .describe('Diff patch showing the changes'),
+  userModified: z
+    .boolean()
+    .describe('Whether the user modified the proposed changes'),
+  editCount: z.number().describe('Number of replacements applied'),
+  approvalNote: approvalNoteSchema
+    .optional()
+    .describe(
+      'How placement was approved against the model\u2019s seen content',
+    ),
+})
+type OutputSchema = typeof outputSchema
+
+export type FileEditOutput = z.infer<OutputSchema>
+
+export { inputSchema, fullInputSchema, outputSchema }
+export type { InputSchema }

@@ -1,0 +1,52 @@
+import { initAutoDream } from '../services/autoDream/autoDream.js'
+import { initSkillImprovement } from './hooks/skillImprovement.js'
+import { initExtractMemories } from '../services/extractMemories/extractMemories.js'
+
+import { getIsInteractive, getLastInteractionTime } from '../bootstrap/state.js'
+import { cleanupOldMessageFilesInBackground } from './cleanup.js'
+import { autoUpdateMarketplacesAndPluginsInBackground } from './plugins/pluginAutoupdate.js'
+
+const DELAY_VERY_SLOW_OPERATIONS_THAT_HAPPEN_EVERY_SESSION = 10 * 60 * 1000
+
+export function startBackgroundHousekeeping(): void {
+  void initSkillImprovement()
+  initExtractMemories()
+  initAutoDream()
+  void autoUpdateMarketplacesAndPluginsInBackground()
+  let needsCleanup = true
+  async function runVerySlowOps(): Promise<void> {
+    // If the user did something in the last minute, don't make them wait for these slow operations to run.
+    if (
+      getIsInteractive() &&
+      getLastInteractionTime() > Date.now() - 1000 * 60
+    ) {
+      setTimeout(
+        runVerySlowOps,
+        DELAY_VERY_SLOW_OPERATIONS_THAT_HAPPEN_EVERY_SESSION,
+      ).unref()
+      return
+    }
+
+    if (needsCleanup) {
+      needsCleanup = false
+      await cleanupOldMessageFilesInBackground()
+    }
+
+    // If the user did something in the last minute, don't make them wait for these slow operations to run.
+    if (
+      getIsInteractive() &&
+      getLastInteractionTime() > Date.now() - 1000 * 60
+    ) {
+      setTimeout(
+        runVerySlowOps,
+        DELAY_VERY_SLOW_OPERATIONS_THAT_HAPPEN_EVERY_SESSION,
+      ).unref()
+      return
+    }
+  }
+
+  setTimeout(
+    runVerySlowOps,
+    DELAY_VERY_SLOW_OPERATIONS_THAT_HAPPEN_EVERY_SESSION,
+  ).unref()
+}

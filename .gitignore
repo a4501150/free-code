@@ -1,0 +1,15 @@
+node_modules/
+dist/
+/cli
+/cli-dev
+openclaw/
+.compiled-src/
+scratchpad/
+vendor/search-tools/
+src/webui/generated/assets.ts
+.DS_Store
+vendor/agent-browser/
+
+# local runtime state (cron/scheduled tasks); checked-in project skills excepted
+.freecode/*
+!.freecode/skills/

@@ -1,0 +1,82 @@
+import { z } from 'zod/v4'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
+import { isOutputLineTruncated } from '../../utils/terminal.js'
+import { DESCRIPTION, PROMPT } from './prompt.js'
+import {
+  renderToolResultMessage,
+  renderToolUseMessage,
+  renderToolUseProgressMessage,
+} from './UI.js'
+
+// Allow any input object since MCP tools define their own schemas
+export const inputSchema = z.object({}).passthrough()
+type InputSchema = typeof inputSchema
+
+// Matches MCPToolResult: the client stores content arrays verbatim, and
+// renderToolResultMessage handles both shapes. A z.string()-only schema made
+// UserToolSuccessMessage's stale-transcript validation drop every array
+// result, hiding all MCP output.
+export const outputSchema = z
+  .union([z.string(), z.array(z.any())])
+  .describe('MCP tool execution result')
+type OutputSchema = typeof outputSchema
+
+export type Output = z.infer<OutputSchema>
+
+// Re-export MCPProgress from centralized types to break import cycles
+export type { MCPProgress } from '../../types/tools.js'
+
+export const MCPTool = buildTool({
+  isMcp: true,
+  // Overridden in mcpClient.ts with the real MCP tool name + args
+  isOpenWorld() {
+    return false
+  },
+  name: 'mcp',
+  maxResultSizeChars: 100_000,
+  async description() {
+    return DESCRIPTION
+  },
+  async prompt() {
+    return PROMPT
+  },
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  async call() {
+    return {
+      data: '',
+    }
+  },
+  async checkPermissions(): Promise<PermissionResult> {
+    return {
+      behavior: 'passthrough',
+      message: 'MCPTool requires permission.',
+    }
+  },
+  renderToolUseMessage,
+  userFacingName: () => 'mcp',
+  renderToolUseProgressMessage,
+  renderToolResultMessage,
+  isResultTruncated(output: Output): boolean {
+    if (typeof output === 'string') {
+      return isOutputLineTruncated(output)
+    }
+    const text = output
+      .filter(b => typeof b?.text === 'string')
+      .map(b => String(b.text))
+      .join('\n')
+    return isOutputLineTruncated(text)
+  },
+  mapToolResultToToolResultBlockParam(content, toolUseID) {
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content,
+    }
+  },
+} satisfies ToolDef<InputSchema, Output>)

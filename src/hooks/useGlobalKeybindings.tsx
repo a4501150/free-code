@@ -1,0 +1,137 @@
+/**
+ * Component that registers global keybinding handlers.
+ *
+ * Must be rendered inside KeybindingSetup to have access to the keybinding context.
+ * This component renders nothing - it just registers the keybinding handlers.
+ */
+import { useCallback } from 'react'
+import instances from '../ink/instances.js'
+import { useKeybinding } from '../keybindings/useKeybinding.js'
+import type { Screen } from '../types/repl.js'
+import { useAppState, useSetAppState } from '../state/AppState.js'
+import * as briefToolNs from '../tools/BriefTool/BriefTool.js'
+
+type Props = {
+  screen: Screen
+  setScreen: React.Dispatch<React.SetStateAction<Screen>>
+  messageCount: number
+  onEnterTranscript?: () => void
+  onExitTranscript?: () => void
+  searchBarOpen?: boolean
+}
+
+/**
+ * Registers global keybinding handlers for:
+ * - ctrl+t: Toggle todo list
+ * - ctrl+o: Toggle transcript mode
+ * - ctrl+c/escape: Exit transcript mode
+ */
+export function GlobalKeybindingHandlers({
+  screen,
+  setScreen,
+  messageCount,
+  onEnterTranscript,
+  onExitTranscript,
+  searchBarOpen = false,
+}: Props): null {
+  const expandedView = useAppState(s => s.expandedView)
+  const setAppState = useSetAppState()
+
+  // Toggle todo list (ctrl+t) - cycles through views
+  const handleToggleTodos = useCallback(() => {
+    setAppState(prev => ({
+      ...prev,
+      expandedView:
+        prev.expandedView === 'tasks' ? ('none' as const) : ('tasks' as const),
+    }))
+  }, [expandedView, setAppState])
+
+  // Toggle transcript mode (ctrl+o). Two-way prompt ↔ transcript.
+  // Brief view has its own dedicated toggle on ctrl+shift+b.
+  const isBriefOnly = useAppState(s => s.isBriefOnly)
+  const handleToggleTranscript = useCallback(() => {
+    // Escape hatch: GB kill-switch while defaultView=chat was persisted
+    // can leave isBriefOnly stuck on, showing a blank filterForBriefTool
+    // view. Users will reach for ctrl+o — clear the stuck state first.
+    // Only needed in the prompt screen — transcript mode already ignores
+    // isBriefOnly (Messages.tsx filter is gated on !isTranscriptMode).
+    const { isBriefEnabled } = briefToolNs
+    if (!isBriefEnabled() && isBriefOnly && screen !== 'transcript') {
+      setAppState(prev => {
+        if (!prev.isBriefOnly) return prev
+        return { ...prev, isBriefOnly: false }
+      })
+      return
+    }
+
+    const isEnteringTranscript = screen !== 'transcript'
+    setScreen(s => (s === 'transcript' ? 'prompt' : 'transcript'))
+    if (isEnteringTranscript && onEnterTranscript) {
+      onEnterTranscript()
+    }
+    if (!isEnteringTranscript && onExitTranscript) {
+      onExitTranscript()
+    }
+  }, [
+    screen,
+    setScreen,
+    isBriefOnly,
+    messageCount,
+    setAppState,
+    onEnterTranscript,
+    onExitTranscript,
+  ])
+
+  const handleExitTranscript = useCallback(() => {
+    setScreen('prompt')
+    if (onExitTranscript) {
+      onExitTranscript()
+    }
+  }, [setScreen, onExitTranscript])
+
+  // Toggle brief-only view (ctrl+shift+b). Pure display filter toggle —
+  // does not touch opt-in state. Asymmetric gate (mirrors /brief): OFF
+  // transition always allowed so the same key that got you in gets you
+  // out even if the GB kill-switch fires mid-session.
+  const handleToggleBrief = useCallback(() => {
+    const { isBriefEnabled } = briefToolNs
+    if (!isBriefEnabled() && !isBriefOnly) return
+    const next = !isBriefOnly
+    setAppState(prev => {
+      if (prev.isBriefOnly === next) return prev
+      return { ...prev, isBriefOnly: next }
+    })
+  }, [isBriefOnly, setAppState])
+
+  useKeybinding('app:toggleTodos', handleToggleTodos, {
+    context: 'Global',
+  })
+  useKeybinding('app:toggleTranscript', handleToggleTranscript, {
+    context: 'Global',
+  })
+  useKeybinding('app:toggleBrief', handleToggleBrief, {
+    context: 'Global',
+  })
+
+  // Clear screen and force full redraw (ctrl+l). Recovery path when the
+  // terminal was cleared externally (macOS Cmd+K) and Ink's diff engine
+  // thinks unchanged cells don't need repainting.
+  const handleRedraw = useCallback(() => {
+    instances.get(process.stdout)?.forceRedraw()
+  }, [])
+  useKeybinding('app:redraw', handleRedraw, { context: 'Global' })
+
+  // Transcript-specific bindings (only active when in transcript mode)
+  const isInTranscript = screen === 'transcript'
+  useKeybinding('transcript:exit', handleExitTranscript, {
+    context: 'Transcript',
+    // Bar-open is a mode (owns keystrokes). Navigating (highlights
+    // visible, n/N active, bar closed) is NOT — Esc exits transcript
+    // directly, same as less q. useSearchInput doesn't stopPropagation,
+    // so without this gate its onCancel AND this handler would both
+    // fire on one Esc (child registers first, fires first, bubbles).
+    isActive: isInTranscript && !searchBarOpen,
+  })
+
+  return null
+}

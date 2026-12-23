@@ -1,0 +1,226 @@
+import { join } from 'path'
+import { getCwd } from '../cwd.js'
+import { logForDebugging } from '../debug.js'
+import { logError } from '../log.js'
+import type { SettingSource } from '../settings/constants.js'
+import {
+  getInitialSettings,
+  getSettingsForSource,
+  updateSettingsForSource,
+} from '../settings/settings.js'
+import { getAddDirEnabledPlugins } from './addDirPluginSettings.js'
+import { getPluginById } from './marketplaceManager.js'
+import {
+  type ExtendedPluginScope,
+  SETTING_SOURCE_TO_SCOPE,
+  scopeToSettingSource,
+} from './pluginIdentifier.js'
+import {
+  cacheAndRegisterPlugin,
+  registerPluginInstallation,
+} from './pluginInstallationHelpers.js'
+import { isLocalPluginSource, type PluginScope } from './schemas.js'
+
+/**
+ * Checks for enabled plugins across all settings sources, including --add-dir.
+ *
+ * Uses getInitialSettings() which merges all sources with policy as
+ * highest priority, then layers --add-dir plugins underneath. This is the
+ * authoritative "is this plugin enabled?" check — don't delegate to
+ * getPluginEditableScopes() which serves a different purpose (scope tracking).
+ *
+ * @returns Array of plugin IDs (plugin@marketplace format) that are enabled
+ */
+export async function checkEnabledPlugins(): Promise<string[]> {
+  const settings = getInitialSettings()
+  const enabledPlugins: string[] = []
+
+  // Start with --add-dir plugins (lowest priority)
+  const addDirPlugins = getAddDirEnabledPlugins()
+  for (const [pluginId, value] of Object.entries(addDirPlugins)) {
+    if (pluginId.includes('@') && value) {
+      enabledPlugins.push(pluginId)
+    }
+  }
+
+  // Merged settings (local > project > user) override --add-dir
+  if (settings.enabledPlugins) {
+    for (const [pluginId, value] of Object.entries(settings.enabledPlugins)) {
+      if (!pluginId.includes('@')) {
+        continue
+      }
+      const idx = enabledPlugins.indexOf(pluginId)
+      if (value) {
+        if (idx === -1) {
+          enabledPlugins.push(pluginId)
+        }
+      } else {
+        // Explicitly disabled — remove even if --add-dir enabled it
+        if (idx !== -1) {
+          enabledPlugins.splice(idx, 1)
+        }
+      }
+    }
+  }
+
+  return enabledPlugins
+}
+
+/**
+ * Gets the user-editable scope that "owns" each enabled plugin.
+ *
+ * Used for scope tracking: determining where to write back when a user
+ * enables/disables a plugin.
+ *
+ * NOTE: This is NOT the authoritative "is this plugin enabled?" check.
+ * Use checkEnabledPlugins() for that — it uses merged settings.
+ *
+ * Precedence (lowest to highest):
+ * 0. addDir (--add-dir directories) - session-only, lowest priority
+ * 1. user (userSettings)
+ * 2. project (projectSettings)
+ * 3. local (localSettings)
+ * 4. flag (flagSettings) - session-only, not persisted
+ *
+ * @returns Map of plugin ID to the user-editable scope that owns it
+ */
+export function getPluginEditableScopes(): Map<string, ExtendedPluginScope> {
+  const result = new Map<string, ExtendedPluginScope>()
+
+  // Process --add-dir directories FIRST (lowest priority, overridden by all standard sources)
+  const addDirPlugins = getAddDirEnabledPlugins()
+  for (const [pluginId, value] of Object.entries(addDirPlugins)) {
+    if (!pluginId.includes('@')) {
+      continue
+    }
+    if (value === true) {
+      result.set(pluginId, 'flag') // 'flag' scope = session-only, no write-back
+    } else if (value === false) {
+      result.delete(pluginId)
+    }
+  }
+
+  // Process standard sources in precedence order (later overrides earlier)
+  const scopeSources: Array<{
+    scope: ExtendedPluginScope
+    source: SettingSource
+  }> = [
+    { scope: 'user', source: 'userSettings' },
+    { scope: 'project', source: 'projectSettings' },
+    { scope: 'local', source: 'localSettings' },
+    { scope: 'flag', source: 'flagSettings' },
+  ]
+
+  for (const { scope, source } of scopeSources) {
+    const settings = getSettingsForSource(source)
+    if (!settings?.enabledPlugins) {
+      continue
+    }
+
+    for (const [pluginId, value] of Object.entries(settings.enabledPlugins)) {
+      if (!pluginId.includes('@')) {
+        continue
+      }
+
+      if (pluginId in addDirPlugins && addDirPlugins[pluginId] !== value) {
+        logForDebugging(
+          `Plugin ${pluginId} from --add-dir (${addDirPlugins[pluginId]}) overridden by ${source} (${value})`,
+        )
+      }
+
+      if (value === true) {
+        result.set(pluginId, scope)
+      } else if (value === false) {
+        result.delete(pluginId)
+      }
+      // Other values (e.g. version strings) are ignored on purpose.
+    }
+  }
+
+  logForDebugging(
+    `Found ${result.size} enabled plugins with scopes: ${Array.from(
+      result.entries(),
+    )
+      .map(([id, scope]) => `${id}(${scope})`)
+      .join(', ')}`,
+  )
+
+  return result
+}
+
+export function settingSourceToScope(
+  source: SettingSource,
+): ExtendedPluginScope {
+  return SETTING_SOURCE_TO_SCOPE[source]
+}
+
+export type PluginInstallResult = {
+  installed: string[]
+  failed: Array<{ name: string; error: string }>
+}
+
+type InstallableScope = PluginScope
+
+export async function installSelectedPlugins(
+  pluginsToInstall: string[],
+  onProgress?: (name: string, index: number, total: number) => void,
+  scope: InstallableScope = 'user',
+): Promise<PluginInstallResult> {
+  const projectPath = scope !== 'user' ? getCwd() : undefined
+
+  const settingSource = scopeToSettingSource(scope)
+  const settings = getSettingsForSource(settingSource)
+  const updatedEnabledPlugins = { ...settings?.enabledPlugins }
+  const installed: string[] = []
+  const failed: Array<{ name: string; error: string }> = []
+
+  for (let i = 0; i < pluginsToInstall.length; i++) {
+    const pluginId = pluginsToInstall[i]
+    if (!pluginId) continue
+
+    if (onProgress) {
+      onProgress(pluginId, i + 1, pluginsToInstall.length)
+    }
+
+    try {
+      const pluginInfo = await getPluginById(pluginId)
+      if (!pluginInfo) {
+        failed.push({
+          name: pluginId,
+          error: 'Plugin not found in any marketplace',
+        })
+        continue
+      }
+
+      const { entry, marketplaceInstallLocation } = pluginInfo
+      if (!isLocalPluginSource(entry.source)) {
+        await cacheAndRegisterPlugin(pluginId, entry, scope, projectPath)
+      } else {
+        registerPluginInstallation(
+          {
+            pluginId,
+            installPath: join(marketplaceInstallLocation, entry.source),
+            version: entry.version,
+          },
+          scope,
+          projectPath,
+        )
+      }
+
+      updatedEnabledPlugins[pluginId] = true
+      installed.push(pluginId)
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error)
+      failed.push({ name: pluginId, error: errorMessage })
+      logError(error)
+    }
+  }
+
+  updateSettingsForSource(settingSource, {
+    ...settings,
+    enabledPlugins: updatedEnabledPlugins,
+  })
+
+  return { installed, failed }
+}

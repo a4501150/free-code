@@ -1,0 +1,87 @@
+/**
+ * Overlay tracking for Escape key coordination: CancelRequestHandler must not
+ * cancel requests while an overlay (e.g. Select with onCancel) is open.
+ * Overlays call useRegisterOverlay(); readers call useIsOverlayActive().
+ */
+import { useContext, useEffect, useLayoutEffect } from 'react'
+import instances from '../ink/instances.js'
+import { AppStoreContext, useAppState } from '../state/AppState.js'
+
+// Non-modal overlays that shouldn't disable TextInput focus
+const NON_MODAL_OVERLAYS = new Set(['autocomplete'])
+
+/**
+ * Hook to register a component as an active overlay.
+ * Automatically registers on mount and unregisters on unmount.
+ *
+ * @param enabled - Use to conditionally register based on component props,
+ *                  e.g., only register when onCancel is provided.
+ */
+export function useRegisterOverlay(id: string, enabled = true): void {
+  // Use context directly so this is a no-op when rendered outside AppStateProvider
+  // (e.g., in isolated component tests that don't need the full app state tree).
+  const store = useContext(AppStoreContext)
+  const setAppState = store?.setState
+  useEffect(() => {
+    if (!enabled || !setAppState) return
+    setAppState(prev => {
+      if (prev.activeOverlays.has(id)) return prev
+      const next = new Set(prev.activeOverlays)
+      next.add(id)
+      return { ...prev, activeOverlays: next }
+    })
+    return () => {
+      setAppState(prev => {
+        if (!prev.activeOverlays.has(id)) return prev
+        const next = new Set(prev.activeOverlays)
+        next.delete(id)
+        return { ...prev, activeOverlays: next }
+      })
+    }
+  }, [id, enabled, setAppState])
+
+  // On overlay close, force the next render to full-damage diff instead
+  // of blit. A tall overlay (e.g. FuzzyPicker with a 20-line preview)
+  // shrinks the Ink-managed region on unmount; the blit fast path can
+  // copy stale cells from the overlay's previous frame into rows the
+  // shorter layout no longer reaches, leaving a ghost title/divider.
+  // Also wipe yoga's layout cache, but only for modal overlays: overlays
+  // that replace the input block (QuickOpen, FuzzyPicker) leave the bottom
+  // slot's subtree cache-cold for their lifetime, so the unmount frame can
+  // otherwise mix the overlay-open scroll height with pre-overlay
+  // bottom-slot rows (see Ink.invalidateLayoutCache). Non-modal overlays
+  // (autocomplete) float absolutely-positioned over unchanged layout, so
+  // their frequent dismissals skip the full layout recompute.
+  // useLayoutEffect so cleanup runs synchronously before the microtask-
+  // deferred onRender (scheduleRender queues a microtask from
+  // resetAfterCommit; passive-effect cleanup would land after it).
+  useLayoutEffect(() => {
+    if (!enabled) return
+    return () => {
+      const ink = instances.get(process.stdout)
+      ink?.invalidatePrevFrame()
+      if (!NON_MODAL_OVERLAYS.has(id)) ink?.invalidateLayoutCache()
+    }
+  }, [id, enabled])
+}
+
+/**
+ * Hook to check if any overlay is currently active. Reactive — the component
+ * re-renders when the overlay state changes.
+ */
+export function useIsOverlayActive(): boolean {
+  return useAppState(s => s.activeOverlays.size > 0)
+}
+
+/**
+ * Hook to check if any modal overlay is currently active. Non-modal overlays
+ * (see NON_MODAL_OVERLAYS) don't disable TextInput focus.
+ */
+export function useIsModalOverlayActive(): boolean {
+  return useAppState(s => {
+    for (const id of s.activeOverlays) {
+      if (!NON_MODAL_OVERLAYS.has(id)) return true
+    }
+    return false
+  })
+}

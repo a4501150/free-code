@@ -1,0 +1,43 @@
+import { ASK_USER_QUESTION_TOOL_NAME } from '../../tools/AskUserQuestionTool/prompt.js'
+import { ENTER_PLAN_MODE_TOOL_NAME } from '../../tools/EnterPlanModeTool/constants.js'
+import { EXIT_PLAN_MODE_TOOL_NAME } from '../../tools/ExitPlanModeTool/constants.js'
+import { FILE_READ_TOOL_NAME } from '../../tools/FileReadTool/prompt.js'
+import { LIST_MCP_RESOURCES_TOOL_NAME } from '../../tools/ListMcpResourcesTool/prompt.js'
+import { SEND_MESSAGE_TOOL_NAME } from '../../tools/SendMessageTool/constants.js'
+import { TASK_CREATE_TOOL_NAME } from '../../tools/TaskCreateTool/constants.js'
+import { TASK_GET_TOOL_NAME } from '../../tools/TaskGetTool/constants.js'
+import { TASK_LIST_TOOL_NAME } from '../../tools/TaskListTool/constants.js'
+import { BACKGROUND_TASK_STOP_TOOL_NAME } from '../../tools/BackgroundTaskStopTool/prompt.js'
+import { TASK_UPDATE_TOOL_NAME } from '../../tools/TaskUpdateTool/constants.js'
+const YOLO_CLASSIFIER_TOOL_NAME = 'classify_result'
+
+/**
+ * Tools that are safe and don't need any classifier checking.
+ * Used by the auto mode classifier to skip unnecessary API calls.
+ * Does NOT include write/edit tools — those are handled by the
+ * acceptEdits fast path (allowed in CWD, classified outside CWD).
+ */
+const SAFE_YOLO_ALLOWLISTED_TOOLS = new Set([
+  // Read-only file operations
+  FILE_READ_TOOL_NAME,
+  // Search / read-only
+  LIST_MCP_RESOURCES_TOOL_NAME,
+  'ReadMcpResourceTool', // no exported constant
+  // Task management (metadata only)
+  TASK_CREATE_TOOL_NAME,
+  TASK_GET_TOOL_NAME,
+  TASK_UPDATE_TOOL_NAME,
+  TASK_LIST_TOOL_NAME,
+  BACKGROUND_TASK_STOP_TOOL_NAME,
+  // Plan mode / UI
+  ASK_USER_QUESTION_TOOL_NAME,
+  ENTER_PLAN_MODE_TOOL_NAME,
+  EXIT_PLAN_MODE_TOOL_NAME,
+  SEND_MESSAGE_TOOL_NAME,
+  // Internal classifier tool
+  YOLO_CLASSIFIER_TOOL_NAME,
+])
+
+export function isAutoModeAllowlistedTool(toolName: string): boolean {
+  return SAFE_YOLO_ALLOWLISTED_TOOLS.has(toolName)
+}

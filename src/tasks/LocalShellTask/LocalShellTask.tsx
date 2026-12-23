@@ -1,0 +1,563 @@
+import { feature } from 'bun:bundle'
+import { stat } from 'fs/promises'
+import type { AppState } from '../../state/AppStateStore.js'
+import type {
+  LocalShellSpawnInput,
+  SetAppState,
+  Task,
+  TaskContext,
+  TaskHandle,
+} from '../../Task.js'
+import { createTaskStateBase } from '../../Task.js'
+import type { AgentId } from '../../types/ids.js'
+import { registerCleanup } from '../../utils/cleanupRegistry.js'
+import { tailFile } from '../../utils/fsOperations.js'
+import { logError } from '../../utils/log.js'
+import { enqueuePendingNotification } from '../../utils/messageQueueManager.js'
+import type { ShellCommand } from '../../utils/ShellCommand.js'
+import {
+  evictTaskOutput,
+  getTaskOutputPath,
+} from '../../utils/task/diskOutput.js'
+import { registerTask, updateTaskState } from '../../utils/task/framework.js'
+import { renderTaskNotificationBlock } from '../../utils/task/notification.js'
+import {
+  backgroundAgentTask,
+  isLocalAgentTask,
+} from '../LocalAgentTask/LocalAgentTask.js'
+import { isMainSessionTask } from '../LocalMainSessionTask.js'
+import {
+  type BashTaskKind,
+  isLocalShellTask,
+  type LocalShellTaskState,
+} from './guards.js'
+import {
+  forgetTaskOwnerScope,
+  killTask,
+  recordTaskOwnerScope,
+} from './killShellTasks.js'
+import {
+  BACKGROUND_BASH_SUMMARY_PREFIX,
+  enqueueShellNotification,
+} from './notifications.js'
+
+// Re-export so existing importers (e.g., collapseBackgroundBashNotifications)
+// that pull this from LocalShellTask.js keep working.
+export { BACKGROUND_BASH_SUMMARY_PREFIX } from './notifications.js'
+
+const STALL_CHECK_INTERVAL_MS = 5_000
+const STALL_THRESHOLD_MS = 45_000
+const STALL_TAIL_BYTES = 1024
+
+// Last-line patterns that suggest a command is blocked waiting for keyboard
+// input. Used to gate the stall notification — we stay silent on commands that
+// are merely slow (git log -S, long builds) and only notify when the tail
+// looks like an interactive prompt the model can act on.
+const PROMPT_PATTERNS = [
+  /\(y\/n\)/i,
+  /\[y\/n\]/i,
+  /\(yes\/no\)/i,
+  /\b(?:Do you|Would you|Shall I|Are you sure|Ready to)\b.*\? *$/i, // directed questions
+  /Press (any key|Enter)/i,
+  /Continue\?/i,
+  /Overwrite\?/i,
+]
+
+export function looksLikePrompt(tail: string): boolean {
+  const lastLine = tail.trimEnd().split('\n').pop() ?? ''
+  return PROMPT_PATTERNS.some(p => p.test(lastLine))
+}
+
+// Output-side analog of peekForStdinData (utils/process.ts): fire a one-shot
+// notification if output stops growing and the tail looks like a prompt.
+function startStallWatchdog(
+  taskId: string,
+  description: string,
+  kind: BashTaskKind | undefined,
+  toolUseId?: string,
+  agentId?: AgentId,
+): () => void {
+  if (kind === 'monitor') return () => {}
+  const outputPath = getTaskOutputPath(taskId)
+  let lastSize = 0
+  let lastGrowth = Date.now()
+  let cancelled = false
+
+  const timer = setInterval(() => {
+    void stat(outputPath).then(
+      s => {
+        if (s.size > lastSize) {
+          lastSize = s.size
+          lastGrowth = Date.now()
+          return
+        }
+        if (Date.now() - lastGrowth < STALL_THRESHOLD_MS) return
+        void tailFile(outputPath, STALL_TAIL_BYTES).then(
+          ({ content }) => {
+            if (cancelled) return
+            if (!looksLikePrompt(content)) {
+              // Not a prompt — keep watching. Reset so the next check is
+              // 45s out instead of re-reading the tail on every tick.
+              lastGrowth = Date.now()
+              return
+            }
+            // Latch before the async-boundary-visible side effects so an
+            // overlapping tick's callback sees cancelled=true and bails.
+            cancelled = true
+            clearInterval(timer)
+            const summary = `${BACKGROUND_BASH_SUMMARY_PREFIX}"${description}" appears to be waiting for interactive input`
+            // No <status> tag — print.ts treats <status> as a terminal
+            // signal and an unknown value falls through to 'completed',
+            // falsely closing the task for structured consumers. Statusless
+            // notifications are skipped by the SDK emitter (progress ping).
+            const message = `${renderTaskNotificationBlock({
+              taskId,
+              summary,
+              ...(toolUseId !== undefined ? { toolUseId } : {}),
+            })}
+Last output:
+${content.trimEnd()}
+
+The command is likely blocked on an interactive prompt. Kill this task and re-run with piped input (e.g., \`echo y | command\`) or a non-interactive flag if one exists.`
+            enqueuePendingNotification({
+              value: message,
+              mode: 'task-notification',
+              priority: 'next',
+              agentId,
+            })
+          },
+          () => {},
+        )
+      },
+      () => {}, // File may not exist yet
+    )
+  }, STALL_CHECK_INTERVAL_MS)
+  timer.unref()
+
+  return () => {
+    cancelled = true
+    clearInterval(timer)
+  }
+}
+
+export const LocalShellTask: Task = {
+  name: 'LocalShellTask',
+  type: 'local_bash',
+  async kill(taskId, setAppState) {
+    killTask(taskId, setAppState)
+  },
+}
+
+export async function spawnShellTask(
+  input: LocalShellSpawnInput & { shellCommand: ShellCommand },
+  context: TaskContext,
+): Promise<TaskHandle> {
+  const { command, description, shellCommand, toolUseId, agentId, kind } = input
+  const { setAppState } = context
+
+  // TaskOutput owns the data — use its taskId so disk writes are consistent
+  const { taskOutput } = shellCommand
+  const taskId = taskOutput.taskId
+
+  const unregisterCleanup = registerCleanup(async () => {
+    killTask(taskId, setAppState)
+  })
+
+  const taskState: LocalShellTaskState = {
+    ...createTaskStateBase(taskId, 'local_bash', description, toolUseId),
+    type: 'local_bash',
+    status: 'running',
+    command,
+    ...(input.interactive ? { interactive: true } : {}),
+    completionStatusSentInAttachment: false,
+    shellCommand,
+    unregisterCleanup,
+    lastReportedTotalLines: 0,
+    isBackgrounded: true,
+    agentId,
+    kind,
+  }
+
+  registerTask(taskState, setAppState)
+  // Remember the session scope this task belongs to: a kill arriving from
+  // outside it (the hosted viewer's task dialog) must still enqueue the
+  // killed notification into this session's queue.
+  recordTaskOwnerScope(taskId)
+
+  // Data flows through TaskOutput automatically — no stream listeners needed.
+  // Just transition to backgrounded state so the process keeps running.
+  shellCommand.background(taskId)
+
+  const cancelStallWatchdog = startStallWatchdog(
+    taskId,
+    description,
+    kind,
+    toolUseId,
+    agentId,
+  )
+
+  void shellCommand.result.then(async result => {
+    cancelStallWatchdog()
+    await flushAndCleanup(shellCommand)
+    let wasKilled = false
+
+    updateTaskState<LocalShellTaskState>(taskId, setAppState, task => {
+      if (task.status === 'killed') {
+        wasKilled = true
+        return task
+      }
+
+      return {
+        ...task,
+        status: result.code === 0 ? 'completed' : 'failed',
+        result: { code: result.code, interrupted: result.interrupted },
+        shellCommand: null,
+        unregisterCleanup: undefined,
+        endTime: Date.now(),
+      }
+    })
+
+    enqueueShellNotification(
+      taskId,
+      description,
+      wasKilled ? 'killed' : result.code === 0 ? 'completed' : 'failed',
+      result.code,
+      setAppState,
+      toolUseId,
+      kind,
+      agentId,
+    )
+    forgetTaskOwnerScope(taskId)
+
+    void evictTaskOutput(taskId)
+  })
+
+  return {
+    taskId,
+    cleanup: () => {
+      unregisterCleanup()
+    },
+  }
+}
+
+/**
+ * Register a foreground task that could be backgrounded later.
+ * Called when a bash command has been running long enough to show the BackgroundHint.
+ */
+export function registerForeground(
+  input: LocalShellSpawnInput & { shellCommand: ShellCommand },
+  setAppState: SetAppState,
+  toolUseId?: string,
+): string {
+  const { command, description, shellCommand, agentId } = input
+
+  const taskId = shellCommand.taskOutput.taskId
+
+  const unregisterCleanup = registerCleanup(async () => {
+    killTask(taskId, setAppState)
+  })
+
+  const taskState: LocalShellTaskState = {
+    ...createTaskStateBase(taskId, 'local_bash', description, toolUseId),
+    type: 'local_bash',
+    status: 'running',
+    command,
+    ...(input.interactive ? { interactive: true } : {}),
+    completionStatusSentInAttachment: false,
+    shellCommand,
+    unregisterCleanup,
+    lastReportedTotalLines: 0,
+    isBackgrounded: false,
+    agentId,
+  }
+
+  registerTask(taskState, setAppState)
+  recordTaskOwnerScope(taskId)
+  return taskId
+}
+
+function backgroundTask(
+  taskId: string,
+  getAppState: () => AppState,
+  setAppState: SetAppState,
+): boolean {
+  const state = getAppState()
+  const task = state.tasks[taskId]
+  if (!isLocalShellTask(task) || task.isBackgrounded || !task.shellCommand) {
+    return false
+  }
+
+  const shellCommand = task.shellCommand
+  const description = task.description
+  const { toolUseId, kind, agentId } = task
+
+  // Transition to backgrounded — TaskOutput continues receiving data automatically
+  if (!shellCommand.background(taskId)) {
+    return false
+  }
+
+  setAppState(prev => {
+    const prevTask = prev.tasks[taskId]
+    if (!isLocalShellTask(prevTask) || prevTask.isBackgrounded) {
+      return prev
+    }
+    return {
+      ...prev,
+      tasks: {
+        ...prev.tasks,
+        [taskId]: { ...prevTask, isBackgrounded: true },
+      },
+    }
+  })
+
+  const cancelStallWatchdog = startStallWatchdog(
+    taskId,
+    description,
+    kind,
+    toolUseId,
+    agentId,
+  )
+
+  void shellCommand.result.then(async result => {
+    cancelStallWatchdog()
+    await flushAndCleanup(shellCommand)
+    let wasKilled = false
+    let cleanupFn: (() => void) | undefined
+
+    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
+      if (t.status === 'killed') {
+        wasKilled = true
+        return t
+      }
+
+      // Capture cleanup function to call outside of updater
+      cleanupFn = t.unregisterCleanup
+
+      return {
+        ...t,
+        status: result.code === 0 ? 'completed' : 'failed',
+        result: { code: result.code, interrupted: result.interrupted },
+        shellCommand: null,
+        unregisterCleanup: undefined,
+        endTime: Date.now(),
+      }
+    })
+
+    // Call cleanup outside of the state updater (avoid side effects in updater)
+    cleanupFn?.()
+
+    if (wasKilled) {
+      enqueueShellNotification(
+        taskId,
+        description,
+        'killed',
+        result.code,
+        setAppState,
+        toolUseId,
+        kind,
+        agentId,
+      )
+    } else {
+      const finalStatus = result.code === 0 ? 'completed' : 'failed'
+      enqueueShellNotification(
+        taskId,
+        description,
+        finalStatus,
+        result.code,
+        setAppState,
+        toolUseId,
+        kind,
+        agentId,
+      )
+    }
+    forgetTaskOwnerScope(taskId)
+
+    void evictTaskOutput(taskId)
+  })
+
+  return true
+}
+
+/**
+ * Check if there are any foreground tasks (bash or agent) that can be backgrounded.
+ * Used to determine whether Ctrl+B should background existing tasks vs. background the session.
+ */
+export function hasForegroundTasks(state: AppState): boolean {
+  return Object.values(state.tasks).some(task => {
+    if (isLocalShellTask(task) && !task.isBackgrounded && task.shellCommand) {
+      return true
+    }
+    // Exclude main session tasks - they display in the main view, not as foreground tasks
+    if (
+      isLocalAgentTask(task) &&
+      !task.isBackgrounded &&
+      !isMainSessionTask(task)
+    ) {
+      return true
+    }
+    return false
+  })
+}
+
+export function backgroundAll(
+  getAppState: () => AppState,
+  setAppState: SetAppState,
+): void {
+  const state = getAppState()
+
+  const foregroundBashTaskIds = Object.keys(state.tasks).filter(id => {
+    const task = state.tasks[id]
+    return isLocalShellTask(task) && !task.isBackgrounded && task.shellCommand
+  })
+  for (const taskId of foregroundBashTaskIds) {
+    backgroundTask(taskId, getAppState, setAppState)
+  }
+
+  const foregroundAgentTaskIds = Object.keys(state.tasks).filter(id => {
+    const task = state.tasks[id]
+    return isLocalAgentTask(task) && !task.isBackgrounded
+  })
+  for (const taskId of foregroundAgentTaskIds) {
+    backgroundAgentTask(taskId, getAppState, setAppState)
+  }
+}
+
+/**
+ * Background an already-registered foreground task in-place.
+ * Unlike spawn(), this does NOT re-register the task — it flips isBackgrounded
+ * on the existing registration and sets up a completion handler.
+ * Used when the auto-background timer fires after registerForeground() has
+ * already registered the task (avoiding duplicate task_started SDK events
+ * and leaked cleanup callbacks).
+ */
+export function backgroundExistingForegroundTask(
+  taskId: string,
+  shellCommand: ShellCommand,
+  description: string,
+  setAppState: SetAppState,
+  toolUseId?: string,
+): boolean {
+  if (!shellCommand.background(taskId)) {
+    return false
+  }
+
+  let agentId: AgentId | undefined
+  setAppState(prev => {
+    const prevTask = prev.tasks[taskId]
+    if (!isLocalShellTask(prevTask) || prevTask.isBackgrounded) {
+      return prev
+    }
+    agentId = prevTask.agentId
+    return {
+      ...prev,
+      tasks: {
+        ...prev.tasks,
+        [taskId]: { ...prevTask, isBackgrounded: true },
+      },
+    }
+  })
+
+  const cancelStallWatchdog = startStallWatchdog(
+    taskId,
+    description,
+    undefined,
+    toolUseId,
+    agentId,
+  )
+
+  // Set up result handler (mirrors backgroundTask's handler)
+  void shellCommand.result.then(async result => {
+    cancelStallWatchdog()
+    await flushAndCleanup(shellCommand)
+    let wasKilled = false
+    let cleanupFn: (() => void) | undefined
+
+    updateTaskState<LocalShellTaskState>(taskId, setAppState, t => {
+      if (t.status === 'killed') {
+        wasKilled = true
+        return t
+      }
+      cleanupFn = t.unregisterCleanup
+      return {
+        ...t,
+        status: result.code === 0 ? 'completed' : 'failed',
+        result: { code: result.code, interrupted: result.interrupted },
+        shellCommand: null,
+        unregisterCleanup: undefined,
+        endTime: Date.now(),
+      }
+    })
+
+    cleanupFn?.()
+
+    const finalStatus = wasKilled
+      ? 'killed'
+      : result.code === 0
+        ? 'completed'
+        : 'failed'
+    enqueueShellNotification(
+      taskId,
+      description,
+      finalStatus,
+      result.code,
+      setAppState,
+      toolUseId,
+      undefined,
+      agentId,
+    )
+    forgetTaskOwnerScope(taskId)
+
+    void evictTaskOutput(taskId)
+  })
+
+  return true
+}
+
+/**
+ * Mark a task as notified to suppress a pending enqueueShellNotification.
+ * Used when backgrounding raced with completion — the tool result already
+ * carries the full output, so the <task_notification> would be redundant.
+ */
+export function markTaskNotified(
+  taskId: string,
+  setAppState: SetAppState,
+): void {
+  updateTaskState(taskId, setAppState, t =>
+    t.notified ? t : { ...t, notified: true },
+  )
+}
+
+/**
+ * Unregister a foreground task when the command completes without being backgrounded.
+ */
+export function unregisterForeground(
+  taskId: string,
+  setAppState: SetAppState,
+): void {
+  let cleanupFn: (() => void) | undefined
+
+  setAppState(prev => {
+    const task = prev.tasks[taskId]
+    if (!isLocalShellTask(task) || task.isBackgrounded) {
+      return prev
+    }
+
+    // Capture cleanup function to call outside of updater
+    cleanupFn = task.unregisterCleanup
+
+    const { [taskId]: removed, ...rest } = prev.tasks
+    return { ...prev, tasks: rest }
+  })
+
+  // Call cleanup outside of the state updater (avoid side effects in updater)
+  cleanupFn?.()
+}
+
+async function flushAndCleanup(shellCommand: ShellCommand): Promise<void> {
+  try {
+    await shellCommand.taskOutput.flush()
+    shellCommand.cleanup()
+  } catch (error) {
+    logError(error)
+  }
+}

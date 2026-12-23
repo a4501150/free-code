@@ -1,0 +1,106 @@
+import memoize from 'lodash-es/memoize.js'
+import { homedir } from 'os'
+import { join } from 'path'
+
+// Memoized: 150+ callers, many on hot paths. Keyed off FREECODE_CONFIG_DIR /
+// CLAUDE_CONFIG_DIR so tests that change the env var get a fresh value without
+// explicit cache.clear.
+export const getClaudeConfigHomeDir = memoize(
+  (): string => {
+    return (
+      process.env.FREECODE_CONFIG_DIR ??
+      process.env.CLAUDE_CONFIG_DIR ??
+      join(homedir(), '.freecode')
+    ).normalize('NFC')
+  },
+  () => `${process.env.FREECODE_CONFIG_DIR}:${process.env.CLAUDE_CONFIG_DIR}`,
+)
+
+/**
+ * User-friendly display path for the global config directory.
+ * Returns `~/.freecode` when the default is used, or the raw
+ * FREECODE_CONFIG_DIR / CLAUDE_CONFIG_DIR value when overridden.
+ * Use this in prompt text, UI labels, and schema descriptions so the
+ * displayed path stays correct under env-var overrides.
+ */
+export function globalConfigDir(): string {
+  const raw = getClaudeConfigHomeDir()
+  const home = homedir().normalize('NFC')
+  return raw.startsWith(home) ? '~' + raw.slice(home.length) : raw
+}
+
+export function globalConfigFile(): string {
+  return `${globalConfigDir()}/freecode.json`
+}
+
+/**
+ * Check if NODE_OPTIONS contains a specific flag.
+ * Splits on whitespace and checks for exact match to avoid false positives.
+ */
+export function hasNodeOption(flag: string): boolean {
+  const nodeOptions = process.env.NODE_OPTIONS
+  if (!nodeOptions) {
+    return false
+  }
+  return nodeOptions.split(/\s+/).includes(flag)
+}
+
+export function isEnvTruthy(envVar: string | boolean | undefined): boolean {
+  if (!envVar) return false
+  if (typeof envVar === 'boolean') return envVar
+  const normalizedValue = envVar.toLowerCase().trim()
+  return ['1', 'true', 'yes', 'on'].includes(normalizedValue)
+}
+
+export function isEnvDefinedFalsy(
+  envVar: string | boolean | undefined,
+): boolean {
+  if (envVar === undefined) return false
+  if (typeof envVar === 'boolean') return !envVar
+  if (!envVar) return false
+  const normalizedValue = envVar.toLowerCase().trim()
+  return ['0', 'false', 'no', 'off'].includes(normalizedValue)
+}
+
+/**
+ * --bare / CLAUDE_CODE_SIMPLE — skip hooks, plugin sync, skill dir-walk,
+ * attribution, background prefetches, and ALL keychain/credential reads.
+ * Auth is strictly ANTHROPIC_API_KEY env or apiKeyHelper from --settings.
+ * Explicit CLI flags (--plugin-dir, --add-dir, --mcp-config) still honored.
+ * ~30 gates across the codebase.
+ *
+ * Checks argv directly (in addition to the env var) because several gates
+ * run before main.tsx's action handler sets CLAUDE_CODE_SIMPLE=1 from --bare
+ * — notably startKeychainPrefetch() at main.tsx top-level.
+ */
+export function isBareMode(): boolean {
+  return (
+    isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE) ||
+    process.argv.includes('--bare')
+  )
+}
+
+/** Parses strings in KEY=VALUE format into a key-value object. */
+export function parseEnvVars(
+  rawEnvArgs: string[] | undefined,
+): Record<string, string> {
+  const parsedEnv: Record<string, string> = {}
+
+  if (rawEnvArgs) {
+    for (const envStr of rawEnvArgs) {
+      const [key, ...valueParts] = envStr.split('=')
+      if (!key || valueParts.length === 0) {
+        throw new Error(
+          `Invalid environment variable format: ${envStr}, environment variables should be added as: -e KEY1=value1 -e KEY2=value2`,
+        )
+      }
+      parsedEnv[key] = valueParts.join('=')
+    }
+  }
+  return parsedEnv
+}
+
+/** Matches the Anthropic Bedrock SDK's region behavior. */
+export function getAWSRegion(): string {
+  return process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || 'us-east-1'
+}

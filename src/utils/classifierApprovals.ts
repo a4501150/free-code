@@ -1,0 +1,50 @@
+/**
+ * Tracks which tool uses were auto-approved by classifiers.
+ * Populated from useCanUseTool.ts and permissions.ts, read from UserToolSuccessMessage.tsx.
+ */
+
+import { createSignal } from './signal.js'
+
+type ClassifierApproval = {
+  classifier: 'auto-mode'
+  reason?: string
+}
+
+const CLASSIFIER_APPROVALS = new Map<string, ClassifierApproval>()
+const CLASSIFIER_CHECKING = new Set<string>()
+const classifierChecking = createSignal()
+
+export function setYoloClassifierApproval(
+  toolUseID: string,
+  reason: string,
+): void {
+  CLASSIFIER_APPROVALS.set(toolUseID, { classifier: 'auto-mode', reason })
+}
+
+export function getYoloClassifierApproval(
+  toolUseID: string,
+): string | undefined {
+  const approval = CLASSIFIER_APPROVALS.get(toolUseID)
+  if (!approval || approval.classifier !== 'auto-mode') return undefined
+  return approval.reason
+}
+
+export function setClassifierChecking(toolUseID: string): void {
+  CLASSIFIER_CHECKING.add(toolUseID)
+  classifierChecking.emit()
+}
+
+export function clearClassifierChecking(toolUseID: string): void {
+  CLASSIFIER_CHECKING.delete(toolUseID)
+  classifierChecking.emit()
+}
+
+export function deleteClassifierApproval(toolUseID: string): void {
+  CLASSIFIER_APPROVALS.delete(toolUseID)
+}
+
+export function clearClassifierApprovals(): void {
+  CLASSIFIER_APPROVALS.clear()
+  CLASSIFIER_CHECKING.clear()
+  classifierChecking.emit()
+}
