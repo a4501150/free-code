@@ -21,6 +21,7 @@ import {
 import type { Tool } from '../Tool.js'
 import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js'
 import { checkCrossProjectResume } from '../utils/crossProjectResume.js'
+import { consumeEarlyInput } from '../utils/earlyInput.js'
 import { isCustomTitleEnabled } from '../utils/sessionStorage.js'
 import type { ResumeSessionConflict } from '../utils/sessionRestore.js'
 import type { LogOption } from '../types/logs.js'
@@ -97,6 +98,15 @@ export function ResumeConversation({
       }),
     [appStateStore],
   )
+  // Keystrokes typed while the CLI was still starting up sit in the early
+  // input buffer (stopped, not consumed, when App takes over stdin). The
+  // picker is the first screen for --resume/--from-pr, so fold that text into
+  // the search query; otherwise it is missing from the picker and later seeds
+  // the resumed REPL prompt.
+  const [initialQuery] = React.useState(() => {
+    const earlyInput = consumeEarlyInput().replace(/\s+/g, ' ')
+    return `${initialSearchQuery ?? ''}${earlyInput}`
+  })
   const [resuming, setResuming] = React.useState(false)
   const {
     logs,
@@ -235,7 +245,7 @@ export function ResumeConversation({
       onSelect={onSelect}
       onLogsChanged={isResumeWithRenameEnabled ? reload : undefined}
       onLoadMore={loadMoreLogs}
-      initialSearchQuery={initialSearchQuery}
+      initialSearchQuery={initialQuery}
       showAllProjects={showAllProjects}
       onToggleAllProjects={toggleAllProjects}
       onAgenticSearch={onAgenticSearch}

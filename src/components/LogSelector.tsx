@@ -575,15 +575,14 @@ export function LogSelector({
           setPreviewLog(focusedLog)
           setViewMode('preview')
         } else if (
-          // When empty there is no focusedLog to gate on, but the empty state
-          // still advertises "Type to search" (useful after Ctrl+A).
-          (focusedLog || isEmpty) &&
+          // Plain text always enters search, even when there is no focused
+          // item (empty list, or a prefilled query that matches nothing).
           keyIsNotCtrlOrMeta &&
           input.length > 0 &&
           !/^\s+$/.test(input)
         ) {
           setViewMode('search')
-          setSearchQuery(input)
+          setSearchQuery(searchQuery + input)
         }
       }
     },
