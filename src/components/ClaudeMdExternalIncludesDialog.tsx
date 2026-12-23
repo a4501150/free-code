@@ -1,0 +1,72 @@
+import React, { useCallback } from 'react'
+
+import { Box, Link, Text } from '../ink.js'
+import type { ExternalClaudeMdInclude } from '../utils/claudemd.js'
+import { recordClaudeMdExternalIncludesDecision } from './ClaudeMdExternalIncludesDialogModel.js'
+import { Select } from './CustomSelect/index.js'
+import { Dialog } from './design-system/Dialog.js'
+
+type Props = {
+  onDone(): void
+  isStandaloneDialog?: boolean
+  externalIncludes?: ExternalClaudeMdInclude[]
+}
+
+export function ClaudeMdExternalIncludesDialog({
+  onDone,
+  isStandaloneDialog,
+  externalIncludes,
+}: Props): React.ReactNode {
+  const handleSelection = useCallback(
+    (value: 'yes' | 'no') => {
+      recordClaudeMdExternalIncludesDecision(value === 'yes')
+      onDone()
+    },
+    [onDone],
+  )
+
+  const handleEscape = useCallback(() => {
+    handleSelection('no')
+  }, [handleSelection])
+
+  return (
+    <Dialog
+      title="Allow external AGENTS.md file imports?"
+      color="warning"
+      onCancel={handleEscape}
+      hideBorder={!isStandaloneDialog}
+      hideInputGuide={!isStandaloneDialog}
+    >
+      <Text>
+        This project&apos;s AGENTS.md imports files outside the current working
+        directory. Never allow this for third-party repositories.
+      </Text>
+
+      {externalIncludes && externalIncludes.length > 0 && (
+        <Box flexDirection="column">
+          <Text dimColor>External imports:</Text>
+          {externalIncludes.map((include, i) => (
+            <Text key={i} dimColor>
+              {'  '}
+              {include.path}
+            </Text>
+          ))}
+        </Box>
+      )}
+
+      <Text dimColor>
+        Important: Only use Free Code with files you trust. Accessing untrusted
+        files may pose security risks{' '}
+        <Link url="https://code.claude.com/docs/en/security" />{' '}
+      </Text>
+
+      <Select
+        options={[
+          { label: 'Yes, allow external imports', value: 'yes' },
+          { label: 'No, disable external imports', value: 'no' },
+        ]}
+        onChange={value => handleSelection(value as 'yes' | 'no')}
+      />
+    </Dialog>
+  )
+}

@@ -1,0 +1,1574 @@
+import { randomBytes } from 'crypto'
+import ignore from 'ignore'
+import memoize from 'lodash-es/memoize.js'
+import { homedir, tmpdir } from 'os'
+import { join, normalize, posix, sep } from 'path'
+import { isAutoMemPath } from 'src/memdir/paths.js'
+import { isAgentMemoryPath } from 'src/tools/AgentTool/agentMemory.js'
+import {
+  FILE_EDIT_TOOL_NAME,
+  GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN,
+} from 'src/tools/FileEditTool/constants.js'
+import type { z } from 'zod/v4'
+import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
+import type { AnyObject, Tool, ToolPermissionContext } from '../../Tool.js'
+import { FILE_READ_TOOL_NAME } from '../../tools/FileReadTool/prompt.js'
+import { getCwd } from '../cwd.js'
+import { getClaudeConfigHomeDir } from '../envUtils.js'
+import {
+  getFsImplementation,
+  getPathsForPermissionCheck,
+} from '../fsOperations.js'
+import {
+  containsPathTraversal,
+  expandPath,
+  getDirectoryForPath,
+  sanitizePath,
+} from '../path.js'
+import { getPlanSlug, getPlansDirectory } from '../plans.js'
+import {
+  LEGACY_PROJECT_CONFIG_DIR,
+  PROJECT_CONFIG_DIRS,
+  getProjectConfigPaths,
+} from '../projectConfigPaths.js'
+import { getPlatform } from '../platform.js'
+import { getProjectDir } from '../sessionStorage.js'
+import { SETTING_SOURCES } from '../settings/constants.js'
+import {
+  getSettingsFilePathForSource,
+  getSettingsRootPathForSource,
+} from '../settings/settings.js'
+import { containsVulnerableUncPath } from '../shell/readOnlyCommandValidation.js'
+import { getToolResultsDir } from '../toolResultStorage.js'
+import { windowsPathToPosixPath } from '../windowsPaths.js'
+import type {
+  PermissionDecision,
+  PermissionResult,
+} from './PermissionResult.js'
+import type { PermissionRule, PermissionRuleSource } from './PermissionRule.js'
+import { createReadRuleSuggestion } from './PermissionUpdate.js'
+import type { PermissionUpdate } from './PermissionUpdateSchema.js'
+import { getRuleByContentsForToolName } from './permissions.js'
+
+declare const MACRO: { VERSION: string }
+
+/**
+ * Dangerous files that should be protected from auto-editing.
+ * These files can be used for code execution or data exfiltration.
+ */
+export const DANGEROUS_FILES = [
+  '.gitconfig',
+  '.gitmodules',
+  '.bashrc',
+  '.bash_profile',
+  '.zshrc',
+  '.zprofile',
+  '.profile',
+  '.ripgreprc',
+  '.mcp.json',
+  '.claude.json',
+] as const
+
+/**
+ * Dangerous directories that should be protected from auto-editing.
+ * These directories contain sensitive configuration or executable files.
+ */
+export const DANGEROUS_DIRECTORIES = [
+  '.git',
+  '.vscode',
+  '.idea',
+  ...PROJECT_CONFIG_DIRS,
+] as const
+
+/**
+ * Prevents bypassing security checks using mixed-case paths on case-insensitive
+ * filesystems (macOS/Windows) like `.cLauDe/Settings.locaL.json`.
+ * Always normalizes to lowercase regardless of platform for consistent security.
+ */
+export function normalizeCaseForComparison(path: string): string {
+  return path.toLowerCase()
+}
+
+/**
+ * If filePath is inside a project config skills/{name}/ directory (project or global),
+ * return the skill name and a session-allow pattern scoped to just that skill.
+ * Used to offer a narrower "allow edits to this skill only" option in the
+ * permission dialog and SDK suggestions, so iterating on one skill doesn't
+ * require granting session access to all of the project config dir (freecode.json,
+ * hooks/, etc.).
+ */
+export function getClaudeSkillScope(
+  filePath: string,
+): { skillName: string; pattern: string } | null {
+  const absolutePath = expandPath(filePath)
+  const absolutePathLower = normalizeCaseForComparison(absolutePath)
+
+  const bases = [
+    ...PROJECT_CONFIG_DIRS.map(dir => ({
+      dir: expandPath(join(getOriginalCwd(), dir, 'skills')),
+      prefix: `/${dir}/skills/`,
+    })),
+    {
+      dir: expandPath(join(getClaudeConfigHomeDir(), 'skills')),
+      prefix: '~/.freecode/skills/',
+    },
+  ]
+
+  for (const { dir, prefix } of bases) {
+    const dirLower = normalizeCaseForComparison(dir)
+    // Try both path separators (Windows paths may not be normalized to /)
+    for (const s of [sep, '/']) {
+      if (absolutePathLower.startsWith(dirLower + s.toLowerCase())) {
+        // Match on lowercase, but slice the ORIGINAL path so the skill name
+        // preserves case (pattern matching downstream is case-sensitive)
+        const rest = absolutePath.slice(dir.length + s.length)
+        const slash = rest.indexOf('/')
+        const bslash = sep === '\\' ? rest.indexOf('\\') : -1
+        const cut =
+          slash === -1
+            ? bslash
+            : bslash === -1
+              ? slash
+              : Math.min(slash, bslash)
+        // Require a separator: file must be INSIDE the skill dir, not a
+        // file directly under skills/ (no skill scope for that)
+        if (cut <= 0) return null
+        const skillName = rest.slice(0, cut)
+        // Reject traversal and empty. Use includes('..') not === '..' to
+        // match step 1.6's ruleContent.includes('..') guard: a skillName like
+        // 'v2..beta' would otherwise produce a suggestion step 1.7 emits but
+        // step 1.6 always rejects (dead suggestion, infinite re-prompt).
+        if (!skillName || skillName === '.' || skillName.includes('..')) {
+          return null
+        }
+        // Reject glob metacharacters. skillName is interpolated into a
+        // gitignore pattern consumed by ignore().add() in matchingRuleForInput
+        // at step 1.6. A directory literally named '*' (valid on POSIX) would
+        // produce '/.claude/skills/*/**' or '/.freecode/skills/*/**', which matches ALL skills. Return null
+        // to fall through to generateSuggestions() instead.
+        if (/[*?[\]]/.test(skillName)) return null
+        return { skillName, pattern: prefix + skillName + '/**' }
+      }
+    }
+  }
+
+  return null
+}
+
+// Always use / as the path separator per gitignore spec
+// https://git-scm.com/docs/gitignore
+const DIR_SEP = posix.sep
+
+/** Cross-platform relative path returning a POSIX-style path (converts Windows paths internally). */
+export function relativePath(from: string, to: string): string {
+  if (getPlatform() === 'windows') {
+    const posixFrom = windowsPathToPosixPath(from)
+    const posixTo = windowsPathToPosixPath(to)
+    return posix.relative(posixFrom, posixTo)
+  }
+  return posix.relative(from, to)
+}
+
+/** Converts a path to POSIX format for pattern matching. */
+export function toPosixPath(path: string): string {
+  if (getPlatform() === 'windows') {
+    return windowsPathToPosixPath(path)
+  }
+  return path
+}
+
+function getSettingsPaths(): string[] {
+  const paths = SETTING_SOURCES.map(source =>
+    getSettingsFilePathForSource(source),
+  ).filter(path => path !== undefined)
+  // state.json is runtime state separate from settings but equally sensitive
+  paths.push(join(getClaudeConfigHomeDir(), 'state.json'))
+  // modelSettings.json holds provider/model configuration
+  paths.push(join(getClaudeConfigHomeDir(), 'modelSettings.json'))
+  return paths
+}
+
+const PROJECT_SETTINGS_FILE_NAMES = [
+  'freecode.json',
+  'freecode.local.json',
+  'state.json',
+  'modelSettings.json',
+] as const
+
+export function isClaudeSettingsPath(filePath: string): boolean {
+  // SECURITY: Normalize path structure first to prevent bypass via redundant ./
+  // sequences like `./.claude/./freecode.json` which would evade the endsWith() check
+  const expandedPath = expandPath(filePath)
+
+  const normalizedPath = normalizeCaseForComparison(expandedPath)
+
+  // Use platform separator so endsWith checks work on both Unix (/) and Windows (\)
+  if (
+    PROJECT_CONFIG_DIRS.some(projectConfigDir =>
+      PROJECT_SETTINGS_FILE_NAMES.some(fileName =>
+        normalizedPath.endsWith(`${sep}${projectConfigDir}${sep}${fileName}`),
+      ),
+    )
+  ) {
+    // Include project settings/freecode files even for other projects
+    return true
+  }
+  return getSettingsPaths().some(
+    settingsPath => normalizeCaseForComparison(settingsPath) === normalizedPath,
+  )
+}
+
+// Always ask when Free Code tries to edit its own config files
+function isClaudeConfigFilePath(filePath: string): boolean {
+  if (isClaudeSettingsPath(filePath)) {
+    return true
+  }
+
+  // Check if file is within project commands, agents, or skills directories
+  // using proper path segment validation (not string matching with includes())
+  // pathInWorkingPath now handles case-insensitive comparison to prevent bypasses
+  const protectedProjectConfigDirs = ['commands', 'agents', 'skills'] as const
+  return protectedProjectConfigDirs.some(subdir =>
+    getProjectConfigPaths(getOriginalCwd(), subdir).some(configDir =>
+      pathInWorkingPath(filePath, configDir),
+    ),
+  )
+}
+
+// Check if file is the plan file for the current session
+function isSessionPlanFile(absolutePath: string): boolean {
+  // Main plan file: {plansDir}/{planSlug}.md
+  // Agent plan file: {plansDir}/{planSlug}-agent-{agentId}.md
+  const expectedPrefix = join(getPlansDirectory(), getPlanSlug())
+  // SECURITY: Normalize to prevent path traversal bypasses via .. segments
+  const normalizedPath = normalize(absolutePath)
+  return (
+    normalizedPath.startsWith(expectedPrefix) && normalizedPath.endsWith('.md')
+  )
+}
+
+/**
+ * Returns the session memory directory path for the current session with trailing separator.
+ * Path format: {projectDir}/{sessionId}/session-memory/
+ */
+export function getSessionMemoryDir(): string {
+  return join(getProjectDir(getCwd()), getSessionId(), 'session-memory') + sep
+}
+
+/**
+ * Returns the session memory file path for the current session.
+ * Path format: {projectDir}/{sessionId}/session-memory/summary.md
+ */
+export function getSessionMemoryPath(): string {
+  return join(getSessionMemoryDir(), 'summary.md')
+}
+
+function isSessionMemoryPath(absolutePath: string): boolean {
+  // SECURITY: Normalize to prevent path traversal bypasses via .. segments
+  const normalizedPath = normalize(absolutePath)
+  return normalizedPath.startsWith(getSessionMemoryDir())
+}
+
+/**
+ * Check if file is within the current project's directory.
+ * Path format: ~/.freecode/projects/{sanitized-cwd}/...
+ */
+function isProjectDirPath(absolutePath: string): boolean {
+  const projectDir = getProjectDir(getCwd())
+  // SECURITY: Normalize to prevent path traversal bypasses via .. segments
+  const normalizedPath = normalize(absolutePath)
+  return (
+    normalizedPath === projectDir || normalizedPath.startsWith(projectDir + sep)
+  )
+}
+
+/** The scratchpad is a per-session directory for Free Code to write temporary files. */
+export function isScratchpadEnabled(): boolean {
+  return true
+}
+
+/**
+ * Returns the user-specific Free Code temp directory name.
+ * On Unix: 'claude-{uid}' to prevent multi-user permission conflicts
+ * On Windows: 'claude' (tmpdir() is already per-user)
+ */
+export function getClaudeTempDirName(): string {
+  if (getPlatform() === 'windows') {
+    return 'claude'
+  }
+  const uid = process.getuid?.() ?? 0
+  return `claude-${uid}`
+}
+
+/**
+ * Returns the Free Code temp directory path with symlinks resolved.
+ * Uses TMPDIR env var if set, otherwise:
+ * - On Unix: /tmp/claude-{uid}/ (resolved to /private/tmp/claude-{uid}/ on macOS)
+ * - On Windows: {tmpdir}/claude/ (e.g., C:\Users\{user}\AppData\Local\Temp\claude\)
+ * This is a per-user temporary directory used by Free Code for all temp files.
+ *
+ * NOTE: We resolve symlinks to ensure this path matches the resolved paths used
+ * in permission checks. On macOS, /tmp is a symlink to /private/tmp, so without
+ * resolution, paths like /tmp/claude-{uid}/... wouldn't match /private/tmp/claude-{uid}/...
+ */
+// Memoized: called per-tool from permission checks
+// and per-turn from BashTool prompt. Inputs (platform) are fixed at startup,
+// and the realpath of the system tmp dir does not change mid-session.
+export const getClaudeTempDir = memoize(function getClaudeTempDir(): string {
+  const baseTmpDir = getPlatform() === 'windows' ? tmpdir() : '/tmp'
+
+  const fs = getFsImplementation()
+  let resolvedBaseTmpDir = baseTmpDir
+  try {
+    resolvedBaseTmpDir = fs.realpathSync(baseTmpDir)
+  } catch {
+    // If resolution fails, use the original path
+  }
+
+  return join(resolvedBaseTmpDir, getClaudeTempDirName()) + sep
+})
+
+/**
+ * Root for bundled-skill file extraction (see bundledSkills.ts).
+ *
+ * SECURITY: The per-process random nonce is the load-bearing defense here.
+ * Every other path component (uid, VERSION, skill name, file keys) is public
+ * knowledge, so without it a local attacker can pre-create the tree on a
+ * shared /tmp — sticky bit prevents deletion, not creation — and either
+ * symlink an intermediate directory (O_NOFOLLOW only checks the final
+ * component) or own a parent dir and swap file contents post-write for prompt
+ * injection via the read allowlist. diskOutput.ts gets the same property from
+ * the session-ID UUID in its path.
+ *
+ * Memoized so the extraction writes and the permission check agree on the
+ * path for the life of the process. Version-scoped so stale extractions from
+ * other binaries don't fall under the allowlist.
+ */
+export const getBundledSkillsRoot = memoize(
+  function getBundledSkillsRoot(): string {
+    const nonce = randomBytes(16).toString('hex')
+    return join(getClaudeTempDir(), 'bundled-skills', MACRO.VERSION, nonce)
+  },
+)
+
+/**
+ * Returns the project temp directory path with trailing separator.
+ * Path format: /tmp/claude-{uid}/{sanitized-cwd}/
+ */
+export function getProjectTempDir(): string {
+  return join(getClaudeTempDir(), sanitizePath(getOriginalCwd())) + sep
+}
+
+/**
+ * Returns the scratchpad directory path for the current session.
+ * Path format: /tmp/claude-{uid}/{sanitized-cwd}/{sessionId}/scratchpad/
+ */
+export function getScratchpadDir(): string {
+  return join(getProjectTempDir(), getSessionId(), 'scratchpad')
+}
+
+export async function ensureScratchpadDir(): Promise<string> {
+  if (!isScratchpadEnabled()) {
+    throw new Error('Scratchpad directory feature is not enabled')
+  }
+
+  const fs = getFsImplementation()
+  const scratchpadDir = getScratchpadDir()
+
+  // FsOperations.mkdir handles recursive: true internally and is a no-op if dir exists
+  await fs.mkdir(scratchpadDir, { mode: 0o700 })
+
+  return scratchpadDir
+}
+
+// Session-id path segment shape (see getSessionId).
+const SESSION_UUID_SEGMENT =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * Check if file is within a session scratchpad directory of this project.
+ *
+ * Matches ANY session-UUID directory under the project temp root, not just
+ * the process-global current session id: the path the model was told may
+ * belong to a session that predates /clear, a resume, a gateway child, or a
+ * sub-agent sharing this process. Re-deriving from STATE.sessionId turned
+ * legitimate scratchpad writes into out-of-working-dir asks.
+ */
+export function isScratchpadPath(absolutePath: string): boolean {
+  if (!isScratchpadEnabled()) {
+    return false
+  }
+  // SECURITY: Normalize the path to resolve .. segments before checking
+  // This prevents path traversal bypasses like:
+  //   echo "malicious" > /tmp/claude-0/proj/session/scratchpad/../../../etc/passwd
+  // Without normalization, the path would pass the startsWith check but write to /etc/passwd
+  const normalizedPath = normalize(absolutePath)
+  const projectTempDir = getProjectTempDir()
+  if (!normalizedPath.startsWith(projectTempDir)) {
+    return false
+  }
+  const segments = normalizedPath.slice(projectTempDir.length).split(sep)
+  return (
+    SESSION_UUID_SEGMENT.test(segments[0] ?? '') && segments[1] === 'scratchpad'
+  )
+}
+
+/** Files usable for code execution or data exfiltration (see DANGEROUS_FILES / DANGEROUS_DIRECTORIES). */
+function isDangerousFilePathToAutoEdit(path: string): boolean {
+  const absolutePath = expandPath(path)
+  const pathSegments = absolutePath.split(sep)
+  const fileName = pathSegments.at(-1)
+
+  // Check for UNC paths (defense-in-depth to catch any patterns that might not be caught by containsVulnerableUncPath)
+  // Block anything starting with \\ or // as these are potentially UNC paths that could access network resources
+  if (path.startsWith('\\\\') || path.startsWith('//')) {
+    return true
+  }
+
+  for (let i = 0; i < pathSegments.length; i++) {
+    const segment = pathSegments[i]!
+    const normalizedSegment = normalizeCaseForComparison(segment)
+
+    for (const dir of DANGEROUS_DIRECTORIES) {
+      if (normalizedSegment !== normalizeCaseForComparison(dir)) {
+        continue
+      }
+
+      // Special case: .freecode/worktrees/ is a structural path (where Free Code stores
+      // git worktrees), not a user-created dangerous directory. Skip the .claude
+      // segment when it's followed by 'worktrees'. Any nested .claude directories
+      // within the worktree (not followed by 'worktrees') are still blocked.
+      if (dir === LEGACY_PROJECT_CONFIG_DIR) {
+        const nextSegment = pathSegments[i + 1]
+        if (
+          nextSegment &&
+          normalizeCaseForComparison(nextSegment) === 'worktrees'
+        ) {
+          break // Skip this .claude, continue checking other segments
+        }
+      }
+
+      return true
+    }
+  }
+
+  if (fileName) {
+    const normalizedFileName = normalizeCaseForComparison(fileName)
+    if (
+      (DANGEROUS_FILES as readonly string[]).some(
+        dangerousFile =>
+          normalizeCaseForComparison(dangerousFile) === normalizedFileName,
+      )
+    ) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Detects path-canonicalization bypass patterns (NTFS alternate data streams,
+ * 8.3 short names, long path prefixes, trailing dots/spaces, DOS device names,
+ * `...` components, UNC paths); any hit requires manual approval.
+ *
+ * Checked on all platforms: NTFS mounts via ntfs-3g enable the same bypasses on
+ * Linux/macOS (the ADS colon syntax itself is only interpreted by the
+ * Windows/WSL kernel; elsewhere ADS uses xattrs and colons are valid filename
+ * characters). Detected rather than normalized: normalization depends on
+ * filesystem state (TOCTOU, not possible for not-yet-existing files).
+ * Consult AppSec before adding normalization.
+ */
+function hasSuspiciousWindowsPathPattern(path: string): boolean {
+  // Check for NTFS Alternate Data Streams
+  // Look for ':' after position 2 to skip drive letters (e.g., C:\)
+  // Examples: file.txt::$DATA, .bashrc:hidden, freecode.json:stream
+  // Note: ADS colon syntax is only interpreted by the Windows kernel. On WSL,
+  // DrvFs mounts route file operations through the Windows kernel, so colon
+  // syntax is still interpreted as ADS separators. On Linux/macOS (non-WSL),
+  // even when NTFS is mounted, ADS is accessed via xattrs (ntfs-3g) not colon
+  // syntax, and colons are valid filename characters.
+  if (getPlatform() === 'windows' || getPlatform() === 'wsl') {
+    const colonIndex = path.indexOf(':', 2)
+    if (colonIndex !== -1) {
+      return true
+    }
+  }
+
+  // Check for 8.3 short names
+  // Look for '~' followed by a digit
+  // Examples: GIT~1, CLAUDE~1, SETTIN~1.JSON, BASHRC~1
+  if (/~\d/.test(path)) {
+    return true
+  }
+
+  // Check for long path prefixes (both backslash and forward slash variants)
+  // Examples: \\?\C:\Users\..., \\.\C:\..., //?/C:/..., //./C:/...
+  if (
+    path.startsWith('\\\\?\\') ||
+    path.startsWith('\\\\.\\') ||
+    path.startsWith('//?/') ||
+    path.startsWith('//./')
+  ) {
+    return true
+  }
+
+  // Check for trailing dots and spaces that Windows strips during path resolution
+  // Examples: .git., .claude , .bashrc..., freecode.json.
+  // This can bypass string matching if ".git" is blocked but ".git." is used
+  if (/[.\s]+$/.test(path)) {
+    return true
+  }
+
+  // Check for DOS device names that Windows treats as special devices
+  // Examples: .git.CON, freecode.json.PRN, .bashrc.AUX
+  // Device names: CON, PRN, AUX, NUL, COM1-9, LPT1-9
+  if (/\.(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(path)) {
+    return true
+  }
+
+  // Check for three or more consecutive dots (...) when used as a path component
+  // This pattern can be used to bypass security checks or create confusion
+  // Examples: .../file.txt, path/.../file
+  // Only block when dots are preceded AND followed by path separators (/ or \)
+  // This allows legitimate uses like Next.js catch-all routes [...]name]
+  if (/(^|\/|\\)\.{3,}(\/|\\|$)/.test(path)) {
+    return true
+  }
+
+  // Check for UNC paths (on all platforms for defense-in-depth)
+  // Examples: \\server\share, \\foo.com\file, //server/share, \\192.168.1.1\share
+  // UNC paths can access remote resources, leak credentials, and bypass working directory restrictions
+  if (containsVulnerableUncPath(path)) {
+    return true
+  }
+
+  return false
+}
+
+/**
+ * Safety gate for auto-editing (acceptEdits mode).
+ *
+ * IMPORTANT: checks BOTH the original path AND resolved symlink paths
+ * to prevent bypasses via symlinks pointing to protected files.
+ */
+export function checkPathSafetyForAutoEdit(
+  path: string,
+  precomputedPathsToCheck?: readonly string[],
+): { safe: true } | { safe: false; message: string } {
+  const pathsToCheck =
+    precomputedPathsToCheck ?? getPathsForPermissionCheck(path)
+
+  for (const pathToCheck of pathsToCheck) {
+    if (hasSuspiciousWindowsPathPattern(pathToCheck)) {
+      return {
+        safe: false,
+        message: `Free Code requested permissions to write to ${path}, which contains a suspicious Windows path pattern that requires manual approval.`,
+      }
+    }
+  }
+
+  for (const pathToCheck of pathsToCheck) {
+    if (isClaudeConfigFilePath(pathToCheck)) {
+      return {
+        safe: false,
+        message: `Free Code requested permissions to write to ${path}, but you haven't granted it yet.`,
+      }
+    }
+  }
+
+  for (const pathToCheck of pathsToCheck) {
+    if (isDangerousFilePathToAutoEdit(pathToCheck)) {
+      return {
+        safe: false,
+        message: `Free Code requested permissions to edit ${path} which is a sensitive file.`,
+      }
+    }
+  }
+
+  return { safe: true }
+}
+
+export function allWorkingDirectories(
+  context: ToolPermissionContext,
+): Set<string> {
+  return new Set([
+    getOriginalCwd(),
+    ...context.additionalWorkingDirectories.keys(),
+  ])
+}
+
+// Working directories are session-stable; memoize their resolved forms to
+// avoid repeated existsSync/lstatSync/realpathSync syscalls on every
+// permission check. Keyed by path string — getPathsForPermissionCheck is
+// deterministic for existing directories within a session.
+// Exported for test/preload.ts cache clearing (shard-isolation).
+export const getResolvedWorkingDirPaths = memoize(getPathsForPermissionCheck)
+
+export function pathInAllowedWorkingPath(
+  path: string,
+  toolPermissionContext: ToolPermissionContext,
+  precomputedPathsToCheck?: readonly string[],
+): boolean {
+  const pathsToCheck =
+    precomputedPathsToCheck ?? getPathsForPermissionCheck(path)
+
+  // Resolve working directories the same way we resolve input paths so
+  // comparisons are symmetric. Without this, a resolved input path
+  // (e.g. /System/Volumes/Data/home/... on macOS) would not match an
+  // unresolved working directory (/home/...), causing false denials.
+  const workingPaths = Array.from(
+    allWorkingDirectories(toolPermissionContext),
+  ).flatMap(wp => getResolvedWorkingDirPaths(wp))
+
+  return pathsToCheck.every(pathToCheck =>
+    workingPaths.some(workingPath =>
+      pathInWorkingPath(pathToCheck, workingPath),
+    ),
+  )
+}
+
+export function pathInWorkingPath(path: string, workingPath: string): boolean {
+  const absolutePath = expandPath(path)
+  const absoluteWorkingPath = expandPath(workingPath)
+
+  // On macOS, handle common symlink issues:
+  // - /var -> /private/var
+  // - /tmp -> /private/tmp
+  const normalizedPath = absolutePath
+    .replace(/^\/private\/var\//, '/var/')
+    .replace(/^\/private\/tmp(\/|$)/, '/tmp$1')
+  const normalizedWorkingPath = absoluteWorkingPath
+    .replace(/^\/private\/var\//, '/var/')
+    .replace(/^\/private\/tmp(\/|$)/, '/tmp$1')
+
+  // Normalize case for case-insensitive comparison to prevent bypassing security
+  // checks on case-insensitive filesystems (macOS/Windows) like .cLauDe/CoMmAnDs
+  const caseNormalizedPath = normalizeCaseForComparison(normalizedPath)
+  const caseNormalizedWorkingPath = normalizeCaseForComparison(
+    normalizedWorkingPath,
+  )
+
+  const relative = relativePath(caseNormalizedWorkingPath, caseNormalizedPath)
+
+  if (relative === '') {
+    return true
+  }
+
+  if (containsPathTraversal(relative)) {
+    return false
+  }
+
+  return !posix.isAbsolute(relative)
+}
+
+function rootPathForSource(source: PermissionRuleSource): string {
+  switch (source) {
+    case 'cliArg':
+    case 'command':
+    case 'session':
+      return expandPath(getOriginalCwd())
+    case 'userSettings':
+    case 'projectSettings':
+    case 'localSettings':
+    case 'flagSettings':
+      return getSettingsRootPathForSource(source)
+  }
+}
+
+function prependDirSep(path: string): string {
+  return posix.join(DIR_SEP, path)
+}
+
+function normalizePatternToPath({
+  patternRoot,
+  pattern,
+  rootPath,
+}: {
+  patternRoot: string
+  pattern: string
+  rootPath: string
+}): string | null {
+  // If the pattern root + pattern combination starts with our reference root
+  const fullPattern = posix.join(patternRoot, pattern)
+  if (patternRoot === rootPath) {
+    return prependDirSep(pattern)
+  } else if (fullPattern.startsWith(`${rootPath}${DIR_SEP}`)) {
+    const relativePart = fullPattern.slice(rootPath.length)
+    return prependDirSep(relativePart)
+  } else {
+    const relativePath = posix.relative(rootPath, patternRoot)
+    if (
+      !relativePath ||
+      relativePath.startsWith(`..${DIR_SEP}`) ||
+      relativePath === '..'
+    ) {
+      // Pattern is outside the reference root, so it can be skipped
+      return null
+    } else {
+      const relativePattern = posix.join(relativePath, pattern)
+      return prependDirSep(relativePattern)
+    }
+  }
+}
+
+function patternWithRoot(
+  pattern: string,
+  source: PermissionRuleSource,
+): {
+  relativePattern: string
+  root: string | null
+} {
+  if (pattern.startsWith(`${DIR_SEP}${DIR_SEP}`)) {
+    // Patterns starting with // resolve relative to /
+    const patternWithoutDoubleSlash = pattern.slice(1)
+
+    // On Windows, check if this is a POSIX-style drive path like //c/Users/...
+    // Note: UNC paths (//server/share) will not match this regex and will be treated
+    // as root-relative patterns, which may need separate handling in the future
+    if (
+      getPlatform() === 'windows' &&
+      patternWithoutDoubleSlash.match(/^\/[a-z]\//i)
+    ) {
+      // The pattern is like /c/Users/... so we convert it to C:\Users\...
+      const driveLetter = patternWithoutDoubleSlash[1]?.toUpperCase() ?? 'C'
+      // Keep the pattern in POSIX format since relativePath returns POSIX paths
+      const pathAfterDrive = patternWithoutDoubleSlash.slice(2)
+
+      const driveRoot = `${driveLetter}:\\`
+      const relativeFromDrive = pathAfterDrive.startsWith('/')
+        ? pathAfterDrive.slice(1)
+        : pathAfterDrive
+
+      return {
+        relativePattern: relativeFromDrive,
+        root: driveRoot,
+      }
+    }
+
+    return {
+      relativePattern: patternWithoutDoubleSlash,
+      root: DIR_SEP,
+    }
+  } else if (pattern.startsWith(`~${DIR_SEP}`)) {
+    // Patterns starting with ~/ resolve relative to homedir
+    return {
+      relativePattern: pattern.slice(1),
+      root: homedir().normalize('NFC'),
+    }
+  } else if (pattern.startsWith(DIR_SEP)) {
+    // Patterns starting with / resolve relative to the directory where settings are stored (without the project config dir)
+    return {
+      relativePattern: pattern,
+      root: rootPathForSource(source),
+    }
+  }
+  // No root specified, put it with all the other patterns
+  // Normalize patterns that start with "./" to remove the prefix
+  // This ensures that patterns like "./.env" match files like ".env"
+  let normalizedPattern = pattern
+  if (pattern.startsWith(`.${DIR_SEP}`)) {
+    normalizedPattern = pattern.slice(2)
+  }
+  return {
+    relativePattern: normalizedPattern,
+    root: null,
+  }
+}
+
+function getPatternsByRoot(
+  toolPermissionContext: ToolPermissionContext,
+  toolType: 'edit' | 'read',
+  behavior: 'allow' | 'deny' | 'ask',
+): Map<string | null, Map<string, PermissionRule>> {
+  const toolName = (() => {
+    switch (toolType) {
+      case 'edit':
+        return FILE_EDIT_TOOL_NAME
+      case 'read':
+        return FILE_READ_TOOL_NAME
+    }
+  })()
+
+  const rules = getRuleByContentsForToolName(
+    toolPermissionContext,
+    toolName,
+    behavior,
+  )
+  const patternsByRoot = new Map<string | null, Map<string, PermissionRule>>()
+  for (const [pattern, rule] of rules.entries()) {
+    const { relativePattern, root } = patternWithRoot(pattern, rule.source)
+    let patternsForRoot = patternsByRoot.get(root)
+    if (patternsForRoot === undefined) {
+      patternsForRoot = new Map<string, PermissionRule>()
+      patternsByRoot.set(root, patternsForRoot)
+    }
+    patternsForRoot.set(relativePattern, rule)
+  }
+  return patternsByRoot
+}
+
+export function matchingRuleForInput(
+  path: string,
+  toolPermissionContext: ToolPermissionContext,
+  toolType: 'edit' | 'read',
+  behavior: 'allow' | 'deny' | 'ask',
+): PermissionRule | null {
+  let fileAbsolutePath = expandPath(path)
+
+  if (getPlatform() === 'windows' && fileAbsolutePath.includes('\\')) {
+    fileAbsolutePath = windowsPathToPosixPath(fileAbsolutePath)
+  }
+
+  const patternsByRoot = getPatternsByRoot(
+    toolPermissionContext,
+    toolType,
+    behavior,
+  )
+
+  for (const [root, patternMap] of patternsByRoot.entries()) {
+    // Transform patterns for the ignore library
+    const patterns = Array.from(patternMap.keys()).map(pattern => {
+      let adjustedPattern = pattern
+
+      // Remove /** suffix - ignore library treats 'path' as matching both
+      // the path itself and everything inside it
+      if (adjustedPattern.endsWith('/**')) {
+        adjustedPattern = adjustedPattern.slice(0, -3)
+      }
+
+      return adjustedPattern
+    })
+
+    const ig = ignore().add(patterns)
+
+    const relativePathStr = relativePath(
+      root ?? getCwd(),
+      fileAbsolutePath ?? getCwd(),
+    )
+
+    if (relativePathStr.startsWith(`..${DIR_SEP}`)) {
+      continue
+    }
+
+    // Important: ig.test throws if you give it an empty string
+    if (!relativePathStr) {
+      continue
+    }
+
+    const igResult = ig.test(relativePathStr)
+
+    if (igResult.ignored && igResult.rule) {
+      const originalPattern = igResult.rule.pattern
+
+      const withWildcard = originalPattern + '/**'
+      if (patternMap.has(withWildcard)) {
+        return patternMap.get(withWildcard) ?? null
+      }
+
+      return patternMap.get(originalPattern) ?? null
+    }
+  }
+
+  return null
+}
+
+export function checkReadPermissionForTool(
+  tool: Tool,
+  input: { [key: string]: unknown },
+  toolPermissionContext: ToolPermissionContext,
+): PermissionDecision {
+  if (typeof tool.getPath !== 'function') {
+    return {
+      behavior: 'ask',
+      message: `Free Code requested permissions to use ${tool.name}, but you haven't granted it yet.`,
+    }
+  }
+  const path = tool.getPath(input)
+
+  // Get paths to check (includes both original and resolved symlinks).
+  // Computed once here and threaded through checkWritePermissionForTool →
+  // checkPathSafetyForAutoEdit → pathInAllowedWorkingPath to avoid redundant
+  // existsSync/lstatSync/realpathSync syscalls on the same path (previously
+  // 6× = 30 syscalls per Read permission check).
+  const pathsToCheck = getPathsForPermissionCheck(path)
+
+  // 1. Defense-in-depth: Block UNC paths early (before other checks)
+  // This catches paths starting with \\ or // that could access network resources
+  // This may catch some UNC patterns not detected by containsVulnerableUncPath
+  for (const pathToCheck of pathsToCheck) {
+    if (pathToCheck.startsWith('\\\\') || pathToCheck.startsWith('//')) {
+      return {
+        behavior: 'ask',
+        message: `Free Code requested permissions to read from ${path}, which appears to be a UNC path that could access network resources.`,
+        decisionReason: {
+          type: 'other',
+          reason: 'UNC path detected (defense-in-depth check)',
+        },
+      }
+    }
+  }
+
+  // 2. Check for suspicious Windows path patterns (defense in depth)
+  for (const pathToCheck of pathsToCheck) {
+    if (hasSuspiciousWindowsPathPattern(pathToCheck)) {
+      return {
+        behavior: 'ask',
+        message: `Free Code requested permissions to read from ${path}, which contains a suspicious Windows path pattern that requires manual approval.`,
+        decisionReason: {
+          type: 'other',
+          reason:
+            'Path contains suspicious Windows-specific patterns (alternate data streams, short names, long path prefixes, or three or more consecutive dots) that require manual verification',
+        },
+      }
+    }
+  }
+
+  // 3. Check for READ-SPECIFIC deny rules first - check both the original path and resolved symlink path
+  // SECURITY: This must come before any allow checks (including "edit access implies read access")
+  // to prevent bypassing explicit read deny rules
+  for (const pathToCheck of pathsToCheck) {
+    const denyRule = matchingRuleForInput(
+      pathToCheck,
+      toolPermissionContext,
+      'read',
+      'deny',
+    )
+    if (denyRule) {
+      return {
+        behavior: 'deny',
+        message: `Permission to read ${path} has been denied.`,
+        decisionReason: {
+          type: 'rule',
+          rule: denyRule,
+        },
+      }
+    }
+  }
+
+  // 4. Check for READ-SPECIFIC ask rules - check both the original path and resolved symlink path
+  // SECURITY: This must come before implicit allow checks to ensure explicit ask rules are honored
+  for (const pathToCheck of pathsToCheck) {
+    const askRule = matchingRuleForInput(
+      pathToCheck,
+      toolPermissionContext,
+      'read',
+      'ask',
+    )
+    if (askRule) {
+      return {
+        behavior: 'ask',
+        message: `Free Code requested permissions to read from ${path}, but you haven't granted it yet.`,
+        decisionReason: {
+          type: 'rule',
+          rule: askRule,
+        },
+      }
+    }
+  }
+
+  // 5. Edit access implies read access (but only if no read-specific deny/ask rules exist)
+  // We check this after read-specific rules so that explicit read restrictions take precedence
+  const editResult = checkWritePermissionForTool(
+    tool,
+    input,
+    toolPermissionContext,
+    pathsToCheck,
+  )
+  if (editResult.behavior === 'allow') {
+    return editResult
+  }
+
+  // 6. Allow reads in working directories
+  const isInWorkingDir = pathInAllowedWorkingPath(
+    path,
+    toolPermissionContext,
+    pathsToCheck,
+  )
+  if (isInWorkingDir) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'mode',
+        mode: 'default',
+      },
+    }
+  }
+
+  // 7. Allow reads from internal harness paths (session-memory, plans, tool-results)
+  const absolutePath = expandPath(path)
+  const internalReadResult = checkReadableInternalPath(absolutePath, input)
+  if (internalReadResult.behavior !== 'passthrough') {
+    return internalReadResult
+  }
+
+  // 8. Check for allow rules
+  const allowRule = matchingRuleForInput(
+    path,
+    toolPermissionContext,
+    'read',
+    'allow',
+  )
+  if (allowRule) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'rule',
+        rule: allowRule,
+      },
+    }
+  }
+
+  // 12. Default to asking for permission
+  // At this point, isInWorkingDir is false (from step #6), so path is outside working directories
+  return {
+    behavior: 'ask',
+    message: `Free Code requested permissions to read from ${path}, but you haven't granted it yet.`,
+    suggestions: generateSuggestions(
+      path,
+      'read',
+      toolPermissionContext,
+      pathsToCheck,
+    ),
+    decisionReason: {
+      type: 'workingDir',
+      reason: 'Path is outside allowed working directories',
+    },
+  }
+}
+
+/**
+ * @param precomputedPathsToCheck - Optional cached result of
+ *   `getPathsForPermissionCheck(tool.getPath(input))`. Callers MUST derive this
+ *   from the same `tool` and `input` in the same synchronous frame — `path` is
+ *   re-derived internally for error messages and internal-path checks, so a
+ *   stale value would silently check deny rules for the wrong path.
+ */
+export function checkWritePermissionForTool<Input extends AnyObject>(
+  tool: Tool<Input>,
+  input: z.infer<Input>,
+  toolPermissionContext: ToolPermissionContext,
+  precomputedPathsToCheck?: readonly string[],
+): PermissionDecision {
+  if (typeof tool.getPath !== 'function') {
+    return {
+      behavior: 'ask',
+      message: `Free Code requested permissions to use ${tool.name}, but you haven't granted it yet.`,
+    }
+  }
+  const path = tool.getPath(input)
+
+  // 1. Check for deny rules - check both the original path and resolved symlink path
+  const pathsToCheck =
+    precomputedPathsToCheck ?? getPathsForPermissionCheck(path)
+  for (const pathToCheck of pathsToCheck) {
+    const denyRule = matchingRuleForInput(
+      pathToCheck,
+      toolPermissionContext,
+      'edit',
+      'deny',
+    )
+    if (denyRule) {
+      return {
+        behavior: 'deny',
+        message: `Permission to edit ${path} has been denied.`,
+        decisionReason: {
+          type: 'rule',
+          rule: denyRule,
+        },
+      }
+    }
+  }
+
+  // 1.5. Allow writes to internal editable paths (plan files, scratchpad)
+  // This MUST come before isDangerousFilePathToAutoEdit check since project config dirs are dangerous directories
+  const absolutePathForEdit = expandPath(path)
+  const internalEditResult = checkEditableInternalPath(
+    absolutePathForEdit,
+    input,
+  )
+  if (internalEditResult.behavior !== 'passthrough') {
+    return internalEditResult
+  }
+
+  // 1.55. Plan mode hard gate: no writes outside internal editable paths.
+  // The plan_mode prompt tells the model it MUST NOT edit — the permission
+  // layer has to agree, otherwise allow rules or an in-plan-mode 'ask'
+  // approval let an edit happen silently while planning. Deny here (before
+  // ask rules, allow rules, and the acceptEdits fast-path) so nothing
+  // overrides it. The documented plan-mode escape hatch is plan entered from
+  // bypass (step 2a in permissions.ts would allow anyway).
+  if (
+    toolPermissionContext.mode === 'plan' &&
+    !toolPermissionContext.isBypassPermissionsModeAvailable
+  ) {
+    return {
+      behavior: 'deny',
+      message: `Permission to write to ${path} has been denied: file edits are not allowed in plan mode. Read the plan and call ExitPlanMode to start editing, or ask the user to switch permission modes.`,
+      decisionReason: {
+        type: 'mode',
+        mode: 'plan',
+      },
+    }
+  }
+
+  // 1.6. Check for project config dir allow rules BEFORE safety checks
+  // This allows session-level permissions to bypass the safety blocks for project
+  // config dirs. We only allow this for session-level rules to prevent users from
+  // accidentally permanently granting broad access to these folders.
+  //
+  // matchingRuleForInput returns the first match across all sources. If the user
+  // also has a broader Edit(.claude/.freecode) rule in userSettings, that rule
+  // would be found first and its source check
+  // below would fail. Scope the search to session-only rules so the dialog's
+  // "allow Free Code to edit its own settings for this session" option actually works.
+  const claudeFolderAllowRule = matchingRuleForInput(
+    path,
+    {
+      ...toolPermissionContext,
+      alwaysAllowRules: {
+        session: toolPermissionContext.alwaysAllowRules.session ?? [],
+      },
+    },
+    'edit',
+    'allow',
+  )
+  if (claudeFolderAllowRule) {
+    // Check if this rule is scoped under a project config dir or global config.
+    // Accepts broad patterns ('/.claude/**', '/.freecode/**', '~/.freecode/**')
+    // and narrowed ones like '/.freecode/skills/my-skill/**' so users can grant
+    // session access to a single skill without also exposing freecode.json
+    // or hooks/. The rule already matched the path via matchingRuleForInput;
+    // this is an additional scope check. Reject '..' to prevent a rule like
+    // '/.claude/../**' from leaking this bypass outside the config dir.
+    const ruleContent = claudeFolderAllowRule.ruleValue.ruleContent
+    if (
+      ruleContent &&
+      (PROJECT_CONFIG_DIRS.some(projectConfigDir =>
+        ruleContent.startsWith(`/${projectConfigDir}/`),
+      ) ||
+        ruleContent.startsWith(
+          GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN.slice(0, -2),
+        )) &&
+      !ruleContent.includes('..') &&
+      ruleContent.endsWith('/**')
+    ) {
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        decisionReason: {
+          type: 'rule',
+          rule: claudeFolderAllowRule,
+        },
+      }
+    }
+  }
+
+  // 1.7. Check comprehensive safety validations (Windows patterns, Free Code config, dangerous files)
+  // This MUST come before checking allow rules to prevent users from accidentally granting
+  // permission to edit protected files
+  const safetyCheck = checkPathSafetyForAutoEdit(path, pathsToCheck)
+  if (!safetyCheck.safe) {
+    // SDK suggestion: if under a project config skills/{name}/, emit the narrowed
+    // session-scoped addRules that step 1.6 will honor on the next call.
+    // Everything else (config freecode.json/settings.json, .git/, .vscode/, .idea/) falls
+    // back to generateSuggestions — its setMode suggestion doesn't bypass
+    // this check, but preserving it avoids a surprising empty array.
+    const skillScope = getClaudeSkillScope(path)
+    const safetySuggestions: PermissionUpdate[] = skillScope
+      ? [
+          {
+            type: 'addRules',
+            rules: [
+              {
+                toolName: FILE_EDIT_TOOL_NAME,
+                ruleContent: skillScope.pattern,
+              },
+            ],
+            behavior: 'allow',
+            destination: 'session',
+          },
+        ]
+      : generateSuggestions(path, 'write', toolPermissionContext, pathsToCheck)
+    return {
+      behavior: 'ask',
+      message: safetyCheck.message,
+      suggestions: safetySuggestions,
+      decisionReason: {
+        type: 'safetyCheck',
+        reason: safetyCheck.message,
+      },
+    }
+  }
+
+  // 2. Check for ask rules - check both the original path and resolved symlink path
+  for (const pathToCheck of pathsToCheck) {
+    const askRule = matchingRuleForInput(
+      pathToCheck,
+      toolPermissionContext,
+      'edit',
+      'ask',
+    )
+    if (askRule) {
+      return {
+        behavior: 'ask',
+        message: `Free Code requested permissions to write to ${path}, but you haven't granted it yet.`,
+        decisionReason: {
+          type: 'rule',
+          rule: askRule,
+        },
+      }
+    }
+  }
+
+  // 3. If in acceptEdits mode, allow all writes in original cwd
+  const isInWorkingDir = pathInAllowedWorkingPath(
+    path,
+    toolPermissionContext,
+    pathsToCheck,
+  )
+  if (toolPermissionContext.mode === 'acceptEdits' && isInWorkingDir) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'mode',
+        mode: toolPermissionContext.mode,
+      },
+    }
+  }
+
+  // 4. Check for allow rules
+  const allowRule = matchingRuleForInput(
+    path,
+    toolPermissionContext,
+    'edit',
+    'allow',
+  )
+  if (allowRule) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'rule',
+        rule: allowRule,
+      },
+    }
+  }
+
+  // 5. Default to asking for permission
+  return {
+    behavior: 'ask',
+    message: `Free Code requested permissions to write to ${path}, but you haven't granted it yet.`,
+    suggestions: generateSuggestions(
+      path,
+      'write',
+      toolPermissionContext,
+      pathsToCheck,
+    ),
+    decisionReason: !isInWorkingDir
+      ? {
+          type: 'workingDir',
+          reason: 'Path is outside allowed working directories',
+        }
+      : undefined,
+  }
+}
+
+export function generateSuggestions(
+  filePath: string,
+  operationType: 'read' | 'write' | 'create',
+  toolPermissionContext: ToolPermissionContext,
+  precomputedPathsToCheck?: readonly string[],
+): PermissionUpdate[] {
+  const isOutsideWorkingDir = !pathInAllowedWorkingPath(
+    filePath,
+    toolPermissionContext,
+    precomputedPathsToCheck,
+  )
+
+  if (operationType === 'read' && isOutsideWorkingDir) {
+    // For read operations outside working directories, add Read rules
+    // IMPORTANT: Include both the symlink path and resolved path so subsequent checks pass
+    const dirPath = getDirectoryForPath(filePath)
+    const dirsToAdd = getPathsForPermissionCheck(dirPath)
+
+    const suggestions = dirsToAdd
+      .map(dir => createReadRuleSuggestion(dir, 'session'))
+      .filter((s): s is PermissionUpdate => s !== undefined)
+
+    return suggestions
+  }
+
+  // Only suggest setMode:acceptEdits when it would be an upgrade. In
+  // bypassPermissions everything is allowed; in acceptEdits it's a no-op.
+  // Suggesting it anyway and having the structured host apply it on
+  // "Always allow" silently downgrades acceptEdits in a way that then
+  // prompts for MCP/Bash.
+  const shouldSuggestAcceptEdits =
+    toolPermissionContext.mode === 'default' ||
+    toolPermissionContext.mode === 'plan'
+
+  if (operationType === 'write' || operationType === 'create') {
+    const updates: PermissionUpdate[] = shouldSuggestAcceptEdits
+      ? [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]
+      : []
+
+    if (isOutsideWorkingDir) {
+      // For write operations outside working directories, also add the directory
+      // IMPORTANT: Include both the symlink path and resolved path so subsequent checks pass
+      const dirPath = getDirectoryForPath(filePath)
+      const dirsToAdd = getPathsForPermissionCheck(dirPath)
+
+      updates.push({
+        type: 'addDirectories',
+        directories: dirsToAdd,
+        destination: 'session',
+      })
+    }
+
+    return updates
+  }
+
+  // For read operations inside working directories, just change mode
+  return shouldSuggestAcceptEdits
+    ? [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]
+    : []
+}
+
+export function checkEditableInternalPath(
+  absolutePath: string,
+  input: { [key: string]: unknown },
+): PermissionResult {
+  // SECURITY: Normalize path to prevent traversal bypasses via .. segments
+  // This is defense-in-depth; individual helper functions also normalize
+  const normalizedPath = normalize(absolutePath)
+
+  // Plan files for current session
+  if (isSessionPlanFile(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Plan files for current session are allowed for writing',
+      },
+    }
+  }
+
+  // Scratchpad directory for current session
+  if (isScratchpadPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Scratchpad files for current session are allowed for writing',
+      },
+    }
+  }
+
+  // Agent memory directory (for self-improving agents)
+  if (isAgentMemoryPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Agent memory files are allowed for writing',
+      },
+    }
+  }
+
+  // Memdir directory (persistent memory for cross-session learning)
+  // This pre-safety-check carve-out exists because the default path is under
+  // ~/.freecode/, which is in DANGEROUS_DIRECTORIES. A custom autoMemoryDirectory
+  // from trusted settings gets the same carve-out.
+  if (isAutoMemPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'auto memory files are allowed for writing',
+      },
+    }
+  }
+
+  // .claude/launch.json — desktop preview config (dev server command + port).
+  // The desktop's preview_start MCP tool instructs Free Code to create/update
+  // this file as part of the preview workflow. Without this carve-out the
+  // .claude/ DANGEROUS_DIRECTORIES check prompts for it, which in SDK mode
+  // cascades: user clicks "Always allow" → setMode:acceptEdits suggestion
+  // applied → silent downgrade from auto mode. Matches the project-level
+  // .claude/ only (not ~/.freecode/) since launch.json is per-project.
+  if (
+    normalizeCaseForComparison(normalizedPath) ===
+    normalizeCaseForComparison(join(getOriginalCwd(), '.claude', 'launch.json'))
+  ) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Preview launch config is allowed for writing',
+      },
+    }
+  }
+
+  return { behavior: 'passthrough', message: '' }
+}
+
+export function checkReadableInternalPath(
+  absolutePath: string,
+  input: { [key: string]: unknown },
+): PermissionResult {
+  // SECURITY: Normalize path to prevent traversal bypasses via .. segments
+  // This is defense-in-depth; individual helper functions also normalize
+  const normalizedPath = normalize(absolutePath)
+
+  // Session memory directory
+  if (isSessionMemoryPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Session memory files are allowed for reading',
+      },
+    }
+  }
+
+  // Project directory (for reading past session memories)
+  // Path format: ~/.freecode/projects/{sanitized-cwd}/...
+  if (isProjectDirPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Project directory files are allowed for reading',
+      },
+    }
+  }
+
+  // Plan files for current session
+  if (isSessionPlanFile(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Plan files for current session are allowed for reading',
+      },
+    }
+  }
+
+  // Tool results directory (persisted large outputs)
+  // Use path separator suffix to prevent path traversal (e.g., tool-results-evil/)
+  const toolResultsDir = getToolResultsDir()
+  const toolResultsDirWithSep = toolResultsDir.endsWith(sep)
+    ? toolResultsDir
+    : toolResultsDir + sep
+  if (
+    normalizedPath === toolResultsDir ||
+    normalizedPath.startsWith(toolResultsDirWithSep)
+  ) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Tool result files are allowed for reading',
+      },
+    }
+  }
+
+  // Scratchpad directory for current session
+  if (isScratchpadPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Scratchpad files for current session are allowed for reading',
+      },
+    }
+  }
+
+  // Project temp directory (/tmp/claude/{sanitized-cwd}/)
+  // Intentionally allows reading files from all sessions in this project, not just the current session.
+  // This enables cross-session file access within the same project's temp space.
+  const projectTempDir = getProjectTempDir()
+  if (normalizedPath.startsWith(projectTempDir)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Project temp directory files are allowed for reading',
+      },
+    }
+  }
+
+  // Agent memory directory (for self-improving agents)
+  if (isAgentMemoryPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Agent memory files are allowed for reading',
+      },
+    }
+  }
+
+  // Memdir directory (persistent memory for cross-session learning)
+  if (isAutoMemPath(normalizedPath)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'auto memory files are allowed for reading',
+      },
+    }
+  }
+
+  // Tasks directory (~/.freecode/tasks/) for task-list coordination
+  const tasksDir = join(getClaudeConfigHomeDir(), 'tasks') + sep
+  if (
+    normalizedPath === tasksDir.slice(0, -1) ||
+    normalizedPath.startsWith(tasksDir)
+  ) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Task files are allowed for reading',
+      },
+    }
+  }
+
+  // Bundled skill reference files extracted on first invocation.
+  // SECURITY: See getBundledSkillsRoot() — the per-process nonce in the path
+  // is the load-bearing defense; uid/VERSION alone are public knowledge and
+  // squattable. We always write-before-read on invocation, so content under
+  // this subtree is harness-controlled.
+  const bundledSkillsRoot = getBundledSkillsRoot() + sep
+  if (normalizedPath.startsWith(bundledSkillsRoot)) {
+    return {
+      behavior: 'allow',
+      updatedInput: input,
+      decisionReason: {
+        type: 'other',
+        reason: 'Bundled skill reference files are allowed for reading',
+      },
+    }
+  }
+
+  return { behavior: 'passthrough', message: '' }
+}

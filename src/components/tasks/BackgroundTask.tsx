@@ -1,0 +1,86 @@
+import * as React from 'react'
+import { Text } from 'src/ink.js'
+import type { BackgroundTaskState } from 'src/tasks/types.js'
+import type { DeepImmutable } from 'src/types/utils.js'
+import { truncate } from 'src/utils/format.js'
+import { plural } from 'src/utils/stringUtils.js'
+import { ShellProgress, TaskStatusText } from './ShellProgress.js'
+
+type Props = {
+  task: DeepImmutable<BackgroundTaskState>
+  maxActivityWidth?: number
+}
+
+export function BackgroundTask({
+  task,
+  maxActivityWidth,
+}: Props): React.ReactNode {
+  const activityLimit = maxActivityWidth ?? 40
+  switch (task.type) {
+    case 'local_bash':
+      return (
+        <Text>
+          {truncate(
+            task.kind === 'monitor' ? task.description : task.command,
+            activityLimit,
+            true,
+          )}{' '}
+          <ShellProgress shell={task} />
+        </Text>
+      )
+    case 'local_agent':
+      return (
+        <Text>
+          {truncate(task.description, activityLimit, true)}{' '}
+          <TaskStatusText
+            status={task.status}
+            label={task.status === 'completed' ? 'done' : undefined}
+            suffix={
+              task.status === 'completed' && !task.notified
+                ? ', unread'
+                : undefined
+            }
+          />
+        </Text>
+      )
+    case 'monitor_mcp':
+      return (
+        <Text>
+          {truncate(task.description, activityLimit, true)}{' '}
+          <TaskStatusText
+            status={task.status}
+            label={task.status === 'completed' ? 'done' : undefined}
+            suffix={
+              task.status === 'completed' && !task.notified
+                ? ', unread'
+                : undefined
+            }
+          />
+        </Text>
+      )
+    case 'dream': {
+      const n = task.filesTouched.length
+      const detail =
+        task.phase === 'updating' && n > 0
+          ? `${n} ${plural(n, 'file')}`
+          : `${task.sessionsReviewing} ${plural(task.sessionsReviewing, 'session')}`
+      return (
+        <Text>
+          {task.description}{' '}
+          <Text dimColor>
+            · {task.phase} · {detail}
+          </Text>{' '}
+          <TaskStatusText
+            status={task.status}
+            label={task.status === 'completed' ? 'done' : undefined}
+            suffix={
+              task.status === 'completed' && !task.notified
+                ? ', unread'
+                : undefined
+            }
+          />
+        </Text>
+      )
+    }
+  }
+}

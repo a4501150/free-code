@@ -1,0 +1,309 @@
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type { WebTranscriptItem } from '../../protocol/transcriptWire.js'
+import type {
+  WebPendingCommand,
+  WebTaskSummary,
+} from '../../protocol/attachSchemas.js'
+import { MarkdownBody } from './Markdown.js'
+import { sizeLabel, type WebImageRef } from '../images.js'
+import { NotificationCard } from './NotificationCard.js'
+import { ToolCard } from './ToolCard.js'
+import {
+  buildTranscriptEntries,
+  type OpenImage,
+  resolveTranscriptImage,
+  summarizeAgentGroup,
+  type ToolGroup,
+} from '../transcriptViewModel.js'
+
+const Row = memo(function Row({
+  item,
+  result,
+  inProgressToolUseIds,
+  onOpenImage,
+  tasks,
+  onOpenTask,
+}: {
+  item: WebTranscriptItem
+  result?: WebTranscriptItem
+  inProgressToolUseIds?: string[]
+  onOpenImage(image: WebImageRef): void
+  /** The session's live task list, for a notification card's status join. */
+  tasks?: WebTaskSummary[]
+  /** Opens the subagent transcript viewer, from an agent's card. */
+  onOpenTask?(taskId: string): void
+}): React.ReactElement | null {
+  switch (item.kind) {
+    case 'user':
+      return (
+        <div className={`row row--user ${item.isMeta ? 'is-meta' : ''}`}>
+          <span className="row__gutter">›</span>
+          <div className="row__body">
+            {item.image ? (
+              <button
+                type="button"
+                className="row__image"
+                onClick={() =>
+                  onOpenImage({ id: item.id, label: item.text ?? 'image' })
+                }
+              >
+                {item.text} · {sizeLabel(item.image.bytes)}
+              </button>
+            ) : (
+              item.text
+            )}
+          </div>
+        </div>
+      )
+
+    case 'assistant':
+      return (
+        <div className="row row--assistant">
+          <div className="row__body md">
+            {/* The gateway is the only writer and renderMarkdown sanitizes, but
+                treat every transcript string as untrusted regardless. */}
+            <MarkdownBody text={item.text ?? ''} />
+          </div>
+        </div>
+      )
+
+    case 'reasoning':
+      return (
+        <div className="row row--reasoning">
+          <span className="row__gutter">✳</span>
+          <div className="row__body">{item.text}</div>
+        </div>
+      )
+
+    case 'tool_use':
+      return (
+        <ToolCard
+          item={item}
+          result={result}
+          inProgressToolUseIds={inProgressToolUseIds}
+          onOpenImage={onOpenImage}
+          tasks={tasks}
+          onOpenTask={onOpenTask}
+        />
+      )
+
+    case 'system':
+      if (!item.text) return null
+      return (
+        <div className={`row row--system is-${item.level ?? 'info'}`}>
+          <div className="row__body">{item.text}</div>
+        </div>
+      )
+
+    case 'notification':
+      return (
+        <NotificationCard item={item} tasks={tasks} onOpenTask={onOpenTask} />
+      )
+
+    // Tool results render inside their tool card, and attachments are noise.
+    case 'tool_result':
+    case 'attachment':
+      return null
+  }
+})
+
+const AgentGroup = memo(function AgentGroup({
+  group,
+  inProgressToolUseIds,
+  onOpenImage,
+}: {
+  group: ToolGroup
+  inProgressToolUseIds?: string[]
+  onOpenImage(image: WebImageRef): void
+}): React.ReactElement {
+  const { header, status } = summarizeAgentGroup(group, inProgressToolUseIds)
+
+  return (
+    <div className="agent-group">
+      <div className="agent-group__header">
+        <span className={`agent-group__dot is-${status}`} />
+        {header}
+      </div>
+      {group.items.map(({ item, result }) => (
+        <ToolCard
+          key={item.id}
+          item={item}
+          result={result}
+          inProgressToolUseIds={inProgressToolUseIds}
+          onOpenImage={onOpenImage}
+          compact
+        />
+      ))}
+    </div>
+  )
+})
+
+/** How close to the bottom still counts as following the conversation. */
+const FOLLOW_SLACK_PX = 80
+
+export function Transcript({
+  items,
+  order,
+  pendingCommands,
+  inProgressToolUseIds,
+  activity,
+  followSignal,
+  onFetchImage,
+  tasks,
+  onOpenTask,
+}: {
+  items: Map<string, WebTranscriptItem>
+  order: string[]
+  pendingCommands: WebPendingCommand[]
+  inProgressToolUseIds?: string[]
+  activity?: string
+  /** The session's live task list, joined into notification cards. */
+  tasks?: WebTaskSummary[]
+  /** Opens the subagent transcript viewer for an agent's notification. */
+  onOpenTask?(taskId: string): void
+  /**
+   * Bumped when the reader does something that means "show me the newest",
+   * which sending a message is. Without it, a reader who scrolled up to quote
+   * something stays parked there and never sees their own prompt land.
+   */
+  followSignal: number
+  /** Resolves the bytes for one image, which the wire deliberately omits. */
+  onFetchImage(itemId: string): Promise<{ mediaType: string; data: string }>
+}): React.ReactElement {
+  const entries = useMemo(
+    () => buildTranscriptEntries(items, order),
+    [items, order],
+  )
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const sticky = useRef(true)
+  const [open, setOpen] = useState<OpenImage | null>(null)
+
+  // Follow the bottom while the reader is already there. Observing the inner
+  // wrapper rather than the scroller is what makes this work: the scroller's
+  // own box never changes, so an observer on it would never fire. This one
+  // mechanism covers streaming text, a late-decoding image and reflowed
+  // markdown alike.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    const content = contentRef.current
+    if (!scroller || !content) return
+    const follow = (): void => {
+      if (sticky.current) scroller.scrollTop = scroller.scrollHeight
+    }
+    follow()
+    const observer = new ResizeObserver(follow)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
+
+  // Sending is an explicit "show me what happens next", so it re-arms the
+  // follow even for a reader parked further up.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller) return
+    sticky.current = true
+    scroller.scrollTop = scroller.scrollHeight
+  }, [followSignal])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  async function openImage(ref: WebImageRef): Promise<void> {
+    setOpen({ label: ref.label, state: 'loading' })
+    const image = await resolveTranscriptImage(ref, onFetchImage)
+    setOpen(image)
+  }
+
+  return (
+    <div
+      className="transcript"
+      ref={scrollRef}
+      onScroll={event => {
+        const el = event.currentTarget
+        sticky.current =
+          el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_SLACK_PX
+      }}
+    >
+      <div className="transcript__content" ref={contentRef}>
+        {entries.length ||
+        pendingCommands.length ||
+        activity === 'compacting' ? (
+          <>
+            {entries.map(entry =>
+              entry.kind === 'tool_group' ? (
+                <AgentGroup
+                  key={`group:${entry.messageId}`}
+                  group={entry}
+                  inProgressToolUseIds={inProgressToolUseIds}
+                  onOpenImage={target => void openImage(target)}
+                />
+              ) : (
+                <Row
+                  key={entry.item.id}
+                  item={entry.item}
+                  result={entry.result}
+                  inProgressToolUseIds={inProgressToolUseIds}
+                  onOpenImage={target => void openImage(target)}
+                  tasks={tasks}
+                  onOpenTask={onOpenTask}
+                />
+              ),
+            )}
+            {pendingCommands.map(cmd => (
+              <div key={cmd.id} className="row row--user is-pending">
+                <span className="row__gutter">›</span>
+                <div className="row__body">{cmd.text}</div>
+              </div>
+            ))}
+            {activity === 'compacting' ? (
+              <div className="row row--system is-info">
+                <div className="row__body">Compacting…</div>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="transcript--empty">No messages yet.</div>
+        )}
+      </div>
+
+      {open ? (
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-label={open.label}
+          onClick={() => setOpen(null)}
+        >
+          {open.state === 'ready' && open.url ? (
+            <img src={open.url} alt={open.label} />
+          ) : (
+            <p className="lightbox__note">
+              {open.state === 'loading' ? 'loading…' : open.error}
+            </p>
+          )}
+          <button
+            type="button"
+            className="lightbox__close"
+            onClick={() => setOpen(null)}
+          >
+            close
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}

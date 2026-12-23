@@ -1,0 +1,58 @@
+import { calculateTokenWarningState } from '../services/compact/autoCompact.ts'
+import { isAutoCompactEnabled } from '../services/compact/autoCompactConfig.ts'
+import type { Message } from '../types/message.ts'
+import {
+  calculateContextPercentages,
+  getContextTokensFromUsage,
+  getContextWindowForModel,
+} from '../utils/context.ts'
+import { getMessagesAfterCompactBoundary } from '../utils/messages.ts'
+import {
+  getCurrentUsage,
+  tokenCountFromLastAPIResponse,
+} from '../utils/tokens.ts'
+import type { WebSessionContext } from '../webui/protocol/attachSchemas.ts'
+
+/**
+ * The context budget, measured the two ways the TUI measures it.
+ *
+ * `usedTokens` and `usedPercent` follow the statusline: the last API response's
+ * input context, cache included and output excluded, against the model window.
+ * `compactPercentLeft` follows the token warning instead, which counts output
+ * too and measures against the auto-compact threshold rather than the window.
+ * They are different numbers on purpose, so each one is computed the way its
+ * own surface computes it.
+ *
+ * Returns undefined before the first API response, when there is nothing to
+ * report rather than zero to report.
+ */
+export function buildContextMeter(
+  messages: readonly Message[],
+  model: string | undefined,
+): WebSessionContext | undefined {
+  if (!model) return undefined
+
+  const afterBoundary = getMessagesAfterCompactBoundary(messages as Message[])
+  const usage = getCurrentUsage(afterBoundary)
+  if (!usage) return undefined
+
+  const maxTokens = getContextWindowForModel(model)
+  const { used } = calculateContextPercentages(usage, maxTokens)
+  if (used === null) return undefined
+
+  const usedTokens = getContextTokensFromUsage(usage)
+
+  return {
+    usedTokens,
+    maxTokens,
+    usedPercent: used,
+    // Absent when auto-compact is off, because then nothing will compact and
+    // "until auto-compact" would describe an event that never arrives.
+    compactPercentLeft: isAutoCompactEnabled()
+      ? calculateTokenWarningState(
+          tokenCountFromLastAPIResponse(afterBoundary),
+          model,
+        ).percentLeft
+      : undefined,
+  }
+}

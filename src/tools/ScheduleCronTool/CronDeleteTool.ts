@@ -1,0 +1,74 @@
+import { z } from 'zod/v4'
+import type { ValidationResult } from '../../Tool.js'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import {
+  getCronFilePath,
+  listAllCronTasks,
+  removeCronTasks,
+} from '../../utils/cronTasks.js'
+import {
+  CRON_DELETE_DESCRIPTION,
+  CRON_DELETE_PROMPT,
+  CRON_DELETE_TOOL_NAME,
+  isAssistantCronEnabled,
+} from './prompt.js'
+import { renderDeleteResultMessage, renderDeleteToolUseMessage } from './UI.js'
+
+const inputSchema = z.strictObject({
+  id: z.string(),
+})
+type InputSchema = typeof inputSchema
+
+const outputSchema = z.object({
+  id: z.string(),
+})
+type OutputSchema = typeof outputSchema
+export type DeleteOutput = z.infer<OutputSchema>
+
+export const CronDeleteTool = buildTool({
+  name: CRON_DELETE_TOOL_NAME,
+  maxResultSizeChars: 100_000,
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  isEnabled() {
+    return isAssistantCronEnabled()
+  },
+  async description() {
+    return CRON_DELETE_DESCRIPTION
+  },
+  async prompt() {
+    return CRON_DELETE_PROMPT
+  },
+  getPath() {
+    return getCronFilePath()
+  },
+  async validateInput(input): Promise<ValidationResult> {
+    const tasks = await listAllCronTasks()
+    const task = tasks.find(t => t.id === input.id)
+    if (!task) {
+      return {
+        result: false,
+        message: `No scheduled job with id '${input.id}'`,
+        errorCode: 1,
+      }
+    }
+    return { result: true }
+  },
+  async call({ id }) {
+    await removeCronTasks([id])
+    return { data: { id } }
+  },
+  mapToolResultToToolResultBlockParam(output, toolUseID) {
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content: `Cancelled job ${output.id}.`,
+    }
+  },
+  renderToolUseMessage: renderDeleteToolUseMessage,
+  renderToolResultMessage: renderDeleteResultMessage,
+} satisfies ToolDef<InputSchema, DeleteOutput>)

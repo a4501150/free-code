@@ -1,0 +1,81 @@
+import { useEffect } from 'react'
+import type { ScopedMcpServerConfig } from '../services/mcp/types.js'
+import { getInitialSettings } from '../utils/settings/settings.js'
+import { isEnvDefinedFalsy, isEnvTruthy } from '../utils/envUtils.js'
+import type { DetectedIDEInfo } from '../utils/ide.js'
+import {
+  type IDEExtensionInstallationStatus,
+  type IdeType,
+  initializeIdeIntegration,
+  isSupportedTerminal,
+} from '../utils/ide.js'
+
+type UseIDEIntegrationProps = {
+  autoConnectIdeFlag?: boolean
+  ideToInstallExtension: IdeType | null
+  setDynamicMcpConfig: React.Dispatch<
+    React.SetStateAction<Record<string, ScopedMcpServerConfig> | undefined>
+  >
+  setShowIdeOnboarding: React.Dispatch<React.SetStateAction<boolean>>
+  setIDEInstallationState: React.Dispatch<
+    React.SetStateAction<IDEExtensionInstallationStatus | null>
+  >
+}
+
+export function useIDEIntegration({
+  autoConnectIdeFlag,
+  ideToInstallExtension,
+  setDynamicMcpConfig,
+  setShowIdeOnboarding,
+  setIDEInstallationState,
+}: UseIDEIntegrationProps): void {
+  useEffect(() => {
+    function addIde(ide: DetectedIDEInfo | null) {
+      if (!ide) {
+        return
+      }
+
+      const settings = getInitialSettings()
+      const autoConnectEnabled =
+        (settings.autoConnectIde ?? false) ||
+        autoConnectIdeFlag ||
+        isSupportedTerminal() ||
+        ideToInstallExtension ||
+        getInitialSettings().autoConnectIde === true
+
+      if (!autoConnectEnabled) {
+        return
+      }
+
+      setDynamicMcpConfig(prev => {
+        if (prev?.ide) {
+          return prev
+        }
+        return {
+          ...prev,
+          ide: {
+            type: ide.url.startsWith('ws:') ? 'ws-ide' : 'sse-ide',
+            url: ide.url,
+            ideName: ide.name,
+            authToken: ide.authToken,
+            ideRunningInWindows: ide.ideRunningInWindows,
+            scope: 'dynamic' as const,
+          },
+        }
+      })
+    }
+
+    void initializeIdeIntegration(
+      addIde,
+      ideToInstallExtension,
+      () => setShowIdeOnboarding(true),
+      status => setIDEInstallationState(status),
+    )
+  }, [
+    autoConnectIdeFlag,
+    ideToInstallExtension,
+    setDynamicMcpConfig,
+    setShowIdeOnboarding,
+    setIDEInstallationState,
+  ])
+}

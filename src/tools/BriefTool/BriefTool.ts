@@ -1,0 +1,152 @@
+import { z } from 'zod/v4'
+import { getUserMsgOptIn } from '../../bootstrap/state.js'
+
+import type { ValidationResult } from '../../Tool.js'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
+import { semanticBoolean } from '../../utils/semanticBoolean.js'
+import { plural } from '../../utils/stringUtils.js'
+import { resolveAttachments, validateAttachmentPaths } from './attachments.js'
+import {
+  BRIEF_TOOL_NAME,
+  BRIEF_TOOL_PROMPT,
+  DESCRIPTION,
+  LEGACY_BRIEF_TOOL_NAME,
+} from './prompt.js'
+import { renderToolResultMessage, renderToolUseMessage } from './UI.js'
+
+const inputSchema = z.strictObject({
+  message: z.string(),
+  attachments: z
+    .array(z.string())
+    .optional()
+    .describe('File paths for the user to see, e.g. screenshots or logs.'),
+  proactive: semanticBoolean(z.boolean()).describe(
+    'True when surfacing something unprompted; false when replying to the user.',
+  ),
+})
+type InputSchema = typeof inputSchema
+
+// attachments MUST remain optional — resumed sessions replay pre-attachment
+// outputs verbatim and a required field would crash the UI renderer on resume.
+const outputSchema = z.object({
+  message: z.string().describe('The message'),
+  attachments: z
+    .array(
+      z.object({
+        path: z.string(),
+        size: z.number(),
+        isImage: z.boolean(),
+        file_uuid: z.string().optional(),
+      }),
+    )
+    .optional()
+    .describe('Resolved attachment metadata'),
+  sentAt: z
+    .string()
+    .optional()
+    .describe(
+      'ISO timestamp captured at tool execution on the emitting process. Optional — resumed sessions replay pre-sentAt outputs verbatim.',
+    ),
+})
+type OutputSchema = typeof outputSchema
+export type Output = z.infer<OutputSchema>
+
+/**
+ * Entitlement check — is the user ALLOWED to use Brief? Combines the
+ * runtime GB gate with assistant-mode passthrough. No opt-in check
+ * here — this decides whether opt-in should be HONORED, not whether the user
+ * has opted in.
+ *
+ * Use this to decide whether `--brief` / `defaultView: 'chat'` / `--tools`
+ * listing should be honored. Use `isBriefEnabled()` to decide whether the
+ * tool is actually active in the current session.
+ */
+export function isBriefEntitled(): boolean {
+  return true
+}
+
+/**
+ * Unified activation gate for the Brief tool. Governs model-facing behavior
+ * as a unit: tool availability, guidance section (BRIEF_PROACTIVE_SECTION
+ * in the assistant_mode carrier), and todo-nag suppression.
+ *
+ * Activation requires explicit opt-in (userMsgOptIn) set by one of:
+ *   - `--brief` CLI flag (maybeActivateBrief in main.tsx)
+ *   - `defaultView: 'chat'` in settings (main.tsx init, interactive only)
+ *   - `/config` defaultView picker (Config.tsx)
+ *   - SendUserMessage in `--tools` / SDK `tools` option (main.tsx)
+ * Assistant mode is deliberately NOT an opt-in: the gateway assistant child
+ * has no delivery surface for SendUserMessage (the WebUI renders it as a
+ * plain tool card), so its replies are plain text.
+ *
+ * The GB gate is re-checked here as a kill-switch AND — flipping
+ * tengu_kairos_brief off mid-session disables the tool on the next 5-min
+ * refresh even for opted-in sessions. No opt-in → always false regardless
+ * of GB (this is the fix for "brief defaults on for enrolled ants").
+ *
+ * Called from Tool.isEnabled() (lazy, post-init), never at module scope.
+ * getUserMsgOptIn() is set in main.tsx before any caller reaches here.
+ */
+export function isBriefEnabled(): boolean {
+  return getUserMsgOptIn() && isBriefEntitled()
+}
+
+export const BriefTool = buildTool({
+  name: BRIEF_TOOL_NAME,
+  aliases: [LEGACY_BRIEF_TOOL_NAME],
+  maxResultSizeChars: 100_000,
+  userFacingName() {
+    return ''
+  },
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  isEnabled() {
+    return isBriefEnabled()
+  },
+  isConcurrencySafe() {
+    return true
+  },
+  isReadOnly() {
+    return true
+  },
+  async validateInput({ attachments }, _context): Promise<ValidationResult> {
+    if (!attachments || attachments.length === 0) {
+      return { result: true }
+    }
+    return validateAttachmentPaths(attachments)
+  },
+  async description() {
+    return DESCRIPTION
+  },
+  async prompt() {
+    return BRIEF_TOOL_PROMPT
+  },
+  mapToolResultToToolResultBlockParam(output, toolUseID) {
+    const n = output.attachments?.length ?? 0
+    const suffix = n === 0 ? '' : ` (${n} ${plural(n, 'attachment')} included)`
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content: `Message delivered to user.${suffix}`,
+    }
+  },
+  renderToolUseMessage,
+  renderToolResultMessage,
+  async call({ message, attachments }, context) {
+    const sentAt = new Date().toISOString()
+    if (!attachments || attachments.length === 0) {
+      return { data: { message, sentAt } }
+    }
+    const resolved = await resolveAttachments(attachments, {
+      signal: context.abortController.signal,
+    })
+    return {
+      data: { message, attachments: resolved, sentAt },
+    }
+  },
+} satisfies ToolDef<InputSchema, Output>)

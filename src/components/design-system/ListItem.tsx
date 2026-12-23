@@ -1,0 +1,144 @@
+import figures from 'figures'
+import type { ReactNode } from 'react'
+import React from 'react'
+import { useDeclaredCursor } from '../../ink/hooks/use-declared-cursor.js'
+import { Box, Text } from '../../ink.js'
+
+type ListItemProps = {
+  /**
+   * Whether this item is currently focused (keyboard selection).
+   * Shows the pointer indicator (❯) when true.
+   */
+  isFocused: boolean
+
+  /**
+   * Whether this item is selected (chosen/checked).
+   * Shows the checkmark indicator (✓) when true.
+   * @default false
+   */
+  isSelected?: boolean
+
+  children: ReactNode
+
+  /**
+   * Optional description text displayed below the main content.
+   */
+  description?: string
+
+  /**
+   * Show a down arrow indicator instead of pointer (for scroll hints).
+   * Only applies when not focused.
+   */
+  showScrollDown?: boolean
+
+  /**
+   * Show an up arrow indicator instead of pointer (for scroll hints).
+   * Only applies when not focused.
+   */
+  showScrollUp?: boolean
+
+  /**
+   * Whether to apply automatic styling to the children based on focus/selection state.
+   * - When true (default): children are wrapped in Text with state-based colors
+   * - When false: children are rendered as-is, allowing custom styling
+   * @default true
+   */
+  styled?: boolean
+
+  /**
+   * Whether this item is disabled. Disabled items show dimmed text and no indicators.
+   * @default false
+   */
+  disabled?: boolean
+
+  /**
+   * Whether this ListItem should declare the terminal cursor position.
+   * Set false when a child (e.g. BaseTextInput) declares its own cursor.
+   * @default true
+   */
+  declareCursor?: boolean
+}
+
+export function ListItem({
+  isFocused,
+  isSelected = false,
+  children,
+  description,
+  showScrollDown,
+  showScrollUp,
+  styled = true,
+  disabled = false,
+  declareCursor,
+}: ListItemProps): React.ReactNode {
+  function renderIndicator(): ReactNode {
+    if (disabled) {
+      return <Text> </Text>
+    }
+
+    if (isFocused) {
+      return <Text color="suggestion">{figures.pointer}</Text>
+    }
+
+    if (showScrollDown) {
+      return <Text dimColor>{figures.arrowDown}</Text>
+    }
+
+    if (showScrollUp) {
+      return <Text dimColor>{figures.arrowUp}</Text>
+    }
+
+    return <Text> </Text>
+  }
+
+  function getTextColor(): 'success' | 'suggestion' | 'inactive' | undefined {
+    if (disabled) {
+      return 'inactive'
+    }
+
+    if (!styled) {
+      return undefined
+    }
+
+    if (isSelected) {
+      return 'success'
+    }
+
+    if (isFocused) {
+      return 'suggestion'
+    }
+
+    return undefined
+  }
+
+  const textColor = getTextColor()
+
+  // Park the native terminal cursor on the pointer indicator so screen
+  // readers / magnifiers track the focused item. (0,0) is the top-left of
+  // this Box, where the pointer renders.
+  const cursorRef = useDeclaredCursor({
+    line: 0,
+    column: 0,
+    active: isFocused && !disabled && declareCursor !== false,
+  })
+
+  return (
+    <Box ref={cursorRef} flexDirection="column">
+      <Box flexDirection="row" gap={1}>
+        {renderIndicator()}
+        {styled ? (
+          <Text color={textColor} dimColor={disabled}>
+            {children}
+          </Text>
+        ) : (
+          children
+        )}
+        {isSelected && !disabled && <Text color="success">{figures.tick}</Text>}
+      </Box>
+      {description && (
+        <Box paddingLeft={2}>
+          <Text color="inactive">{description}</Text>
+        </Box>
+      )}
+    </Box>
+  )
+}

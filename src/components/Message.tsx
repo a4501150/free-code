@@ -1,0 +1,495 @@
+import type {
+  DomainContentBlock,
+  DomainReasoningBlock,
+  DomainToolResultBlockParam,
+  DomainToolUseBlock,
+  DomainUserImageBlock,
+  DomainUserTextBlock,
+} from '../types/domain.js'
+import * as React from 'react'
+import type { Command } from '../commands.js'
+import { useTerminalSize } from '../hooks/useTerminalSize.js'
+import { Box } from '../ink.js'
+import type { Tools } from '../Tool.js'
+import {
+  type ConnectorTextBlock,
+  isConnectorTextBlock,
+} from '../types/connectorText.js'
+import type {
+  AssistantMessage,
+  AttachmentMessage as AttachmentMessageType,
+  CollapsedReadSearchGroup as CollapsedReadSearchGroupType,
+  GroupedToolUseMessage as GroupedToolUseMessageType,
+  NormalizedUserMessage,
+  ProgressMessage,
+  SystemMessage,
+} from '../types/message.js'
+import { logError } from '../utils/log.js'
+import type { buildMessageLookups } from '../utils/messages.js'
+import { CompactSummary } from './CompactSummary.js'
+import { AssistantRedactedThinkingMessage } from './messages/AssistantRedactedThinkingMessage.js'
+import { AssistantTextMessage } from './messages/AssistantTextMessage.js'
+import { AssistantThinkingMessage } from './messages/AssistantThinkingMessage.js'
+import { AssistantToolUseMessage } from './messages/AssistantToolUseMessage.js'
+import { AttachmentMessage } from './messages/AttachmentMessage.js'
+import { TruncationIndicator } from './messages/TruncationIndicator.js'
+import { CollapsedReadSearchContent } from './messages/CollapsedReadSearchContent.js'
+import { GroupedToolUseContent } from './messages/GroupedToolUseContent.js'
+import { SystemTextMessage } from './messages/SystemTextMessage.js'
+import { UserImageMessage } from './messages/UserImageMessage.js'
+import { UserTextMessage } from './messages/UserTextMessage.js'
+import { UserToolResultMessage } from './messages/UserToolResultMessage/UserToolResultMessage.js'
+import { OffscreenFreeze } from './OffscreenFreeze.js'
+import { ExpandShellOutputProvider } from './shell/ExpandShellOutputContext.js'
+
+export type Props = {
+  message:
+    | NormalizedUserMessage
+    | AssistantMessage
+    | AttachmentMessageType
+    | SystemMessage
+    | GroupedToolUseMessageType
+    | CollapsedReadSearchGroupType
+    | ProgressMessage
+  lookups: ReturnType<typeof buildMessageLookups>
+  addMargin: boolean
+  tools: Tools
+  commands: Command[]
+  verbose: boolean
+  inProgressToolUseIDs: Set<string>
+  /** Tool uses whose input JSON is still streaming — blink their dot too. */
+  streamingToolUseIDs?: Set<string>
+  progressMessagesForMessage: ProgressMessage[]
+  shouldAnimate: boolean
+  shouldShowDot: boolean
+  style?: 'condensed'
+  width?: number | string
+  isTranscriptMode: boolean
+  isStatic: boolean
+  onOpenRateLimitOptions?: () => void
+  isActiveCollapsedGroup?: boolean
+  isUserContinuation?: boolean
+  /** UUID of the latest user bash output message (for auto-expanding) */
+  latestBashOutputUUID?: string | null
+  /** Render model-facing injected context as collapsible rows. Defaults to
+   *  false: only the main transcript passes it, so agent drill-downs and queue
+   *  previews stay as they were. */
+  showInjectedContext?: boolean
+}
+
+function MessageImpl({
+  message,
+  lookups,
+  addMargin,
+  tools,
+  commands,
+  verbose,
+  inProgressToolUseIDs,
+  streamingToolUseIDs,
+  progressMessagesForMessage,
+  shouldAnimate,
+  shouldShowDot,
+  style,
+  width,
+  isTranscriptMode,
+  onOpenRateLimitOptions,
+  isActiveCollapsedGroup,
+  isUserContinuation = false,
+  latestBashOutputUUID,
+  showInjectedContext = false,
+}: Props): React.ReactNode {
+  switch (message.type) {
+    case 'attachment':
+      return (
+        <AttachmentMessage
+          addMargin={addMargin}
+          attachment={message.attachment}
+          verbose={verbose}
+          isTranscriptMode={isTranscriptMode}
+          showInjectedContext={showInjectedContext}
+        />
+      )
+    case 'assistant': {
+      // The real assistant message carries `stop_reason` from the API. When
+      // the turn ended because the output hit max_tokens (user-configured
+      // cap) or the context window was exceeded, render a dimmed footer
+      // indicator below the content so the user can see why the response
+      // was cut off. No synthetic "API Error" turn is injected into the
+      // conversation for these stops — the indicator is UI-only.
+      const stopReason = message.message.stop_reason
+      const showTruncationIndicator =
+        !message.isApiErrorMessage &&
+        (stopReason === 'max_tokens' ||
+          stopReason === 'model_context_window_exceeded')
+      return (
+        <Box flexDirection="column" width="100%">
+          {message.message.content.map((_, index) => (
+            <AssistantMessageBlock
+              key={index}
+              param={_}
+              addMargin={addMargin}
+              tools={tools}
+              commands={commands}
+              verbose={verbose}
+              inProgressToolUseIDs={inProgressToolUseIDs}
+              progressMessagesForMessage={progressMessagesForMessage}
+              shouldAnimate={shouldAnimate}
+              shouldShowDot={shouldShowDot}
+              width={width}
+              inProgressToolCallCount={inProgressToolUseIDs.size}
+              isTranscriptMode={isTranscriptMode}
+              lookups={lookups}
+              onOpenRateLimitOptions={onOpenRateLimitOptions}
+              thinkingDurationMs={
+                typeof message.thinkingDurationMs === 'number'
+                  ? (message.thinkingDurationMs as number)
+                  : undefined
+              }
+            />
+          ))}
+          {showTruncationIndicator && (
+            <TruncationIndicator stopReason={stopReason} />
+          )}
+        </Box>
+      )
+    }
+    case 'user': {
+      if (message.isCompactSummary) {
+        return (
+          <CompactSummary
+            message={message}
+            screen={isTranscriptMode ? 'transcript' : 'prompt'}
+            verbose={verbose}
+          />
+        )
+      }
+      // Precompute the imageIndex prop for each content block. The previous
+      // version incremented a counter inside the .map() callback, which
+      // React Compiler bails on ("UpdateExpression to variables captured
+      // within lambdas"). A plain for loop keeps the mutation out of a
+      // closure so the compiler can memoize MessageImpl.
+      const imageIndices: number[] = []
+      let imagePosition = 0
+      for (const param of message.message.content) {
+        if (param.type === 'image') {
+          const id = message.imagePasteIds?.[imagePosition]
+          imagePosition++
+          imageIndices.push(id ?? imagePosition)
+        } else {
+          imageIndices.push(imagePosition)
+        }
+      }
+      // Check if this message is the latest bash output - if so, wrap content
+      // with provider so OutputLine can show full output via context
+      const isLatestBashOutput = latestBashOutputUUID === message.uuid
+      const content = (
+        <Box flexDirection="column" width="100%">
+          {message.message.content.map((param, index) => (
+            <UserMessage
+              key={index}
+              message={message}
+              addMargin={addMargin}
+              tools={tools}
+              progressMessagesForMessage={progressMessagesForMessage}
+              param={
+                param as
+                  | DomainUserTextBlock
+                  | DomainUserImageBlock
+                  | DomainToolUseBlock
+                  | DomainToolResultBlockParam
+              }
+              style={style}
+              verbose={verbose}
+              imageIndex={imageIndices[index]!}
+              isUserContinuation={isUserContinuation}
+              lookups={lookups}
+              isTranscriptMode={isTranscriptMode}
+              showInjectedContext={showInjectedContext}
+            />
+          ))}
+        </Box>
+      )
+      return isLatestBashOutput ? (
+        <ExpandShellOutputProvider>{content}</ExpandShellOutputProvider>
+      ) : (
+        content
+      )
+    }
+    case 'system':
+      if (message.subtype === 'compact_boundary') {
+        // Pre-compact messages stay in the ScrollBox (REPL.tsx appends instead
+        // of resetting, Messages.tsx skips the boundary filter) — scroll up for
+        // history, so the boundary needs no marker of its own.
+        return null
+      }
+      if (message.subtype === 'microcompact_boundary') {
+        // Logged at creation time in createMicrocompactBoundaryMessage
+        return null
+      }
+      if (message.subtype === 'local_command') {
+        return (
+          <UserTextMessage
+            addMargin={addMargin}
+            param={{ type: 'text', text: message.content }}
+            verbose={verbose}
+            isTranscriptMode={isTranscriptMode}
+            showInjectedContext={showInjectedContext}
+          />
+        )
+      }
+      return (
+        <SystemTextMessage
+          message={message}
+          addMargin={addMargin}
+          verbose={verbose}
+          isTranscriptMode={isTranscriptMode}
+        />
+      )
+    case 'grouped_tool_use':
+      return (
+        <GroupedToolUseContent
+          message={message}
+          tools={tools}
+          lookups={lookups}
+          inProgressToolUseIDs={inProgressToolUseIDs}
+          streamingToolUseIDs={streamingToolUseIDs}
+          shouldAnimate={shouldAnimate}
+        />
+      )
+    case 'collapsed_read_search':
+      // OffscreenFreeze: the verb flips "Reading…"→"Read" when tools complete.
+      // If the group has scrolled into scrollback by then, the update triggers
+      // a full terminal reset. This component is never marked static
+      // in prompt mode (shouldRenderStatically returns false to allow live
+      // updates between API turns), so the memo can't help. Freeze when
+      // offscreen — scrollback shows whatever state was visible when it left.
+      return (
+        <OffscreenFreeze>
+          <CollapsedReadSearchContent
+            message={message}
+            inProgressToolUseIDs={inProgressToolUseIDs}
+            streamingToolUseIDs={streamingToolUseIDs}
+            shouldAnimate={shouldAnimate}
+            // ctrl+o transcript mode should expand the group the same way
+            // --verbose does, so recalled memories + tool details are visible.
+            // AttachmentMessage.tsx's standalone relevant_memories branch
+            // already checks (verbose || isTranscriptMode); this aligns the
+            // collapsed-group path to match.
+            verbose={verbose || isTranscriptMode}
+            tools={tools}
+            lookups={lookups}
+            isActiveGroup={isActiveCollapsedGroup}
+          />
+        </OffscreenFreeze>
+      )
+  }
+}
+
+function UserMessage({
+  message,
+  addMargin,
+  tools,
+  progressMessagesForMessage,
+  param,
+  style,
+  verbose,
+  imageIndex,
+  isUserContinuation,
+  lookups,
+  isTranscriptMode,
+  showInjectedContext,
+}: {
+  message: NormalizedUserMessage
+  addMargin: boolean
+  tools: Tools
+  progressMessagesForMessage: ProgressMessage[]
+  param:
+    | DomainUserTextBlock
+    | DomainUserImageBlock
+    | DomainToolUseBlock
+    | DomainToolResultBlockParam
+  style?: 'condensed'
+  verbose: boolean
+  imageIndex?: number
+  isUserContinuation: boolean
+  lookups: ReturnType<typeof buildMessageLookups>
+  isTranscriptMode: boolean
+  showInjectedContext: boolean
+}): React.ReactNode {
+  const { columns } = useTerminalSize()
+  switch (param.type) {
+    case 'text':
+      return (
+        <UserTextMessage
+          addMargin={addMargin}
+          param={param}
+          verbose={verbose}
+          planContent={message.planContent as string | undefined}
+          isTranscriptMode={isTranscriptMode}
+          timestamp={message.timestamp}
+          showInjectedContext={showInjectedContext}
+          isMeta={message.isMeta}
+          bashScreen={message.bashScreen}
+        />
+      )
+    case 'image':
+      // If previous message is user (text or image), this is a continuation - use connector
+      // Otherwise this image starts a new user turn - use margin
+      return (
+        <UserImageMessage
+          imageId={imageIndex}
+          addMargin={addMargin && !isUserContinuation}
+        />
+      )
+    case 'tool_result':
+      return (
+        <UserToolResultMessage
+          param={param}
+          message={message}
+          lookups={lookups}
+          progressMessagesForMessage={progressMessagesForMessage}
+          style={style}
+          tools={tools}
+          verbose={verbose}
+          width={columns - 5}
+          isTranscriptMode={isTranscriptMode}
+        />
+      )
+    default:
+      return undefined
+  }
+}
+
+function AssistantMessageBlock({
+  param,
+  addMargin,
+  tools,
+  commands,
+  verbose,
+  inProgressToolUseIDs,
+  progressMessagesForMessage,
+  shouldAnimate,
+  shouldShowDot,
+  width,
+  inProgressToolCallCount,
+  isTranscriptMode,
+  lookups,
+  onOpenRateLimitOptions,
+  thinkingDurationMs,
+}: {
+  param:
+    | DomainContentBlock
+    | ConnectorTextBlock
+    | DomainUserTextBlock
+    | DomainUserImageBlock
+    | DomainReasoningBlock
+    | DomainToolUseBlock
+    | DomainToolResultBlockParam
+  addMargin: boolean
+  tools: Tools
+  commands: Command[]
+  verbose: boolean
+  inProgressToolUseIDs: Set<string>
+  progressMessagesForMessage: ProgressMessage[]
+  shouldAnimate: boolean
+  shouldShowDot: boolean
+  width?: number | string
+  inProgressToolCallCount?: number
+  isTranscriptMode: boolean
+  lookups: ReturnType<typeof buildMessageLookups>
+  onOpenRateLimitOptions?: () => void
+  thinkingDurationMs?: number
+}): React.ReactNode {
+  if (isConnectorTextBlock(param)) {
+    return (
+      <AssistantTextMessage
+        param={{ type: 'text', text: param.connector_text }}
+        addMargin={addMargin}
+        shouldShowDot={shouldShowDot}
+        verbose={verbose}
+        width={width}
+        onOpenRateLimitOptions={onOpenRateLimitOptions}
+      />
+    )
+  }
+  switch (param.type) {
+    case 'tool_use':
+      return (
+        <AssistantToolUseMessage
+          param={param}
+          addMargin={addMargin}
+          tools={tools}
+          verbose={verbose}
+          inProgressToolUseIDs={inProgressToolUseIDs}
+          progressMessagesForMessage={progressMessagesForMessage}
+          shouldAnimate={shouldAnimate}
+          shouldShowDot={shouldShowDot}
+          inProgressToolCallCount={inProgressToolCallCount}
+          lookups={lookups}
+          isTranscriptMode={isTranscriptMode}
+        />
+      )
+    case 'text':
+      return (
+        <AssistantTextMessage
+          param={param as { type: 'text'; text: string }}
+          addMargin={addMargin}
+          shouldShowDot={shouldShowDot}
+          verbose={verbose}
+          width={width}
+          onOpenRateLimitOptions={onOpenRateLimitOptions}
+        />
+      )
+    case 'redacted_reasoning':
+      if (!isTranscriptMode && !verbose) {
+        return null
+      }
+      return <AssistantRedactedThinkingMessage addMargin={addMargin} />
+    case 'reasoning':
+      return (
+        <AssistantThinkingMessage
+          addMargin={addMargin}
+          param={param}
+          isTranscriptMode={isTranscriptMode}
+          verbose={verbose}
+          durationMs={thinkingDurationMs}
+        />
+      )
+    case 'server_tool_use':
+      logError(new Error(`Unable to render server tool block: ${param.type}`))
+      return null
+    default:
+      logError(new Error(`Unable to render message type: ${param.type}`))
+      return null
+  }
+}
+
+export function areMessagePropsEqual(prev: Props, next: Props): boolean {
+  if (prev.message.uuid !== next.message.uuid) return false
+  // Verbose toggle changes thinking block visibility/expansion
+  if (prev.verbose !== next.verbose) return false
+  // Only re-render if this message's "is latest bash output" status changed,
+  // not when the global latestBashOutputUUID changes to a different message
+  const prevIsLatest = prev.latestBashOutputUUID === prev.message.uuid
+  const nextIsLatest = next.latestBashOutputUUID === next.message.uuid
+  if (prevIsLatest !== nextIsLatest) return false
+  if (prev.isTranscriptMode !== next.isTranscriptMode) return false
+  if (prev.isStatic && next.isStatic) {
+    // Grouped tool-use rows keep one uuid while members grow (keyed off the
+    // first member's tool_use id), so an unchanged uuid does not imply
+    // unchanged content. Parallel backgrounded agents land tool_use + result
+    // in the same React batch, so the group reads fully-resolved/static at
+    // every growth step — bailing here would freeze the row at its first
+    // member count.
+    if (
+      prev.message.type === 'grouped_tool_use' &&
+      next.message.type === 'grouped_tool_use'
+    ) {
+      return prev.message.messages.length === next.message.messages.length
+    }
+    return true
+  }
+  return false
+}
+
+export const Message = React.memo(MessageImpl, areMessagePropsEqual)

@@ -1,0 +1,161 @@
+/**
+ * Stays in normal grid flow on purpose. A fixed composer fights the iOS
+ * keyboard, the content-sized textarea, the permission tray above it and the
+ * safe-area padding below it.
+ */
+
+.composer {
+  grid-area: composer;
+  border-top: 1px solid var(--rule);
+  padding: 0.6rem 1rem 1rem;
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.composer__row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+/* Actions sit under the field rather than beside it, so `send` and `stop` keep
+   a thumb-sized target at 390px instead of squeezing the text. */
+.composer__actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.composer__spacer {
+  flex: 1;
+}
+
+/* The styled button opens this. Not `display: none`, which takes it out of the
+   accessibility tree along with its label. */
+.composer__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.composer__attachments {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--rule-bright);
+}
+
+.attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Offset outward: an inset control on a 44px thumbnail covers the picture it
+   is meant to describe. */
+.attachment__remove {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  line-height: 1;
+  background: var(--bg);
+  border: 1px solid var(--rule-bright);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.attachment__remove:hover {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.composer__error {
+  margin: 0 0 0.5rem;
+  color: var(--signal);
+  font-size: 12px;
+}
+
+.composer__input {
+  width: 100%;
+  background: var(--bg-sunk);
+  border: 1px solid var(--rule);
+  padding: 0.4rem 0.5rem;
+  resize: none;
+  min-height: 2.4rem;
+  max-height: 12rem;
+  field-sizing: content;
+}
+
+.composer__input:focus {
+  outline: 1px solid var(--signal);
+  outline-offset: -1px;
+}
+
+.composer__suggestions {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule-bright);
+  background: var(--bg-sunk);
+  max-height: 11rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.composer__suggestions button {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer__suggestions button:hover,
+.composer__suggestions button.is-selected {
+  background: var(--signal-sunk);
+  color: var(--signal);
+}
+
+/* Name and description share one line; the description is the disposable
+   half, so it ellipsizes first and the name stays readable. */
+.composer__suggestion-name {
+  color: inherit;
+}
+
+.composer__suggestion-hint {
+  margin-left: 0.6rem;
+  color: var(--text-faint);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+@media (min-width: 48rem) {
+  .composer__suggestions button {
+    padding: 0.2rem 0.6rem;
+  }
+}

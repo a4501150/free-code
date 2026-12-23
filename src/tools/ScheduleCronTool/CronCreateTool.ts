@@ -1,0 +1,125 @@
+import { z } from 'zod/v4'
+import { setScheduledTasksEnabled } from '../../bootstrap/state.js'
+import type { ValidationResult } from '../../Tool.js'
+import { buildTool, type ToolDef } from '../../Tool.js'
+import { cronToHuman, parseCronExpression } from '../../utils/cron.js'
+import {
+  addCronTask,
+  getCronFilePath,
+  listAllCronTasks,
+  nextCronRunMs,
+} from '../../utils/cronTasks.js'
+import { semanticBoolean } from '../../utils/semanticBoolean.js'
+import {
+  CRON_CREATE_DESCRIPTION,
+  CRON_CREATE_PROMPT,
+  CRON_CREATE_TOOL_NAME,
+  DEFAULT_MAX_AGE_DAYS,
+  isDurableCronEnabled,
+  isAssistantCronEnabled,
+  MAX_JOBS,
+} from './prompt.js'
+import { renderCreateResultMessage, renderCreateToolUseMessage } from './UI.js'
+
+const inputSchema = z.strictObject({
+  cron: z.string().describe('5-field cron in local time, e.g. "*/5 * * * *".'),
+  prompt: z.string(),
+  recurring: semanticBoolean(z.boolean().optional()).describe(
+    'Default true; false fires once at the next match, then auto-deletes.',
+  ),
+  durable: semanticBoolean(z.boolean().optional()).describe(
+    'Default false; true persists to disk across restarts.',
+  ),
+})
+type InputSchema = typeof inputSchema
+
+const outputSchema = z.object({
+  id: z.string(),
+  humanSchedule: z.string(),
+  recurring: z.boolean(),
+  durable: z.boolean().optional(),
+})
+type OutputSchema = typeof outputSchema
+export type CreateOutput = z.infer<OutputSchema>
+
+export const CronCreateTool = buildTool({
+  name: CRON_CREATE_TOOL_NAME,
+  maxResultSizeChars: 100_000,
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  isEnabled() {
+    return isAssistantCronEnabled()
+  },
+  async description() {
+    return CRON_CREATE_DESCRIPTION
+  },
+  async prompt() {
+    return CRON_CREATE_PROMPT
+  },
+  getPath() {
+    return getCronFilePath()
+  },
+  async validateInput(input): Promise<ValidationResult> {
+    if (!parseCronExpression(input.cron)) {
+      return {
+        result: false,
+        message: `Invalid cron expression '${input.cron}'. Expected 5 fields: M H DoM Mon DoW.`,
+        errorCode: 1,
+      }
+    }
+    if (nextCronRunMs(input.cron, Date.now()) === null) {
+      return {
+        result: false,
+        message: `Cron expression '${input.cron}' does not match any calendar date in the next year.`,
+        errorCode: 2,
+      }
+    }
+    const tasks = await listAllCronTasks()
+    if (tasks.length >= MAX_JOBS) {
+      return {
+        result: false,
+        message: `Too many scheduled jobs (max ${MAX_JOBS}). Cancel one first.`,
+        errorCode: 3,
+      }
+    }
+    return { result: true }
+  },
+  async call({ cron, prompt, recurring = true, durable = false }) {
+    // Kill switch forces session-only; schema stays stable so the model sees
+    // no validation errors when the gate flips mid-session.
+    const effectiveDurable = durable && isDurableCronEnabled()
+    const id = await addCronTask(cron, prompt, recurring, effectiveDurable)
+    // Enable the scheduler so the task fires in this session. The
+    // useScheduledTasks hook polls this flag and will start watching
+    // on the next tick. For durable: false tasks the file never changes
+    // — check() reads the session store directly — but the enable flag
+    // is still what starts the tick loop.
+    setScheduledTasksEnabled(true)
+    return {
+      data: {
+        id,
+        humanSchedule: cronToHuman(cron),
+        recurring,
+        durable: effectiveDurable,
+      },
+    }
+  },
+  mapToolResultToToolResultBlockParam(output, toolUseID) {
+    const where = output.durable
+      ? 'Persisted to .freecode/scheduled_tasks.json'
+      : 'Session-only (not written to disk, dies when Free Code exits)'
+    return {
+      tool_use_id: toolUseID,
+      type: 'tool_result',
+      content: output.recurring
+        ? `Scheduled recurring job ${output.id} (${output.humanSchedule}). ${where}. Auto-expires after ${DEFAULT_MAX_AGE_DAYS} days. Use CronDelete to cancel sooner.`
+        : `Scheduled one-shot task ${output.id} (${output.humanSchedule}). ${where}. It will fire once then auto-delete.`,
+    }
+  },
+  renderToolUseMessage: renderCreateToolUseMessage,
+  renderToolResultMessage: renderCreateResultMessage,
+} satisfies ToolDef<InputSchema, CreateOutput>)

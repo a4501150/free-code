@@ -1,0 +1,284 @@
+/**
+ * Shared command prefix extraction via a Haiku query. Factory for
+ * tool-specific extractors: the query/validation is shared, examples and
+ * pre-checks are configurable.
+ */
+
+import chalk from 'chalk'
+import type { QuerySource } from '../../constants/querySource.js'
+import { queryHaiku } from '../../services/api/claude.js'
+import { startsWithApiErrorPrefix } from '../../services/api/errors.js'
+import { memoizeWithLRU } from '../memoize.js'
+import { jsonStringify } from '../slowOperations.js'
+import { asSystemPrompt } from '../systemPromptType.js'
+
+/**
+ * Shell executables that must never be accepted as bare prefixes.
+ * Allowing e.g. "bash:*" would let any command through, defeating
+ * the permission system. Includes Unix shells and Windows equivalents.
+ */
+const DANGEROUS_SHELL_PREFIXES = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'fish',
+  'csh',
+  'tcsh',
+  'ksh',
+  'dash',
+  'cmd',
+  'cmd.exe',
+  'powershell',
+  'powershell.exe',
+  'pwsh',
+  'pwsh.exe',
+  'bash.exe',
+])
+
+export type CommandPrefixResult = {
+  /** The detected command prefix, or null if no prefix could be determined */
+  commandPrefix: string | null
+}
+
+export type CommandSubcommandPrefixResult = CommandPrefixResult & {
+  subcommandPrefixes: Map<string, CommandPrefixResult>
+}
+
+export type PrefixExtractorConfig = {
+  toolName: string
+
+  policySpec: string
+  eventName: string
+
+  querySource: QuerySource
+
+  /** Optional pre-check function that can short-circuit the Haiku call */
+  preCheck?: (command: string) => CommandPrefixResult | null
+}
+
+/**
+ * Creates a memoized command prefix extractor function.
+ *
+ * Uses two-layer memoization: the outer memoized function creates the promise
+ * and attaches a .catch handler that evicts the cache entry on rejection.
+ * This prevents aborted or failed Haiku calls from poisoning future lookups.
+ *
+ * Bounded to 200 entries via LRU to prevent unbounded growth in heavy sessions.
+ */
+export function createCommandPrefixExtractor(config: PrefixExtractorConfig) {
+  const { toolName, policySpec, eventName, querySource, preCheck } = config
+
+  const memoized = memoizeWithLRU(
+    (
+      command: string,
+      abortSignal: AbortSignal,
+      isNonInteractiveSession: boolean,
+    ): Promise<CommandPrefixResult | null> => {
+      const promise = getCommandPrefixImpl(
+        command,
+        abortSignal,
+        isNonInteractiveSession,
+        toolName,
+        policySpec,
+        eventName,
+        querySource,
+        preCheck,
+      )
+      // Evict on rejection so aborted calls don't poison future turns.
+      // Identity guard: after LRU eviction, a newer promise may occupy
+      // this key; a stale rejection must not delete it.
+      promise.catch(() => {
+        if (memoized.cache.get(command) === promise) {
+          memoized.cache.delete(command)
+        }
+      })
+      return promise
+    },
+    command => command,
+    200,
+  )
+
+  return memoized
+}
+
+/**
+ * Creates a memoized function to get prefixes for compound commands with subcommands.
+ *
+ * Uses the same two-layer memoization pattern as createCommandPrefixExtractor:
+ * a .catch handler evicts the cache entry on rejection to prevent poisoning.
+ */
+export function createSubcommandPrefixExtractor(
+  getPrefix: ReturnType<typeof createCommandPrefixExtractor>,
+  splitCommand: (command: string) => string[] | Promise<string[]>,
+) {
+  const memoized = memoizeWithLRU(
+    (
+      command: string,
+      abortSignal: AbortSignal,
+      isNonInteractiveSession: boolean,
+    ): Promise<CommandSubcommandPrefixResult | null> => {
+      const promise = getCommandSubcommandPrefixImpl(
+        command,
+        abortSignal,
+        isNonInteractiveSession,
+        getPrefix,
+        splitCommand,
+      )
+      // Evict on rejection so aborted calls don't poison future turns.
+      // Identity guard: after LRU eviction, a newer promise may occupy
+      // this key; a stale rejection must not delete it.
+      promise.catch(() => {
+        if (memoized.cache.get(command) === promise) {
+          memoized.cache.delete(command)
+        }
+      })
+      return promise
+    },
+    command => command,
+    200,
+  )
+
+  return memoized
+}
+
+async function getCommandPrefixImpl(
+  command: string,
+  abortSignal: AbortSignal,
+  isNonInteractiveSession: boolean,
+  toolName: string,
+  policySpec: string,
+  eventName: string,
+  querySource: QuerySource,
+  preCheck?: (command: string) => CommandPrefixResult | null,
+): Promise<CommandPrefixResult | null> {
+  if (process.env.NODE_ENV === 'test') {
+    return null
+  }
+
+  if (preCheck) {
+    const preCheckResult = preCheck(command)
+    if (preCheckResult !== null) {
+      return preCheckResult
+    }
+  }
+
+  let preflightCheckTimeoutId: NodeJS.Timeout | undefined
+  const startTime = Date.now()
+  let result: CommandPrefixResult | null = null
+
+  try {
+    preflightCheckTimeoutId = setTimeout(
+      (tn, nonInteractive) => {
+        const message = `[${tn}Tool] Pre-flight check is taking longer than expected. Run with ANTHROPIC_LOG=debug to check for failed or slow API requests.`
+        if (nonInteractive) {
+          process.stderr.write(jsonStringify({ level: 'warn', message }) + '\n')
+        } else {
+          // biome-ignore lint/suspicious/noConsole: intentional warning
+          console.warn(chalk.yellow(`⚠️  ${message}`))
+        }
+      },
+      10000,
+      toolName,
+      isNonInteractiveSession,
+    )
+
+    const response = await queryHaiku({
+      systemPrompt: asSystemPrompt([
+        `Your task is to process ${toolName} commands that an AI coding agent wants to run.\n\n${policySpec}`,
+      ]),
+      userPrompt: `Command: ${command}`,
+      signal: abortSignal,
+      options: {
+        enablePromptCaching: true,
+        querySource,
+        agents: [],
+        isNonInteractiveSession,
+        hasAppendSystemPrompt: false,
+      },
+    })
+
+    clearTimeout(preflightCheckTimeoutId)
+    const durationMs = Date.now() - startTime
+
+    const prefix =
+      typeof response.message.content === 'string'
+        ? response.message.content
+        : Array.isArray(response.message.content)
+          ? (response.message.content.find(_ => _.type === 'text')?.text ??
+            'none')
+          : 'none'
+
+    if (startsWithApiErrorPrefix(prefix)) {
+      result = null
+    } else if (prefix === 'command_injection_detected') {
+      // Haiku detected something suspicious - treat as no prefix available
+      result = {
+        commandPrefix: null,
+      }
+    } else if (
+      prefix === 'git' ||
+      DANGEROUS_SHELL_PREFIXES.has(prefix.toLowerCase())
+    ) {
+      // Never accept bare `git` or shell executables as a prefix
+      result = {
+        commandPrefix: null,
+      }
+    } else if (prefix === 'none') {
+      result = {
+        commandPrefix: null,
+      }
+    } else {
+      if (!command.startsWith(prefix)) {
+        result = {
+          commandPrefix: null,
+        }
+      } else {
+        result = {
+          commandPrefix: prefix,
+        }
+      }
+    }
+
+    return result
+  } catch (error) {
+    clearTimeout(preflightCheckTimeoutId)
+    throw error
+  }
+}
+
+async function getCommandSubcommandPrefixImpl(
+  command: string,
+  abortSignal: AbortSignal,
+  isNonInteractiveSession: boolean,
+  getPrefix: ReturnType<typeof createCommandPrefixExtractor>,
+  splitCommandFn: (command: string) => string[] | Promise<string[]>,
+): Promise<CommandSubcommandPrefixResult | null> {
+  const subcommands = await splitCommandFn(command)
+
+  const [fullCommandPrefix, ...subcommandPrefixesResults] = await Promise.all([
+    getPrefix(command, abortSignal, isNonInteractiveSession),
+    ...subcommands.map(async subcommand => ({
+      subcommand,
+      prefix: await getPrefix(subcommand, abortSignal, isNonInteractiveSession),
+    })),
+  ])
+
+  if (!fullCommandPrefix) {
+    return null
+  }
+
+  const subcommandPrefixes = subcommandPrefixesResults.reduce(
+    (acc, { subcommand, prefix }) => {
+      if (prefix) {
+        acc.set(subcommand, prefix)
+      }
+      return acc
+    },
+    new Map<string, CommandPrefixResult>(),
+  )
+
+  return {
+    ...fullCommandPrefix,
+    subcommandPrefixes,
+  }
+}

@@ -1,0 +1,1510 @@
+import * as React from 'react'
+import {
+  buildTool,
+  type ToolDef,
+  toolMatchesName,
+  type ToolUseContext,
+} from 'src/Tool.js'
+import type {
+  Message as MessageType,
+  NormalizedUserMessage,
+} from 'src/types/message.js'
+import { getQuerySourceForAgent } from 'src/utils/promptCategory.js'
+import { z } from 'zod/v4'
+import {
+  clearInvokedSkillsForAgent,
+  getSdkAgentProgressSummariesEnabled,
+} from '../../bootstrap/state.js'
+import { isCoordinatorMode } from '../../coordinator/coordinatorModeGate.js'
+import { startAgentSummarization } from '../../services/AgentSummary/agentSummary.js'
+import { clearDumpState } from '../../services/api/dumpPrompts.js'
+import {
+  appendRetainedAgentMessage,
+  completeAgentTask as completeAsyncAgent,
+  createActivityDescriptionResolver,
+  createProgressTracker,
+  enqueueAgentNotification,
+  failAgentTask as failAsyncAgent,
+  getProgressUpdate,
+  getTokenCountFromTracker,
+  isLocalAgentTask,
+  killAsyncAgent,
+  registerAgentForeground,
+  registerAsyncAgent,
+  setAgentAbortController,
+  unregisterAgentForeground,
+  updateAgentProgress as updateAsyncAgentProgress,
+  updateAgentCompactStatus,
+  updateAgentStreamingThinking,
+  updateProgressFromMessage,
+  updateProgressFromUsage,
+} from '../../tasks/LocalAgentTask/LocalAgentTask.js'
+import { assembleToolPool } from './assembleToolPool.js'
+import { asAgentId } from '../../types/ids.js'
+import { createAbortController } from '../../utils/abortController.js'
+import { runWithAgentContext } from '../../utils/agentContext.js'
+import { isBackgroundTasksEnabled } from '../../utils/backgroundTasks.js'
+import { runWithCwdOverride } from '../../utils/cwd.js'
+import { logForDebugging } from '../../utils/debug.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
+import { AbortError, errorMessage, toError } from '../../utils/errors.js'
+import type { CacheSafeParams } from '../../utils/forkedAgent.js'
+import {
+  createUserMessage,
+  extractTextContent,
+  isSyntheticMessage,
+  normalizeMessages,
+} from '../../utils/messages.js'
+import { getAgentModel } from '../../utils/model/agent.js'
+import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
+import {
+  filterDeniedAgents,
+  getDenyRuleForAgent,
+} from '../../utils/permissions/permissions.js'
+import { enqueueStructuredEvent } from '../../utils/structuredEventQueue.js'
+import { writeAgentMetadata } from '../../utils/sessionStorage.js'
+import { sleep } from '../../utils/sleep.js'
+import { asSystemPrompt } from '../../utils/systemPromptType.js'
+import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
+import { getAssistantMessageContentLength } from '../../utils/tokens.js'
+import { createAgentId } from '../../utils/uuid.js'
+import {
+  createAgentWorktree,
+  hasWorktreeChanges,
+  removeAgentWorktree,
+} from '../../utils/worktree.js'
+import { BASH_TOOL_NAME } from '../BashTool/toolName.js'
+import { backgroundHintToolJSX, PROGRESS_THRESHOLD_MS } from '../BashTool/UI.js'
+import { FILE_READ_TOOL_NAME } from '../FileReadTool/prompt.js'
+import { SEND_MESSAGE_TOOL_NAME } from '../SendMessageTool/constants.js'
+import { setAgentColor } from './agentColorManager.js'
+import { enhanceSystemPromptWithEnvDetails } from './agentPrompt.js'
+import {
+  agentToolResultSchema,
+  emitTaskProgress,
+  extractPartialResult,
+  finalizeAgentTool,
+  getLastToolUseName,
+  runAsyncAgentLifecycle,
+} from './agentToolUtils.js'
+import { withAgentStoppedStatus } from './agentToolResult.js'
+import { resolveOmittedSubagentType } from './resolveOmittedSubagentType.js'
+import {
+  buildForkDirective,
+  buildForkWorktreeNotice,
+  FORK_AGENT,
+} from './built-in/forkAgent.js'
+import { getCwd } from '../../utils/cwd.js'
+import {
+  AGENT_TOOL_NAME,
+  LEGACY_AGENT_TOOL_NAME,
+  ONE_SHOT_BUILTIN_AGENT_TYPES,
+} from './constants.js'
+import type { AgentDefinition } from './loadAgentsDir.js'
+import {
+  filterAgentsByMcpRequirements,
+  hasRequiredMcpServers,
+  isBuiltInAgent,
+} from './loadAgentsDir.js'
+import { isFinishRunReminderText } from '../FinishRunTool/constants.js'
+import { getPrompt } from './prompt.js'
+import { runAgent } from './runAgent.js'
+import type { AgentRunOutcome } from './agentPark.js'
+import {
+  renderGroupedAgentToolUse,
+  renderToolResultMessage,
+  renderToolUseErrorMessage,
+  renderToolUseMessage,
+  renderToolUseProgressMessage,
+  renderToolUseRejectedMessage,
+  userFacingName,
+  userFacingNameBackgroundColor,
+} from './UI.js'
+
+// Check if background tasks are disabled at module load time (settings are
+// snapshot-cached; the schema must be defined at module load)
+const isBackgroundTasksDisabled = !isBackgroundTasksEnabled()
+
+// Auto-background agent tasks after this many ms (0 = disabled)
+function getAutoBackgroundMs(): number {
+  return getInitialSettings().autoBackgroundTasksEnabled === true ? 120_000 : 0
+}
+
+const baseInputSchema = z.object({
+  description: z.string().describe('3-5 words.'),
+  prompt: z
+    .string()
+    .describe(
+      'The agent sees ONLY this prompt — never your conversation — so it must be self-contained: the full goal and constraints, relevant file paths, and the expected deliverable.',
+    ),
+  subagent_type: z.string().optional(),
+  run_in_background: z.boolean().optional(),
+})
+
+const fullInputSchema = (() => {
+  const multiAgentInputSchema = z.object({
+    name: z
+      .string()
+      .optional()
+      .describe(
+        'Makes the running agent addressable via SendMessage by this name.',
+      ),
+  })
+
+  return baseInputSchema.merge(multiAgentInputSchema).extend({
+    isolation: z
+      .enum(['worktree', 'none'])
+      .optional()
+      .describe(
+        '"worktree" runs the agent in a temporary git worktree (auto-cleaned if it makes no changes); "none" runs in the current directory and overrides an agent definition that sets isolation.',
+      ),
+    cwd: z
+      .string()
+      .optional()
+      .describe(
+        'Absolute path. Mutually exclusive with isolation: "worktree".',
+      ),
+  })
+})()
+
+// Strip optional fields from the schema when the backing feature is off so
+// the model never sees them. Done via .omit() rather than conditional spread
+// inside .extend() because the spread-ternary breaks Zod's type inference
+// (field type collapses to `unknown`). The ternary return produces a union
+// type, but call() destructures via the explicit AgentToolInput type below
+// which always includes all optional fields.
+export const inputSchema = (() => {
+  // isBackgroundTasksDisabled can read from disk and flip mid-session. The
+  // optional-only field stripped here (run_in_background) is widened back via
+  // the explicit AgentToolInput type so call() destructuring is unaffected by
+  // the gate flip.
+  return isBackgroundTasksDisabled
+    ? fullInputSchema.omit({ run_in_background: true })
+    : fullInputSchema
+})()
+type InputSchema = typeof inputSchema
+
+// Explicit type widens the schema inference to always include all optional
+// fields even when .omit() strips them for gating (run_in_background,
+// isolation).
+// subagent_type is optional; call() defaults it to general-purpose.
+type AgentToolInput = z.infer<typeof baseInputSchema> & {
+  name?: string
+  isolation?: 'worktree' | 'none'
+  cwd?: string
+}
+
+export const outputSchema = (() => {
+  const syncOutputSchema = agentToolResultSchema.extend({
+    status: z.literal('completed'),
+    prompt: z.string(),
+  })
+
+  const asyncOutputSchema = z.object({
+    status: z.literal('async_launched'),
+    agentId: z.string().describe('The ID of the async agent'),
+    description: z.string().describe('The description of the task'),
+    prompt: z.string().describe('The prompt for the agent'),
+    outputFile: z
+      .string()
+      .describe(
+        'Path to the agent output file — its full JSONL transcript, kept for the user',
+      ),
+    canReadOutputFile: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the calling agent has Read/Bash tools (controls which continuation hint the result renders)',
+      ),
+  })
+
+  return z.union([syncOutputSchema, asyncOutputSchema])
+})()
+type OutputSchema = typeof outputSchema
+type Output = z.input<OutputSchema>
+
+function asyncLaunchResult(
+  toolUseContext: ToolUseContext,
+  agentId: string,
+  description: string,
+  prompt: string,
+) {
+  const canReadOutputFile = toolUseContext.options.tools.some(
+    t =>
+      toolMatchesName(t, FILE_READ_TOOL_NAME) ||
+      toolMatchesName(t, BASH_TOOL_NAME),
+  )
+  return {
+    data: {
+      isAsync: true as const,
+      status: 'async_launched' as const,
+      agentId,
+      description,
+      prompt,
+      outputFile: getTaskOutputPath(agentId),
+      canReadOutputFile,
+    },
+  }
+}
+
+/** MCP server names present in a tool list (names look like mcp__server__tool). */
+function serverNamesWithTools(tools: readonly { name?: string }[]): string[] {
+  const servers: string[] = []
+  for (const tool of tools) {
+    if (tool.name?.startsWith('mcp__')) {
+      const serverName = tool.name.split('__')[1]
+      if (serverName && !servers.includes(serverName)) {
+        servers.push(serverName)
+      }
+    }
+  }
+  return servers
+}
+
+import type { AgentToolProgress, ShellProgress } from '../../types/tools.js'
+// AgentTool forwards both its own progress events and shell progress
+// events from the sub-agent so the SDK receives tool_progress updates during bash/powershell runs.
+export type Progress = AgentToolProgress | ShellProgress
+
+export const AgentTool = buildTool({
+  async prompt({ agents, tools, getToolPermissionContext, allowedAgentTypes }) {
+    const toolPermissionContext = await getToolPermissionContext()
+
+    const mcpServersWithTools = serverNamesWithTools(tools)
+
+    const agentsWithMcpRequirementsMet = filterAgentsByMcpRequirements(
+      agents,
+      mcpServersWithTools,
+    )
+    const filteredAgents = filterDeniedAgents(
+      agentsWithMcpRequirementsMet,
+      toolPermissionContext,
+      AGENT_TOOL_NAME,
+    )
+
+    return await getPrompt(filteredAgents, allowedAgentTypes)
+  },
+  name: AGENT_TOOL_NAME,
+  aliases: [LEGACY_AGENT_TOOL_NAME],
+  maxResultSizeChars: 100_000,
+  async description() {
+    return 'Launch a new agent'
+  },
+  get inputSchema(): InputSchema {
+    return inputSchema
+  },
+  get outputSchema(): OutputSchema {
+    return outputSchema
+  },
+  async call(
+    {
+      prompt,
+      subagent_type,
+      description,
+      run_in_background,
+      name,
+      isolation,
+      cwd,
+    }: AgentToolInput,
+    toolUseContext,
+    canUseTool,
+    assistantMessage,
+    onProgress?,
+  ) {
+    const startTime = Date.now()
+
+    const appState = toolUseContext.getAppState()
+    // setAppStateForTasks reaches the root store so task registration,
+    // progress and kill stay visible even inside nested contexts.
+    const rootSetAppState =
+      toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
+
+    const allAgents = toolUseContext.options.agentDefinitions.activeAgents
+    const { allowedAgentTypes } = toolUseContext.options.agentDefinitions
+    const agents = filterDeniedAgents(
+      // When allowedAgentTypes is set (from Agent(x,y) tool spec), restrict to those types
+      allowedAgentTypes
+        ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType))
+        : allAgents,
+      appState.toolPermissionContext,
+      AGENT_TOOL_NAME,
+    )
+
+    // When subagent_type is omitted, fall back to general-purpose if it is
+    // available, else to the single registered agent; with several agents
+    // and no general-purpose the lookup below fails with the
+    // available-agents error.
+    const effectiveType = subagent_type ?? resolveOmittedSubagentType(agents)
+
+    const found = agents.find(agent => agent.agentType === effectiveType)
+    if (!found) {
+      const agentExistsButDenied = allAgents.find(
+        agent => agent.agentType === effectiveType,
+      )
+      if (agentExistsButDenied) {
+        const denyRule = getDenyRuleForAgent(
+          appState.toolPermissionContext,
+          AGENT_TOOL_NAME,
+          effectiveType,
+        )
+        throw new Error(
+          `Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${effectiveType})' from ${denyRule?.source ?? 'settings'}.`,
+        )
+      }
+      throw new Error(
+        `Agent type '${effectiveType}' not found. Available agents: ${agents
+          .map(a => a.agentType)
+          .join(', ')}`,
+      )
+    }
+    const selectedAgent: AgentDefinition = found
+
+    const requiredMcpServers = selectedAgent.requiredMcpServers
+
+    // Check if required MCP servers have tools available
+    // A server that's connected but not authenticated won't have any tools
+    if (requiredMcpServers?.length) {
+      // If any required servers are still pending (connecting), wait for them
+      // before checking tool availability. This avoids a race condition where
+      // the agent is invoked before MCP servers finish connecting.
+      const hasPendingRequiredServers = appState.mcp.clients.some(
+        c =>
+          c.type === 'pending' &&
+          requiredMcpServers.some(pattern =>
+            c.name.toLowerCase().includes(pattern.toLowerCase()),
+          ),
+      )
+
+      let currentAppState = appState
+      if (hasPendingRequiredServers) {
+        const MAX_WAIT_MS = 30_000
+        const POLL_INTERVAL_MS = 500
+        const deadline = Date.now() + MAX_WAIT_MS
+
+        while (Date.now() < deadline) {
+          await sleep(POLL_INTERVAL_MS)
+          currentAppState = toolUseContext.getAppState()
+
+          // Early exit: if any required server has already failed, no point
+          // waiting for other pending servers — the check will fail regardless.
+          const hasFailedRequiredServer = currentAppState.mcp.clients.some(
+            c =>
+              c.type === 'failed' &&
+              requiredMcpServers.some(pattern =>
+                c.name.toLowerCase().includes(pattern.toLowerCase()),
+              ),
+          )
+          if (hasFailedRequiredServer) break
+
+          const stillPending = currentAppState.mcp.clients.some(
+            c =>
+              c.type === 'pending' &&
+              requiredMcpServers.some(pattern =>
+                c.name.toLowerCase().includes(pattern.toLowerCase()),
+              ),
+          )
+          if (!stillPending) break
+        }
+      }
+
+      // Get servers that actually have tools (meaning they're connected AND authenticated)
+      const serversWithTools = serverNamesWithTools(currentAppState.mcp.tools)
+
+      if (!hasRequiredMcpServers(selectedAgent, serversWithTools)) {
+        const missing = requiredMcpServers.filter(
+          pattern =>
+            !serversWithTools.some(server =>
+              server.toLowerCase().includes(pattern.toLowerCase()),
+            ),
+        )
+        throw new Error(
+          `Agent '${selectedAgent.agentType}' requires MCP servers matching: ${missing.join(', ')}. ` +
+            `MCP servers with tools: ${serversWithTools.length > 0 ? serversWithTools.join(', ') : 'none'}. ` +
+            `Use /mcp to configure and authenticate the required MCP servers.`,
+        )
+      }
+    }
+
+    if (selectedAgent.color) {
+      setAgentColor(selectedAgent.agentType, selectedAgent.color)
+    }
+
+    const resolvedAgentModel = getAgentModel(
+      selectedAgent.model,
+      toolUseContext.options.mainLoopModel,
+      {
+        roleConfiguredModel: selectedAgent.roleConfiguredModel,
+      },
+    )
+
+    // Resolve effective isolation mode (explicit param overrides agent def;
+    // 'none' is an explicit opt-out that also beats the agent definition).
+    const effectiveIsolation =
+      isolation === 'none' ? undefined : (isolation ?? selectedAgent.isolation)
+    if (cwd && effectiveIsolation === 'worktree') {
+      throw new Error('cwd cannot be used together with worktree isolation.')
+    }
+
+    let enhancedSystemPrompt: string[] | undefined
+    let promptMessages: MessageType[]
+
+    try {
+      const additionalWorkingDirectories = Array.from(
+        appState.toolPermissionContext.additionalWorkingDirectories.keys(),
+      )
+
+      const agentPrompt = selectedAgent.getSystemPrompt({ toolUseContext })
+
+      enhancedSystemPrompt = await enhanceSystemPromptWithEnvDetails(
+        [agentPrompt],
+        resolvedAgentModel,
+        additionalWorkingDirectories,
+      )
+    } catch (error) {
+      logForDebugging(
+        `Failed to get system prompt for agent ${selectedAgent.agentType}: ${errorMessage(error)}`,
+      )
+    }
+    promptMessages = [createUserMessage({ content: prompt })]
+
+    const metadata = {
+      prompt,
+      resolvedAgentModel,
+      isBuiltInAgent: isBuiltInAgent(selectedAgent),
+      startTime,
+      agentType: selectedAgent.agentType,
+      isAsync:
+        (run_in_background === true || selectedAgent.background === true) &&
+        !isBackgroundTasksDisabled,
+    }
+
+    const isCoordinator = isCoordinatorMode()
+
+    // Assistant mode: force all agents async. Synchronous subagents hold the
+    // main loop's turn open until they complete — the daemon's inputQueue
+    // backs up, and the first overdue cron catch-up on spawn becomes N
+    // serial subagent turns blocking all user input.
+    const assistantForceAsync = appState.assistantEnabled
+
+    const shouldRunAsync =
+      (run_in_background === true ||
+        selectedAgent.background === true ||
+        isCoordinator ||
+        assistantForceAsync) &&
+      !isBackgroundTasksDisabled
+    // Assemble the worker's tool pool independently of the parent's.
+    // Workers always get their tools from assembleToolPool with their own
+    // permission mode, so they aren't affected by the parent's tool
+    // restrictions. This is computed here so that runAgent doesn't need to
+    // import from tools.ts (which would create a circular dependency).
+    const workerPermissionContext = {
+      ...appState.toolPermissionContext,
+      mode: selectedAgent.permissionMode ?? 'acceptEdits',
+    }
+    const workerTools = assembleToolPool(
+      workerPermissionContext,
+      appState.mcp.tools,
+    )
+
+    // Create a stable agent ID early so it can be used for worktree slug
+    const earlyAgentId = createAgentId()
+
+    let worktreeInfo: {
+      worktreePath: string
+      worktreeBranch?: string
+      headCommit?: string
+      gitRoot?: string
+      hookBased?: boolean
+    } | null = null
+
+    if (effectiveIsolation === 'worktree') {
+      const slug = `agent-${earlyAgentId.slice(0, 8)}`
+      worktreeInfo = await createAgentWorktree(slug)
+    }
+
+    // Fork: the prompt is a directive addressed to a worker that already has
+    // the parent's transcript, so wrap it with the fork role rules.
+    if (selectedAgent.agentType === FORK_AGENT.agentType) {
+      promptMessages = [
+        createUserMessage({
+          content: buildForkDirective(
+            prompt,
+            worktreeInfo
+              ? buildForkWorktreeNotice(getCwd(), worktreeInfo.worktreePath)
+              : undefined,
+          ),
+        }),
+      ]
+    }
+
+    const runAgentParams: Parameters<typeof runAgent>[0] = {
+      agentDefinition: selectedAgent,
+      promptMessages,
+      toolUseContext,
+      canUseTool,
+      isAsync: shouldRunAsync,
+      querySource:
+        toolUseContext.options.querySource ??
+        getQuerySourceForAgent(
+          selectedAgent.agentType,
+          isBuiltInAgent(selectedAgent),
+        ),
+      // When a cwd override is in effect (worktree isolation or explicit cwd),
+      // skip the pre-built system prompt so runAgent's buildAgentSystemPrompt()
+      // runs inside wrapWithCwd where getCwd() returns the override path.
+      override:
+        enhancedSystemPrompt && !worktreeInfo && !cwd
+          ? { systemPrompt: asSystemPrompt(enhancedSystemPrompt) }
+          : undefined,
+      availableTools: workerTools,
+      worktreePath: worktreeInfo?.worktreePath,
+      forkContextMessages:
+        selectedAgent.agentType === FORK_AGENT.agentType
+          ? toolUseContext.messages
+          : undefined,
+      description,
+    }
+
+    // Helper to wrap execution with a cwd override: explicit cwd arg (assistant mode)
+    // takes precedence over worktree isolation path.
+    const cwdOverridePath = cwd ?? worktreeInfo?.worktreePath
+    const wrapWithCwd = <T,>(fn: () => T): T =>
+      cwdOverridePath ? runWithCwdOverride(cwdOverridePath, fn) : fn()
+
+    const cleanupWorktreeIfNeeded = async (): Promise<{
+      worktreePath?: string
+      worktreeBranch?: string
+    }> => {
+      if (!worktreeInfo) return {}
+      const { worktreePath, worktreeBranch, headCommit, gitRoot, hookBased } =
+        worktreeInfo
+      // Null out to make idempotent — guards against double-call if code
+      // between cleanup and end of try throws into catch
+      worktreeInfo = null
+      if (hookBased) {
+        // Hook-based worktrees are always kept since we can't detect VCS changes
+        logForDebugging(`Hook-based agent worktree kept at: ${worktreePath}`)
+        return { worktreePath }
+      }
+      if (headCommit) {
+        const changed = await hasWorktreeChanges(worktreePath, headCommit)
+        if (!changed) {
+          await removeAgentWorktree(worktreePath, worktreeBranch, gitRoot)
+          // Clear worktreePath from metadata so resume doesn't try to use
+          // a deleted directory. Fire-and-forget to match runAgent's
+          // writeAgentMetadata handling.
+          void writeAgentMetadata(asAgentId(earlyAgentId), {
+            agentType: selectedAgent.agentType,
+            description,
+            // Full overwrite — keep the parent link that runAgent persisted
+            parentAgentId: toolUseContext.agentId,
+          }).catch(_err =>
+            logForDebugging(`Failed to clear worktree metadata: ${_err}`),
+          )
+          return {}
+        }
+      }
+      logForDebugging(`Agent worktree has changes, keeping: ${worktreePath}`)
+      return { worktreePath, worktreeBranch }
+    }
+
+    if (shouldRunAsync) {
+      const asyncAgentId = earlyAgentId
+      const agentBackgroundTask = registerAsyncAgent({
+        agentId: asyncAgentId,
+        description,
+        prompt,
+        selectedAgent,
+        setAppState: rootSetAppState,
+        // Don't link to parent's abort controller -- background agents should
+        // survive when the user presses ESC to cancel the main thread.
+        // They are killed explicitly via chat:killAgents.
+        toolUseId: toolUseContext.toolUseId,
+        parentAgentId: toolUseContext.agentId,
+        model: resolvedAgentModel,
+      })
+
+      // Register name → agentId for SendMessage routing. Post-registerAsyncAgent
+      // so we don't leave a stale entry if spawn fails. Sync agents skipped —
+      // coordinator is blocked, so SendMessage routing doesn't apply.
+      if (name) {
+        rootSetAppState(prev => {
+          const next = new Map(prev.agentNameRegistry)
+          next.set(name, asAgentId(asyncAgentId))
+          return { ...prev, agentNameRegistry: next }
+        })
+      }
+
+      const asyncAgentContext = {
+        agentId: asyncAgentId,
+        agentType: 'subagent' as const,
+        subagentName: selectedAgent.agentType,
+        isBuiltIn: isBuiltInAgent(selectedAgent),
+        invokingRequestId: assistantMessage?.requestId,
+        invocationKind: 'spawn' as const,
+        invocationEmitted: false,
+      }
+
+      // Workload propagation: handlePromptSubmit wraps the entire turn in
+      // runWithWorkload (AsyncLocalStorage). ALS context is captured at
+      // invocation time — when this `void` fires — and survives every await
+      // inside. No capture/restore needed; the detached closure sees the
+      // parent turn's workload automatically, isolated from its finally.
+      void runWithAgentContext(asyncAgentContext, () =>
+        wrapWithCwd(() =>
+          runAsyncAgentLifecycle({
+            taskId: agentBackgroundTask.agentId,
+            abortController: agentBackgroundTask.abortController!,
+            makeStream: onCacheSafeParams =>
+              runAgent({
+                ...runAgentParams,
+                override: {
+                  ...runAgentParams.override,
+                  agentId: asAgentId(agentBackgroundTask.agentId),
+                  abortController: agentBackgroundTask.abortController!,
+                },
+                onCacheSafeParams,
+                onStreamingThinking: updater =>
+                  updateAgentStreamingThinking(
+                    agentBackgroundTask.agentId,
+                    updater,
+                    rootSetAppState,
+                  ),
+                onCompactProgress: event =>
+                  updateAgentCompactStatus(
+                    agentBackgroundTask.agentId,
+                    event,
+                    rootSetAppState,
+                  ),
+              }),
+            metadata,
+            description,
+            toolUseContext,
+            rootSetAppState,
+            agentIdForCleanup: asyncAgentId,
+            enableSummarization:
+              isCoordinator || getSdkAgentProgressSummariesEnabled(),
+            getWorktreeResult: cleanupWorktreeIfNeeded,
+          }),
+        ),
+      )
+
+      return asyncLaunchResult(
+        toolUseContext,
+        agentBackgroundTask.agentId,
+        description,
+        prompt,
+      )
+    } else {
+      const syncAgentId = asAgentId(earlyAgentId)
+
+      const syncAgentContext = {
+        agentId: syncAgentId,
+        agentType: 'subagent' as const,
+        subagentName: selectedAgent.agentType,
+        isBuiltIn: isBuiltInAgent(selectedAgent),
+        invokingRequestId: assistantMessage?.requestId,
+        invocationKind: 'spawn' as const,
+        invocationEmitted: false,
+      }
+
+      return runWithAgentContext(syncAgentContext, () =>
+        wrapWithCwd(async () => {
+          const agentMessages: MessageType[] = []
+          const agentStartTime = Date.now()
+          const syncTracker = createProgressTracker()
+          const syncResolveActivity = createActivityDescriptionResolver(
+            toolUseContext.options.tools,
+          )
+
+          // Yield initial progress message to carry metadata (prompt)
+          if (promptMessages.length > 0) {
+            const normalizedPromptMessages = normalizeMessages(promptMessages)
+            const normalizedFirstMessage = normalizedPromptMessages.find(
+              (m): m is NormalizedUserMessage => m.type === 'user',
+            )
+            if (
+              normalizedFirstMessage &&
+              normalizedFirstMessage.type === 'user' &&
+              onProgress
+            ) {
+              onProgress({
+                toolUseID: `agent_${assistantMessage.message.id}`,
+                data: {
+                  message: normalizedFirstMessage,
+                  type: 'agent_progress',
+                  prompt,
+                  agentId: syncAgentId,
+                },
+              })
+            }
+          }
+
+          // Register as foreground task immediately so it can be backgrounded at any time
+          // Skip registration if background tasks are disabled
+          let foregroundTaskId: string | undefined
+          let foregroundAbortController: AbortController | undefined
+          // Create the background race promise once outside the loop — otherwise
+          // each iteration adds a new .then() reaction to the same pending
+          // promise, accumulating callbacks for the lifetime of the agent.
+          let backgroundPromise: Promise<{ type: 'background' }> | undefined
+          let cancelAutoBackground: (() => void) | undefined
+          if (!isBackgroundTasksDisabled) {
+            const registration = registerAgentForeground({
+              agentId: syncAgentId,
+              description,
+              prompt,
+              selectedAgent,
+              setAppState: rootSetAppState,
+              parentAbortController: toolUseContext.abortController,
+              toolUseId: toolUseContext.toolUseId,
+              parentAgentId: toolUseContext.agentId,
+              autoBackgroundMs: getAutoBackgroundMs() || undefined,
+              model: resolvedAgentModel,
+            })
+            foregroundTaskId = registration.taskId
+            foregroundAbortController = registration.abortController
+            backgroundPromise = registration.backgroundSignal.then(() => ({
+              type: 'background' as const,
+            }))
+            cancelAutoBackground = registration.cancelAutoBackground
+          }
+
+          let backgroundHintShown = false
+          // Track if the agent was backgrounded (cleanup handled by backgrounded finally)
+          let wasBackgrounded = false
+          // Per-scope stop function — NOT shared with the backgrounded closure.
+          // idempotent: startAgentSummarization's stop() checks `stopped` flag.
+          let stopForegroundSummarization: (() => void) | undefined
+          // const capture for sound type narrowing inside the callback below
+          const summaryTaskId = foregroundTaskId
+
+          const agentIterator = runAgent({
+            ...runAgentParams,
+            override: {
+              ...runAgentParams.override,
+              agentId: syncAgentId,
+              ...(foregroundAbortController
+                ? { abortController: foregroundAbortController }
+                : {}),
+            },
+            onCacheSafeParams:
+              summaryTaskId && getSdkAgentProgressSummariesEnabled()
+                ? (params: CacheSafeParams) => {
+                    const { stop } = startAgentSummarization(
+                      summaryTaskId,
+                      syncAgentId,
+                      params,
+                      rootSetAppState,
+                    )
+                    stopForegroundSummarization = stop
+                  }
+                : undefined,
+            onStreamingThinking: foregroundTaskId
+              ? updater =>
+                  updateAgentStreamingThinking(
+                    foregroundTaskId,
+                    updater,
+                    rootSetAppState,
+                  )
+              : undefined,
+            onCompactProgress: foregroundTaskId
+              ? event =>
+                  updateAgentCompactStatus(
+                    foregroundTaskId,
+                    event,
+                    rootSetAppState,
+                  )
+              : undefined,
+          })[Symbol.asyncIterator]()
+
+          let syncAgentError: Error | undefined
+          let wasAborted = false
+          // runAgent's AgentRunOutcome — the truthful stop reason when the
+          // run ended via the truncated-end backstop (see finalizeAgentTool).
+          let syncRunOutcome: AgentRunOutcome | undefined
+          let worktreeResult: {
+            worktreePath?: string
+            worktreeBranch?: string
+          } = {}
+
+          try {
+            while (true) {
+              const elapsed = Date.now() - agentStartTime
+
+              // Show background hint after threshold (but task is already registered)
+              // Skip if background tasks are disabled
+              if (
+                !isBackgroundTasksDisabled &&
+                !backgroundHintShown &&
+                elapsed >= PROGRESS_THRESHOLD_MS &&
+                toolUseContext.setToolJSX
+              ) {
+                backgroundHintShown = true
+                toolUseContext.setToolJSX(backgroundHintToolJSX())
+              }
+
+              const nextMessagePromise = agentIterator.next()
+              const raceResult = backgroundPromise
+                ? await Promise.race([
+                    nextMessagePromise.then(r => ({
+                      type: 'message' as const,
+                      result: r,
+                    })),
+                    backgroundPromise,
+                  ])
+                : {
+                    type: 'message' as const,
+                    result: await nextMessagePromise,
+                  }
+
+              // Check if we were backgrounded via backgroundAll()
+              // foregroundTaskId is guaranteed to be defined if raceResult.type is 'background'
+              // because backgroundPromise is only defined when foregroundTaskId is defined
+              if (raceResult.type === 'background' && foregroundTaskId) {
+                const appState = toolUseContext.getAppState()
+                const task = appState.tasks[foregroundTaskId]
+                if (isLocalAgentTask(task) && task.isBackgrounded) {
+                  const backgroundedTaskId = foregroundTaskId
+                  wasBackgrounded = true
+                  // Stop foreground summarization; the backgrounded closure
+                  // below owns its own independent stop function.
+                  stopForegroundSummarization?.()
+
+                  // Workload: inherited via ALS at `void` invocation time,
+                  // same as the async-from-start path above.
+                  // Continue agent in background and return async result
+                  void runWithAgentContext(syncAgentContext, async () => {
+                    let stopBackgroundedSummarization: (() => void) | undefined
+                    try {
+                      // Clean up the foreground iterator so its finally block runs
+                      // (releases MCP connections, session hooks, prompt cache tracking, etc.)
+                      // Timeout prevents blocking if MCP server cleanup hangs.
+                      // .catch() prevents unhandled rejection if timeout wins the race.
+                      await Promise.race([
+                        agentIterator.return({}).catch(() => {}),
+                        sleep(1000),
+                      ])
+                      const tracker = createProgressTracker()
+                      const resolveActivity2 =
+                        createActivityDescriptionResolver(
+                          toolUseContext.options.tools,
+                        )
+                      for (const existingMsg of agentMessages) {
+                        updateProgressFromMessage(
+                          tracker,
+                          existingMsg,
+                          resolveActivity2,
+                          toolUseContext.options.tools,
+                        )
+                      }
+                      // Give the newly backgrounded agent an independent
+                      // controller (detached from the parent's abort signal).
+                      const bgAbortController = createAbortController()
+                      setAgentAbortController(
+                        backgroundedTaskId,
+                        bgAbortController,
+                        rootSetAppState,
+                      )
+                      // Manual iteration so runAgent's AgentRunOutcome
+                      // return reaches finalizeAgentTool below.
+                      const backgroundedStream = runAgent({
+                        ...runAgentParams,
+                        isAsync: true,
+                        override: {
+                          ...runAgentParams.override,
+                          agentId: asAgentId(backgroundedTaskId),
+                          abortController: bgAbortController,
+                        },
+                        onCacheSafeParams: getSdkAgentProgressSummariesEnabled()
+                          ? (params: CacheSafeParams) => {
+                              const { stop } = startAgentSummarization(
+                                backgroundedTaskId,
+                                asAgentId(backgroundedTaskId),
+                                params,
+                                rootSetAppState,
+                              )
+                              stopBackgroundedSummarization = stop
+                            }
+                          : undefined,
+                        onStreamingThinking: updater =>
+                          updateAgentStreamingThinking(
+                            backgroundedTaskId,
+                            updater,
+                            rootSetAppState,
+                          ),
+                        onCompactProgress: event =>
+                          updateAgentCompactStatus(
+                            backgroundedTaskId,
+                            event,
+                            rootSetAppState,
+                          ),
+                      })
+                      let backgroundedOutcome: AgentRunOutcome | undefined
+                      while (true) {
+                        const next = await backgroundedStream.next()
+                        if (next.done) {
+                          backgroundedOutcome = next.value
+                          break
+                        }
+                        const msg = next.value
+                        // Forward final usage from non-Anthropic providers'
+                        // message_delta stream events to the tracker. Don't
+                        // record to transcript or count tool uses.
+                        if (
+                          'type' in msg &&
+                          msg.type === 'stream_event' &&
+                          'event' in msg &&
+                          msg.event?.type === 'message_delta' &&
+                          msg.event.usage
+                        ) {
+                          updateProgressFromUsage(tracker, msg.event.usage)
+                          updateAsyncAgentProgress(
+                            backgroundedTaskId,
+                            getProgressUpdate(tracker),
+                            rootSetAppState,
+                          )
+                          emitTaskProgress(
+                            tracker,
+                            backgroundedTaskId,
+                            toolUseContext.toolUseId,
+                            description,
+                            startTime,
+                            undefined,
+                          )
+                          continue
+                        }
+
+                        const m = msg as MessageType
+                        agentMessages.push(m)
+                        appendRetainedAgentMessage(
+                          backgroundedTaskId,
+                          m,
+                          rootSetAppState,
+                        )
+
+                        updateProgressFromMessage(
+                          tracker,
+                          m,
+                          resolveActivity2,
+                          toolUseContext.options.tools,
+                        )
+                        updateAsyncAgentProgress(
+                          backgroundedTaskId,
+                          getProgressUpdate(tracker),
+                          rootSetAppState,
+                        )
+
+                        const lastToolName = getLastToolUseName(m)
+                        if (lastToolName) {
+                          emitTaskProgress(
+                            tracker,
+                            backgroundedTaskId,
+                            toolUseContext.toolUseId,
+                            description,
+                            startTime,
+                            lastToolName,
+                          )
+                        }
+                      }
+                      const agentResult = finalizeAgentTool(
+                        agentMessages,
+                        backgroundedTaskId,
+                        {
+                          ...metadata,
+                          terminalErrorReason: backgroundedOutcome?.errorReason,
+                        },
+                        tracker,
+                      )
+
+                      // Mark task completed FIRST so TaskOutput(block=true)
+                      // unblocks immediately.
+                      completeAsyncAgent(agentResult, rootSetAppState)
+
+                      let finalMessage = extractTextContent(
+                        withAgentStoppedStatus(agentResult),
+                        '\n',
+                      )
+
+                      const worktreeResult = await cleanupWorktreeIfNeeded()
+
+                      enqueueAgentNotification({
+                        taskId: backgroundedTaskId,
+                        description,
+                        status: 'completed',
+                        setAppState: rootSetAppState,
+                        finalMessage,
+                        usage: {
+                          totalTokens: getTokenCountFromTracker(tracker),
+                          toolUses: agentResult.totalToolUseCount,
+                          durationMs: agentResult.totalDurationMs,
+                        },
+                        toolUseId: toolUseContext.toolUseId,
+                        ...worktreeResult,
+                      })
+                    } catch (error) {
+                      if (error instanceof AbortError) {
+                        // Transition status BEFORE worktree cleanup so
+                        // TaskOutput unblocks even if git hangs.
+                        killAsyncAgent(backgroundedTaskId, rootSetAppState)
+                        const worktreeResult = await cleanupWorktreeIfNeeded()
+                        const partialResult =
+                          extractPartialResult(agentMessages)
+                        enqueueAgentNotification({
+                          taskId: backgroundedTaskId,
+                          description,
+                          status: 'killed',
+                          setAppState: rootSetAppState,
+                          toolUseId: toolUseContext.toolUseId,
+                          finalMessage: partialResult,
+                          ...worktreeResult,
+                        })
+                        return
+                      }
+                      const errMsg = errorMessage(error)
+                      failAsyncAgent(
+                        backgroundedTaskId,
+                        errMsg,
+                        rootSetAppState,
+                      )
+                      const worktreeResult = await cleanupWorktreeIfNeeded()
+                      enqueueAgentNotification({
+                        taskId: backgroundedTaskId,
+                        description,
+                        status: 'failed',
+                        error: errMsg,
+                        setAppState: rootSetAppState,
+                        toolUseId: toolUseContext.toolUseId,
+                        ...worktreeResult,
+                      })
+                    } finally {
+                      stopBackgroundedSummarization?.()
+                      clearInvokedSkillsForAgent(syncAgentId)
+                      clearDumpState(syncAgentId)
+                      // Note: worktree cleanup is done before enqueueAgentNotification
+                      // in both try and catch paths so we can include worktree info
+                    }
+                  })
+
+                  return asyncLaunchResult(
+                    toolUseContext,
+                    backgroundedTaskId,
+                    description,
+                    prompt,
+                  )
+                }
+              }
+
+              if (raceResult.type !== 'message') {
+                continue
+              }
+              const { result } = raceResult
+              if (result.done) {
+                syncRunOutcome = result.value
+                break
+              }
+              const value = result.value
+
+              // Non-Anthropic providers emit final usage at message_delta, not
+              // message_start. Forward that to the tracker so the completed
+              // line shows real tokens. Don't push to agentMessages or emit
+              // a UI progress message — claude.ts has already mutated the
+              // assistant message's usage in place. Re-emit a passthrough
+              // onProgress against the latest assistant so React re-renders
+              // and the live token line picks up the post-mutation value.
+              if (
+                'type' in value &&
+                value.type === 'stream_event' &&
+                'event' in value &&
+                value.event?.type === 'message_delta' &&
+                value.event.usage
+              ) {
+                updateProgressFromUsage(syncTracker, value.event.usage)
+                if (foregroundTaskId) {
+                  if (getSdkAgentProgressSummariesEnabled()) {
+                    updateAsyncAgentProgress(
+                      foregroundTaskId,
+                      getProgressUpdate(syncTracker),
+                      rootSetAppState,
+                    )
+                  }
+                  emitTaskProgress(
+                    syncTracker,
+                    foregroundTaskId,
+                    toolUseContext.toolUseId,
+                    description,
+                    agentStartTime,
+                    undefined,
+                  )
+                }
+                if (onProgress) {
+                  const latestAssistant = agentMessages.findLast(
+                    (m): m is MessageType & { type: 'assistant' } =>
+                      m.type === 'assistant',
+                  )
+                  if (latestAssistant) {
+                    const normalized = normalizeMessages([latestAssistant])
+                    for (const m of normalized) {
+                      onProgress({
+                        toolUseID: `agent_${assistantMessage.message.id}`,
+                        data: {
+                          message: m,
+                          type: 'agent_progress',
+                          prompt: '',
+                          agentId: syncAgentId,
+                        },
+                      })
+                    }
+                  }
+                }
+                continue
+              }
+
+              const message = value as MessageType
+              agentMessages.push(message)
+              if (foregroundTaskId) {
+                appendRetainedAgentMessage(
+                  foregroundTaskId,
+                  message,
+                  rootSetAppState,
+                )
+              }
+
+              updateProgressFromMessage(
+                syncTracker,
+                message,
+                syncResolveActivity,
+                toolUseContext.options.tools,
+              )
+              if (foregroundTaskId) {
+                const lastToolName = getLastToolUseName(message)
+                if (lastToolName) {
+                  emitTaskProgress(
+                    syncTracker,
+                    foregroundTaskId,
+                    toolUseContext.toolUseId,
+                    description,
+                    agentStartTime,
+                    lastToolName,
+                  )
+                  // Keep AppState task.progress in sync when SDK summaries are
+                  // enabled, so updateAgentSummary reads correct token/tool counts
+                  // instead of zeros.
+                  if (getSdkAgentProgressSummariesEnabled()) {
+                    updateAsyncAgentProgress(
+                      foregroundTaskId,
+                      getProgressUpdate(syncTracker),
+                      rootSetAppState,
+                    )
+                  }
+                }
+              }
+
+              // Forward bash_progress events from sub-agent to parent so the SDK
+              // receives tool_progress events just as it does for the main agent.
+              if (
+                message.type === 'progress' &&
+                (message.data.type === 'bash_progress' ||
+                  message.data.type === 'powershell_progress') &&
+                onProgress
+              ) {
+                onProgress({
+                  toolUseID: message.toolUseID,
+                  data: message.data,
+                })
+              }
+
+              if (message.type !== 'assistant' && message.type !== 'user') {
+                continue
+              }
+
+              // Subagent streaming events are filtered out in runAgent.ts, so we
+              // need to count tokens from completed messages here
+              if (message.type === 'assistant') {
+                const contentLength = getAssistantMessageContentLength(message)
+                if (contentLength > 0) {
+                  toolUseContext.setResponseLength(len => len + contentLength)
+                }
+              }
+
+              const normalizedNew = normalizeMessages([message])
+              for (const m of normalizedNew) {
+                // Finish-run nudges carry no tool blocks, so the tool-content
+                // loop below would skip them — forward them explicitly to
+                // keep the nudge visible in the live drill-down.
+                if (
+                  m.type === 'user' &&
+                  m.message.content[0]?.type === 'text' &&
+                  isFinishRunReminderText(m.message.content[0].text)
+                ) {
+                  if (onProgress) {
+                    onProgress({
+                      toolUseID: `agent_${assistantMessage.message.id}`,
+                      data: {
+                        message: m,
+                        type: 'agent_progress',
+                        // prompt only needed on first progress message (UI.tsx
+                        // reads progressMessages[0]). Omit here to avoid duplication.
+                        prompt: '',
+                        agentId: syncAgentId,
+                      },
+                    })
+                  }
+                  continue
+                }
+                for (const content of m.message.content) {
+                  if (
+                    content.type !== 'tool_use' &&
+                    content.type !== 'tool_result'
+                  ) {
+                    continue
+                  }
+
+                  if (onProgress) {
+                    onProgress({
+                      toolUseID: `agent_${assistantMessage.message.id}`,
+                      data: {
+                        message: m,
+                        type: 'agent_progress',
+                        // prompt only needed on first progress message (UI.tsx
+                        // reads progressMessages[0]). Omit here to avoid duplication.
+                        prompt: '',
+                        agentId: syncAgentId,
+                      },
+                    })
+                  }
+                }
+              }
+            }
+          } catch (error) {
+            // AbortError should be re-thrown for proper interruption handling
+            if (error instanceof AbortError) {
+              wasAborted = true
+              throw error
+            }
+
+            logForDebugging(
+              `Sync agent error: ${errorMessage(error)} | agent=${selectedAgent.agentType} model=${resolvedAgentModel ?? 'default'} messages=${agentMessages.length} description=${description}`,
+              { level: 'error' },
+            )
+
+            syncAgentError = toError(error)
+          } finally {
+            if (toolUseContext.setToolJSX) {
+              toolUseContext.setToolJSX(null)
+            }
+
+            // Stop foreground summarization. Idempotent — if already stopped at
+            // the backgrounding transition, this is a no-op. The backgrounded
+            // closure owns a separate stop function (stopBackgroundedSummarization).
+            stopForegroundSummarization?.()
+
+            if (foregroundTaskId) {
+              unregisterAgentForeground(foregroundTaskId, rootSetAppState)
+              // Notify structured consumers (e.g. VS Code subagent panel) that this
+              // foreground agent is done. Goes through drainStructuredEvents() — does
+              // NOT trigger the print.ts XML task_notification parser or the LLM loop.
+              if (!wasBackgrounded) {
+                const progress = getProgressUpdate(syncTracker)
+                enqueueStructuredEvent({
+                  type: 'system',
+                  subtype: 'task_notification',
+                  task_id: foregroundTaskId,
+                  tool_use_id: toolUseContext.toolUseId,
+                  status: syncAgentError
+                    ? 'failed'
+                    : wasAborted
+                      ? 'stopped'
+                      : 'completed',
+                  output_file: '',
+                  summary: description,
+                  usage: {
+                    total_tokens: progress.tokenCount,
+                    tool_uses: progress.toolUseCount,
+                    duration_ms: Date.now() - agentStartTime,
+                  },
+                })
+              }
+            }
+
+            // Clean up scoped skills so they don't accumulate in the global map
+            clearInvokedSkillsForAgent(syncAgentId)
+
+            // Clean up dumpState entry for this agent to prevent unbounded growth
+            // Skip if backgrounded — the backgrounded agent's finally handles cleanup
+            if (!wasBackgrounded) {
+              clearDumpState(syncAgentId)
+            }
+
+            cancelAutoBackground?.()
+
+            // Clean up worktree if applicable (in finally to handle abort/error paths)
+            // Skip if backgrounded — the background continuation is still running in it
+            if (!wasBackgrounded) {
+              worktreeResult = await cleanupWorktreeIfNeeded()
+            }
+          }
+
+          // Re-throw abort errors. The signal (or a caught AbortError) is
+          // authoritative; the synthetic-last-message check stays only as
+          // the fallback for an interrupt that injected the synthetic
+          // message without our signal firing.
+          if (wasAborted || toolUseContext.abortController.signal.aborted) {
+            throw new AbortError()
+          }
+          const lastMessage = agentMessages.findLast(
+            _ => _.type !== 'system' && _.type !== 'progress',
+          )
+          if (lastMessage && isSyntheticMessage(lastMessage)) {
+            throw new AbortError()
+          }
+
+          // If an error occurred during iteration, try to return a result with
+          // whatever messages we have. If we have no assistant messages,
+          // re-throw the error so it's properly handled by the tool framework.
+          if (syncAgentError) {
+            const hasAssistantMessages = agentMessages.some(
+              msg => msg.type === 'assistant',
+            )
+
+            if (!hasAssistantMessages) {
+              throw syncAgentError
+            }
+
+            // We have some messages, try to finalize and return them
+            // This allows the parent agent to see partial progress even after an error
+            logForDebugging(
+              `Sync agent recovering from error with ${agentMessages.length} messages`,
+            )
+          }
+
+          const agentResult = finalizeAgentTool(
+            agentMessages,
+            syncAgentId,
+            {
+              ...metadata,
+              terminalErrorReason: syncRunOutcome?.errorReason,
+            },
+            syncTracker,
+          )
+
+          return {
+            data: {
+              status: 'completed' as const,
+              prompt,
+              ...agentResult,
+              ...worktreeResult,
+            },
+          }
+        }),
+      )
+    }
+  },
+  isReadOnly() {
+    return true // delegates permission checks to its underlying tools
+  },
+  isConcurrencySafe() {
+    return true
+  },
+  userFacingName,
+  userFacingNameBackgroundColor,
+  compactParamKeys: ['description'],
+  getActivityDescription(input) {
+    return input?.description ?? 'Running task'
+  },
+  async checkPermissions(_input, _context): Promise<PermissionResult> {
+    // Auto-allow: the Agent tool delegates permission checks to its
+    // underlying tools, so there's no need to prompt the user here.
+    return {
+      behavior: 'allow',
+    }
+  },
+  mapToolResultToToolResultBlockParam(data, toolUseID) {
+    if (data.status === 'async_launched') {
+      const sendMsgHint = ` Use ${SEND_MESSAGE_TOOL_NAME} with to: '${data.agentId}' to continue this agent.`
+      const prefix = `Async agent launched successfully.\nagentId: ${data.agentId} (internal ID - do not mention to user.${sendMsgHint})\nThe agent is working in the background; its final report will be delivered to you as a system notification in a later turn — sleeping or polling does not change when it arrives.`
+      const instructions = data.canReadOutputFile
+        ? `Do not duplicate this agent's work — avoid working with the same files or topics it is using. Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.\noutput_file: ${data.outputFile}\nDo NOT ${FILE_READ_TOOL_NAME} or tail this file — it is the agent's full JSONL transcript and reading it overflows your context. If asked for progress before the completion notification arrives, say the agent is still running.`
+        : `Briefly tell the user what you launched and end your response. Do not generate any other text — agent results will arrive in a subsequent message.`
+      const text = `${prefix}\n${instructions}`
+      return {
+        tool_use_id: toolUseID,
+        type: 'tool_result',
+        content: [
+          {
+            type: 'text',
+            text,
+          },
+        ],
+      }
+    }
+    if (data.status === 'completed') {
+      const worktreeData = data as Record<string, unknown>
+      const worktreeInfoText = worktreeData.worktreePath
+        ? `\nworktreePath: ${worktreeData.worktreePath}\nworktreeBranch: ${worktreeData.worktreeBranch}`
+        : ''
+      // If the subagent completes with no content, the tool_result is just the
+      // agentId/usage trailer below — a metadata-only block at the prompt tail.
+      // Some models read that as "nothing to act on" and end their turn
+      // immediately. Say so explicitly so the parent has something to react to.
+      const baseContent =
+        data.content.length > 0
+          ? data.content
+          : [
+              {
+                type: 'text' as const,
+                text: '(Subagent completed but returned no output.)',
+              },
+            ]
+      // When the subagent stopped because of an API error / output-token cap,
+      // prepend a <status> block so the parent model can see *why* the child
+      // stopped and decide how to proceed. Without this the parent sees only
+      // the partial text and thinks the subagent finished cleanly.
+      const contentOrMarker = withAgentStoppedStatus({
+        content: baseContent,
+        errorReason: data.errorReason,
+      })
+      // One-shot built-ins (Explore, Plan) are never continued via SendMessage
+      // — the agentId hint and <usage> block are dead weight (~135 chars ×
+      // 34M Explore runs/week ≈ 1-2 Gtok/week). Telemetry doesn't parse this
+      // block (it uses logEvent in finalizeAgentTool), so dropping is safe.
+      // agentType is optional for resume compat — missing means show trailer.
+      if (
+        data.agentType &&
+        ONE_SHOT_BUILTIN_AGENT_TYPES.has(data.agentType) &&
+        !worktreeInfoText
+      ) {
+        return {
+          tool_use_id: toolUseID,
+          type: 'tool_result',
+          content: contentOrMarker,
+        }
+      }
+      const sendMsgHint = ` (use ${SEND_MESSAGE_TOOL_NAME} with to: '${data.agentId}' to continue this agent)`
+      return {
+        tool_use_id: toolUseID,
+        type: 'tool_result',
+        content: [
+          ...contentOrMarker,
+          {
+            type: 'text',
+            text: `agentId: ${data.agentId}${sendMsgHint}${worktreeInfoText}
+<usage>total_tokens: ${data.totalTokens}
+tool_uses: ${data.totalToolUseCount}
+duration_ms: ${data.totalDurationMs}</usage>`,
+          },
+        ],
+      }
+    }
+    data satisfies never
+    throw new Error(
+      `Unexpected agent tool result status: ${(data as { status: string }).status}`,
+    )
+  },
+  renderToolResultMessage,
+  renderToolUseMessage,
+  renderToolUseProgressMessage,
+  renderToolUseRejectedMessage,
+  renderToolUseErrorMessage,
+  renderGroupedToolUse: renderGroupedAgentToolUse,
+} satisfies ToolDef<InputSchema, Output, Progress>)

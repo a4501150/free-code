@@ -1,0 +1,195 @@
+import { z } from 'zod/v4'
+
+import type { AssistantMessage, Message } from '../../types/message.js'
+import { logForDebugging } from '../debug.js'
+import { getInitialSettings } from '../settings/settings.js'
+import { errorMessage } from '../errors.js'
+import { logError } from '../log.js'
+import { getMainLoopModel } from '../model/model.js'
+import { sideQuery } from '../sideQuery.js'
+import { jsonStringify } from '../slowOperations.js'
+
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
+
+export type PermissionExplanation = {
+  riskLevel: RiskLevel
+  explanation: string
+  reasoning: string
+  risk: string
+}
+
+type GenerateExplanationParams = {
+  toolName: string
+  toolInput: unknown
+  toolDescription?: string
+  messages?: Message[]
+  signal: AbortSignal
+}
+
+const SYSTEM_PROMPT = `Analyze shell commands and explain what they do, why you're running them, and potential risks.`
+
+const EXPLAIN_COMMAND_TOOL = {
+  name: 'explain_command',
+  description: 'Provide an explanation of a shell command',
+  input_schema: {
+    type: 'object' as const,
+    properties: {
+      explanation: {
+        type: 'string',
+        description: 'What this command does (1-2 sentences)',
+      },
+      reasoning: {
+        type: 'string',
+        description:
+          'Why YOU are running this command. Start with "I" - e.g. "I need to check the file contents"',
+      },
+      risk: {
+        type: 'string',
+        description: 'What could go wrong, under 15 words',
+      },
+      riskLevel: {
+        type: 'string',
+        enum: ['LOW', 'MEDIUM', 'HIGH'],
+        description:
+          'LOW (safe dev workflows), MEDIUM (recoverable changes), HIGH (dangerous/irreversible)',
+      },
+    },
+    required: ['explanation', 'reasoning', 'risk', 'riskLevel'],
+  },
+}
+
+const RiskAssessmentSchema = z.object({
+  riskLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']),
+  explanation: z.string(),
+  reasoning: z.string(),
+  risk: z.string(),
+})
+
+function formatToolInput(input: unknown): string {
+  if (typeof input === 'string') {
+    return input
+  }
+  try {
+    return jsonStringify(input, null, 2)
+  } catch {
+    return String(input)
+  }
+}
+
+function extractConversationContext(
+  messages: Message[],
+  maxChars = 1000,
+): string {
+  const assistantMessages = messages
+    .filter((m): m is AssistantMessage => m.type === 'assistant')
+    .slice(-3)
+
+  const contextParts: string[] = []
+  let totalChars = 0
+
+  for (const msg of assistantMessages.reverse()) {
+    const textBlocks = msg.message.content
+      .filter(c => c.type === 'text')
+      .map(c => ('text' in c ? c.text : ''))
+      .join(' ')
+
+    if (textBlocks && totalChars < maxChars) {
+      const remaining = maxChars - totalChars
+      const truncated =
+        textBlocks.length > remaining
+          ? textBlocks.slice(0, remaining) + '...'
+          : textBlocks
+      contextParts.unshift(truncated)
+      totalChars += truncated.length
+    }
+  }
+
+  return contextParts.join('\n\n')
+}
+
+export function isPermissionExplainerEnabled(): boolean {
+  return getInitialSettings().permissionExplainerEnabled !== false
+}
+
+export async function generatePermissionExplanation({
+  toolName,
+  toolInput,
+  toolDescription,
+  messages,
+  signal,
+}: GenerateExplanationParams): Promise<PermissionExplanation | null> {
+  if (!isPermissionExplainerEnabled()) {
+    return null
+  }
+
+  const startTime = Date.now()
+
+  try {
+    const formattedInput = formatToolInput(toolInput)
+    const conversationContext = messages?.length
+      ? extractConversationContext(messages)
+      : ''
+
+    const userPrompt = `Tool: ${toolName}
+${toolDescription ? `Description: ${toolDescription}\n` : ''}
+Input:
+${formattedInput}
+${conversationContext ? `\nRecent conversation context:\n${conversationContext}` : ''}
+
+Explain this command in context.`
+
+    const model = getMainLoopModel()
+
+    const response = await sideQuery({
+      model,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: userPrompt }],
+      tools: [EXPLAIN_COMMAND_TOOL],
+      tool_choice: { type: 'tool', name: 'explain_command' },
+      signal,
+      querySource: 'permission_explainer',
+    })
+
+    const latencyMs = Date.now() - startTime
+    logForDebugging(
+      `Permission explainer: API returned in ${latencyMs}ms, stop_reason=${response.stop_reason}`,
+    )
+
+    const toolUseBlock = response.content.find(c => c.type === 'tool_use')
+    if (toolUseBlock && toolUseBlock.type === 'tool_use') {
+      logForDebugging(
+        `Permission explainer: tool input: ${jsonStringify(toolUseBlock.input).slice(0, 500)}`,
+      )
+      const result = RiskAssessmentSchema.safeParse(toolUseBlock.input)
+
+      if (result.success) {
+        const explanation: PermissionExplanation = {
+          riskLevel: result.data.riskLevel,
+          explanation: result.data.explanation,
+          reasoning: result.data.reasoning,
+          risk: result.data.risk,
+        }
+
+        logForDebugging(
+          `Permission explainer: ${explanation.riskLevel} risk for ${toolName} (${latencyMs}ms)`,
+        )
+        return explanation
+      }
+    }
+
+    logForDebugging(`Permission explainer: no parsed output in response`)
+    return null
+  } catch (error) {
+    const latencyMs = Date.now() - startTime
+
+    // Don't log aborted requests as errors
+    if (signal.aborted) {
+      logForDebugging(`Permission explainer: request aborted for ${toolName}`)
+      return null
+    }
+
+    logForDebugging(`Permission explainer error: ${errorMessage(error)}`)
+    logError(error)
+    return null
+  }
+}

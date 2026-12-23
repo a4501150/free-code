@@ -1,0 +1,270 @@
+import * as React from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
+
+import { useAppState, useSetAppState } from 'src/state/AppState.js'
+import {
+  getAssistantActive,
+  getSessionId,
+  onCostUpdate,
+} from '../bootstrap/state.js'
+import { useNotifications } from '../context/notifications.js'
+import { useMainLoopModel } from '../hooks/useMainLoopModel.js'
+import { useSettings } from '../hooks/useSettings.js'
+import { StatusLinePanel } from './panels/StatusLinePanel.js'
+import type { Message } from '../types/message.js'
+import type { VimMode } from '../types/textInputTypes.js'
+import { checkHasTrustDialogAccepted } from '../utils/config.js'
+import { logForDebugging } from '../utils/debug.js'
+import { executeStatusLineCommand } from '../utils/hooks.js'
+import { isLocalAgentTask } from '../tasks/LocalAgentTask/LocalAgentTask.js'
+import {
+  buildStatusLineCommandInput,
+  getLastAssistantMessageId,
+  statusLineShouldDisplay,
+} from '../statusline/payload.js'
+import type { ModelName } from '../utils/model/model.js'
+
+// The gate and payload builder live framework-free (statusline/payload.ts);
+// re-exported here for the surface the REPL's footer already imports from
+// this module.
+export { statusLineShouldDisplay, getLastAssistantMessageId }
+
+type Props = {
+  // messages stays behind a ref (read only in the debounced callback);
+  // lastAssistantMessageId is the actual re-render trigger.
+  messagesRef: React.RefObject<Message[]>
+  lastAssistantMessageId: string | null
+  vimMode?: VimMode
+  /**
+   * Render-only mode: the attached-session viewer feeds empty host messages
+   * (its transcript lives in another process), so every pipeline write path
+   * is disabled and this component only paints the store-driven panel.
+   * Without it the footer's empty host messages would recompute the line
+   * from a transcript that isn't there.
+   */
+  passive?: boolean
+}
+
+function StatusLineInner({
+  messagesRef,
+  lastAssistantMessageId,
+  vimMode,
+  passive,
+}: Props): React.ReactNode {
+  const abortControllerRef = useRef<AbortController | undefined>(undefined)
+  const additionalWorkingDirectories = useAppState(
+    s => s.toolPermissionContext.additionalWorkingDirectories,
+  )
+  const statusLineText = useAppState(s => s.statusLineText)
+  const setAppState = useSetAppState()
+  const settings = useSettings()
+  const { addNotification } = useNotifications()
+  // AppState-sourced model — same source as API requests. getMainLoopModel()
+  // re-reads freecode.json on every call, so another session's /model write
+  // would leak into this session's statusline (anthropics/claude-code#37596).
+  const mainLoopModel = useMainLoopModel()
+
+  // When viewing a coordinator worker, show the worker's context usage and model
+  // instead of the leader's. Selector returns only the messages array ref to
+  // avoid re-renders on unrelated task fields (progress, pendingMessages, etc.).
+  const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
+  const viewedWorkerMessages = useAppState(s => {
+    if (!s.viewingAgentTaskId) return undefined
+    const t = s.tasks[s.viewingAgentTaskId]
+    return isLocalAgentTask(t) ? t.messages : undefined
+  })
+  const viewedWorkerModel = useAppState(s => {
+    if (!s.viewingAgentTaskId) return undefined
+    const t = s.tasks[s.viewingAgentTaskId]
+    if (!isLocalAgentTask(t)) return undefined
+    return t.model
+  })
+
+  // Keep latest values in refs for stable callback access
+  const vimModeRef = useRef(vimMode)
+  vimModeRef.current = vimMode
+  const addedDirsRef = useRef(additionalWorkingDirectories)
+  addedDirsRef.current = additionalWorkingDirectories
+  const mainLoopModelRef = useRef(mainLoopModel)
+  mainLoopModelRef.current = mainLoopModel
+  const viewedWorkerMessagesRef = useRef(viewedWorkerMessages)
+  viewedWorkerMessagesRef.current = viewedWorkerMessages
+  const viewedWorkerModelRef = useRef(viewedWorkerModel)
+  viewedWorkerModelRef.current = viewedWorkerModel
+
+  // Track previous inputs so unrelated renders don't re-run the command
+  const previousStateRef = useRef<{
+    messageId: string | null
+    vimMode: VimMode | undefined
+    mainLoopModel: ModelName
+  }>({
+    messageId: null,
+    vimMode,
+    mainLoopModel,
+  })
+
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  )
+
+  // True when the next invocation should log its result (first run or after settings reload)
+  const logNextResultRef = useRef(true)
+
+  // Stable update function — reads latest values from refs
+  const doUpdate = useCallback(async () => {
+    // Passive mode: the attached viewer has no transcript to derive the
+    // line from; every trigger path funnels here, so one guard disables
+    // the whole pipeline while the panel keeps rendering.
+    if (passive) return
+    // Cancel any in-flight requests
+    abortControllerRef.current?.abort()
+
+    const controller = new AbortController()
+    abortControllerRef.current = controller
+
+    const workerMsgs = viewedWorkerMessagesRef.current
+    const workerModel = viewedWorkerModelRef.current
+    const msgs = workerMsgs ?? messagesRef.current
+    const effectiveModel = workerModel ?? mainLoopModelRef.current
+
+    const logResult = logNextResultRef.current
+    logNextResultRef.current = false
+
+    try {
+      const statusInput = buildStatusLineCommandInput(
+        msgs,
+        Array.from(addedDirsRef.current.keys()),
+        effectiveModel,
+        vimModeRef.current,
+      )
+
+      const text = await executeStatusLineCommand(
+        statusInput,
+        controller.signal,
+        undefined,
+        logResult,
+      )
+      if (!controller.signal.aborted) {
+        setAppState(prev => {
+          if (prev.statusLineText === text) return prev
+          return { ...prev, statusLineText: text }
+        })
+      }
+    } catch {
+      // Silently ignore errors in status line updates
+    }
+  }, [messagesRef, setAppState, passive])
+
+  // Stable debounced schedule function — no deps, uses refs
+  const scheduleUpdate = useCallback(() => {
+    if (debounceTimerRef.current !== undefined) {
+      clearTimeout(debounceTimerRef.current)
+    }
+    debounceTimerRef.current = setTimeout(
+      (ref, doUpdate) => {
+        ref.current = undefined
+        void doUpdate()
+      },
+      300,
+      debounceTimerRef,
+      doUpdate,
+    )
+  }, [doUpdate])
+
+  // Only trigger update when assistant message, vim mode, or model changes
+  useEffect(() => {
+    if (
+      lastAssistantMessageId !== previousStateRef.current.messageId ||
+      vimMode !== previousStateRef.current.vimMode ||
+      mainLoopModel !== previousStateRef.current.mainLoopModel
+    ) {
+      previousStateRef.current.messageId = lastAssistantMessageId
+      previousStateRef.current.vimMode = vimMode
+      previousStateRef.current.mainLoopModel = mainLoopModel
+      scheduleUpdate()
+    }
+  }, [lastAssistantMessageId, vimMode, mainLoopModel, scheduleUpdate])
+
+  // Re-trigger when switching to/from a coordinator worker view so the
+  // statusline reflects the viewed worker's context usage and model.
+  useEffect(() => {
+    scheduleUpdate()
+  }, [viewingAgentTaskId, viewedWorkerModel, scheduleUpdate])
+
+  // Refresh when token/cost counters change (e.g. during streaming)
+  useEffect(() => {
+    return onCostUpdate(scheduleUpdate)
+  }, [scheduleUpdate])
+
+  // When the statusLine command changes (hot reload), log the next result
+  const statusLineSettings = settings?.statusLine
+  const statusLineCommand =
+    statusLineSettings?.type === 'command'
+      ? statusLineSettings.command
+      : undefined
+  const isFirstSettingsRender = useRef(true)
+  useEffect(() => {
+    if (isFirstSettingsRender.current) {
+      isFirstSettingsRender.current = false
+      return
+    }
+    logNextResultRef.current = true
+    void doUpdate()
+  }, [statusLineCommand, doUpdate])
+
+  // Separate effect for logging on mount
+  useEffect(() => {
+    const statusLine = settings?.statusLine
+    if (statusLine?.type === 'command') {
+      if (settings.disableAllHooks === true) {
+        logForDebugging(
+          'Status line is configured but disableAllHooks is true',
+          { level: 'warn' },
+        )
+      }
+      // executeStatusLineCommand (hooks.ts) returns undefined when trust is
+      // blocked — statusLineText stays undefined forever and the user sees
+      // nothing.
+      if (!checkHasTrustDialogAccepted()) {
+        addNotification({
+          key: 'statusline-trust-blocked',
+          text: 'statusline skipped · restart to fix',
+          color: 'warning',
+          priority: 'low',
+        })
+        logForDebugging(
+          'Status line command skipped: workspace trust not accepted',
+          { level: 'warn' },
+        )
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
+  }, []) // Only run once on mount - settings stable for initial logging
+
+  useEffect(() => {
+    void doUpdate()
+
+    return () => {
+      abortControllerRef.current?.abort()
+      if (debounceTimerRef.current !== undefined) {
+        clearTimeout(debounceTimerRef.current)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
+  }, []) // Only run once on mount, not when doUpdate changes
+
+  const paddingX =
+    settings?.statusLine?.type === 'command'
+      ? (settings.statusLine.padding ?? 0)
+      : 0
+
+  // Height stability contract lives on StatusLinePanel — see its doc comment.
+  return <StatusLinePanel text={statusLineText} paddingX={paddingX} />
+}
+
+// Parent (PromptInputFooter) re-renders on every setMessages, but StatusLine's
+// own props now only change when lastAssistantMessageId flips — memo keeps it
+// from being dragged along (previously ~18 no-prop-change renders per session).
+export const StatusLine = memo(StatusLineInner)

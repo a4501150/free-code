@@ -1,0 +1,45 @@
+import { sep } from 'path'
+
+import { execFileNoThrowWithCwd } from './execFileNoThrow.js'
+import { gitExe } from './git.js'
+
+/**
+ * Returns the paths of all worktrees for the current git repository.
+ * If git is not available or not in a git repo, returns an empty array.
+ *
+ * This version includes analytics tracking and uses the CLI's gitExe()
+ * resolver. For a portable version without CLI deps, use
+ * getWorktreePathsPortable().
+ */
+export async function getWorktreePaths(cwd: string): Promise<string[]> {
+  const startTime = Date.now()
+
+  const { stdout, code } = await execFileNoThrowWithCwd(
+    gitExe(),
+    ['worktree', 'list', '--porcelain'],
+    {
+      cwd,
+      preserveOutputOnError: false,
+    },
+  )
+
+  const durationMs = Date.now() - startTime
+
+  if (code !== 0) {
+    return []
+  }
+
+  const worktreePaths = stdout
+    .split('\n')
+    .filter(line => line.startsWith('worktree '))
+    .map(line => line.slice('worktree '.length).normalize('NFC'))
+
+  const currentWorktree = worktreePaths.find(
+    path => cwd === path || cwd.startsWith(path + sep),
+  )
+  const otherWorktrees = worktreePaths
+    .filter(path => path !== currentWorktree)
+    .sort((a, b) => a.localeCompare(b))
+
+  return currentWorktree ? [currentWorktree, ...otherWorktrees] : otherWorktrees
+}

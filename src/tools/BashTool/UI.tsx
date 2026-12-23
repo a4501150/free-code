@@ -1,0 +1,211 @@
+import type { DomainToolResultBlockParam } from '../../types/domain.js'
+import * as React from 'react'
+import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js'
+import { FallbackToolUseErrorMessage } from '../../components/FallbackToolUseErrorMessage.js'
+import { MessageResponse } from '../../components/MessageResponse.js'
+import {
+  MAX_COMMAND_DISPLAY_CHARS,
+  truncateCommandForDisplay,
+} from '../../components/shell/CommandPreview.js'
+import { ShellProgressMessage } from '../../components/shell/ShellProgressMessage.js'
+import { Box, Text } from '../../ink.js'
+import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
+import {
+  useAppState,
+  useAppStateStore,
+  useSetAppState,
+} from '../../state/AppState.js'
+import type { Tool } from '../../Tool.js'
+import { backgroundAll } from '../../tasks/LocalShellTask/LocalShellTask.js'
+import type { ProgressMessage } from '../../types/message.js'
+import { isBackgroundTasksEnabled } from '../../utils/backgroundTasks.js'
+import { env } from '../../utils/env.js'
+import { getDisplayPath } from '../../utils/file.js'
+import type { ThemeName } from '../../utils/theme.js'
+import { truncate } from '../../utils/truncate.js'
+import type { BashProgress, BashToolInput, Out } from './BashTool.js'
+import BashToolResultMessage from './BashToolResultMessage.js'
+import { extractBashCommentLabel } from './commentLabel.js'
+import { parseSedEditCommand } from './sedEditParser.js'
+
+// Show the background hint / progress UI after this many ms (shared by the
+// Bash and Agent tools' mid-flight display)
+export const PROGRESS_THRESHOLD_MS = 2000
+
+/** setToolJSX args for showing the background hint (Bash and Agent tools). */
+export function backgroundHintToolJSX(): {
+  jsx: React.ReactElement
+  shouldHidePromptInput: false
+  shouldContinueAnimation: true
+  showSpinner: true
+} {
+  return {
+    jsx: <BackgroundHint />,
+    shouldHidePromptInput: false,
+    shouldContinueAnimation: true,
+    showSpinner: true,
+  }
+}
+
+// Simple component to show background hint and handle ctrl+b
+// When ctrl+b is pressed, backgrounds ALL running foreground commands
+export function BackgroundHint({
+  onBackground,
+}: {
+  onBackground?: () => void
+} = {}): React.ReactElement | null {
+  const store = useAppStateStore()
+  const setAppState = useSetAppState()
+  const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
+
+  const handleBackground = React.useCallback(() => {
+    backgroundAll(() => store.getState(), setAppState)
+    // Also call the optional callback (used for non-bash tasks like agents)
+    onBackground?.()
+  }, [store, setAppState, onBackground])
+
+  useKeybinding('task:background', handleBackground, {
+    context: 'Task',
+  })
+
+  const baseShortcut = useShortcutDisplay('task:background', 'Task')
+  // In tmux, ctrl+b is the prefix key, so users need to press it twice to send ctrl+b
+  const shortcut =
+    env.terminal === 'tmux' && baseShortcut === 'ctrl+b'
+      ? 'ctrl+b ctrl+b (twice)'
+      : baseShortcut
+
+  // The hint explains how to background the leader's foreground tasks; it is
+  // noise inside an agent transcript drill-down.
+  if (viewingAgentTaskId) {
+    return null
+  }
+
+  if (!isBackgroundTasksEnabled()) {
+    return null
+  }
+
+  return (
+    <Box paddingLeft={5}>
+      <Text dimColor>
+        <KeyboardShortcutHint
+          shortcut={shortcut}
+          action="run in background"
+          parens
+        />
+      </Text>
+    </Box>
+  )
+}
+
+export function renderToolUseMessage(
+  input: Partial<BashToolInput>,
+  { verbose, theme: _theme }: { verbose: boolean; theme: ThemeName },
+): React.ReactNode {
+  const { command } = input
+  if (!command) {
+    return null
+  }
+
+  // Render sed in-place edits like file edits (show file path only)
+  const sedInfo = parseSedEditCommand(command)
+  if (sedInfo) {
+    return verbose ? sedInfo.filePath : getDisplayPath(sedInfo.filePath)
+  }
+
+  if (!verbose) {
+    const label = extractBashCommentLabel(command)
+    if (label) {
+      return truncate(label, MAX_COMMAND_DISPLAY_CHARS)
+    }
+
+    const preview = truncateCommandForDisplay(command)
+    if (preview !== null) {
+      return <Text>{preview}</Text>
+    }
+  }
+
+  return command
+}
+
+export function renderToolUseProgressMessage(
+  progressMessagesForMessage: ProgressMessage<BashProgress>[],
+  {
+    verbose,
+    tools: _tools,
+    terminalSize: _terminalSize,
+    inProgressToolCallCount: _inProgressToolCallCount,
+  }: {
+    tools: Tool[]
+    verbose: boolean
+    terminalSize?: { columns: number; rows: number }
+    inProgressToolCallCount?: number
+  },
+): React.ReactNode {
+  const lastProgress = progressMessagesForMessage.at(-1)
+
+  if (!lastProgress || !lastProgress.data) {
+    return (
+      <MessageResponse height={1}>
+        <Text dimColor>Running…</Text>
+      </MessageResponse>
+    )
+  }
+
+  const data = lastProgress.data
+
+  return (
+    <ShellProgressMessage
+      fullOutput={data.fullOutput}
+      output={data.output}
+      elapsedTimeSeconds={data.elapsedTimeSeconds}
+      totalLines={data.totalLines}
+      totalBytes={data.totalBytes}
+      timeoutMs={data.timeoutMs}
+      taskId={data.taskId}
+      verbose={verbose}
+    />
+  )
+}
+
+export function renderToolResultMessage(
+  content: Out,
+  progressMessagesForMessage: ProgressMessage<BashProgress>[],
+  {
+    verbose,
+    theme: _theme,
+    tools: _tools,
+    style: _style,
+  }: {
+    verbose: boolean
+    theme: ThemeName
+    tools: Tool[]
+    style?: 'condensed'
+  },
+): React.ReactNode {
+  const lastProgress = progressMessagesForMessage.at(-1)
+  const timeoutMs = lastProgress?.data?.timeoutMs
+  return (
+    <BashToolResultMessage
+      content={content}
+      verbose={verbose}
+      timeoutMs={timeoutMs}
+    />
+  )
+}
+
+export function renderToolUseErrorMessage(
+  result: DomainToolResultBlockParam['content'],
+  {
+    verbose,
+    progressMessagesForMessage: _progressMessagesForMessage,
+    tools: _tools,
+  }: {
+    verbose: boolean
+    progressMessagesForMessage: ProgressMessage<BashProgress>[]
+    tools: Tool[]
+  },
+): React.ReactNode {
+  return <FallbackToolUseErrorMessage result={result} verbose={verbose} />
+}
