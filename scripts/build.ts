@@ -107,7 +107,7 @@ const externals: string[] = []
 
 const defines = {
   'process.env.USER_TYPE': JSON.stringify('external'),
-  ...(dev ? { 'process.env.NODE_ENV': JSON.stringify('development') } : {}),
+  'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production'),
   'MACRO.VERSION': JSON.stringify(version),
   'MACRO.BUILD_TIME': JSON.stringify(buildTime),
   'MACRO.PACKAGE_URL': JSON.stringify(pkg.name),
