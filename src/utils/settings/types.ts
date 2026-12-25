@@ -223,6 +223,13 @@ export const ProviderModelSchema = z.object({
     .number()
     .optional()
     .describe('The `max_tokens` value sent to the API for this model.'),
+  additionalHeaders: z
+    .record(z.string(), z.string())
+    .optional()
+    .describe(
+      'Extra HTTP headers sent on every request for this model ' +
+        '(e.g. {"X-LLM-Provider": "claude"} for a routing proxy).',
+    ),
   effortLevels: z
     .array(z.string())
     .optional()

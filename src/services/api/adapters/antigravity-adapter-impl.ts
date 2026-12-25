@@ -20,12 +20,13 @@
  * breaking Google's own clients. Flagship-model gates that ARE documented
  * are UA format/version (404 for non-antigravity/hub/), not TLS.
  */
-import type {
-  ProviderAdapter,
-  ResolvedProviderTarget,
-  TokenBreakdown,
-  TokenCountMessageParam,
-  TokenCountToolParam,
+import {
+  getAdditionalHeaders,
+  type ProviderAdapter,
+  type ResolvedProviderTarget,
+  type TokenBreakdown,
+  type TokenCountMessageParam,
+  type TokenCountToolParam,
 } from '../adapter.js'
 import type {
   ProviderConfig,
@@ -718,8 +719,10 @@ function resolveEndpoints(config: ProviderConfig): AntigravityEndpoints {
 function antigravityHeaders(
   token: string,
   endpoints: AntigravityEndpoints,
+  extraHeaders: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const headers: Record<string, string> = {
+    ...extraHeaders,
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
   }
@@ -773,7 +776,7 @@ async function resolveModelEnumMap(
       `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`,
       {
         method: 'POST',
-        headers: antigravityHeaders(token, endpoints),
+        headers: antigravityHeaders(token, endpoints, getAdditionalHeaders(provider)),
         body: JSON.stringify({ project: '' }),
       },
     )
@@ -819,7 +822,7 @@ async function resolveProjectId(
     `${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:loadCodeAssist`,
     {
       method: 'POST',
-      headers: antigravityHeaders(token, endpoints),
+      headers: antigravityHeaders(token, endpoints, getAdditionalHeaders(provider)),
       body: JSON.stringify({
         metadata: {
           ideType: antigravityClientFingerprint(accountEmail).ideType,
@@ -1103,7 +1106,7 @@ async function* parseAntigravityStream(
       try {
         legResponse = await fetchImpl(url, {
           method: 'POST',
-          headers: antigravityHeaders(auth.token, endpoints),
+          headers: antigravityHeaders(auth.token, endpoints, getAdditionalHeaders(provider)),
           body: JSON.stringify(envelope),
           signal,
         })
@@ -1458,7 +1461,7 @@ export const antigravityAdapter: ProviderAdapter = {
             `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:generateContent`,
             {
               method: 'POST',
-              headers: antigravityHeaders(auth.token, endpoints),
+              headers: antigravityHeaders(auth.token, endpoints, getAdditionalHeaders(provider)),
               body: JSON.stringify(envelope),
               signal,
             },
@@ -1666,10 +1669,7 @@ export const antigravityAdapter: ProviderAdapter = {
 
     const tlsFetch = await getAntigravityTlsFetch()
     const projectId = await resolveProjectId(
-      {
-        providerName: model.split(':')[0] ?? 'antigravity',
-        config: resolved.config,
-      },
+      resolved,
       endpoints,
       access.token,
       tlsFetch,
@@ -1692,7 +1692,7 @@ export const antigravityAdapter: ProviderAdapter = {
     if (!url) return null
     const response = await tlsFetch(url, {
       method: 'POST',
-      headers: antigravityHeaders(access.token, endpoints),
+      headers: antigravityHeaders(access.token, endpoints, getAdditionalHeaders(resolved)),
       body: JSON.stringify(envelope),
     })
 

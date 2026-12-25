@@ -20,6 +20,7 @@ import {
 } from '@aws-sdk/client-bedrock-runtime'
 import { SignatureV4 } from '@smithy/signature-v4'
 import {
+  getAdditionalHeaders,
   hasThinkingBlocks,
   TOKEN_COUNT_MAX_TOKENS,
   TOKEN_COUNT_THINKING_BUDGET,
@@ -1005,6 +1006,7 @@ export const bedrockAdapter: ProviderAdapter = {
     const bodyStr = JSON.stringify(converseBody)
 
     const requestHeaders: Record<string, string> = {
+      ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       Accept: 'application/vnd.amazon.eventstream',
     }
@@ -1072,6 +1074,7 @@ export const bedrockAdapter: ProviderAdapter = {
     const bodyStr = JSON.stringify(converseBody)
 
     const requestHeaders: Record<string, string> = {
+      ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       Accept: 'application/json',
     }

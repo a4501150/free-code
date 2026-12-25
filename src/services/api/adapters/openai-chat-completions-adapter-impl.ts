@@ -9,12 +9,13 @@
  * (`POST {baseUrl}/responses/input_tokens`); providers that do not implement
  * it are negative-cached and fall back to the calibrated local estimator.
  */
-import type {
-  ProviderAdapter,
-  ResolvedProviderTarget,
-  TokenBreakdown,
-  TokenCountMessageParam,
-  TokenCountToolParam,
+import {
+  getAdditionalHeaders,
+  type ProviderAdapter,
+  type ResolvedProviderTarget,
+  type TokenBreakdown,
+  type TokenCountMessageParam,
+  type TokenCountToolParam,
 } from '../adapter.js'
 import type {
   ProviderConfig,
@@ -762,6 +763,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
       response = await fetch(endpoint, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
           ...authHeaders,
@@ -819,6 +821,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
       response = await fetch(endpoint, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           ...authHeaders,
         },
@@ -896,7 +899,11 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
     })
     const response = await globalThis.fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders },
+      headers: {
+        ...getAdditionalHeaders(resolved),
+        'Content-Type': 'application/json',
+        ...authHeaders,
+      },
       body: JSON.stringify(body),
     })
     if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null

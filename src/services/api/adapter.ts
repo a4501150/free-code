@@ -7,6 +7,16 @@
 export interface ResolvedProviderTarget {
   providerName: string
   config: ProviderConfig
+  model?: ProviderModelConfig
+}
+
+const NO_ADDITIONAL_HEADERS: Readonly<Record<string, string>> = {}
+
+/** Per-model extra HTTP headers (empty when the model declares none). */
+export function getAdditionalHeaders(
+  provider: ResolvedProviderTarget | undefined,
+): Readonly<Record<string, string>> {
+  return provider?.model?.additionalHeaders ?? NO_ADDITIONAL_HEADERS
 }
 
 /**
@@ -48,6 +58,7 @@ export interface ResolvedProviderTarget {
  */
 import type {
   ProviderConfig,
+  ProviderModelConfig,
   ProviderType,
 } from '../../utils/settings/types.js'
 import type { NormalizedApiError } from '../../utils/normalizedError.js'

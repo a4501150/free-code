@@ -5,12 +5,13 @@
  * (`POST {baseUrl}/responses/input_tokens`), falling back to the calibrated
  * universal estimator when the endpoint is unavailable.
  */
-import type {
-  ProviderAdapter,
-  ResolvedProviderTarget,
-  TokenBreakdown,
-  TokenCountMessageParam,
-  TokenCountToolParam,
+import {
+  getAdditionalHeaders,
+  type ProviderAdapter,
+  type ResolvedProviderTarget,
+  type TokenBreakdown,
+  type TokenCountMessageParam,
+  type TokenCountToolParam,
 } from '../adapter.js'
 import type {
   ProviderConfig,
@@ -1399,6 +1400,7 @@ export const codexAdapter: ProviderAdapter = {
     const codexUrl = `${auth.baseUrl.replace(/\/$/, '')}/responses`
 
     const headers: Record<string, string> = {
+      ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
       Authorization: `Bearer ${currentToken}`,
@@ -1482,6 +1484,7 @@ export const codexAdapter: ProviderAdapter = {
     const codexUrl = `${auth.baseUrl.replace(/\/$/, '')}/responses`
 
     const headers: Record<string, string> = {
+      ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       Authorization: `Bearer ${currentToken}`,
       originator: 'pi',
@@ -1574,6 +1577,7 @@ export const codexAdapter: ProviderAdapter = {
     const response = await globalThis.fetch(url, {
       method: 'POST',
       headers: {
+        ...getAdditionalHeaders(resolved),
         'Content-Type': 'application/json',
         Authorization: `Bearer ${auth.accessToken}`,
       },

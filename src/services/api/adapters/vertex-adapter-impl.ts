@@ -20,6 +20,7 @@ import type {
   ProviderType,
 } from '../../../utils/settings/types.js'
 import {
+  getAdditionalHeaders,
   hasThinkingBlocks,
   resolveTokenCountUrl,
   TOKEN_COUNT_MAX_TOKENS,
@@ -138,6 +139,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
       response = await fetch(url, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           // The official CLI reaches Vertex through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
@@ -194,6 +196,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
       response = await fetch(url, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           // The official CLI reaches Vertex through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
@@ -301,6 +304,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
     const response = await globalThis.fetch(countTokensUrl, {
       method: 'POST',
       headers: {
+        ...getAdditionalHeaders(resolved),
         'Content-Type': 'application/json',
         // The official CLI reaches Vertex through the Anthropic SDK, which
         // sends the claude-cli UA; match it on this raw-fetch path.

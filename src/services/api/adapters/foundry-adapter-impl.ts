@@ -23,6 +23,7 @@ import type {
   ProviderType,
 } from '../../../utils/settings/types.js'
 import {
+  getAdditionalHeaders,
   hasThinkingBlocks,
   resolveTokenCountUrl,
   TOKEN_COUNT_UNSUPPORTED_STATUSES,
@@ -147,6 +148,7 @@ export const foundryAdapter: ProviderAdapter = {
       response = await fetch(url, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           // The official CLI reaches Foundry through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
@@ -201,6 +203,7 @@ export const foundryAdapter: ProviderAdapter = {
       response = await fetch(url, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           // The official CLI reaches Foundry through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
@@ -300,6 +303,7 @@ export const foundryAdapter: ProviderAdapter = {
     const response = await globalThis.fetch(url, {
       method: 'POST',
       headers: {
+        ...getAdditionalHeaders(resolved),
         'Content-Type': 'application/json',
         // The official CLI reaches Foundry through the Anthropic SDK, which
         // sends the claude-cli UA; match it on this raw-fetch path.

@@ -59,6 +59,7 @@ import type {
   ProviderType,
 } from '../../../utils/settings/types.js'
 import {
+  getAdditionalHeaders,
   hasThinkingBlocks,
   resolveTokenCountUrl,
   TOKEN_COUNT_THINKING_BUDGET,
@@ -276,6 +277,7 @@ async function getAnthropicClient({
   const customHeaders = getCustomHeaders()
   const defaultHeaders: { [key: string]: string } = {
     'User-Agent': getUserAgent(),
+    ...getAdditionalHeaders(resolved),
     ...customHeaders,
     ...(isAnthropicProvider && {
       'x-app': 'cli',
@@ -471,6 +473,7 @@ async function countTokensViaAnthropicEndpoint({
     if (!url) return null
     const authHeaders = resolveAuthHeaders(provider)
     const headers: Record<string, string> = {
+      ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       'anthropic-version': '2023-06-01',
       'User-Agent': getUserAgent(),

@@ -12,12 +12,13 @@
  * failures throw so the caller can cool down and fall back to the
  * calibrated universal estimator.
  */
-import type {
-  ProviderAdapter,
-  ResolvedProviderTarget,
-  TokenBreakdown,
-  TokenCountMessageParam,
-  TokenCountToolParam,
+import {
+  getAdditionalHeaders,
+  type ProviderAdapter,
+  type ResolvedProviderTarget,
+  type TokenBreakdown,
+  type TokenCountMessageParam,
+  type TokenCountToolParam,
 } from '../adapter.js'
 import type {
   ProviderConfig,
@@ -856,6 +857,7 @@ export const geminiAdapter: ProviderAdapter = {
       response = await fetch(geminiUrl, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authResult.token}`,
         },
@@ -904,6 +906,7 @@ export const geminiAdapter: ProviderAdapter = {
       response = await fetch(geminiUrl, {
         method: 'POST',
         headers: {
+          ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authResult.token}`,
         },
@@ -1010,6 +1013,7 @@ export const geminiAdapter: ProviderAdapter = {
     const response = await globalThis.fetch(url, {
       method: 'POST',
       headers: {
+        ...getAdditionalHeaders(resolved),
         'Content-Type': 'application/json',
         Authorization: `Bearer ${access.token}`,
       },
