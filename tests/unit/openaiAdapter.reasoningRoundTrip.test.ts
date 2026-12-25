@@ -160,6 +160,35 @@ describe('chat-completions stream: reasoning field detection', () => {
       }
     }
   })
+
+  // llm-proxy emits reasoning_details after finish_reason so clients have
+  // already closed their open text/tool blocks. Attach those details to the
+  // last block instead of minting a trailing zero-text reasoning message
+  // (which makes agent runs look like they ended without a final message).
+  test('reasoning_details after finish_reason attaches to the last block', async () => {
+    const details = [
+      {
+        type: 'reasoning.llm_proxy',
+        version: 1,
+        reasoningBlocks: [{ type: 'reasoning', text: 'pondering' }],
+      },
+    ]
+    const events = await collectEvents([
+      deltaChunk({ reasoning_content: 'pondering' }),
+      deltaChunk({ content: 'answer' }),
+      deltaChunk({}, 'stop'),
+      deltaChunk({ reasoning_details: details }),
+    ])
+
+    const starts = events.filter(e => e.type === 'content_block_start')
+    expect(starts.map(e => e.content_block.type)).toEqual(['reasoning', 'text'])
+    const stops = events.filter(e => e.type === 'content_block_stop')
+    expect(stops).toHaveLength(2)
+    expect(stops[1]?.providerState).toEqual({
+      openaiChatCompletions: { details },
+    })
+    expect(events.at(-2)?.type).toBe('message_delta')
+  })
 })
 
 describe('chat-completions outbound: reasoning replay', () => {
@@ -232,6 +261,36 @@ describe('chat-completions outbound: reasoning replay', () => {
       },
     ])
     expect(messages[1]!.reasoning_details).toEqual(details)
+  })
+
+  test('reasoning_details attached to a text block still replay', async () => {
+    const details = [
+      {
+        type: 'reasoning.llm_proxy',
+        version: 1,
+        reasoningBlocks: [{ type: 'reasoning', text: 'because' }],
+      },
+    ]
+    const messages = await capturedMessages([
+      {
+        type: 'reasoning',
+        text: 'because',
+        providerState: {
+          openaiChatCompletions: { field: 'reasoning_content' },
+        },
+      },
+      {
+        type: 'text',
+        text: 'answer',
+        providerState: { openaiChatCompletions: { details } },
+      },
+    ])
+    expect(messages[1]).toMatchObject({
+      role: 'assistant',
+      content: 'answer',
+      reasoning_content: 'because',
+      reasoning_details: details,
+    })
   })
 
   // Without a recorded field there is nothing safe to guess, and an endpoint

@@ -200,6 +200,16 @@ function domainMessagesToOpenAI(
       const reasoningDetails: unknown[] = []
 
       for (const block of msg.content) {
+        const state = (
+          block as {
+            providerState?: {
+              openaiChatCompletions?: OpenAIChatCompletionsProviderState
+            }
+          }
+        ).providerState?.openaiChatCompletions
+        if (state?.details?.length) {
+          reasoningDetails.push(...state.details)
+        }
         if (block.type === 'text') {
           textContent += block.text
         } else if (block.type === 'tool_use') {
@@ -212,10 +222,6 @@ function domainMessagesToOpenAI(
             },
           })
         } else if (block.type === 'reasoning') {
-          const state = block.providerState?.openaiChatCompletions
-          if (state?.details?.length) {
-            reasoningDetails.push(...state.details)
-          }
           if (state?.field) {
             reasoningField ??= state.field
             reasoningText += block.text
@@ -357,17 +363,52 @@ async function* parseOpenAIStream(
   }
 
   /**
-   * Flush any pending reasoning state. When a visible reasoning block is open,
-   * close it. When only opaque reasoning_details accumulated without visible
-   * text, emit a zero-text reasoning block so the details survive the round
-   * trip.
+   * Closes the block at `index`, attaching any opaque reasoning_details that
+   * arrived after the reasoning block itself closed. Providers such as
+   * llm-proxy intentionally emit reasoning_details after finish_reason (so
+   * client-side block indices are already closed); attaching them to the last
+   * block preserves the round-trip without minting a trailing zero-text
+   * reasoning message.
+   */
+  function stopBlockEvent(index: number): DomainStreamEvent {
+    const state: OpenAIChatCompletionsProviderState = {}
+    if (observedReasoningDetails.length > 0) {
+      state.details = observedReasoningDetails.splice(0)
+    }
+    return {
+      type: 'content_block_stop',
+      index,
+      ...(Object.keys(state).length > 0 && {
+        providerState: { openaiChatCompletions: state },
+      }),
+    }
+  }
+
+  /**
+   * Flush a visible reasoning block. Details accumulated after it closes are
+   * left pending and attached to the next block stop instead.
    */
   function* flushPendingReasoning(): Generator<DomainStreamEvent> {
     if (inReasoningBlock) {
       yield closeReasoningBlock(contentBlockIndex)
       contentBlockIndex++
       inReasoningBlock = false
-    } else if (observedReasoningDetails.length > 0) {
+    }
+  }
+
+  function* closeOpenBlocks(): Generator<DomainStreamEvent> {
+    if (currentTextBlockStarted) {
+      yield stopBlockEvent(contentBlockIndex)
+      contentBlockIndex++
+      currentTextBlockStarted = false
+    }
+    yield* flushPendingReasoning()
+    for (const [, blockIdx] of toolCallIndexMap) {
+      yield stopBlockEvent(blockIdx)
+    }
+    toolCallIndexMap.clear()
+    // No visible content block ever opened: keep opaque details round-trippable.
+    if (observedReasoningDetails.length > 0) {
       yield {
         type: 'content_block_start',
         index: contentBlockIndex,
@@ -527,7 +568,7 @@ async function* parseOpenAIStream(
 
             for (const tc of toolCalls) {
               if (currentTextBlockStarted && !toolCallIndexMap.has(tc.index)) {
-                yield { type: 'content_block_stop', index: contentBlockIndex }
+                yield stopBlockEvent(contentBlockIndex)
                 contentBlockIndex++
                 currentTextBlockStarted = false
               }
@@ -571,27 +612,14 @@ async function* parseOpenAIStream(
         if (finishReason) {
           sawTerminal = true
           lastFinishReason = finishReason
-          yield* flushPendingReasoning()
-          if (currentTextBlockStarted) {
-            yield { type: 'content_block_stop', index: contentBlockIndex }
-            contentBlockIndex++
-            currentTextBlockStarted = false
-          }
-          for (const [, blockIdx] of toolCallIndexMap) {
-            yield { type: 'content_block_stop', index: blockIdx }
-          }
-          toolCallIndexMap.clear()
+          // Keep the final block open until EOF: llm-proxy sends
+          // reasoning_details in a chunk after finish_reason. closeOpenBlocks()
+          // after the read loop attaches those details to the last block.
         }
       }
     }
   } catch (error) {
-    if (currentTextBlockStarted) {
-      yield { type: 'content_block_stop', index: contentBlockIndex }
-    }
-    yield* flushPendingReasoning()
-    for (const [, blockIdx] of toolCallIndexMap) {
-      yield { type: 'content_block_stop', index: blockIdx }
-    }
+    yield* closeOpenBlocks()
 
     if (error instanceof DomainTransportError) throw error
     if (error instanceof DomainUserAbortError) throw error
@@ -603,13 +631,7 @@ async function* parseOpenAIStream(
     throw new DomainTransportError({ normalized, raw: error })
   }
 
-  if (currentTextBlockStarted) {
-    yield { type: 'content_block_stop', index: contentBlockIndex }
-  }
-  yield* flushPendingReasoning()
-  for (const [, blockIdx] of toolCallIndexMap) {
-    yield { type: 'content_block_stop', index: blockIdx }
-  }
+  yield* closeOpenBlocks()
 
   // A stream whose body ended without declaring the message finished was
   // severed mid-generation (server closed the connection). Fabricating the
