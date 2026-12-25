@@ -177,11 +177,12 @@ export function getFocusedModelState({
   const focusedSupportsFastMode = focusedModel
     ? isFastModeSupportedByModel(focusedModel)
     : false
-  // Clamp display when effort is not in the focused model's supported levels
-  const displayEffort =
-    effort && !focusedEffortLevels.includes(effort)
-      ? (focusedEffortLevels[focusedEffortLevels.length - 1] as EffortLevel)
-      : effort
+  // Fall back to the focused model's own default, and clamp if the value is
+  // not in its supported levels.
+  const effectiveEffort = effort ?? focusedDefaultEffort
+  const displayEffort = focusedEffortLevels.includes(effectiveEffort)
+    ? effectiveEffort
+    : (focusedEffortLevels[focusedEffortLevels.length - 1] as EffortLevel)
   return {
     focusedModel,
     focusedSupportsEffort,

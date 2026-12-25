@@ -22,7 +22,6 @@ import {
   buildGroupSelectOptions,
   cycleEffortLevel,
   getActiveProvider,
-  getDefaultEffortLevelForOption,
   getFastModeNoticeKind,
   getFastModePrefForOption,
   getFocusedModelName,
@@ -72,10 +71,11 @@ export function ModelPicker({
 
   const initialValue = initial === null ? NO_PREFERENCE : initial
 
-  const [hasToggledEffort, setHasToggledEffort] = useState(false)
-  const [effort, setEffort] = useState<EffortLevel | undefined>(() =>
-    getDefaultEffortLevelForOption(initialValue),
-  )
+  // Effort overrides are keyed by option value so adjusting one model does
+  // not bleed into the displayed value or persisted setting of another.
+  const [effortOverrides, setEffortOverrides] = useState<
+    Record<string, EffortLevel>
+  >({})
   const [hasToggledFastMode, setHasToggledFastMode] = useState(false)
   const [fastModeOn, setFastModeOn] = useState(() =>
     getFastModePrefForOption(initialValue),
@@ -96,6 +96,7 @@ export function ModelPicker({
 
   const [activeTabIndex, setActiveTabIndex] = useState(initialTabIndex)
   const hasMultipleGroups = groups.length > 1
+  const initialHeaderFocused = hasMultipleGroups
 
   // Track focused value — use a single state since only one tab's Select is active
   const [focusedValue, setFocusedValue] = useState<string | undefined>(
@@ -107,25 +108,27 @@ export function ModelPicker({
     [groupSelectOptions, focusedValue],
   )
 
+  const focusedEffortOverride =
+    focusedValue !== undefined ? effortOverrides[focusedValue] : undefined
   const {
     focusedSupportsEffort,
     focusedEffortLevels,
     focusedDefaultEffort,
     focusedSupportsFastMode,
     displayEffort,
-  } = getFocusedModelState({ focusedValue, effort })
+  } = getFocusedModelState({
+    focusedValue,
+    effort: focusedEffortOverride,
+  })
 
   const handleFocus = useCallback(
     (value: string) => {
       setFocusedValue(value)
-      if (!hasToggledEffort) {
-        setEffort(getDefaultEffortLevelForOption(value))
-      }
       if (!hasToggledFastMode) {
         setFastModeOn(getFastModePrefForOption(value))
       }
     },
-    [hasToggledEffort, hasToggledFastMode],
+    [hasToggledFastMode],
   )
 
   const handleToggleFastMode = useCallback(() => {
@@ -136,17 +139,22 @@ export function ModelPicker({
 
   const handleCycleEffort = useCallback(
     (direction: 'left' | 'right') => {
-      if (!focusedSupportsEffort) return
-      setEffort(prev =>
-        cycleEffortLevel(
-          prev ?? focusedDefaultEffort,
+      if (!focusedSupportsEffort || focusedValue === undefined) return
+      setEffortOverrides(prev => ({
+        ...prev,
+        [focusedValue]: cycleEffortLevel(
+          prev[focusedValue] ?? focusedDefaultEffort,
           direction,
           focusedEffortLevels,
         ),
-      )
-      setHasToggledEffort(true)
+      }))
     },
-    [focusedSupportsEffort, focusedEffortLevels, focusedDefaultEffort],
+    [
+      focusedSupportsEffort,
+      focusedValue,
+      focusedEffortLevels,
+      focusedDefaultEffort,
+    ],
   )
 
   // Effort cycling keybindings — only active when Select has focus (not tab header)
@@ -160,10 +168,11 @@ export function ModelPicker({
   )
 
   function handleSelect(value: string): void {
+    const selectedEffortOverride = effortOverrides[value]
     applyModelSelection({
       value,
-      hasToggledEffort,
-      effort,
+      hasToggledEffort: selectedEffortOverride !== undefined,
+      effort: selectedEffortOverride,
       hasToggledFastMode,
       fastModeOn,
       skipSettingsWrite,
@@ -179,16 +188,13 @@ export function ModelPicker({
         if (target.firstOptionValue !== undefined) {
           const firstOptionValue = target.firstOptionValue
           setFocusedValue(firstOptionValue)
-          if (!hasToggledEffort) {
-            setEffort(getDefaultEffortLevelForOption(firstOptionValue))
-          }
           if (!hasToggledFastMode) {
             setFastModeOn(getFastModePrefForOption(firstOptionValue))
           }
         }
       }
     },
-    [groups, groupSelectOptions, hasToggledEffort, hasToggledFastMode],
+    [groups, groupSelectOptions, hasToggledFastMode],
   )
 
   const effortIndicator = (
@@ -282,28 +288,18 @@ export function ModelPicker({
           )}
         </Box>
 
-        {hasMultipleGroups ? (
-          <TabbedModelList
-            groups={groups}
-            groupSelectOptions={groupSelectOptions}
-            activeTabIndex={activeTabIndex}
-            initialValue={initialValue}
-            maxVisible={maxVisible}
-            onSelect={handleSelect}
-            onFocus={handleFocus}
-            onCancel={onCancel ?? (() => {})}
-            onTabChange={handleTabChange}
-          />
-        ) : (
-          <SingleModelList
-            options={groupSelectOptions[0] ?? []}
-            initialValue={initialValue}
-            maxVisible={maxVisible}
-            onSelect={handleSelect}
-            onFocus={handleFocus}
-            onCancel={onCancel ?? (() => {})}
-          />
-        )}
+        <TabbedModelList
+          groups={groups}
+          groupSelectOptions={groupSelectOptions}
+          activeTabIndex={activeTabIndex}
+          initialValue={initialValue}
+          maxVisible={maxVisible}
+          initialHeaderFocused={initialHeaderFocused}
+          onSelect={handleSelect}
+          onFocus={handleFocus}
+          onCancel={onCancel ?? (() => {})}
+          onTabChange={handleTabChange}
+        />
 
         {effortIndicator}
         {fastModeIndicator}
@@ -321,55 +317,13 @@ export function ModelPicker({
   return <Pane color="permission">{content}</Pane>
 }
 
-function SingleModelList({
-  options,
-  initialValue,
-  maxVisible,
-  onSelect,
-  onFocus,
-  onCancel,
-}: {
-  options: SelectOption[]
-  initialValue: string
-  maxVisible: number
-  onSelect: (value: string) => void
-  onFocus: (value: string) => void
-  onCancel: () => void
-}): React.ReactNode {
-  const initialFocusValue = getInitialFocusValue(options, initialValue)
-  const { visibleCount, hiddenCount } = getVisibleOptionCounts(
-    options,
-    maxVisible,
-  )
-
-  return (
-    <Box flexDirection="column" marginBottom={1}>
-      <Box flexDirection="column">
-        <Select
-          defaultValue={initialValue}
-          defaultFocusValue={initialFocusValue}
-          options={options}
-          onChange={onSelect}
-          onFocus={onFocus}
-          onCancel={onCancel}
-          visibleOptionCount={visibleCount}
-        />
-      </Box>
-      {hiddenCount > 0 && (
-        <Box paddingLeft={3}>
-          <Text dimColor>and {hiddenCount} more…</Text>
-        </Box>
-      )}
-    </Box>
-  )
-}
-
 function TabbedModelList({
   groups,
   groupSelectOptions,
   activeTabIndex,
   initialValue,
   maxVisible,
+  initialHeaderFocused,
   onSelect,
   onFocus,
   onCancel,
@@ -380,6 +334,7 @@ function TabbedModelList({
   activeTabIndex: number
   initialValue: string
   maxVisible: number
+  initialHeaderFocused?: boolean
   onSelect: (value: string) => void
   onFocus: (value: string) => void
   onCancel: () => void
@@ -393,6 +348,7 @@ function TabbedModelList({
         selectedTab={activeProvider}
         onTabChange={onTabChange}
         color="permission"
+        initialHeaderFocused={initialHeaderFocused}
       >
         {groups.map((group, i) => (
           <Tab key={group.provider} title={group.provider} id={group.provider}>
