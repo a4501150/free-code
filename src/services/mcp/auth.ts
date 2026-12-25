@@ -24,7 +24,7 @@ import type { FetchLike } from '@modelcontextprotocol/client'
 import axios from 'axios'
 import { createHash, randomBytes, randomUUID } from 'crypto'
 import { mkdir } from 'fs/promises'
-import { createServer, type Server } from 'http'
+import { createServer, type Server, type ServerResponse } from 'http'
 import { join } from 'path'
 import { parse } from 'url'
 import xss from 'xss'
@@ -898,6 +898,25 @@ export async function performMCPOAuthFlow(
   // attribute the failure reason correctly.
   let authorizationCodeObtained = false
 
+  // The callback page stays open until the token exchange finishes so it
+  // never reports success for a flow that fails in the SDK.
+  let callbackResponse: ServerResponse | null = null
+  const respondToCallback = (ok: boolean, message: string) => {
+    const res = callbackResponse
+    callbackResponse = null
+    if (!res) return
+    try {
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end(
+        ok
+          ? `<h1>Authentication Successful</h1><p>${xss(message)}</p>`
+          : `<h1>Authentication Failed</h1><p>${xss(message)}</p>`,
+      )
+    } catch {
+      // Browser tab may already be closed; the CLI flow is unaffected.
+    }
+  }
+
   try {
     const configuredCallbackPort = serverConfig.oauth?.callbackPort
     const port = configuredCallbackPort ?? (await findAvailablePort())
@@ -963,12 +982,15 @@ export async function performMCPOAuthFlow(
       logMCPDebug(serverName, `MCP OAuth server cleaned up`)
     }
 
-    const authorizationCode = await new Promise<string>((resolve, reject) => {
+    const { authorizationCode, iss: authorizationIssuer } = await new Promise<{
+      authorizationCode: string
+      iss?: string
+    }>((resolve, reject) => {
       let resolved = false
-      const resolveOnce = (code: string) => {
+      const resolveOnce = (code: string, iss?: string) => {
         if (resolved) return
         resolved = true
-        resolve(code)
+        resolve({ authorizationCode: code, iss })
       }
       const rejectOnce = (error: Error) => {
         if (resolved) return
@@ -1026,7 +1048,7 @@ export async function performMCPOAuthFlow(
               `Received auth code via manual callback URL`,
             )
             cleanup()
-            resolveOnce(code)
+            resolveOnce(code, parsed.searchParams.get('iss') ?? undefined)
           } catch {
             // Invalid URL, ignore so the user can try again
           }
@@ -1039,6 +1061,7 @@ export async function performMCPOAuthFlow(
         if (parsedUrl.pathname === '/callback') {
           const code = parsedUrl.query.code as string
           const state = parsedUrl.query.state as string
+          const iss = parsedUrl.query.iss as string | undefined
           const error = parsedUrl.query.error
           const errorDescription = parsedUrl.query.error_description as string
           const errorUri = parsedUrl.query.error_uri as string
@@ -1075,12 +1098,9 @@ export async function performMCPOAuthFlow(
           }
 
           if (code) {
-            res.writeHead(200, { 'Content-Type': 'text/html' })
-            res.end(
-              `<h1>Authentication Successful</h1><p>You can close this window. Return to Free Code.</p>`,
-            )
+            callbackResponse = res
             cleanup()
-            resolveOnce(code)
+            resolveOnce(code, iss)
           }
         }
       })
@@ -1113,6 +1133,7 @@ export async function performMCPOAuthFlow(
             serverUrl: serverConfig.url,
             scope: wwwAuthParams.scope,
             resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
+            fetchFn: createAuthFetch(),
           })
           logMCPDebug(serverName, `Initial auth result: ${result}`)
 
@@ -1153,7 +1174,9 @@ export async function performMCPOAuthFlow(
     const result = await sdkAuth(provider, {
       serverUrl: serverConfig.url,
       authorizationCode,
+      iss: authorizationIssuer,
       resourceMetadataUrl: wwwAuthParams.resourceMetadataUrl,
+      fetchFn: createAuthFetch(),
     })
 
     logMCPDebug(serverName, `Auth result: ${result}`)
@@ -1171,11 +1194,16 @@ export async function performMCPOAuthFlow(
         )
         logMCPDebug(serverName, `Token expires_in: ${savedTokens.expires_in}`)
       }
+      respondToCallback(
+        true,
+        'You can close this window. Return to Free Code.',
+      )
     } else {
       throw new Error('Unexpected auth result: ' + result)
     }
   } catch (error) {
     logMCPDebug(serverName, `Error during auth completion: ${error}`)
+    respondToCallback(false, errorMessage(error))
 
     // Determine failure reason for attribution telemetry. The try block covers
     // port acquisition, the callback server, the redirect flow, and token
