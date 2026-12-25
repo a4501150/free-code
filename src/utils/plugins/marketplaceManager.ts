@@ -14,6 +14,7 @@ import { writeFile } from 'fs/promises'
 import isEqual from 'lodash-es/isEqual.js'
 import memoize from 'lodash-es/memoize.js'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
+import { z } from 'zod/v4'
 import { logForDebugging } from '../debug.js'
 import {
   ConfigParseError,
@@ -63,6 +64,7 @@ import {
   type MarketplaceSource,
   type PluginMarketplace,
   type PluginMarketplaceEntry,
+  PluginMarketplaceEntrySchema,
   PluginMarketplaceSchema,
   validateOfficialNameSource,
 } from './schemas.js'
@@ -200,7 +202,7 @@ export async function loadKnownMarketplacesConfig(): Promise<KnownMarketplacesCo
     const data = jsonParse(content)
     const parsed = KnownMarketplacesFileSchema.safeParse(data)
     if (!parsed.success) {
-      const errorMsg = `Marketplace configuration file is corrupted: ${parsed.error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`
+      const errorMsg = `Marketplace configuration file is corrupted: ${formatZodIssues(parsed.error)}`
       logForDebugging(errorMsg, {
         level: 'error',
       })
@@ -946,7 +948,7 @@ async function cacheMarketplaceFromUrl(
   }
 
   safeCallProgress(onProgress, 'Validating marketplace data')
-  const result = PluginMarketplaceSchema.safeParse(response.data)
+  const result = TolerantPluginMarketplaceSchema.safeParse(response.data)
   if (!result.success) {
     logPluginFetch(
       'marketplace_url',
@@ -956,7 +958,7 @@ async function cacheMarketplaceFromUrl(
       'invalid_schema',
     )
     throw new ConfigParseError(
-      `Invalid marketplace schema from URL: ${result.error.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
+      `Invalid marketplace schema from URL: ${formatZodIssues(result.error)}`,
       redactedUrl,
       response.data,
     )
@@ -992,6 +994,44 @@ function getCachePathForSource(source: MarketplaceSource): string {
   return tempName
 }
 
+function formatZodIssues(error?: {
+  issues: Array<{ path: PropertyKey[]; message: string }>
+}): string {
+  return (
+    error?.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ') ?? ''
+  )
+}
+
+/**
+ * Runtime marketplace schema. Validates each plugin entry on its own and
+ * drops invalid entries (e.g. a source type this client doesn't support yet)
+ * instead of making the whole marketplace unloadable.
+ */
+export const TolerantPluginMarketplaceSchema = PluginMarketplaceSchema.extend({
+  plugins: z.array(z.unknown()).transform(rawPlugins => {
+    const validPlugins: PluginMarketplaceEntry[] = []
+    for (const [index, entry] of rawPlugins.entries()) {
+      const parsed = PluginMarketplaceEntrySchema.safeParse(entry)
+      if (parsed.success) {
+        validPlugins.push(parsed.data)
+      } else {
+        const name =
+          entry !== null &&
+          typeof entry === 'object' &&
+          'name' in entry &&
+          typeof entry.name === 'string'
+            ? entry.name
+            : '<unnamed>'
+        logForDebugging(
+          `Skipping invalid plugin entry plugins.${index} (${name}): ${formatZodIssues(parsed.error)}`,
+          { level: 'warn' },
+        )
+      }
+    }
+    return validPlugins
+  }),
+})
+
 async function parseFileWithSchema<T>(
   filePath: string,
   schema: {
@@ -1019,7 +1059,7 @@ async function parseFileWithSchema<T>(
   const result = schema.safeParse(data)
   if (!result.success) {
     throw new ConfigParseError(
-      `Invalid schema: ${filePath} ${result.error?.issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')}`,
+      `Invalid schema: ${filePath} ${formatZodIssues(result.error)}`,
       filePath,
       data,
     )
@@ -1237,8 +1277,9 @@ async function loadAndCacheMarketplace(
         // Inline manifest from freecode.json — synthesize marketplace.json
         // on disk so getMarketplaceCacheOnly reads it like any other source.
         // The post-switch parseFileWithSchema re-validates the full schema
-        // (settings parsing already checked PluginMarketplaceEntrySchema;
-        // the second pass catches drift).
+        // entry-by-entry (settings parsing already checked
+        // PluginMarketplaceEntrySchema); entries invalid after widening are
+        // dropped by the tolerant parser.
         // Writing to source.name up front makes the rename below a no-op;
         // known_marketplaces.json stores the plugins array, so
         // diffMarketplaces spots settings edits via isEqual.
@@ -1252,8 +1293,8 @@ async function loadAndCacheMarketplace(
         await fs.mkdir(dirname(marketplacePath))
         // No `satisfies PluginMarketplace` here: source.plugins is the narrow
         // SettingsMarketplacePlugin type (no strict/.default(), no manifest
-        // fields). The parseFileWithSchema(PluginMarketplaceSchema) call
-        // below widens and validates — that's the real check.
+        // fields). The parseFileWithSchema(TolerantPluginMarketplaceSchema)
+        // call below widens and validates each entry.
         await writeFile(
           marketplacePath,
           jsonStringify(
@@ -1278,7 +1319,7 @@ async function loadAndCacheMarketplace(
     try {
       marketplace = await parseFileWithSchema(
         marketplacePath,
-        PluginMarketplaceSchema,
+        TolerantPluginMarketplaceSchema,
       )
     } catch (e) {
       if (isENOENT(e)) {
@@ -1547,13 +1588,19 @@ async function readCachedMarketplace(
   // (ENOTDIR) or the nested file is simply missing (ENOENT).
   const nestedPath = join(installLocation, '.claude-plugin', 'marketplace.json')
   try {
-    return await parseFileWithSchema(nestedPath, PluginMarketplaceSchema)
+    return await parseFileWithSchema(
+      nestedPath,
+      TolerantPluginMarketplaceSchema,
+    )
   } catch (e) {
     if (e instanceof ConfigParseError) throw e
     const code = getErrnoCode(e)
     if (code !== 'ENOENT' && code !== 'ENOTDIR') throw e
   }
-  return await parseFileWithSchema(installLocation, PluginMarketplaceSchema)
+  return await parseFileWithSchema(
+    installLocation,
+    TolerantPluginMarketplaceSchema,
+  )
 }
 
 /**
