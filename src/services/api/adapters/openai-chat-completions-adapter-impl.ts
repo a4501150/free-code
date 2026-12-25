@@ -324,6 +324,7 @@ async function* parseOpenAIStream(
   let outputTokens = 0
   let inputTokens = 0
   let cacheReadInputTokens = 0
+  let cacheCreationInputTokens = 0
   let currentTextBlockStarted = false
   let inReasoningBlock = false
   let hadToolCalls = false
@@ -441,8 +442,13 @@ async function* parseOpenAIStream(
             | Record<string, number>
             | undefined
           const cached = details?.cached_tokens ?? 0
+          // Proxy extension: llm-proxy reports Anthropic cache writes in
+          // prompt_tokens_details.cache_creation_tokens while keeping the
+          // OpenAI prompt_tokens sum inclusive of them.
+          const cacheCreation = details?.cache_creation_tokens ?? 0
           cacheReadInputTokens = cached
-          inputTokens = totalInput - cached
+          cacheCreationInputTokens = cacheCreation
+          inputTokens = Math.max(0, totalInput - cached - cacheCreation)
         }
 
         const choices = chunk.choices as
@@ -626,7 +632,8 @@ async function* parseOpenAIStream(
     input_tokens: inputTokens,
     output_tokens: outputTokens,
     cache_read_input_tokens: cacheReadInputTokens,
-    cache_creation_input_tokens: null,
+    cache_creation_input_tokens:
+      cacheCreationInputTokens > 0 ? cacheCreationInputTokens : null,
   }
 
   yield {
@@ -719,6 +726,7 @@ function parseOpenAINonStreamingResponse(
     | Record<string, number>
     | undefined
   const cached = details?.cached_tokens ?? 0
+  const cacheCreation = details?.cache_creation_tokens ?? 0
 
   return {
     id: messageId,
@@ -732,10 +740,10 @@ function parseOpenAINonStreamingResponse(
     ),
     stop_sequence: null,
     usage: {
-      input_tokens: totalInput - cached,
+      input_tokens: Math.max(0, totalInput - cached - cacheCreation),
       output_tokens: outputTokens,
       cache_read_input_tokens: cached,
-      cache_creation_input_tokens: null,
+      cache_creation_input_tokens: cacheCreation > 0 ? cacheCreation : null,
     },
   }
 }

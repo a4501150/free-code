@@ -210,6 +210,31 @@ describe('OpenAI CC adapter: createStream', () => {
     }
   })
 
+  test('handles proxy cache_creation_tokens extension', async () => {
+    globalThis.fetch = async () =>
+      sseResponse([
+        'data: {"choices":[{"delta":{"content":"hi"},"finish_reason":null}]}\n\n',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+        'data: {"choices":[],"usage":{"prompt_tokens":6445,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0,"cache_creation_tokens":6400}}}\n\n',
+        'data: [DONE]\n\n',
+      ])
+
+    const result = await openaiChatCompletionsAdapter.createStream(
+      { providerName: 'test', config: testConfig },
+      makeRequest(),
+      new AbortController().signal,
+    )
+    const events = await collectEvents(result.stream)
+    result.release()
+
+    const messageDelta = events.find(e => e.type === 'message_delta')
+    if (messageDelta?.type === 'message_delta') {
+      expect(messageDelta.usage?.input_tokens).toBe(45)
+      expect(messageDelta.usage?.cache_read_input_tokens).toBe(0)
+      expect(messageDelta.usage?.cache_creation_input_tokens).toBe(6400)
+    }
+  })
+
   test('throws DomainTransportError on HTTP error', async () => {
     globalThis.fetch = async () =>
       new Response(
