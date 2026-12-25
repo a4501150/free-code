@@ -179,7 +179,7 @@ export async function sideQuery(
     ...(stop_sequences && { stopSequences: stop_sequences }),
     ...(thinkingConfig && { thinking: thinkingConfig }),
     ...(betas.length > 0 && { betas }),
-    ...(getProviderRegistry().isAnthropicType(model) && {
+    ...(claudeAttribution && {
       metadata: getAPIMetadata(),
     }),
   }

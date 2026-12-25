@@ -62,6 +62,7 @@ describe('per-model additionalHeaders', () => {
     }
     streaming.release()
     expect(headers()?.get('x-llm-provider')).toBe('claude')
+    expect(headers()?.get('session-id')).toBeTruthy()
   })
 
   test('sends them on non-streaming requests', async () => {
@@ -80,6 +81,7 @@ describe('per-model additionalHeaders', () => {
     )
     expect(response.message.content[0]).toMatchObject({ type: 'text', text: 'ok' })
     expect(headers()?.get('x-llm-provider')).toBe('claude')
+    expect(headers()?.get('session-id')).toBeTruthy()
   })
 
   test('does not let model headers override protocol or auth headers', async () => {

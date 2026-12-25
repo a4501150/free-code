@@ -45,7 +45,7 @@ import { isDebugToStdErr, logForDebugging } from '../../../utils/debug.js'
 import { getClaudeTlsFetch } from './antigravityTlsShim.js'
 import { getUserAgent } from '../../../utils/http.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
-import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
+import { deriveCapabilities, getProviderRegistry } from '../../../utils/model/providerRegistry.js'
 import type { ResolvedProviderTarget } from '../adapter.js'
 import { resolveProviderForModel } from './resolve.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
@@ -272,17 +272,19 @@ async function getAnthropicClient({
   source?: string
 }): Promise<Anthropic> {
   const resolved = provider ?? resolveProviderForModel(model)
-  const isAnthropicProvider = resolved.config.type === 'anthropic'
+  const attributionEnabled = deriveCapabilities(resolved.config).claudeAttribution
+  const sessionId = getSessionId()
 
   const customHeaders = getCustomHeaders()
   const defaultHeaders: { [key: string]: string } = {
-    'User-Agent': getUserAgent(),
+    ...(attributionEnabled && { 'User-Agent': getUserAgent() }),
     ...getAdditionalHeaders(resolved),
     ...customHeaders,
-    ...(isAnthropicProvider && {
-      'x-app': 'cli',
-      'X-Claude-Code-Session-Id': getSessionId(),
-    }),
+    // Official Claude Code identity is reserved for attribution providers;
+    // proxy/API-key providers still propagate a neutral per-session id.
+    ...(attributionEnabled
+      ? { 'x-app': 'cli', 'X-Claude-Code-Session-Id': sessionId }
+      : { 'session-id': sessionId }),
   }
 
   logForDebugging(
@@ -472,11 +474,12 @@ async function countTokensViaAnthropicEndpoint({
     const url = resolveTokenCountUrl(provider.config.baseUrl, endpoint, '')
     if (!url) return null
     const authHeaders = resolveAuthHeaders(provider)
+    const attributionEnabled = deriveCapabilities(provider.config).claudeAttribution
     const headers: Record<string, string> = {
       ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       'anthropic-version': '2023-06-01',
-      'User-Agent': getUserAgent(),
+      ...(attributionEnabled && { 'User-Agent': getUserAgent() }),
       ...authHeaders,
       ...(betas.length > 0 && { 'anthropic-beta': betas.join(',') }),
     }

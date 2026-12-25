@@ -670,6 +670,14 @@ describe('gemini outbound: functionResponse turn splitting', () => {
   })
 })
 
+describe('gemini session propagation', () => {
+  test('includes session_id in the generateContent body for implicit cache affinity', async () => {
+    const body = await capturedBody(makeRequest())
+    expect(typeof body.session_id).toBe('string')
+    expect((body.session_id as string).length).toBeGreaterThan(0)
+  })
+})
+
 describe('gemini countTokens', () => {
   test('strips the provider prefix from the :countTokens model URL', async () => {
     const origFetch = globalThis.fetch

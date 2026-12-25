@@ -401,7 +401,9 @@ export async function verifyApiKey(
             ],
             maxTokens: 1,
             temperature: 1,
-            metadata: getAPIMetadata(),
+            ...(getProviderRegistry().isClaudeAttributionEnabled(model) && {
+              metadata: getAPIMetadata(),
+            }),
             ...getExtraBodyParams(),
           }
           adapter.applyRequestFeatures?.(request, model, {
@@ -1233,7 +1235,7 @@ async function* queryModel(
       tools: allTools,
       toolChoice: options.toolChoice,
       maxTokens: maxOutputTokens,
-      ...(registry.isAnthropicType(retryContext.model) && {
+      ...(registry.isClaudeAttributionEnabled(retryContext.model) && {
         metadata: getAPIMetadata(),
       }),
       ...(thinking && { thinking }),

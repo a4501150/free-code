@@ -52,7 +52,10 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   const providerType = getProviderRegistry().getProviderType(model)
   const includeFirstPartyOnlyBetas = shouldIncludeFirstPartyOnlyBetas(model)
 
-  if (modelSupportsISP(model)) {
+  if (
+    modelSupportsISP(model) &&
+    getProviderRegistry().isClaudeAttributionEnabled(model)
+  ) {
     betaHeaders.push(CLAUDE_CODE_20250219_BETA_HEADER)
   }
   // oauth-2025-04-20 is a first-party Anthropic OAuth signal: Vertex and
@@ -133,7 +136,11 @@ export function getMergedBetas(
 ): string[] {
   const baseBetas = [...getModelBetas(model)]
 
-  if (options?.isAgenticQuery && modelSupportsISP(model)) {
+  if (
+    options?.isAgenticQuery &&
+    modelSupportsISP(model) &&
+    getProviderRegistry().isClaudeAttributionEnabled(model)
+  ) {
     if (!baseBetas.includes(CLAUDE_CODE_20250219_BETA_HEADER)) {
       baseBetas.push(CLAUDE_CODE_20250219_BETA_HEADER)
     }

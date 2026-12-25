@@ -12,6 +12,7 @@
  * failures throw so the caller can cool down and fall back to the
  * calibrated universal estimator.
  */
+import { getSessionId } from '../../../bootstrap/state.js'
 import {
   getAdditionalHeaders,
   type ProviderAdapter,
@@ -412,8 +413,12 @@ function domainThinkingToGemini(
 
 function domainRequestToGeminiBody(
   request: DomainMessageRequest,
+  sessionId?: string,
 ): Record<string, unknown> {
   const body: Record<string, unknown> = {}
+  // Top-level session_id pins a conversation to one serving replica so the
+  // implicit prefix cache stays warm (Gemini ignores session HTTP headers).
+  if (sessionId) body.session_id = sessionId
 
   if (request.system && request.system.length > 0) {
     const systemText = request.system
@@ -850,7 +855,7 @@ export const geminiAdapter: ProviderAdapter = {
     const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
     const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:streamGenerateContent?alt=sse`
 
-    const geminiBody = domainRequestToGeminiBody(request)
+    const geminiBody = domainRequestToGeminiBody(request, getSessionId())
 
     let response: Response
     try {
@@ -899,7 +904,7 @@ export const geminiAdapter: ProviderAdapter = {
     const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
     const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:generateContent`
 
-    const geminiBody = domainRequestToGeminiBody(request)
+    const geminiBody = domainRequestToGeminiBody(request, getSessionId())
 
     let response: Response
     try {

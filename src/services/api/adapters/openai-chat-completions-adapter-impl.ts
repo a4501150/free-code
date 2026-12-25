@@ -9,6 +9,7 @@
  * (`POST {baseUrl}/responses/input_tokens`); providers that do not implement
  * it are negative-cached and fall back to the calibrated local estimator.
  */
+import { getSessionId } from '../../../bootstrap/state.js'
 import {
   getAdditionalHeaders,
   type ProviderAdapter,
@@ -766,6 +767,8 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
           ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
+          // Neutral session id for proxies/backends that key cache affinity.
+          'session-id': getSessionId(),
           ...authHeaders,
         },
         body: JSON.stringify(body),
@@ -823,6 +826,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
         headers: {
           ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
+          'session-id': getSessionId(),
           ...authHeaders,
         },
         body: JSON.stringify(body),
@@ -902,6 +906,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
       headers: {
         ...getAdditionalHeaders(resolved),
         'Content-Type': 'application/json',
+        'session-id': getSessionId(),
         ...authHeaders,
       },
       body: JSON.stringify(body),

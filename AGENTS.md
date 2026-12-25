@@ -15,6 +15,7 @@ this file's budget, CDN pins, panel isolation) is enforced by
 ## Prompt cache
 
 - Prefix order is tools → system → messages; the system prompt must stay byte-identical across sessions/builds and byte-stable per session, with no uncached sections (rationale and carrier pattern in `constants/prompts.ts`, `utils/attachments.ts`, `services/api/claude.ts`).
+- Session affinity uses a neutral `session-id` header on non-attribution providers (proxy/API key) and per-provider fields where the backend keys cache: Codex `prompt_cache_key` + session headers, Gemini top-level body `session_id`, Vertex Claude `X-Vertex-Ai-Session-Id`, and Claude Code attribution's session header/metadata (gated with the rest of the official identity under `claudeAttribution`).
 
 ## Bash security
 

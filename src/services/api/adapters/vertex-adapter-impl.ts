@@ -7,6 +7,7 @@ import {
   anthropicMessageToDomain,
   type WireMessage,
 } from '../../../types/domainConversion.js'
+import { getSessionId } from '../../../bootstrap/state.js'
 import { getUserAgent } from '../../../utils/http.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import {
@@ -144,6 +145,8 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
           // The official CLI reaches Vertex through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
           'User-Agent': getUserAgent(),
+          // Pins Anthropic-on-Vertex prompt cache to one serving replica.
+          'X-Vertex-Ai-Session-Id': getSessionId(),
           Authorization: `Bearer ${authResult.token}`,
           ...(request.clientRequestId && {
             'x-client-request-id': request.clientRequestId,
@@ -201,6 +204,8 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
           // The official CLI reaches Vertex through the Anthropic SDK, which
           // sends the claude-cli UA; match it on this raw-fetch path.
           'User-Agent': getUserAgent(),
+          // Pins Anthropic-on-Vertex prompt cache to one serving replica.
+          'X-Vertex-Ai-Session-Id': getSessionId(),
           Authorization: `Bearer ${authResult.token}`,
           ...(request.clientRequestId && {
             'x-client-request-id': request.clientRequestId,
@@ -309,6 +314,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
         // The official CLI reaches Vertex through the Anthropic SDK, which
         // sends the claude-cli UA; match it on this raw-fetch path.
         'User-Agent': getUserAgent(),
+        'X-Vertex-Ai-Session-Id': getSessionId(),
         Authorization: `Bearer ${authResult.token}`,
       },
       body: JSON.stringify(body),
