@@ -1,12 +1,11 @@
 /**
- * Gemini (Vertex AI generateContent) adapter.
+ * Gemini (Vertex AI and Gemini Developer API generateContent) adapter.
  *
  * Implements native domain transport: converts DomainMessageRequest → Gemini
  * generateContent JSON, makes the HTTP request directly, parses Gemini SSE
  * events, and yields DomainStreamEvents — no Anthropic SDK intermediary.
  *
  * Uses Gemini's native `:countTokens` REST endpoint for token counting.
- * Same GCP auth flow for both transport and counting.
  *
  * Returns null when the endpoint is definitively unavailable; transient
  * failures throw so the caller can cool down and fall back to the
@@ -21,10 +20,7 @@ import {
   type TokenCountMessageParam,
   type TokenCountToolParam,
 } from '../adapter.js'
-import type {
-  ProviderConfig,
-  ProviderType,
-} from '../../../utils/settings/types.js'
+import type { ProviderType } from '../../../utils/settings/types.js'
 import {
   fromHttpStatus,
   type NormalizedApiError,
@@ -35,6 +31,7 @@ import {
 } from '../../../utils/model/providerRegistry.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import {
+  type GoogleAuthResult,
   resolveGoogleAccessToken,
   requireGoogleAccessToken,
 } from './googleAuth.js'
@@ -831,6 +828,60 @@ function defaultVertexBaseUrl(region: string): string {
   return `https://${region}-aiplatform.googleapis.com/v1`
 }
 
+function geminiEndpoint(
+  provider: ResolvedProviderTarget,
+  model: string,
+  access: GoogleAuthResult,
+) {
+  const { config } = provider
+  const headers: Record<string, string> = {
+    ...getAdditionalHeaders(provider),
+    'Content-Type': 'application/json',
+  }
+  if (config.auth?.active === 'apiKey') {
+    const baseUrl = (
+      config.baseUrl || 'https://generativelanguage.googleapis.com/v1beta'
+    ).replace(/\/$/, '')
+    const studioModel = model.startsWith('models/') ? model : `models/${model}`
+    headers['x-goog-api-key'] = access.token
+    // The Developer API does not accept Vertex's session_id body field.
+    headers['session-id'] = getSessionId()
+    return {
+      baseUrl,
+      modelUrl: `${baseUrl}/${studioModel}`,
+      headers,
+      studioModel,
+    }
+  }
+
+  const region = config.auth?.gcp?.region || 'us-central1'
+  const projectId = config.auth?.gcp?.projectId || access.projectId || ''
+  const baseUrl = (config.baseUrl || defaultVertexBaseUrl(region)).replace(
+    /\/$/,
+    '',
+  )
+  const modelUrl = `${baseUrl}/projects/${projectId}/locations/${region}/publishers/google/models/${model}`
+  headers.Authorization = `Bearer ${access.token}`
+  return { baseUrl, modelUrl, headers, studioModel: undefined }
+}
+
+async function geminiGenerationRequest(
+  provider: ResolvedProviderTarget,
+  request: DomainMessageRequest,
+) {
+  const access = await requireGoogleAccessToken(provider.config, 'gemini')
+  const { modelUrl, headers, studioModel } = geminiEndpoint(
+    provider,
+    request.model,
+    access,
+  )
+  const body = domainRequestToGeminiBody(
+    request,
+    studioModel ? undefined : getSessionId(),
+  )
+  return { modelUrl, headers, body }
+}
+
 // Gemini reports prompt-size overflow as INVALID_ARGUMENT (400) rather than a
 // distinct status code, e.g. "The input token count (202188) exceeds the
 // maximum number of tokens allowed (131072)."
@@ -846,27 +897,18 @@ export const geminiAdapter: ProviderAdapter = {
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
   ): Promise<DomainStreamingResponse> {
-    const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
-    const authResult = await requireGoogleAccessToken(config, 'gemini')
-
-    const region = config.auth?.gcp?.region || 'us-central1'
-    const projectId = config.auth?.gcp?.projectId || authResult.projectId || ''
-    const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
-    const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:streamGenerateContent?alt=sse`
-
-    const geminiBody = domainRequestToGeminiBody(request, getSessionId())
+    const { modelUrl, headers, body } = await geminiGenerationRequest(
+      provider,
+      request,
+    )
 
     let response: Response
     try {
-      response = await fetch(geminiUrl, {
+      response = await fetch(`${modelUrl}:streamGenerateContent?alt=sse`, {
         method: 'POST',
-        headers: {
-          ...getAdditionalHeaders(provider),
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authResult.token}`,
-        },
-        body: JSON.stringify(geminiBody),
+        headers,
+        body: JSON.stringify(body),
         signal,
       })
     } catch (error) {
@@ -895,27 +937,18 @@ export const geminiAdapter: ProviderAdapter = {
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
   ): Promise<DomainMessageResponse> {
-    const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
-    const authResult = await requireGoogleAccessToken(config, 'gemini')
-
-    const region = config.auth?.gcp?.region || 'us-central1'
-    const projectId = config.auth?.gcp?.projectId || authResult.projectId || ''
-    const baseUrl = config.baseUrl || defaultVertexBaseUrl(region)
-    const geminiUrl = `${baseUrl.replace(/\/$/, '')}/projects/${projectId}/locations/${region}/publishers/google/models/${request.model}:generateContent`
-
-    const geminiBody = domainRequestToGeminiBody(request, getSessionId())
+    const { modelUrl, headers, body } = await geminiGenerationRequest(
+      provider,
+      request,
+    )
 
     let response: Response
     try {
-      response = await fetch(geminiUrl, {
+      response = await fetch(`${modelUrl}:generateContent`, {
         method: 'POST',
-        headers: {
-          ...getAdditionalHeaders(provider),
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authResult.token}`,
-        },
-        body: JSON.stringify(geminiBody),
+        headers,
+        body: JSON.stringify(body),
         signal,
       })
     } catch (error) {
@@ -983,16 +1016,15 @@ export const geminiAdapter: ProviderAdapter = {
       )
     }
 
-    const region = resolved.config.auth?.gcp?.region || 'us-central1'
-    const configProjectId =
-      resolved.config.auth?.gcp?.projectId || access.projectId || ''
-    const baseUrl = resolved.config.baseUrl || defaultVertexBaseUrl(region)
-    const apiModel = normalizeModelStringForAPI(model)
-    const defaultUrl = `${baseUrl.replace(/\/$/, '')}/projects/${configProjectId}/locations/${region}/publishers/google/models/${apiModel}:countTokens`
+    const { baseUrl, modelUrl, headers, studioModel } = geminiEndpoint(
+      resolved,
+      normalizeModelStringForAPI(model),
+      access,
+    )
     const url = resolveTokenCountUrl(
-      resolved.config.baseUrl ?? baseUrl,
+      baseUrl,
       options?.endpoint,
-      defaultUrl,
+      `${modelUrl}:countTokens`,
     )
     if (!url) return null
 
@@ -1015,14 +1047,15 @@ export const geminiAdapter: ProviderAdapter = {
       body.tools = [domainToolsToGemini(namedTools as DomainToolDefinition[])]
     }
 
+    // AI Studio accepts either contents alone or a full generation request.
+    const countRequest =
+      studioModel && (body.systemInstruction || body.tools)
+        ? { generateContentRequest: { model: studioModel, ...body } }
+        : body
     const response = await globalThis.fetch(url, {
       method: 'POST',
-      headers: {
-        ...getAdditionalHeaders(resolved),
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${access.token}`,
-      },
-      body: JSON.stringify(body),
+      headers,
+      body: JSON.stringify(countRequest),
     })
 
     if (TOKEN_COUNT_UNSUPPORTED_STATUSES.has(response.status)) return null

@@ -7,7 +7,7 @@
  */
 import { describe, test, expect, mock } from 'bun:test'
 
-// The adapter obtains a GCP token before it will issue a request.
+// Vertex requests use a GCP token unless the provider supplies one.
 mock.module('google-auth-library', () => ({
   GoogleAuth: class {
     async getClient() {
@@ -23,8 +23,10 @@ mock.module('google-auth-library', () => ({
 
 const { geminiAdapter } =
   await import('../../src/services/api/adapters/gemini-adapter-impl.js')
-const { initProviderRegistry, resetProviderRegistry } =
+const { deriveCapabilities, initProviderRegistry, resetProviderRegistry } =
   await import('../../src/utils/model/providerRegistry.js')
+const { resolveGoogleAccessToken } =
+  await import('../../src/services/api/adapters/googleAuth.js')
 type ProviderConfig = import('../../src/utils/settings/types.js').ProviderConfig
 type DomainMessageRequest =
   import('../../src/services/api/domain-transport.js').DomainMessageRequest
@@ -678,6 +680,134 @@ describe('gemini session propagation', () => {
   })
 })
 
+describe('gemini API-key routing', () => {
+  const model = {
+    id: 'gemini-4-neon-high',
+    additionalHeaders: { 'User-Agent': 'test-client/1.0' },
+  }
+  const config: ProviderConfig = {
+    type: 'gemini',
+    baseUrl: 'http://localhost:9999/v1beta/',
+    auth: { active: 'apiKey', apiKey: { key: 'test-key' } },
+    models: [model],
+  }
+  const provider = { providerName: 'studio', config, model }
+
+  function checkHeaders(init: RequestInit) {
+    const headers = new Headers(init.headers)
+    expect(headers.get('x-goog-api-key')).toBe('test-key')
+    expect(headers.has('authorization')).toBe(false)
+    expect(headers.get('user-agent')).toBe('test-client/1.0')
+    expect(headers.get('content-type')).toBe('application/json')
+    expect(headers.get('session-id')).toBeTruthy()
+  }
+
+  test('streams from the configured base without a Vertex project or session field', async () => {
+    const fetch = mock(async (_url: string, _init: RequestInit) =>
+      sseResponse([{ candidates: [{ finishReason: 'STOP' }] }]),
+    )
+    const streaming = await geminiAdapter.createStream(
+      provider,
+      makeRequest({ model: model.id }),
+      new AbortController().signal,
+      fetch as unknown as typeof globalThis.fetch,
+    )
+    streaming.release()
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe(
+      'http://localhost:9999/v1beta/models/gemini-4-neon-high:streamGenerateContent?alt=sse',
+    )
+    checkHeaders(init)
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('session_id')
+  })
+
+  test('defaults to Google AI Studio and accepts a catalog model name', async () => {
+    const fetch = mock(async (_url: string, _init: RequestInit) =>
+      Response.json(textPart('answer')),
+    )
+    await geminiAdapter.createMessage(
+      { ...provider, config: { ...config, baseUrl: undefined } },
+      makeRequest({ model: `models/${model.id}` }),
+      new AbortController().signal,
+      fetch as unknown as typeof globalThis.fetch,
+    )
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon-high:generateContent',
+    )
+    checkHeaders(init)
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('session_id')
+  })
+
+  test('counts tools and system instructions in a nested generation request', async () => {
+    const original = globalThis.fetch
+    const fetch = mock(async (_url: string, _init: RequestInit) =>
+      Response.json({ totalTokens: 42 }),
+    )
+    initProviderRegistry({ studio: config })
+    globalThis.fetch = fetch as unknown as typeof globalThis.fetch
+    try {
+      const messages = [{ role: 'user' as const, content: 'hello' }]
+      const result = await geminiAdapter.countTokens(
+        messages,
+        [{ name: 'Read' }],
+        `studio:${model.id}`,
+        { system: 'instructions' },
+      )
+      expect(result).toEqual({ inputTokens: 42, outputTokens: 0 })
+      const [url, init] = fetch.mock.calls[0]!
+      expect(url).toBe(
+        'http://localhost:9999/v1beta/models/gemini-4-neon-high:countTokens',
+      )
+      checkHeaders(init)
+      const contents = [{ role: 'user', parts: [{ text: 'hello' }] }]
+      const body = JSON.parse(init.body as string)
+      expect(body).not.toHaveProperty('contents')
+      expect(body.generateContentRequest).toMatchObject({
+        model: `models/${model.id}`,
+        contents,
+        systemInstruction: { parts: [{ text: 'instructions' }] },
+        tools: [{ functionDeclarations: [{ name: 'Read' }] }],
+      })
+
+      await geminiAdapter.countTokens(messages, [], `studio:${model.id}`, {
+        endpoint: '/custom-count',
+      })
+      const [overrideUrl, overrideInit] = fetch.mock.calls[1]!
+      expect(overrideUrl).toBe('http://localhost:9999/v1beta/custom-count')
+      expect(JSON.parse(overrideInit.body as string)).toEqual({ contents })
+    } finally {
+      globalThis.fetch = original
+      resetProviderRegistry()
+    }
+  })
+
+  test('does not fall back to Google Cloud credentials or enable keys for Vertex', async () => {
+    expect(deriveCapabilities(config)).toMatchObject({
+      credentialRefresh: 'none',
+      authManagedExternally: false,
+      preservesReasoningAcrossTurns: true,
+    })
+    expect(deriveCapabilities(testConfig)).toMatchObject({
+      credentialRefresh: 'gcp',
+      authManagedExternally: true,
+    })
+    expect(
+      await resolveGoogleAccessToken({ ...config, type: 'vertex' }),
+    ).toBeNull()
+    const fetch = mock(() => Response.json({}))
+    await expect(
+      geminiAdapter.createMessage(
+        { ...provider, config: { ...config, auth: { active: 'apiKey' } } },
+        makeRequest(),
+        new AbortController().signal,
+        fetch as unknown as typeof globalThis.fetch,
+      ),
+    ).rejects.toThrow('apiKey')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
 describe('gemini countTokens', () => {
   test('strips the provider prefix from the :countTokens model URL', async () => {
     const origFetch = globalThis.fetch
@@ -727,8 +857,10 @@ describe('gemini countTokens', () => {
     ]
     for (const [region, expectedBase] of cases) {
       let capturedUrl = ''
-      const fetchOverride = (async (url: string | URL) => {
+      let headers = new Headers()
+      const fetchOverride = (async (url: string | URL, init: RequestInit) => {
         capturedUrl = String(url)
+        headers = new Headers(init.headers)
         return sseResponse([{ candidates: [{ finishReason: 'STOP' }] }])
       }) as unknown as typeof globalThis.fetch
       const cfg = {
@@ -749,6 +881,8 @@ describe('gemini countTokens', () => {
       for await (const _ of streaming.stream) {
         // drain
       }
+      expect(headers.get('authorization')).toBe('Bearer test-token')
+      expect(headers.has('x-goog-api-key')).toBe(false)
       expect(capturedUrl).toBe(
         `${expectedBase}/projects/test-project/locations/${region}/publishers/google/models/gemini-4-neon:streamGenerateContent?alt=sse`,
       )

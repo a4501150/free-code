@@ -93,6 +93,12 @@ Supported provider types:
 | `gemini`                                      | Google Gemini (generateContent)                              |
 | `antigravity`                                 | Google Antigravity / Gemini Code Assist                      |
 
+For `gemini`, set `auth.active` to `apiKey` and supply `auth.apiKey.keyEnv`
+(environment variable name) or `auth.apiKey.key` for the Gemini Developer API
+(Google AI Studio). The default `baseUrl` is `https://generativelanguage.googleapis.com/v1beta`;
+for a compatible proxy, set it to the API root before `/models`. The `bearer`,
+`oauth`, and `gcp` methods use Vertex AI paths instead.
+
 Claude.ai, Codex, and Antigravity login tokens live in the provider's
 `auth.oauth` block in `modelSettings.json`. Other credentials live in
 `.credentials.json` (mode 0600) in the config home.

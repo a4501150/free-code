@@ -8,7 +8,7 @@ import { memoizeWithTTLAsync } from '../../../utils/memoize.js'
 import type { ProviderConfig } from '../../../utils/settings/types.js'
 import { isOAuthTokenExpired } from '../../../services/oauth/client.js'
 import { DomainConnectionError } from '../domain-errors.js'
-import { resolveBearerToken } from './authResolution.js'
+import { resolveApiKey, resolveBearerToken } from './authResolution.js'
 
 export interface GoogleAuthResult {
   token: string
@@ -140,6 +140,7 @@ const getGeminiCliToken = memoizeWithTTLAsync(
  * Resolve the access token for Google-backed providers (gemini, vertex)
  * according to the provider's configured auth method:
  *
+ * - `apiKey`: Gemini Developer API (AI Studio) only, not Vertex AI.
  * - `bearer`: send the configured token as-is. Use this when a proxy
  *   (e.g. llm-proxy) manages upstream auth centrally — the token is
  *   meaningful to the proxy, not to Google.
@@ -159,6 +160,12 @@ export async function resolveGoogleAccessToken(
   const projectId = auth?.gcp?.projectId
 
   switch (auth?.active) {
+    case 'apiKey': {
+      if (config.type !== 'gemini') return null
+      const key = resolveApiKey(auth)
+      return key ? { token: key } : null
+    }
+
     case 'bearer': {
       const token = resolveBearerToken(auth)
       return token ? { token, projectId } : null
@@ -220,8 +227,8 @@ export async function resolveGoogleAccessToken(
   }
 }
 
-export const GOOGLE_AUTH_METHODS_HINT =
-  'set auth.active to "bearer" (proxy-managed), "oauth" (gemini CLI login), or "gcp" (local ADC)'
+const VERTEX_AUTH_METHODS =
+  '"bearer" (proxy-managed), "oauth" (gemini CLI login), or "gcp" (local ADC)'
 
 export async function requireGoogleAccessToken(
   config: ProviderConfig,
@@ -229,10 +236,14 @@ export async function requireGoogleAccessToken(
 ): Promise<GoogleAuthResult> {
   const result = await resolveGoogleAccessToken(config)
   if (!result) {
+    const methods =
+      providerType === 'gemini'
+        ? `"apiKey" (Google AI Studio), ${VERTEX_AUTH_METHODS}`
+        : VERTEX_AUTH_METHODS
     throw new DomainConnectionError({
       normalized: {
         kind: 'auth',
-        message: `No Google credentials resolved for ${providerType} (${GOOGLE_AUTH_METHODS_HINT})`,
+        message: `No Google credentials resolved for ${providerType} (set auth.active to ${methods})`,
         providerType,
         raw: null,
       },

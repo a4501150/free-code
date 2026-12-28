@@ -182,6 +182,11 @@ export function deriveCapabilities(
     base.claudeAttribution = true
   }
 
+  if (config.type === 'gemini' && config.auth?.active === 'apiKey') {
+    base.authManagedExternally = false
+    base.credentialRefresh = 'none'
+  }
+
   if (config.capabilities) {
     for (const [key, value] of Object.entries(config.capabilities)) {
       if (value !== undefined) {
