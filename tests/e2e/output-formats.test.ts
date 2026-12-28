@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const PROJECT_ROOT = join(import.meta.dir, '..', '..')
-const CLI_BINARY = join(PROJECT_ROOT, 'cli')
+const CLI_BINARY = join(PROJECT_ROOT, 'cli-dev')
 
 // ---------------------------------------------------------------------------
 // Headless runner (Bun.spawn, no tmux — CLI exits after --print)

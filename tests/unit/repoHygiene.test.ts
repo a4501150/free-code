@@ -105,24 +105,18 @@ describe('build script rejects typos', () => {
     expect(res.stderr).toContain('--devv')
   })
 
-  test('unknown feature name fails fast', () => {
-    const res = spawnSync(
-      'bun',
-      ['run', './scripts/build.ts', '--feature=VERIFY_PLAN'],
-      { cwd: repoRoot, encoding: 'utf8' },
-    )
-    // Known feature must pass validation — only a clean exit or a later
-    // build-stage failure is acceptable here.
-    expect(res.stderr).not.toContain('Unknown feature')
-  })
-
-  test('typoed feature fails fast', () => {
-    const res = spawnSync(
-      'bun',
-      ['run', './scripts/build.ts', '--feature=VERIFYY_PLAN'],
-      { cwd: repoRoot, encoding: 'utf8' },
-    )
-    expect(res.status).not.toBe(0)
-    expect(res.stderr).toContain('Unknown feature')
-  })
+  // Follow the valid feature with a typo so validation stops before writing ./cli.
+  for (const args of [
+    ['--feature=VERIFY_PLAN', '--feature=VERIFYY_PLAN'],
+    ['--feature', 'VERIFY_PLAN', '--feature', 'VERIFYY_PLAN'],
+  ]) {
+    test(`rejects only the typo in ${args.join(' ')}`, () => {
+      const res = spawnSync('bun', ['run', './scripts/build.ts', ...args], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+      })
+      expect(res.status).toBe(1)
+      expect(res.stderr).toContain("Unknown feature 'VERIFYY_PLAN'")
+    })
+  }
 })
