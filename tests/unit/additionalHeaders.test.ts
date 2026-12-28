@@ -68,7 +68,12 @@ describe('per-model additionalHeaders', () => {
   test('sends them on non-streaming requests', async () => {
     const { fetchOverride, headers } = captureFetch(
       JSON.stringify({
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          {
+            message: { role: 'assistant', content: 'ok' },
+            finish_reason: 'stop',
+          },
+        ],
       }),
       'application/json',
     )
@@ -79,7 +84,10 @@ describe('per-model additionalHeaders', () => {
       new AbortController().signal,
       fetchOverride,
     )
-    expect(response.message.content[0]).toMatchObject({ type: 'text', text: 'ok' })
+    expect(response.message.content[0]).toMatchObject({
+      type: 'text',
+      text: 'ok',
+    })
     expect(headers()?.get('x-llm-provider')).toBe('claude')
     expect(headers()?.get('session-id')).toBeTruthy()
   })
@@ -87,7 +95,12 @@ describe('per-model additionalHeaders', () => {
   test('does not let model headers override protocol or auth headers', async () => {
     const { fetchOverride, headers } = captureFetch(
       JSON.stringify({
-        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        choices: [
+          {
+            message: { role: 'assistant', content: 'ok' },
+            finish_reason: 'stop',
+          },
+        ],
       }),
       'application/json',
     )

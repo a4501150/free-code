@@ -45,7 +45,10 @@ import { isDebugToStdErr, logForDebugging } from '../../../utils/debug.js'
 import { getClaudeTlsFetch } from './antigravityTlsShim.js'
 import { getUserAgent } from '../../../utils/http.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
-import { deriveCapabilities, getProviderRegistry } from '../../../utils/model/providerRegistry.js'
+import {
+  deriveCapabilities,
+  getProviderRegistry,
+} from '../../../utils/model/providerRegistry.js'
 import type { ResolvedProviderTarget } from '../adapter.js'
 import { resolveProviderForModel } from './resolve.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
@@ -272,7 +275,9 @@ async function getAnthropicClient({
   source?: string
 }): Promise<Anthropic> {
   const resolved = provider ?? resolveProviderForModel(model)
-  const attributionEnabled = deriveCapabilities(resolved.config).claudeAttribution
+  const attributionEnabled = deriveCapabilities(
+    resolved.config,
+  ).claudeAttribution
   const sessionId = getSessionId()
 
   const customHeaders = getCustomHeaders()
@@ -474,7 +479,9 @@ async function countTokensViaAnthropicEndpoint({
     const url = resolveTokenCountUrl(provider.config.baseUrl, endpoint, '')
     if (!url) return null
     const authHeaders = resolveAuthHeaders(provider)
-    const attributionEnabled = deriveCapabilities(provider.config).claudeAttribution
+    const attributionEnabled = deriveCapabilities(
+      provider.config,
+    ).claudeAttribution
     const headers: Record<string, string> = {
       ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',

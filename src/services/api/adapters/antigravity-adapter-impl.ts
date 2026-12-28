@@ -776,7 +776,11 @@ async function resolveModelEnumMap(
       `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:fetchAvailableModels`,
       {
         method: 'POST',
-        headers: antigravityHeaders(token, endpoints, getAdditionalHeaders(provider)),
+        headers: antigravityHeaders(
+          token,
+          endpoints,
+          getAdditionalHeaders(provider),
+        ),
         body: JSON.stringify({ project: '' }),
       },
     )
@@ -822,7 +826,11 @@ async function resolveProjectId(
     `${endpoints.daily}/${ANTIGRAVITY_API_VERSION}:loadCodeAssist`,
     {
       method: 'POST',
-      headers: antigravityHeaders(token, endpoints, getAdditionalHeaders(provider)),
+      headers: antigravityHeaders(
+        token,
+        endpoints,
+        getAdditionalHeaders(provider),
+      ),
       body: JSON.stringify({
         metadata: {
           ideType: antigravityClientFingerprint(accountEmail).ideType,
@@ -1106,7 +1114,11 @@ async function* parseAntigravityStream(
       try {
         legResponse = await fetchImpl(url, {
           method: 'POST',
-          headers: antigravityHeaders(auth.token, endpoints, getAdditionalHeaders(provider)),
+          headers: antigravityHeaders(
+            auth.token,
+            endpoints,
+            getAdditionalHeaders(provider),
+          ),
           body: JSON.stringify(envelope),
           signal,
         })
@@ -1461,7 +1473,11 @@ export const antigravityAdapter: ProviderAdapter = {
             `${endpoints.main}/${ANTIGRAVITY_API_VERSION}:generateContent`,
             {
               method: 'POST',
-              headers: antigravityHeaders(auth.token, endpoints, getAdditionalHeaders(provider)),
+              headers: antigravityHeaders(
+                auth.token,
+                endpoints,
+                getAdditionalHeaders(provider),
+              ),
               body: JSON.stringify(envelope),
               signal,
             },
@@ -1692,7 +1708,11 @@ export const antigravityAdapter: ProviderAdapter = {
     if (!url) return null
     const response = await tlsFetch(url, {
       method: 'POST',
-      headers: antigravityHeaders(access.token, endpoints, getAdditionalHeaders(resolved)),
+      headers: antigravityHeaders(
+        access.token,
+        endpoints,
+        getAdditionalHeaders(resolved),
+      ),
       body: JSON.stringify(envelope),
     })
 

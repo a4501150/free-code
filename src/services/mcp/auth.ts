@@ -1194,10 +1194,7 @@ export async function performMCPOAuthFlow(
         )
         logMCPDebug(serverName, `Token expires_in: ${savedTokens.expires_in}`)
       }
-      respondToCallback(
-        true,
-        'You can close this window. Return to Free Code.',
-      )
+      respondToCallback(true, 'You can close this window. Return to Free Code.')
     } else {
       throw new Error('Unexpected auth result: ' + result)
     }
