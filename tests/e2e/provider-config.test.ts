@@ -250,7 +250,19 @@ describe('Provider Config E2E', () => {
       // with the first user message.
       anthropicServer.reset([textResponse('Cached')])
 
-      session = await startSession({})
+      session = await startSession({
+        settings: {
+          providers: {
+            'test-anthropic': {
+              type: 'anthropic',
+              baseUrl: anthropicServer.url,
+              auth: { active: 'apiKey', apiKey: { key: 'test-key' } },
+              capabilities: { claudeAttribution: true },
+              models: [{ id: 'claude-sonnet-4-20250514' }],
+            },
+          },
+        },
+      })
       await session.sendLine('Test breakpoints')
       await session.waitForText('Cached', 15_000)
 
