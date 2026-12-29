@@ -163,4 +163,26 @@ describe('collapse groups — bash bucket', () => {
     expect(g.searchCount).toBe(1)
     expect(g.bashCount).toBe(1)
   })
+
+  test('keeps nested_memory after the tool group that triggered it', () => {
+    const nestedMemory = {
+      type: 'attachment',
+      uuid: 'nested-memory',
+      timestamp: '2026-01-01T00:00:02.000Z',
+      attachment: {
+        type: 'nested_memory',
+        filename: '/repo/AGENTS.md',
+        displayPath: 'AGENTS.md',
+        content: { path: '/repo/AGENTS.md', content: 'guidance' },
+      },
+    } as unknown as RenderableMessage
+    const out = collapseReadSearchGroups(
+      [bash('b1', { command: 'true' }), result('b1'), nestedMemory],
+      tools,
+    )
+    expect(out.map(m => m.type)).toEqual([
+      'collapsed_read_search',
+      'attachment',
+    ])
+  })
 })

@@ -1038,17 +1038,20 @@ export function collapseReadSearchGroups(
       currentGroup.relevantMemories ??= []
       currentGroup.relevantMemories.push(...msg.attachment.memories)
     } else if (shouldSkipMessage(msg)) {
-      // Don't flush the group for skippable messages (attachments, system)
-      // If a group is in progress, defer these messages to output after the collapsed group
-      // This preserves the visual ordering where the collapsed badge appears at the position
-      // of the first tool use, not displaced by intervening skippable messages.
-      // Exception: nested_memory attachments are pushed through even during a group so
-      // ⎿ Loaded lines cluster tightly instead of being split by the badge's marginTop.
-      if (
-        currentGroup.messages.length > 0 &&
-        !(msg.type === 'attachment' && msg.attachment.type === 'nested_memory')
-      ) {
-        deferredSkippable.push(msg)
+      // Don't flush the group for skippable messages (attachments, system).
+      // If a group is in progress, defer these messages to output after the
+      // collapsed group — except nested_memory, which flushed the open group
+      // so it stays after the tool calls that triggered it.
+      if (currentGroup.messages.length > 0) {
+        if (
+          msg.type === 'attachment' &&
+          msg.attachment.type === 'nested_memory'
+        ) {
+          flushGroup()
+          result.push(msg)
+        } else {
+          deferredSkippable.push(msg)
+        }
       } else {
         result.push(msg)
       }

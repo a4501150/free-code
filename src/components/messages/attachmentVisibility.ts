@@ -10,10 +10,12 @@ import type {
 } from '../../types/message.js'
 import {
   attachmentHasSystemReminder,
+  formatSessionHandoverTitle,
   getContentText,
   isSystemReminderText,
   isTaskNotificationText,
 } from '../../utils/messages.js'
+import { getDisplayPath } from '../../utils/file.js'
 
 /**
  * Attachment types that AttachmentMessageContent renders as `null` — they
@@ -117,6 +119,61 @@ export function isQueuedTaskNotification(attachment: Attachment): boolean {
   return isTaskNotificationText(text)
 }
 
+type PathAttachment = Extract<
+  Attachment,
+  {
+    type:
+      | 'file'
+      | 'already_read_file'
+      | 'compact_file_reference'
+      | 'nested_memory'
+      | 'pdf_reference'
+  }
+>
+type HandoverAttachment = Extract<Attachment, { type: 'session_handover' }>
+type PlanReferenceAttachment = Extract<
+  Attachment,
+  { type: 'plan_file_reference' }
+>
+
+function pathReminderLabel(attachment: PathAttachment): string {
+  return `System reminder · ${attachment.type} ${attachment.displayPath}`
+}
+
+/**
+ * Attachments whose summary line duplicates the reminder body: when injected
+ * context is on they render as one System reminder row (path in the label,
+ * body on click) instead of a summary line plus a reminder row.
+ */
+const REMINDER_ONLY_ATTACHMENT_LABELS: Partial<
+  Record<Attachment['type'], (attachment: Attachment) => string>
+> = {
+  session_handover: attachment =>
+    `System reminder · ${formatSessionHandoverTitle((attachment as HandoverAttachment).fromSessionId)}`,
+  file: attachment => pathReminderLabel(attachment as PathAttachment),
+  already_read_file: attachment =>
+    pathReminderLabel(attachment as PathAttachment),
+  compact_file_reference: attachment =>
+    pathReminderLabel(attachment as PathAttachment),
+  nested_memory: attachment => pathReminderLabel(attachment as PathAttachment),
+  pdf_reference: attachment => pathReminderLabel(attachment as PathAttachment),
+  plan_file_reference: attachment =>
+    `System reminder · plan_file_reference ${getDisplayPath((attachment as PlanReferenceAttachment).planFilePath)}`,
+  skill_listing: () => 'System reminder · skill_listing',
+}
+
+export function isReminderOnlyAttachment(attachment: Attachment): boolean {
+  return attachment.type in REMINDER_ONLY_ATTACHMENT_LABELS
+}
+
+export function getSystemReminderRowLabel(attachment: Attachment): string {
+  if (attachment.type === 'user_context_snapshot' && attachment.domain) {
+    return `System reminder · ${attachment.type} (${attachment.domain})`
+  }
+  const label = REMINDER_ONLY_ATTACHMENT_LABELS[attachment.type]
+  return label ? label(attachment) : `System reminder · ${attachment.type}`
+}
+
 /** Whether this row's last rendered element is a collapsed injected-context row. */
 function endsWithInjectedContextRow(
   msg: RenderableMessage,
@@ -125,7 +182,6 @@ function endsWithInjectedContextRow(
   if (!showInjectedContext) return false
   if (msg.type === 'attachment') {
     return (
-      msg.attachment.type !== 'session_handover' &&
       !isQueuedTaskNotification(msg.attachment) &&
       attachmentHasSystemReminder(msg.attachment)
     )
@@ -141,7 +197,11 @@ function startsWithInjectedContextRow(
   showInjectedContext: boolean,
 ): boolean {
   if (!endsWithInjectedContextRow(msg, showInjectedContext)) return false
-  return msg.type !== 'attachment' || rendersNoSummaryLine(msg.attachment)
+  return (
+    msg.type !== 'attachment' ||
+    rendersNoSummaryLine(msg.attachment) ||
+    isReminderOnlyAttachment(msg.attachment)
+  )
 }
 
 /**

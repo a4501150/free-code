@@ -82,6 +82,8 @@ import type {
 export function useReplQueryExecution({
   messagesRef,
   setMessages,
+  archiveMessages,
+  onHandoverSeedApplied,
   setStreamMode,
   setStreamingToolUses,
   setStreamingThinking,
@@ -126,6 +128,8 @@ export function useReplQueryExecution({
 }: {
   messagesRef: React.RefObject<MessageType[]>
   setMessages: (action: React.SetStateAction<MessageType[]>) => void
+  archiveMessages: (messages: MessageType[]) => void
+  onHandoverSeedApplied: () => void
   setStreamMode: (mode: SpinnerMode) => void
   setStreamingToolUses: React.Dispatch<React.SetStateAction<StreamingToolUse[]>>
   setStreamingThinking: React.Dispatch<
@@ -186,11 +190,18 @@ export function useReplQueryExecution({
 }) {
   const applyHandoverSeed = useCallback(
     (seed: MessageType[]) => {
+      archiveMessages(messagesRef.current)
       setMessages(() => seed)
       setConversationId(randomUUID())
-      scrollRef.current?.scrollToBottom()
+      onHandoverSeedApplied()
     },
-    [setMessages, setConversationId, scrollRef],
+    [
+      archiveMessages,
+      messagesRef,
+      setMessages,
+      setConversationId,
+      onHandoverSeedApplied,
+    ],
   )
 
   const onQueryEvent = useCallback(

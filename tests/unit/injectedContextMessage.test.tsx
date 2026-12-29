@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { InjectedContextMessage } from '../../src/components/messages/InjectedContextMessage.js'
-import { getSystemReminderRowLabel } from '../../src/components/messages/AttachmentMessage.js'
+import {
+  AttachmentMessage,
+  getSystemReminderRowLabel,
+} from '../../src/components/messages/AttachmentMessage.js'
 import { renderToAnsiString } from '../../src/utils/staticRender.js'
 import type { Attachment } from '../../src/utils/attachments.js'
 
@@ -102,5 +105,77 @@ describe('getSystemReminderRowLabel', () => {
     expect(
       getSystemReminderRowLabel({ type: 'session_guidance', text: 'g' }),
     ).toBe('System reminder · session_guidance')
+  })
+
+  test('compacted-session and file-backed reminders carry their reference', () => {
+    expect(
+      getSystemReminderRowLabel({
+        type: 'session_handover',
+        fromSessionId: 'abc',
+        summary: 's',
+        references: [],
+      } as unknown as Attachment),
+    ).toBe('System reminder · compacted from session abc')
+    expect(
+      getSystemReminderRowLabel({
+        type: 'file',
+        displayPath: 'src/app.ts',
+      } as unknown as Attachment),
+    ).toBe('System reminder · file src/app.ts')
+    expect(
+      getSystemReminderRowLabel({
+        type: 'compact_file_reference',
+        displayPath: 'src/big.ts',
+      } as unknown as Attachment),
+    ).toBe('System reminder · compact_file_reference src/big.ts')
+    expect(
+      getSystemReminderRowLabel({
+        type: 'nested_memory',
+        displayPath: 'AGENTS.md',
+      } as unknown as Attachment),
+    ).toBe('System reminder · nested_memory AGENTS.md')
+  })
+})
+
+describe('AttachmentMessage reminder-only rows', () => {
+  test('session_handover renders as one System reminder row, not a bullet', async () => {
+    const attachment = {
+      type: 'session_handover',
+      fromSessionId: '1c9d9970',
+      trigger: 'auto',
+      preTokens: 42,
+      summary: 'Compacted summary.',
+      references: [],
+    } as unknown as Attachment
+    const rendered = await renderToAnsiString(
+      <AttachmentMessage
+        addMargin={false}
+        attachment={attachment}
+        verbose={false}
+        showInjectedContext={true}
+      />,
+    )
+    expect(rendered).toContain(
+      'System reminder · compacted from session 1c9d9970',
+    )
+    expect(rendered).not.toContain('● compacted')
+  })
+
+  test('plan_file_reference drops the duplicate summary line', async () => {
+    const attachment = {
+      type: 'plan_file_reference',
+      planFilePath: '/tmp/example-plan.md',
+      planContent: '# Plan\nbody',
+    } as unknown as Attachment
+    const rendered = await renderToAnsiString(
+      <AttachmentMessage
+        addMargin={false}
+        attachment={attachment}
+        verbose={false}
+        showInjectedContext={true}
+      />,
+    )
+    expect(rendered).toContain('System reminder · plan_file_reference')
+    expect(rendered).not.toContain('Plan file referenced')
   })
 })

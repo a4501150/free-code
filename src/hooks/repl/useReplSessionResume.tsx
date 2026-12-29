@@ -63,6 +63,7 @@ import * as coordinatorModeModule from '../../coordinator/coordinatorMode.js'
 export function useReplSessionResume({
   setToolJSX,
   setMessages,
+  clearArchivedMessages,
   setInputValue,
   setAbortController,
   setConversationId,
@@ -81,6 +82,7 @@ export function useReplSessionResume({
 }: {
   setToolJSX: (args: SetToolJSXArgs) => void
   setMessages: (action: React.SetStateAction<MessageType[]>) => void
+  clearArchivedMessages: () => void
   setInputValue: (value: string) => void
   setAbortController: (controller: AbortController | null) => void
   setConversationId: (id: UUID) => void
@@ -280,6 +282,7 @@ export function useReplSessionResume({
             : {}),
         })
 
+        clearArchivedMessages()
         setMessages(() => messages)
         setToolJSX(null)
         setInputValue('')

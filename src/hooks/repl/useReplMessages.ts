@@ -12,6 +12,13 @@ import {
 } from '../../utils/toolResultStorage.js'
 import { useDeferredHookMessages } from '../useDeferredHookMessages.js'
 
+export function withArchivedMessages(
+  archived: MessageType[],
+  messages: MessageType[],
+): MessageType[] {
+  return archived.length > 0 ? [...archived, ...messages] : messages
+}
+
 export function useReplMessages({
   initialMessages,
   initialContentReplacements,
@@ -27,6 +34,17 @@ export function useReplMessages({
     initialMessages ?? [],
   )
   const messagesRef = useRef(messages)
+  // UI-only history from sessions superseded by compaction. Rendered above the
+  // active transcript for scrollback; never sent to the model or persisted in
+  // the new session.
+  const [archivedMessages, setArchivedMessages] = useState<MessageType[]>([])
+  const archiveMessages = useCallback((archived: MessageType[]) => {
+    if (archived.length === 0) return
+    setArchivedMessages(prev => [...prev, ...archived])
+  }, [])
+  const clearArchivedMessages = useCallback(() => {
+    setArchivedMessages(prev => (prev.length === 0 ? prev : []))
+  }, [])
 
   const [userInputOnProcessing, setUserInputOnProcessingRaw] = useState<
     string | undefined
@@ -47,6 +65,9 @@ export function useReplMessages({
       const next =
         typeof action === 'function' ? action(messagesRef.current) : action
       messagesRef.current = next
+      if (next.length === 0) {
+        setArchivedMessages(prev => (prev.length === 0 ? prev : []))
+      }
       if (next.length < userInputBaselineRef.current) {
         userInputBaselineRef.current = 0
       } else if (next.length > prev.length && userMessagePendingRef.current) {
@@ -108,6 +129,9 @@ export function useReplMessages({
     messages,
     messagesRef,
     setMessages,
+    archivedMessages,
+    archiveMessages,
+    clearArchivedMessages,
     deferredMessages,
     userInputOnProcessing,
     setUserInputOnProcessing,

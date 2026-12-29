@@ -3,10 +3,14 @@ import React from 'react'
 import { Ansi, Box, Text } from '../../ink.js'
 import type { Attachment } from 'src/utils/attachments.js'
 import {
+  getSystemReminderRowLabel,
   isQueuedTaskNotification,
+  isReminderOnlyAttachment,
   rendersNoSummaryLine,
   type AttachmentWithoutSummaryLine,
 } from './attachmentVisibility.js'
+
+export { getSystemReminderRowLabel }
 import { getDisplayPath } from 'src/utils/file.js'
 import { formatFileSize } from 'src/utils/format.js'
 import { MessageResponse } from '../MessageResponse.js'
@@ -36,34 +40,28 @@ type Props = {
   showInjectedContext: boolean
 }
 
-/**
- * The collapsed injected-context row label. One user_context_snapshot carrier
- * exists per domain (memories/system/env); the domain is the only thing
- * telling the three rows apart, so it rides the label. Pre-domain legacy
- * snapshots (old transcripts) have no domain and render with the bare type.
- */
-export function getSystemReminderRowLabel(attachment: Attachment): string {
-  if (attachment.type === 'user_context_snapshot' && attachment.domain) {
-    return `System reminder · ${attachment.type} (${attachment.domain})`
-  }
-  return `System reminder · ${attachment.type}`
-}
-
 export function AttachmentMessage(props: Props): React.ReactNode {
   const { attachment, addMargin, verbose, showInjectedContext } = props
-  const content = <AttachmentMessageContent {...props} />
 
   const reminders =
-    showInjectedContext &&
-    attachment.type !== 'session_handover' &&
-    !isQueuedTaskNotification(attachment)
+    showInjectedContext && !isQueuedTaskNotification(attachment)
       ? getAttachmentSystemReminderBodies(attachment)
       : []
+  if (reminders.length > 0 && isReminderOnlyAttachment(attachment)) {
+    return (
+      <InjectedContextMessage
+        addMargin={addMargin}
+        label={getSystemReminderRowLabel(attachment)}
+        content={reminders.join('\n\n')}
+        verbose={verbose}
+      />
+    )
+  }
+
+  const content = <AttachmentMessageContent {...props} />
   if (reminders.length === 0) {
     return content
   }
-
-  const label = getSystemReminderRowLabel(attachment)
 
   // An attachment that renders no summary line has no line of its own, so the
   // reminder row owns the leading margin; otherwise it sits under one.
@@ -74,7 +72,7 @@ export function AttachmentMessage(props: Props): React.ReactNode {
       {content}
       <InjectedContextMessage
         addMargin={addMargin && isOnlyRow}
-        label={label}
+        label={getSystemReminderRowLabel(attachment)}
         content={reminders.join('\n\n')}
         verbose={verbose}
       />

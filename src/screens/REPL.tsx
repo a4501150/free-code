@@ -304,7 +304,10 @@ import {
 } from '../components/TaskLivePanel.js'
 import { ReplKeybindingShell } from '../components/repl/ReplKeybindingShell.js'
 import { useReplToolJSX } from '../hooks/repl/useReplToolJSX.js'
-import { useReplMessages } from '../hooks/repl/useReplMessages.js'
+import {
+  useReplMessages,
+  withArchivedMessages,
+} from '../hooks/repl/useReplMessages.js'
 import { useReplExit } from '../hooks/repl/useReplExit.js'
 import { useReplTerminalStatus } from '../hooks/repl/useReplTerminalStatus.js'
 import { useReplSessionResume } from '../hooks/repl/useReplSessionResume.js'
@@ -618,12 +621,23 @@ export function REPL({
     setConversationId,
     contentReplacementStateRef,
     awaitPendingHooks,
+    archivedMessages,
+    archiveMessages,
+    clearArchivedMessages,
   } = useReplMessages({
     initialMessages,
     initialContentReplacements,
     pendingHookMessages,
     publishTranscript: () => webuiAttachModule.publishAttachTranscript(),
   })
+  const historyMessages = useMemo(
+    () => withArchivedMessages(archivedMessages, messages),
+    [archivedMessages, messages],
+  )
+  const historyDeferredMessages = useMemo(
+    () => withArchivedMessages(archivedMessages, deferredMessages),
+    [archivedMessages, deferredMessages],
+  )
 
   const [inProgressToolUseIDs, setInProgressToolUseIDs] = useState<Set<string>>(
     new Set(),
@@ -778,8 +792,8 @@ export function REPL({
     showInjectedContext,
     RECENT_SCROLL_REPIN_WINDOW_MS,
   } = useReplTranscript({
-    messages,
-    deferredMessages,
+    messages: historyMessages,
+    deferredMessages: historyDeferredMessages,
     streamingToolUses,
     viewingAgentTaskId,
     tools,
@@ -1033,6 +1047,7 @@ export function REPL({
   const { resume } = useReplSessionResume({
     setToolJSX,
     setMessages,
+    clearArchivedMessages,
     setInputValue,
     setAbortController,
     setConversationId,
@@ -1108,6 +1123,8 @@ export function REPL({
     {
       messagesRef,
       setMessages,
+      archiveMessages,
+      onHandoverSeedApplied: repinScroll,
       setStreamMode,
       setStreamingToolUses,
       setStreamingThinking,
@@ -1677,11 +1694,12 @@ export function REPL({
   const usesSyncMessages = showStreamingText || !isLoading
   // When viewing an agent, never fall through to leader — empty until
   // bootstrap/stream fills. Closes the see-leader-type-agent footgun.
+  const activeDisplayedMessages = usesSyncMessages ? messages : deferredMessages
   const displayedMessages = viewedAgentTask
     ? (viewedAgentTask.messages ?? [])
     : usesSyncMessages
-      ? messages
-      : deferredMessages
+      ? historyMessages
+      : historyDeferredMessages
   // Show the placeholder until the real user message appears in
   // displayedMessages. userInputOnProcessing stays set for the whole turn
   // (cleared in resetLoadingState); this length check hides it once
@@ -1693,7 +1711,7 @@ export function REPL({
   const placeholderText =
     userInputOnProcessing &&
     !viewedAgentTask &&
-    displayedMessages.length <= userInputBaselineRef.current
+    activeDisplayedMessages.length <= userInputBaselineRef.current
       ? userInputOnProcessing
       : undefined
 
