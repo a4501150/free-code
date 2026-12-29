@@ -1,4 +1,5 @@
 import { formatAPIError } from 'src/services/api/errorUtils.js'
+import { formatTimeoutSettingsHint } from 'src/services/api/requestTimeout.js'
 import type { SystemAPIErrorMessage } from 'src/types/message.js'
 
 export const MAX_API_ERROR_CHARS = 1000
@@ -10,9 +11,9 @@ export function isEarlyRetryHidden(retryAttempt: number): boolean {
   return IS_EXTERNAL_BUILD && retryAttempt < 4
 }
 
-export function getApiTimeoutEnvHint(): string | null {
-  const value = process.env.API_TIMEOUT_MS
-  return value ? ` · API_TIMEOUT_MS=${value}ms, try increasing it` : null
+export function getApiTimeoutHint(errorMessage?: string): string | null {
+  if (!errorMessage || !/timed out/i.test(errorMessage)) return null
+  return ` · ${formatTimeoutSettingsHint()}`
 }
 
 export function formatApiErrorMessageForDisplay(

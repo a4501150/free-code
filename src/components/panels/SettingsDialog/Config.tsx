@@ -65,24 +65,24 @@ import {
   buildConfigChangeSummary,
   buildConfigSettingsItems,
   clampToSelectableSettingRow,
-  getAutoCompactDialogTitle,
-  getAutoCompactHelpText,
-  getAutoCompactSettingSubmenu,
-  getAutoCompactUnit,
-  getAutoCompactValues,
   getConfigCloseResult,
   getManagedSettingSubmenu,
   getMCP_ServersSummary,
   getNextEnumValue,
   getNextSettingSelectionIndex,
+  getNumericSettingDialogTitle,
+  getNumericSettingHelpText,
+  getNumericSettingSubmenu,
+  getNumericSettingUnitLabel,
+  getNumericSettingValues,
   getScrollOffsetForSelection,
   getSettingValueDisplay,
   getThinkingWarningVisibilityAfterToggle,
   isManagedEnumSubmenuSetting,
-  validateAutoCompactNumberInput,
+  validateNumericSettingInput,
   type AppStateSettingsPatch,
-  type AutoCompactSubmenu,
   type ConfigSettingChangeValue,
+  type NumericSettingsSubmenu,
   type SubMenu,
 } from './configSettingsModel.js'
 import {
@@ -91,8 +91,8 @@ import {
   getExternalIncludesView,
   getModelPickerShowFastModeNotice,
   hasApprovedExternalIncludes,
-  persistAutoCompactNumber,
   persistAutoUpdatesChannelChange,
+  persistNumericSetting,
   persistChannelDowngradeChoice,
   persistSyntaxHighlightingDisabled,
   restoreUserMsgOptInIfChanged,
@@ -270,11 +270,13 @@ export function Config({
     externalIncludesView.shouldShowExternalIncludesToggle
 
   const autoUpdaterDisabledReason = getAutoUpdaterDisabledReason()
-  const { autoCompactPercentage, autoCompactBuffer } =
-    getAutoCompactValues(settingsData)
+  const numericSettingValues = React.useMemo(
+    () => getNumericSettingValues(settingsData),
+    [settingsData],
+  )
 
-  function openAutoCompactNumberEditor(
-    submenu: AutoCompactSubmenu,
+  function openNumericSettingEditor(
+    submenu: NumericSettingsSubmenu,
     value: number,
   ): void {
     setNumericInput(value.toString())
@@ -285,26 +287,25 @@ export function Config({
     setTabsHidden(true)
   }
 
-  function getActiveAutoCompactSubmenu(): AutoCompactSubmenu | null {
+  function getActiveNumericSubmenu(): NumericSettingsSubmenu | null {
     return showSubmenu === 'AutoCompactPercentage' ||
-      showSubmenu === 'AutoCompactBuffer'
+      showSubmenu === 'AutoCompactBuffer' ||
+      showSubmenu === 'RequestTimeout' ||
+      showSubmenu === 'StreamIdleTimeout'
       ? showSubmenu
       : null
   }
 
-  function handleAutoCompactNumberChange(value: string): void {
+  function handleNumericSettingChange(value: string): void {
     setNumericInput(value)
-    const result = validateAutoCompactNumberInput(
-      value,
-      getActiveAutoCompactSubmenu(),
-    )
+    const result = validateNumericSettingInput(value, getActiveNumericSubmenu())
     setNumericInputError(result.error ?? null)
     setNumericInputWarning(result.warning ?? null)
   }
 
-  function handleAutoCompactNumberSubmit(value: string): void {
-    const activeSubmenu = getActiveAutoCompactSubmenu()
-    const result = validateAutoCompactNumberInput(value, activeSubmenu)
+  function handleNumericSettingSubmit(value: string): void {
+    const activeSubmenu = getActiveNumericSubmenu()
+    const result = validateNumericSettingInput(value, activeSubmenu)
     setNumericInputError(result.error ?? null)
     setNumericInputWarning(result.warning ?? null)
     if (result.error || result.parsed === undefined) {
@@ -313,7 +314,7 @@ export function Config({
 
     isDirty.current = true
     if (activeSubmenu) {
-      persistAutoCompactNumber(activeSubmenu, result.parsed, setSettingsData)
+      persistNumericSetting(activeSubmenu, result.parsed, setSettingsData)
     }
 
     setShowSubmenu(null)
@@ -371,6 +372,7 @@ export function Config({
 
   const settingsItems = buildConfigSettingsItems({
     settingsData,
+    numericSettingValues,
     themeSetting,
     mainLoopModel,
     verbose,
@@ -545,13 +547,11 @@ export function Config({
         setTabsHidden(true)
         return
       }
-      const autoCompactSubmenu = getAutoCompactSettingSubmenu(setting.id)
-      if (autoCompactSubmenu) {
-        openAutoCompactNumberEditor(
-          autoCompactSubmenu,
-          autoCompactSubmenu === 'AutoCompactPercentage'
-            ? autoCompactPercentage
-            : autoCompactBuffer,
+      const numericSubmenu = getNumericSettingSubmenu(setting.id)
+      if (numericSubmenu) {
+        openNumericSettingEditor(
+          numericSubmenu,
+          numericSettingValues[numericSubmenu],
         )
         return
       }
@@ -587,8 +587,7 @@ export function Config({
     settingsRows,
     selectedIndex,
     settingsData?.autoUpdatesChannel,
-    autoCompactPercentage,
-    autoCompactBuffer,
+    numericSettingValues,
     setTabsHidden,
   ])
 
@@ -698,6 +697,8 @@ export function Config({
       toggleSetting,
     ],
   )
+
+  const activeNumericSubmenu = getActiveNumericSubmenu()
 
   return (
     <Box
@@ -815,10 +816,9 @@ export function Config({
             }
           }}
         />
-      ) : showSubmenu === 'AutoCompactPercentage' ||
-        showSubmenu === 'AutoCompactBuffer' ? (
+      ) : activeNumericSubmenu !== null ? (
         <Dialog
-          title={getAutoCompactDialogTitle(getActiveAutoCompactSubmenu()!)}
+          title={getNumericSettingDialogTitle(activeNumericSubmenu)}
           onCancel={() => {
             setShowSubmenu(null)
             setTabsHidden(false)
@@ -828,14 +828,14 @@ export function Config({
         >
           <Box flexDirection="column">
             <Text dimColor>
-              {getAutoCompactHelpText(getActiveAutoCompactSubmenu()!)}
+              {getNumericSettingHelpText(activeNumericSubmenu)}
             </Text>
             <Box flexDirection="row" gap={1} marginTop={1}>
               <Text>&gt;</Text>
               <TextInput
                 value={numericInput}
-                onChange={handleAutoCompactNumberChange}
-                onSubmit={handleAutoCompactNumberSubmit}
+                onChange={handleNumericSettingChange}
+                onSubmit={handleNumericSettingSubmit}
                 focus={true}
                 showCursor={true}
                 columns={24}
@@ -844,7 +844,7 @@ export function Config({
                 inputFilter={input => input.replace(/\D/g, '')}
               />
               <Text dimColor>
-                {getAutoCompactUnit(getActiveAutoCompactSubmenu()!)}
+                {getNumericSettingUnitLabel(activeNumericSubmenu)}
               </Text>
             </Box>
             {numericInputWarning && (

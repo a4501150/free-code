@@ -12,6 +12,7 @@ import {
   startsWithApiErrorPrefix,
   TOKEN_REVOKED_ERROR_MESSAGE,
 } from 'src/services/api/errors.js'
+import { formatTimeoutSettingsHint } from 'src/services/api/requestTimeout.js'
 import { isRateLimitErrorMessage } from 'src/services/rateLimits/messages.js'
 import {
   isEmptyMessageText,
@@ -87,16 +88,12 @@ export function classifyAssistantText(
         height: 1,
       }
 
-    case API_TIMEOUT_ERROR_MESSAGE: {
-      const timeoutMs = process.env.API_TIMEOUT_MS
+    case API_TIMEOUT_ERROR_MESSAGE:
       return {
         kind: 'error-text',
-        text: `${API_TIMEOUT_ERROR_MESSAGE}${
-          timeoutMs ? ` (API_TIMEOUT_MS=${timeoutMs}ms, try increasing it)` : ''
-        }`,
+        text: `${API_TIMEOUT_ERROR_MESSAGE} (${formatTimeoutSettingsHint()})`,
         height: 1,
       }
-    }
 
     case CUSTOM_OFF_SWITCH_MESSAGE:
       return {

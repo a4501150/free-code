@@ -32,7 +32,6 @@ import {
 import { CODEX_ORIGINATOR } from '../../../constants/codex-oauth.js'
 import { getSessionId } from '../../../bootstrap/state.js'
 import { logForDebugging } from '../../../utils/debug.js'
-import { getInitialSettings } from '../../../utils/settings/settings.js'
 import type {
   DomainMessageRequest,
   DomainMessageResponse,
@@ -69,31 +68,6 @@ import {
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 
 const DEFAULT_CODEX_BASE_URL = 'https://chatgpt.com/backend-api/codex'
-const CODEX_STREAM_FIRST_CHUNK_TIMEOUT_MS = 300_000
-const CODEX_STREAM_BETWEEN_CHUNKS_TIMEOUT_MS = 30_000
-const CODEX_UPSTREAM_IDLE_TIMEOUT_ERROR =
-  'Codex stream idle timeout waiting for upstream SSE'
-
-function getCodexStreamIdleTimeoutMs(): number | undefined {
-  const configured = getInitialSettings().streamIdleTimeoutMs
-  return typeof configured === 'number' && configured > 0
-    ? configured
-    : undefined
-}
-
-function getCodexStreamFirstChunkTimeoutMs(): number | null {
-  if (getInitialSettings().streamWatchdogEnabled === false) {
-    return null
-  }
-  return getCodexStreamIdleTimeoutMs() ?? CODEX_STREAM_FIRST_CHUNK_TIMEOUT_MS
-}
-
-function getCodexStreamBetweenChunksTimeoutMs(): number | null {
-  if (getInitialSettings().streamWatchdogEnabled === false) {
-    return null
-  }
-  return getCodexStreamIdleTimeoutMs() ?? CODEX_STREAM_BETWEEN_CHUNKS_TIMEOUT_MS
-}
 
 const RETRY_AFTER_RE = /try again in\s*(\d+(?:\.\d+)?)\s*(s|ms|seconds?)/i
 
@@ -1014,39 +988,12 @@ async function* parseCodexStream(
   const decoder = new TextDecoder()
   let buffer = ''
   let sseEventName = ''
-  let hasReceivedUpstreamChunk = false
   let sawResponseCompleted = false
-  const firstChunkTimeoutMs = getCodexStreamFirstChunkTimeoutMs()
-  const betweenChunksTimeoutMs = getCodexStreamBetweenChunksTimeoutMs()
   const streamStart = Date.now()
-
-  type UpstreamReadResult = Awaited<ReturnType<typeof reader.read>>
-  const readUpstream = async (): Promise<UpstreamReadResult> => {
-    const streamIdleTimeoutMs = hasReceivedUpstreamChunk
-      ? betweenChunksTimeoutMs
-      : firstChunkTimeoutMs
-    if (streamIdleTimeoutMs === null) return reader.read()
-    let timeoutId: ReturnType<typeof setTimeout> | undefined
-    try {
-      return await Promise.race([
-        reader.read(),
-        new Promise<UpstreamReadResult>((_resolve, reject) => {
-          timeoutId = setTimeout(() => {
-            const error = new Error(CODEX_UPSTREAM_IDLE_TIMEOUT_ERROR)
-            void reader.cancel(error).catch(() => {})
-            reject(error)
-          }, streamIdleTimeoutMs)
-        }),
-      ])
-    } finally {
-      if (timeoutId !== undefined) clearTimeout(timeoutId)
-    }
-  }
 
   try {
     while (true) {
-      const { done, value } = await readUpstream()
-      if (!done) hasReceivedUpstreamChunk = true
+      const { done, value } = await reader.read()
       if (done) {
         buffer += decoder.decode()
         if (buffer.trim()) buffer += '\n'
@@ -1319,9 +1266,7 @@ async function* parseCodexStream(
 
     const message = (error as Error)?.message ?? 'Codex stream loop failed'
     const normalized = normalizeError(
-      message === CODEX_UPSTREAM_IDLE_TIMEOUT_ERROR
-        ? { cause: error, stream_truncated: true }
-        : { cause: error, mid_stream: true },
+      { cause: error, mid_stream: true },
       providerType,
     )
     throw new DomainTransportError({ normalized, raw: error })

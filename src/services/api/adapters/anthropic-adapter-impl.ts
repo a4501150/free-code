@@ -57,9 +57,10 @@ import {
   type NormalizedApiError,
 } from '../../../utils/normalizedError.js'
 import { getProxyFetchOptions } from '../../../utils/proxy.js'
-import type {
-  ProviderConfig,
-  ProviderType,
+import {
+  MAX_TIMEOUT_MS,
+  type ProviderConfig,
+  type ProviderType,
 } from '../../../utils/settings/types.js'
 import {
   getAdditionalHeaders,
@@ -314,7 +315,9 @@ async function getAnthropicClient({
   const ARGS = {
     defaultHeaders,
     maxRetries,
-    timeout: parseInt(process.env.API_TIMEOUT_MS || String(600 * 1000), 10),
+    // Timeout enforcement lives in requestTimeout.ts. Disable the SDK's own
+    // timer with the largest safe setTimeout delay (0 would abort immediately).
+    timeout: MAX_TIMEOUT_MS,
     dangerouslyAllowBrowser: true,
     fetchOptions: getProxyFetchOptions({
       forAnthropicAPI: true,

@@ -93,6 +93,14 @@ import {
   DomainUserAbortError,
 } from './domain-errors.js'
 import {
+  createTimeoutError,
+  getRequestTimeoutMs,
+  getStreamIdleTimeoutMs,
+  RequestAttempt,
+  runWithRequestTimeout,
+  withRequestTimeout,
+} from './requestTimeout.js'
+import {
   getLastApiCompletionTimestamp,
   getSessionId,
   setLastMainRequestId,
@@ -388,11 +396,13 @@ export async function verifyApiKey(
             fastModeWanted: false,
           })
 
-          await adapter.createMessage(
-            verifyProvider,
-            request,
-            AbortSignal.timeout(30_000),
-          )
+          await runWithRequestTimeout({
+            providerType: adapter.providerType,
+            phase: 'API key verification',
+            timeoutMs: 30_000,
+            run: requestSignal =>
+              adapter.createMessage(verifyProvider, request, requestSignal),
+          })
           return true
         },
         {
@@ -625,28 +635,9 @@ export async function* queryModelWithStreaming({
   })
 }
 
-/**
- * Per-attempt timeout for non-streaming fallback requests, in milliseconds.
- * Reads API_TIMEOUT_MS when set so slow backends and the streaming path
- * share the same ceiling. Defaults to 300s — long enough for slow backends
- * without approaching the API's 10-minute non-streaming boundary.
- */
-function getNonstreamingFallbackTimeoutMs(): number {
-  const override = parseInt(process.env.API_TIMEOUT_MS || '', 10)
-  if (override) return override
-  return 300_000
-}
-
 const MIDSTREAM_MAX_RETRIES = 5
 const STREAM_FIRST_EVENT_WARNING_MS = 60_000
-const STREAM_FIRST_EVENT_TIMEOUT_MS = 300_000
 const STREAM_BETWEEN_EVENTS_WARNING_MS = 15_000
-const STREAM_BETWEEN_EVENTS_TIMEOUT_MS = 30_000
-const STREAM_IDLE_TIMEOUT_ERROR = 'Stream idle timeout - no chunks received'
-
-function isStreamIdleTimeoutError(error: unknown): boolean {
-  return error instanceof Error && error.message === STREAM_IDLE_TIMEOUT_ERROR
-}
 
 // Provider-agnostic: a stream that ended mid-response is flagged by the adapter
 // via `stream_truncated` on the normalized error's raw payload. Recovery is
@@ -665,37 +656,11 @@ export function isStreamTruncationError(
   )
 }
 
-// Generic domain-event idle watchdog. Opt-in only: the Codex adapter performs
-// its own raw-stream idle detection (`readUpstream`), so enabling this for
-// openai-responses would run a second, racing timer that reclassifies
-// truncations as `mid_stream` and defeats recovery.
-function shouldEnableStreamWatchdog(): boolean {
-  return getInitialSettings().streamWatchdogEnabled === true
-}
-
-function getStreamIdleTimeoutMs(): number | undefined {
-  const configured = getInitialSettings().streamIdleTimeoutMs
-  return typeof configured === 'number' && configured > 0
-    ? configured
-    : undefined
-}
-
-function getStreamFirstEventTimeoutMs(): number {
-  return getStreamIdleTimeoutMs() ?? STREAM_FIRST_EVENT_TIMEOUT_MS
-}
-
-function getStreamBetweenEventsTimeoutMs(): number {
-  return getStreamIdleTimeoutMs() ?? STREAM_BETWEEN_EVENTS_TIMEOUT_MS
-}
-
 /**
  * Unified mid-stream retry predicate. Retries transport, server, overloaded,
- * and rate_limit errors for ALL providers — not just Codex. Also retries
- * stream idle timeout errors (watchdog fired) regardless of provider.
+ * and rate_limit errors for all providers, including timeout errors.
  */
 function isRetryableMidStreamError(error: unknown): boolean {
-  if (isStreamIdleTimeoutError(error)) return true
-
   if (error instanceof DomainConnectionError) return true
   if (!(error instanceof DomainTransportError)) return false
   switch (error.normalized.kind) {
@@ -729,7 +694,6 @@ export async function* executeNonStreamingRequest(
   originatingRequestId?: string | null,
   fetchOverride?: typeof globalThis.fetch,
 ): AsyncGenerator<SystemAPIErrorMessage, DomainMessageResponse> {
-  const fallbackTimeoutMs = getNonstreamingFallbackTimeoutMs()
   const generator = withRetry(
     async (attempt, context) => {
       const start = Date.now()
@@ -743,25 +707,20 @@ export async function* executeNonStreamingRequest(
       )
       const adapter = getAdapterForModel(clientOptions.model)
       const provider = resolveProviderForModel(clientOptions.model)
-      const timeoutController = new AbortController()
-      const timeoutId = setTimeout(
-        () => timeoutController.abort(),
-        fallbackTimeoutMs,
-      )
-      const userAbortHandler = () => timeoutController.abort()
-      if (retryOptions.signal.aborted) {
-        timeoutController.abort()
-      } else {
-        retryOptions.signal.addEventListener('abort', userAbortHandler)
-      }
 
       try {
-        return await adapter.createMessage(
-          provider,
-          adjustedRequest,
-          timeoutController.signal,
-          fetchOverride,
-        )
+        return await runWithRequestTimeout({
+          signal: retryOptions.signal,
+          providerType: adapter.providerType,
+          phase: 'non-streaming request',
+          run: requestSignal =>
+            adapter.createMessage(
+              provider,
+              adjustedRequest,
+              requestSignal,
+              fetchOverride,
+            ),
+        })
       } catch (error) {
         // User aborts are not errors — re-throw immediately without logging.
         if (
@@ -775,25 +734,7 @@ export async function* executeNonStreamingRequest(
         // timeouts). Lets us distinguish "fallback hung past container kill"
         // (no event) from "fallback hit the bounded timeout" (this event).
         logForDiagnosticsNoPII('error', 'cli_nonstreaming_fallback_error')
-        if (
-          error instanceof DomainUserAbortError &&
-          timeoutController.signal.aborted
-        ) {
-          throw new DomainConnectionTimeoutError({
-            normalized: {
-              kind: 'transport',
-              message: 'Request timed out',
-              providerType: adapter.providerType,
-              raw: error,
-            },
-            cause: error,
-            raw: error,
-          })
-        }
         throw error
-      } finally {
-        clearTimeout(timeoutId)
-        retryOptions.signal.removeEventListener('abort', userAbortHandler)
       }
     },
     {
@@ -1018,11 +959,21 @@ async function* queryModel(
   let domainStreamResponse: DomainStreamingResponse | undefined = undefined
   let streamRequestId: string | null | undefined = undefined
   let clientRequestId: string | undefined = undefined
+  let currentStreamAttempt: RequestAttempt | undefined = undefined
+
+  function clearCurrentStreamAttempt(): void {
+    currentStreamAttempt?.abort()
+    currentStreamAttempt?.dispose()
+    currentStreamAttempt = undefined
+  }
 
   function releaseStreamResources(): void {
     if (domainStreamResponse) {
       domainStreamResponse.release()
       domainStreamResponse = undefined
+    }
+    if (currentStreamAttempt) {
+      clearCurrentStreamAttempt()
     }
   }
 
@@ -1260,13 +1211,30 @@ async function* queryModel(
 
           const adapter = getAdapterForModel(options.model)
           const provider = resolveProviderForModel(options.model)
-          // biome-ignore lint/plugin: main conversation loop handles attribution separately
-          const adapterResponse = await adapter.createStream(
-            provider,
-            domainRequest,
-            signal,
-            options.fetchOverride,
-          )
+          const requestAttempt = new RequestAttempt(signal)
+          currentStreamAttempt = requestAttempt
+          let adapterResponse: DomainStreamingResponse
+          try {
+            // biome-ignore lint/plugin: main conversation loop handles attribution separately
+            adapterResponse = await withRequestTimeout({
+              attempt: requestAttempt,
+              providerType: adapter.providerType,
+              phase: 'stream connect/response headers',
+              run: requestSignal =>
+                adapter.createStream(
+                  provider,
+                  domainRequest,
+                  requestSignal,
+                  options.fetchOverride,
+                ),
+            })
+          } catch (error) {
+            if (currentStreamAttempt === requestAttempt) {
+              requestAttempt.dispose()
+              currentStreamAttempt = undefined
+            }
+            throw error
+          }
           queryCheckpoint('query_response_headers_received')
           domainStreamResponse = adapterResponse
           streamRequestId = adapterResponse.requestId ?? null
@@ -1300,13 +1268,15 @@ async function* queryModel(
       usage = EMPTY_USAGE
       stopReason = null
 
-      // Streaming idle timeout watchdog: use a conservative first-event guard,
-      // then a tighter post-first-event guard for stale streams.
-      const streamWatchdogEnabled = shouldEnableStreamWatchdog()
-      const streamFirstEventTimeoutMs = getStreamFirstEventTimeoutMs()
-      const streamBetweenEventsTimeoutMs = getStreamBetweenEventsTimeoutMs()
+      // Streaming idle timeout watchdog: layer 1 timeout before the first
+      // event, then layer 2 idle timeout between events.
+      const streamFirstEventTimeoutMs = getRequestTimeoutMs()
+      const streamBetweenEventsTimeoutMs = getStreamIdleTimeoutMs()
       let hasReceivedStreamEvent = false
       let streamIdleAborted = false
+      let streamIdleTimeoutError: DomainConnectionTimeoutError | null = null
+      let rejectStreamIdle: ((error: unknown) => void) | undefined
+      let streamIdlePromise = new Promise<never>(() => {})
       // performance.now() snapshot when watchdog fires, for measuring abort propagation delay
       let streamWatchdogFiredAt: number | null = null
       let streamIdleWarningTimer: ReturnType<typeof setTimeout> | null = null
@@ -1323,9 +1293,12 @@ async function* queryModel(
       }
       function resetStreamIdleTimer(): void {
         clearStreamIdleTimers()
-        if (!streamWatchdogEnabled) {
-          return
-        }
+        streamIdlePromise = new Promise<never>((_, reject) => {
+          rejectStreamIdle = reject
+        })
+        // Avoid an unhandled rejection if the watchdog fires while the loop
+        // is paused at a yield rather than awaiting iterator.next().
+        streamIdlePromise.catch(() => {})
         const warningMs = hasReceivedStreamEvent
           ? STREAM_BETWEEN_EVENTS_WARNING_MS
           : STREAM_FIRST_EVENT_WARNING_MS
@@ -1351,11 +1324,20 @@ async function* queryModel(
         streamIdleTimer = setTimeout(() => {
           streamIdleAborted = true
           streamWatchdogFiredAt = performance.now()
+          streamIdleTimeoutError = createTimeoutError({
+            providerType:
+              registry.getProviderType(options.model) ?? 'anthropic',
+            phase,
+            timeoutMs,
+            streamTruncated: true,
+          })
           logForDebugging(
-            `Streaming idle timeout: no chunks received for ${timeoutMs / 1000}s ${phase}, aborting stream`,
+            `Streaming timeout: ${streamIdleTimeoutError.message}, aborting stream`,
             { level: 'error' },
           )
           logForDiagnosticsNoPII('error', 'cli_streaming_idle_timeout')
+          rejectStreamIdle?.(streamIdleTimeoutError)
+          currentStreamAttempt?.abort()
           releaseStreamResources()
         }, timeoutMs)
       }
@@ -1378,7 +1360,29 @@ async function* queryModel(
         let totalStallTime = 0
         let stallCount = 0
 
-        for await (const part of streamingResponse.stream) {
+        async function* raceStreamIdle<T>(
+          iterable: AsyncIterable<T>,
+          getAbortPromise: () => Promise<never>,
+        ): AsyncGenerator<T> {
+          const iterator = iterable[Symbol.asyncIterator]()
+          try {
+            while (true) {
+              const next = await Promise.race([
+                iterator.next(),
+                getAbortPromise(),
+              ])
+              if (next.done) return
+              yield next.value
+            }
+          } finally {
+            void Promise.resolve(iterator.return?.(undefined)).catch(() => {})
+          }
+        }
+
+        for await (const part of raceStreamIdle(
+          streamingResponse.stream,
+          () => streamIdlePromise,
+        )) {
           clearStreamIdleTimers()
           hasReceivedStreamEvent = true
           const now = Date.now()
@@ -1612,21 +1616,18 @@ async function* queryModel(
               break
           }
 
-          resetStreamIdleTimer()
           yield {
             type: 'stream_event',
             event: part,
             ...(part.type === 'message_start' ? { ttftMs } : undefined),
           }
+          resetStreamIdleTimer()
         }
         clearStreamIdleTimers()
 
-        // If the stream was aborted by our idle timeout watchdog, fall back to
-        // non-streaming retry rather than treating it as a completed stream.
-        if (streamIdleAborted) {
-          // Instrumentation: proves the for-await exited after the watchdog fired
-          // (vs. hung forever). exit_delay_ms measures abort propagation latency:
-          // 0-10ms = abort worked; >>1000ms = something else woke the loop.
+        // If the stream was aborted by our idle timeout watchdog, treat it as
+        // a truncated stream so mid-stream retry/recovery can handle it.
+        if (streamIdleAborted && streamIdleTimeoutError) {
           const exitDelayMs =
             streamWatchdogFiredAt !== null
               ? Math.round(performance.now() - streamWatchdogFiredAt)
@@ -1634,11 +1635,12 @@ async function* queryModel(
           logForDiagnosticsNoPII(
             'info',
             'cli_stream_loop_exited_after_watchdog_clean',
+            { exit_delay_ms: exitDelayMs },
           )
           // Prevent double-emit: this throw lands in the catch block below,
           // whose exit_path='error' probe guards on streamWatchdogFiredAt.
           streamWatchdogFiredAt = null
-          throw new Error(STREAM_IDLE_TIMEOUT_ERROR)
+          throw streamIdleTimeoutError
         }
 
         // Detect when the stream completed without producing any assistant messages.
@@ -1693,7 +1695,8 @@ async function* queryModel(
           extractQuotaStatusFromHeaders(headersObj)
           responseHeaders = headersObj
         }
-      } catch (streamingError) {
+      } catch (caughtError) {
+        let streamingError: unknown = caughtError
         // Clear the idle timeout watchdog on error path too
         clearStreamIdleTimers()
 
@@ -1707,6 +1710,7 @@ async function* queryModel(
           logForDiagnosticsNoPII(
             'info',
             'cli_stream_loop_exited_after_watchdog_error',
+            { exit_delay_ms: exitDelayMs },
           )
         }
 
@@ -1719,21 +1723,8 @@ async function* queryModel(
             : new DomainUserAbortError()
         }
 
-        if (streamingError instanceof DomainUserAbortError) {
-          logForDebugging(`Streaming timeout: ${streamingError.message}`, {
-            level: 'error',
-          })
-          throw new DomainConnectionTimeoutError({
-            normalized: {
-              kind: 'transport',
-              message: 'Request timed out',
-              providerType:
-                registry.getProviderType(options.model) ?? 'anthropic',
-              raw: streamingError,
-            },
-            cause: streamingError,
-            raw: streamingError,
-          })
+        if (streamIdleAborted && streamIdleTimeoutError) {
+          streamingError = streamIdleTimeoutError
         }
 
         if (
@@ -1803,6 +1794,7 @@ async function* queryModel(
       } finally {
         clearStreamIdleTimers()
         signal.removeEventListener('abort', onUserStreamAbort)
+        clearCurrentStreamAttempt()
       }
       break
     }

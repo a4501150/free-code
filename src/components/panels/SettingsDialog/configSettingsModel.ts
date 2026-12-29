@@ -26,7 +26,12 @@ import {
   type ModelSetting,
 } from '../../../utils/model/model.js'
 import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
-import type { SettingsJson } from '../../../utils/settings/types.js'
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
+  type SettingsJson,
+} from '../../../utils/settings/types.js'
 import type { ThemeSetting } from '../../../utils/theme.js'
 import type { Setting, SettingCategory } from './settingsRows.js'
 
@@ -36,19 +41,22 @@ export type AppStateSettingsPatch = {
   syntaxHighlightingDisabled?: boolean
 }
 
+export type NumericSettingsSubmenu =
+  | 'AutoCompactPercentage'
+  | 'AutoCompactBuffer'
+  | 'RequestTimeout'
+  | 'StreamIdleTimeout'
+
 export type SubMenu =
   | 'Theme'
   | 'Model'
   | 'ExternalIncludes'
   | 'ChannelDowngrade'
   | 'EnableAutoUpdates'
-  | 'AutoCompactPercentage'
-  | 'AutoCompactBuffer'
+  | NumericSettingsSubmenu
   | 'McpServers'
 
 export type ChannelDowngradeChoice = 'downgrade' | 'stay' | 'cancel'
-
-export type AutoCompactSubmenu = 'AutoCompactPercentage' | 'AutoCompactBuffer'
 
 const THEME_LABELS: Record<string, string> = {
   auto: 'Auto (match terminal)',
@@ -74,9 +82,9 @@ export function getMCP_ServersSummary(clients: MCPServerConnection[]): string {
   return `${connected}/${servers.length} connected`
 }
 
-export function validateAutoCompactNumberInput(
+export function validateNumericSettingInput(
   value: string,
-  submenu: AutoCompactSubmenu | null,
+  submenu: NumericSettingsSubmenu | null,
 ): {
   parsed?: number
   warning?: string
@@ -98,6 +106,15 @@ export function validateAutoCompactNumberInput(
         parsed: MIN_AUTO_COMPACT_PERCENTAGE,
         warning: `Values below ${MIN_AUTO_COMPACT_PERCENTAGE}% are saved as ${MIN_AUTO_COMPACT_PERCENTAGE}%.`,
       }
+    }
+  }
+  if (submenu === 'RequestTimeout' || submenu === 'StreamIdleTimeout') {
+    if (parsed < 1) {
+      return { error: 'Enter 1 or more seconds.' }
+    }
+    const maxSeconds = Math.floor(MAX_TIMEOUT_MS / 1000)
+    if (parsed > maxSeconds) {
+      return { error: `Enter ${maxSeconds} or less.` }
     }
   }
   return { parsed }
@@ -223,29 +240,91 @@ export function getSettingValueDisplay(
   return { kind: 'text', text: setting.value.toString() }
 }
 
-export function getAutoCompactDialogTitle(submenu: AutoCompactSubmenu): string {
+export function getNumericSettingDialogTitle(
+  submenu: NumericSettingsSubmenu,
+): string {
+  switch (submenu) {
+    case 'AutoCompactPercentage':
+      return 'Auto-compact Percentage'
+    case 'AutoCompactBuffer':
+      return 'Auto-compact Buffer'
+    case 'RequestTimeout':
+      return 'Request Timeout'
+    case 'StreamIdleTimeout':
+      return 'Stream Idle Timeout'
+  }
+}
+
+export function getNumericSettingHelpText(
+  submenu: NumericSettingsSubmenu,
+): string {
+  switch (submenu) {
+    case 'AutoCompactPercentage':
+      return `Enter a percentage from ${MIN_AUTO_COMPACT_PERCENTAGE} to ${MAX_AUTO_COMPACT_PERCENTAGE}. Values below ${MIN_AUTO_COMPACT_PERCENTAGE} are saved as ${MIN_AUTO_COMPACT_PERCENTAGE}.`
+    case 'AutoCompactBuffer':
+      return 'Enter the number of tokens to reserve before auto-compact.'
+    case 'RequestTimeout':
+      return 'Enter the timeout in seconds for connecting, response headers, and the first stream event.'
+    case 'StreamIdleTimeout':
+      return 'Enter the maximum idle time in seconds between stream events.'
+  }
+}
+
+export function getNumericSettingUnitLabel(
+  submenu: NumericSettingsSubmenu,
+): string {
   return submenu === 'AutoCompactPercentage'
-    ? 'Auto-compact Percentage'
-    : 'Auto-compact Buffer'
+    ? '%'
+    : submenu === 'AutoCompactBuffer'
+      ? 'tokens'
+      : 'seconds'
 }
 
-export function getAutoCompactHelpText(submenu: AutoCompactSubmenu): string {
-  return submenu === 'AutoCompactPercentage'
-    ? `Enter a percentage from ${MIN_AUTO_COMPACT_PERCENTAGE} to ${MAX_AUTO_COMPACT_PERCENTAGE}. Values below ${MIN_AUTO_COMPACT_PERCENTAGE} are saved as ${MIN_AUTO_COMPACT_PERCENTAGE}.`
-    : 'Enter the number of tokens to reserve before auto-compact.'
+function validTimeoutMs(value: unknown, fallback: number): number {
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= MAX_TIMEOUT_MS
+    ? value
+    : fallback
 }
 
-export function getAutoCompactUnit(submenu: AutoCompactSubmenu): string {
-  return submenu === 'AutoCompactPercentage' ? '%' : 'tokens'
+export function getNumericSettingValues(
+  settingsData: SettingsJson | undefined,
+): Record<NumericSettingsSubmenu, number> {
+  const auto = getAutoCompactValues(settingsData)
+  return {
+    AutoCompactPercentage: auto.autoCompactPercentage,
+    AutoCompactBuffer: auto.autoCompactBuffer,
+    RequestTimeout: Math.round(
+      validTimeoutMs(
+        settingsData?.requestTimeoutMs,
+        DEFAULT_REQUEST_TIMEOUT_MS,
+      ) / 1000,
+    ),
+    StreamIdleTimeout: Math.round(
+      validTimeoutMs(
+        settingsData?.streamIdleTimeoutMs,
+        DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+      ) / 1000,
+    ),
+  }
 }
 
-export function getAutoCompactSettingsPatch(
-  submenu: AutoCompactSubmenu,
+export function getNumericSettingPatch(
+  submenu: NumericSettingsSubmenu,
   value: number,
 ): Partial<SettingsJson> {
-  return submenu === 'AutoCompactPercentage'
-    ? { autoCompactPercentage: value }
-    : { autoCompactBuffer: value }
+  switch (submenu) {
+    case 'AutoCompactPercentage':
+      return { autoCompactPercentage: value }
+    case 'AutoCompactBuffer':
+      return { autoCompactBuffer: value }
+    case 'RequestTimeout':
+      return { requestTimeoutMs: value * 1000 }
+    case 'StreamIdleTimeout':
+      return { streamIdleTimeoutMs: value * 1000 }
+  }
 }
 
 export function buildChannelDowngradeSettings(
@@ -299,14 +378,18 @@ export function getManagedSettingSubmenu(settingId: string): SubMenu | null {
   }
 }
 
-export function getAutoCompactSettingSubmenu(
+export function getNumericSettingSubmenu(
   settingId: string,
-): AutoCompactSubmenu | null {
+): NumericSettingsSubmenu | null {
   switch (settingId) {
     case 'autoCompactPercentage':
       return 'AutoCompactPercentage'
     case 'autoCompactBuffer':
       return 'AutoCompactBuffer'
+    case 'requestTimeout':
+      return 'RequestTimeout'
+    case 'streamIdleTimeout':
+      return 'StreamIdleTimeout'
     default:
       return null
   }
@@ -320,6 +403,8 @@ export function isManagedEnumSubmenuSetting(settingId: string): boolean {
     settingId === 'language' ||
     settingId === 'autoCompactPercentage' ||
     settingId === 'autoCompactBuffer' ||
+    settingId === 'requestTimeout' ||
+    settingId === 'streamIdleTimeout' ||
     settingId === 'mcpServers'
   )
 }
@@ -468,6 +553,24 @@ export function buildConfigChangeSummary({
       `Set auto-compact buffer to ${chalk.bold(`${formatTokenCount(currentAutoCompactBuffer)} tokens`)}`,
     )
   }
+  const initialRequestTimeout =
+    initialSettings?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+  const currentRequestTimeout =
+    currentSettings?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+  if (currentRequestTimeout !== initialRequestTimeout) {
+    formattedChanges.push(
+      `Set request timeout to ${chalk.bold(`${currentRequestTimeout / 1000}s`)}`,
+    )
+  }
+  const initialStreamIdleTimeout =
+    initialSettings?.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS
+  const currentStreamIdleTimeout =
+    currentSettings?.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS
+  if (currentStreamIdleTimeout !== initialStreamIdleTimeout) {
+    formattedChanges.push(
+      `Set stream idle timeout to ${chalk.bold(`${currentStreamIdleTimeout / 1000}s`)}`,
+    )
+  }
   if (
     (currentSettings?.respectGitignore ?? true) !==
     (initialSettings?.respectGitignore ?? true)
@@ -548,6 +651,7 @@ export type ConfigSettingChangeValue = boolean | string | null
 
 export type ConfigSettingsBuilderParams = {
   settingsData: SettingsJson | undefined
+  numericSettingValues: Record<NumericSettingsSubmenu, number>
   themeSetting: string
   mainLoopModel: ModelSetting
   verbose: boolean
@@ -565,6 +669,7 @@ export type ConfigSettingsBuilderParams = {
 
 export function buildConfigSettingsItems({
   settingsData,
+  numericSettingValues,
   themeSetting,
   mainLoopModel,
   verbose,
@@ -580,10 +685,6 @@ export function buildConfigSettingsItems({
   onSettingChange,
 }: ConfigSettingsBuilderParams): Setting[] {
   const autoCompactEnabled = settingsData?.autoCompactEnabled ?? true
-  const autoCompactPercentage =
-    settingsData?.autoCompactPercentage ?? DEFAULT_AUTO_COMPACT_PERCENTAGE
-  const autoCompactBuffer =
-    settingsData?.autoCompactBuffer ?? DEFAULT_AUTO_COMPACT_BUFFER
 
   const booleanSetting = (
     id: string,
@@ -644,13 +745,25 @@ export function buildConfigSettingsItems({
       'autoCompactPercentage',
       'contextSession',
       'Auto-compact percentage',
-      `${autoCompactPercentage}%`,
+      `${numericSettingValues.AutoCompactPercentage}%`,
     ),
     managedEnumSetting(
       'autoCompactBuffer',
       'contextSession',
       'Auto-compact buffer',
-      `${formatTokenCount(autoCompactBuffer)} tokens`,
+      `${formatTokenCount(numericSettingValues.AutoCompactBuffer)} tokens`,
+    ),
+    managedEnumSetting(
+      'requestTimeout',
+      'advanced',
+      'Request timeout',
+      `${numericSettingValues.RequestTimeout}s`,
+    ),
+    managedEnumSetting(
+      'streamIdleTimeout',
+      'advanced',
+      'Stream idle timeout',
+      `${numericSettingValues.StreamIdleTimeout}s`,
     ),
     booleanSetting(
       'spinnerTipsEnabled',

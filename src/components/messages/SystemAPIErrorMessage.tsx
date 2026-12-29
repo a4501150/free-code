@@ -7,7 +7,7 @@ import { CtrlOToExpand } from '../CtrlOToExpand.js'
 import { MessageResponse } from '../MessageResponse.js'
 import {
   formatApiErrorMessageForDisplay,
-  getApiTimeoutEnvHint,
+  getApiTimeoutHint,
   isEarlyRetryHidden,
 } from './systemApiErrorMessageModel.js'
 
@@ -41,7 +41,7 @@ export function SystemAPIErrorMessage({
   )
 
   const formatted = formatApiErrorMessageForDisplay(error, verbose)
-  const timeoutHint = getApiTimeoutEnvHint()
+  const timeoutHint = getApiTimeoutHint(error.message)
 
   return (
     <MessageResponse>

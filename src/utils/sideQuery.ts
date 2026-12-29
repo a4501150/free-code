@@ -17,6 +17,7 @@ import { getAdapterForModel } from '../services/api/adapters/index.js'
 import { resolveProviderForModel } from '../services/api/adapters/resolve.js'
 import type { DomainMessageRequest } from '../services/api/domain-transport.js'
 import { withRetry } from '../services/api/withRetry.js'
+import { runWithRequestTimeout } from '../services/api/requestTimeout.js'
 import { getModelBetas } from './betas.js'
 import { computeFingerprint } from './fingerprint.js'
 import { returnValue } from './generators.js'
@@ -193,14 +194,24 @@ export async function sideQuery(
 
   const requestSignal = signal ?? new AbortController().signal
   const response = await returnValue(
-    withRetry(() => adapter.createMessage(provider, request, requestSignal), {
-      maxRetries,
-      model,
-      thinkingConfig: thinkingConfig ?? { type: 'disabled' },
-      signal: requestSignal,
-      querySource: opts.querySource,
-      prepareRetry,
-    }),
+    withRetry(
+      () =>
+        runWithRequestTimeout({
+          signal: requestSignal,
+          providerType: adapter.providerType,
+          phase: 'side query',
+          run: attemptSignal =>
+            adapter.createMessage(provider, request, attemptSignal),
+        }),
+      {
+        maxRetries,
+        model,
+        thinkingConfig: thinkingConfig ?? { type: 'disabled' },
+        signal: requestSignal,
+        querySource: opts.querySource,
+        prepareRetry,
+      },
+    ),
   )
 
   setLastApiCompletionTimestamp(Date.now())

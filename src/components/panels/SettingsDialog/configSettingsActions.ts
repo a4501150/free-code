@@ -38,13 +38,13 @@ import {
   buildAutoUpdatesChannelSettings,
   buildChannelDowngradeSettings,
   type AppStateSettingsPatch,
-  type AutoCompactSubmenu,
   type ChannelDowngradeChoice,
   type ConfigSettingChangeValue,
   formatDefaultViewChangeMessage,
   formatPermissionModeChangeMessage,
-  getAutoCompactSettingsPatch,
   getModelChangeMessage,
+  getNumericSettingPatch,
+  type NumericSettingsSubmenu,
   normalizeDefaultPermissionMode,
   toDefaultPermissionModeStateValue,
 } from './configSettingsModel.js'
@@ -122,12 +122,12 @@ export function persistSyntaxHighlightingDisabled(disabled: boolean): void {
   })
 }
 
-export function persistAutoCompactNumber(
-  submenu: AutoCompactSubmenu,
+export function persistNumericSetting(
+  submenu: NumericSettingsSubmenu,
   parsedValue: number,
   setSettingsData: SettingsDataUpdater,
 ): void {
-  const patch = getAutoCompactSettingsPatch(submenu, parsedValue)
+  const patch = getNumericSettingPatch(submenu, parsedValue)
   updateSettingsForSource('userSettings', patch)
   setSettingsData(prev => ({ ...prev, ...patch }))
 }
@@ -255,6 +255,8 @@ export function revertConfigSettingsPersistence({
     autoCompactEnabled: iu?.autoCompactEnabled,
     autoCompactPercentage: iu?.autoCompactPercentage,
     autoCompactBuffer: iu?.autoCompactBuffer,
+    requestTimeoutMs: iu?.requestTimeoutMs,
+    streamIdleTimeoutMs: iu?.streamIdleTimeoutMs,
     promptSuggestionEnabled: iu?.promptSuggestionEnabled,
     autoUpdatesChannel: iu?.autoUpdatesChannel,
     minimumVersion: iu?.minimumVersion,

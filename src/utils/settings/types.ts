@@ -8,6 +8,11 @@ const CLAUDE_CODE_SETTINGS_SCHEMA_URL =
   'https://json.schemastore.org/claude-code-settings.json'
 import { PermissionRuleSchema } from './permissionValidation.js'
 
+export const DEFAULT_REQUEST_TIMEOUT_MS = 300_000
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 30_000
+// Largest delay Node's setTimeout accepts without overflowing to 1ms.
+export const MAX_TIMEOUT_MS = 2_147_483_647
+
 export {
   type AgentHook,
   type HookCommand,
@@ -1754,19 +1759,23 @@ const _settingsSchemaValue = z
       .boolean()
       .optional()
       .describe('Always write debug logs to disk, not just in debug mode.'),
-    streamWatchdogEnabled: z
-      .boolean()
+    requestTimeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .max(MAX_TIMEOUT_MS)
       .optional()
       .describe(
-        'Enable the generic API stream idle watchdog. Codex runs its own watchdog unless this is explicitly false.',
+        'Timeout in milliseconds for non-streaming requests, streaming connect/response headers, and time to the first stream event. Default 300000.',
       ),
     streamIdleTimeoutMs: z
       .number()
       .int()
       .positive()
+      .max(MAX_TIMEOUT_MS)
       .optional()
       .describe(
-        'Idle timeout between stream events, in milliseconds. Defaults are provider-specific.',
+        'Idle timeout in milliseconds between stream events after the first event. Default 30000.',
       ),
     crossProjectResume: z
       .boolean()

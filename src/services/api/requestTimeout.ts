@@ -1,0 +1,192 @@
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
+  type ProviderType,
+} from '../../utils/settings/types.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
+import { createAbortController } from '../../utils/abortController.js'
+import { DomainConnectionTimeoutError } from './domain-errors.js'
+
+export {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= MAX_TIMEOUT_MS
+    ? value
+    : undefined
+}
+
+function legacyApiTimeoutMs(): number | undefined {
+  const raw = process.env.API_TIMEOUT_MS
+  if (!raw) return undefined
+  const value = parseInt(raw, 10)
+  return Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+/**
+ * Layer 1 timeout: non-streaming requests, streaming connect/response headers,
+ * and time to the first stream event.
+ */
+export function getRequestTimeoutMs(): number {
+  return (
+    positiveNumber(getInitialSettings().requestTimeoutMs) ??
+    legacyApiTimeoutMs() ??
+    DEFAULT_REQUEST_TIMEOUT_MS
+  )
+}
+
+/** Layer 2 timeout: max silent gap between stream events after the first. */
+export function getStreamIdleTimeoutMs(): number {
+  return (
+    positiveNumber(getInitialSettings().streamIdleTimeoutMs) ??
+    DEFAULT_STREAM_IDLE_TIMEOUT_MS
+  )
+}
+
+export function formatTimeoutDuration(timeoutMs: number): string {
+  if (timeoutMs >= 1000 && timeoutMs % 1000 === 0) return `${timeoutMs / 1000}s`
+  if (timeoutMs >= 1000) return `${Number((timeoutMs / 1000).toFixed(1))}s`
+  return `${timeoutMs}ms`
+}
+
+export function createTimeoutError(opts: {
+  providerType: ProviderType
+  phase: string
+  timeoutMs: number
+  cause?: unknown
+  streamTruncated?: boolean
+}): DomainConnectionTimeoutError {
+  const raw = opts.streamTruncated
+    ? {
+        stream_truncated: true,
+        mid_stream: true,
+        timeoutMs: opts.timeoutMs,
+        phase: opts.phase,
+      }
+    : { timeoutMs: opts.timeoutMs, phase: opts.phase }
+  return new DomainConnectionTimeoutError({
+    normalized: {
+      kind: 'transport',
+      message: `Request timed out after ${formatTimeoutDuration(opts.timeoutMs)} (${opts.phase})`,
+      providerType: opts.providerType,
+      raw,
+    },
+    ...(opts.cause !== undefined && { cause: opts.cause }),
+    raw,
+  })
+}
+
+export function formatTimeoutSettingsHint(): string {
+  return `requestTimeoutMs=${getRequestTimeoutMs()}ms in freecode.json, try increasing it`
+}
+
+/** One attempt's AbortController linked to the user's abort signal. */
+export class RequestAttempt {
+  private readonly controller = createAbortController()
+  private timedOut = false
+  private disposed = false
+  private readonly userSignal: AbortSignal | undefined
+  private readonly onUserAbort = () => this.controller.abort()
+
+  constructor(userSignal?: AbortSignal) {
+    this.userSignal = userSignal
+    if (userSignal?.aborted) this.controller.abort()
+    else userSignal?.addEventListener('abort', this.onUserAbort, { once: true })
+  }
+
+  get signal(): AbortSignal {
+    return this.controller.signal
+  }
+
+  get isTimedOut(): boolean {
+    return this.timedOut
+  }
+
+  get userAborted(): boolean {
+    return this.userSignal?.aborted ?? false
+  }
+
+  markTimedOut(): void {
+    this.timedOut = true
+    this.controller.abort()
+  }
+
+  abort(): void {
+    this.controller.abort()
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.userSignal?.removeEventListener('abort', this.onUserAbort)
+  }
+}
+
+/**
+ * Run an adapter call under the Layer 1 wall-clock timeout. The timeout aborts
+ * the attempt controller and rejects even if the adapter ignores the signal.
+ */
+export async function withRequestTimeout<T>(opts: {
+  attempt: RequestAttempt
+  providerType: ProviderType
+  phase: string
+  timeoutMs?: number
+  run: (signal: AbortSignal) => Promise<T>
+}): Promise<T> {
+  const timeoutMs = opts.timeoutMs ?? getRequestTimeoutMs()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeoutError = (cause?: unknown) =>
+    createTimeoutError({
+      providerType: opts.providerType,
+      phase: opts.phase,
+      timeoutMs,
+      cause,
+    })
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      opts.attempt.markTimedOut()
+      reject(timeoutError())
+    }, timeoutMs)
+  })
+
+  try {
+    return await Promise.race([opts.run(opts.attempt.signal), timeoutPromise])
+  } catch (error) {
+    if (error instanceof DomainConnectionTimeoutError) throw error
+    if (opts.attempt.isTimedOut && !opts.attempt.userAborted) {
+      throw timeoutError(error)
+    }
+    throw error
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+/** Run one adapter call under the request timeout and dispose its attempt. */
+export async function runWithRequestTimeout<T>(opts: {
+  signal?: AbortSignal
+  providerType: ProviderType
+  phase: string
+  timeoutMs?: number
+  run: (signal: AbortSignal) => Promise<T>
+}): Promise<T> {
+  const attempt = new RequestAttempt(opts.signal)
+  try {
+    return await withRequestTimeout({
+      attempt,
+      providerType: opts.providerType,
+      phase: opts.phase,
+      timeoutMs: opts.timeoutMs,
+      run: opts.run,
+    })
+  } finally {
+    attempt.dispose()
+  }
+}
