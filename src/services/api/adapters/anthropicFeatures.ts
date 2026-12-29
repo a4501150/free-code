@@ -11,6 +11,7 @@ import {
   BODY_ONLY_BETAS,
   FAST_MODE_BETA_HEADER,
   TASK_BUDGETS_BETA_HEADER,
+  THINKING_BINDING_CONTROLS_BETA_HEADER,
 } from 'src/constants/betas.js'
 import {
   getBodyBetas,
@@ -58,7 +59,7 @@ export function effectiveFastMode(
  * break detection before the request is committed.
  */
 function computeFeatureBetas(
-  request: Pick<DomainMessageRequest, 'outputConfig' | 'speed'>,
+  request: Pick<DomainMessageRequest, 'outputConfig' | 'speed' | 'thinking'>,
   model: string,
   intent: RequestFeatureIntent,
   mutateLatches: boolean,
@@ -66,6 +67,13 @@ function computeFeatureBetas(
   const betas = getMergedBetas(model, {
     isAgenticQuery: intent.isAgenticQuery,
   })
+
+  if (
+    request.thinking?.block_binding !== undefined &&
+    !betas.includes(THINKING_BINDING_CONTROLS_BETA_HEADER)
+  ) {
+    betas.push(THINKING_BINDING_CONTROLS_BETA_HEADER)
+  }
 
   if (
     request.outputConfig &&

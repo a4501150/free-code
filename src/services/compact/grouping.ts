@@ -6,9 +6,9 @@ import type { Message } from '../../types/message.js'
  * message.id from the prior assistant). For well-formed conversations
  * this is an API-safe split point — the API contract requires every
  * tool_use to be resolved before the next assistant turn, so pairing
- * validity falls out of the assistant-id boundary. For malformed inputs
- * (dangling tool_use after resume/truncation) the fork's
- * ensureToolResultPairing repairs the split at API time.
+ * validity falls out of the assistant-id boundary. Malformed inputs
+ * (dangling tool_use after resume/truncation) are rejected by the API
+ * rather than rewritten.
  *
  * Replaces the prior human-turn grouping (boundaries only at real user
  * prompts) with finer-grained API-round grouping, allowing reactive
@@ -37,9 +37,8 @@ export function groupMessagesByApiRound(messages: Message[]): Message[][] {
   // would only do work when the conversation is malformed (dangling tool_use
   // after resume-from-partial-batch or max_tokens truncation) — and in that
   // case it pins the gate shut forever, merging all subsequent rounds into
-  // one group. We let those boundaries fire; the summarizer fork's own
-  // ensureToolResultPairing at claude.ts:1136 repairs the dangling tu at
-  // API time.
+  // one group. We let those boundaries fire; the API rejects a dangling
+  // tool_use rather than rewriting history.
   for (const msg of messages) {
     if (
       msg.type === 'assistant' &&

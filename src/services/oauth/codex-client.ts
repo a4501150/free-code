@@ -4,8 +4,7 @@
  * This module handles the complete Codex login flow independently of the
  * Anthropic OAuth client (client.ts). It manages:
  * - PKCE challenge generation
- * - A local HTTP server on port 1455 (required by OpenAI's registered redirect URI)
- * - Authorization URL construction
+ * - Authorization URL construction (manual redirect, code pasted by the user)
  * - Code exchange for access + refresh tokens
  * - Account ID extraction from the returned JWT
  * - Token refresh
@@ -13,18 +12,18 @@
  * Based on the implementation in @mariozechner/pi-ai/dist/utils/oauth/openai-codex.js
  * used by the openclaw project.
  */
-import { createServer, type Server } from 'http'
-
 import {
   CODEX_AUTHORIZE_URL,
   CODEX_CLIENT_ID,
   CODEX_JWT_AUTH_CLAIM,
+  CODEX_ORIGINATOR,
   CODEX_REDIRECT_URI,
   CODEX_SCOPES,
   CODEX_TOKEN_URL,
 } from '../../constants/codex-oauth.js'
 import { openBrowser } from '../../utils/browser.js'
 import { logError } from '../../utils/log.js'
+import { parseManualAuthCodeInput } from './client.js'
 import {
   generateCodeChallenge,
   generateCodeVerifier,
@@ -56,12 +55,6 @@ type TokenFailedResult = {
 }
 
 type TokenResult = TokenSuccessResult | TokenFailedResult
-
-type LocalServer = {
-  waitForCode: () => Promise<{ code: string } | null>
-  cancelWait: () => void
-  close: () => void
-}
 
 // ── JWT helpers ───────────────────────────────────────────────────────────────
 
@@ -119,7 +112,7 @@ export function buildCodexAuthUrl(): {
   // OpenAI-specific parameters (matched from the pi-ai implementation)
   url.searchParams.set('id_token_add_organizations', 'true')
   url.searchParams.set('codex_cli_simplified_flow', 'true')
-  url.searchParams.set('originator', 'free-code')
+  url.searchParams.set('originator', CODEX_ORIGINATOR)
 
   return { url: url.toString(), verifier, state }
 }
@@ -228,151 +221,37 @@ export async function refreshCodexToken(
   }
 }
 
-// ── Local Callback Server ─────────────────────────────────────────────────────
-
-/**
- * Starts a local HTTP server on port 1455 to capture the OAuth callback.
- * Port 1455 is fixed — it is hardcoded in OpenAI's registered redirect URI
- * for Codex CLI tools (http://localhost:1455/auth/callback).
- *
- * Falls back gracefully if port 1455 is already in use (the user will need
- * to paste the redirect URL manually).
- */
-export async function startCodexCallbackServer(
-  expectedState: string,
-): Promise<LocalServer> {
-  let settleWait: ((value: { code: string } | null) => void) | null = null
-  let server: Server | null = null
-
-  const waitPromise = new Promise<{ code: string } | null>(resolve => {
-    settleWait = resolve
-  })
-
-  const doClose = () => {
-    if (server) {
-      server.removeAllListeners()
-      server.close()
-      server = null
-    }
-  }
-
-  const localServer: LocalServer = {
-    waitForCode: () => waitPromise,
-    cancelWait: () => {
-      settleWait?.(null)
-      settleWait = null
-    },
-    close: doClose,
-  }
-
-  return new Promise<LocalServer>(resolve => {
-    const s = createServer((req, res) => {
-      try {
-        const url = new URL(req.url ?? '', 'http://localhost')
-        if (url.pathname !== '/auth/callback') {
-          res.writeHead(404)
-          res.end('Not found')
-          return
-        }
-        const stateParam = url.searchParams.get('state')
-        if (stateParam !== expectedState) {
-          res.writeHead(400)
-          res.end('State mismatch')
-          return
-        }
-        const code = url.searchParams.get('code')
-        if (!code) {
-          res.writeHead(400)
-          res.end('Missing authorization code')
-          return
-        }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-        res.end(
-          '<html><body><h2>✅ OpenAI authentication completed.</h2><p>You can close this window and return to your terminal.</p></body></html>',
-        )
-        settleWait?.({ code })
-        settleWait = null
-      } catch {
-        res.writeHead(500)
-        res.end('Internal error')
-      }
-    })
-
-    server = s
-
-    s.listen(1455, '127.0.0.1', () => {
-      resolve(localServer)
-    }).on('error', () => {
-      // Port 1455 is busy — resolve with a server that always returns null
-      // so the user falls back to manual paste.
-      resolve({
-        waitForCode: async () => null,
-        cancelWait: () => {},
-        close: () => {},
-      })
-    })
-  })
-}
-
 // ── Full OAuth Flow ───────────────────────────────────────────────────────────
 
 /**
  * Runs the complete Codex OAuth 2.0 PKCE flow:
- * 1. Builds the authorization URL
- * 2. Starts a local callback server on port 1455
- * 3. Opens the browser
- * 4. Waits for the callback (or manual paste via onManualInput)
- * 5. Exchanges the code for tokens
- * 6. Returns the CodexTokens
+ * 1. Builds the authorization URL (manual redirect URI)
+ * 2. Opens the browser and shows the URL
+ * 3. Waits for the user to paste the redirect URL/code via onManualInput
+ * 4. Exchanges the code for tokens
+ * 5. Returns the CodexTokens
  *
  * @param onUrlReady - Called with the auth URL so the UI can display it
- * @param onManualInput - Optional: resolves with the pasted redirect URL/code
+ * @param onManualInput - Resolves with the pasted redirect URL/code
  */
 export async function runCodexOAuthFlow(
   onUrlReady: (url: string) => Promise<void>,
-  onManualInput?: () => Promise<string>,
+  onManualInput: () => Promise<string>,
 ): Promise<CodexTokens> {
   const { url, verifier, state } = buildCodexAuthUrl()
-  const callbackServer = await startCodexCallbackServer(state)
 
-  try {
-    await onUrlReady(url)
-    await openBrowser(url)
+  await onUrlReady(url)
+  await openBrowser(url)
 
-    let code: string | undefined
+  const manualInput = await onManualInput()
+  const parsed = parseCodexCallbackInput(manualInput, state)
+  const code = parsed.code
 
-    if (onManualInput) {
-      // Race: browser callback vs. manual paste
-      const manualPromise = onManualInput().then(input => {
-        callbackServer.cancelWait()
-        return input
-      })
-
-      const callbackResult = await callbackServer.waitForCode()
-      if (callbackResult?.code) {
-        code = callbackResult.code
-      } else {
-        // Callback didn't arrive — use manual input
-        const manualInput = await manualPromise
-        const parsed = parseCodexCallbackInput(manualInput, state)
-        code = parsed.code
-      }
-    } else {
-      const callbackResult = await callbackServer.waitForCode()
-      code = callbackResult?.code
-    }
-
-    if (!code) {
-      throw new Error('No authorization code received from Codex OAuth flow.')
-    }
-
-    const tokens = await exchangeCodexCode(code, verifier)
-    return tokens
-  } catch (err) {
-    throw err
-  } finally {
-    callbackServer.close()
+  if (!code) {
+    throw new Error('No authorization code received from Codex OAuth flow.')
   }
+
+  return exchangeCodexCode(code, verifier)
 }
 
 /**
@@ -383,24 +262,10 @@ function parseCodexCallbackInput(
   input: string,
   expectedState: string,
 ): { code: string | undefined } {
-  const value = input.trim()
-  if (!value) return { code: undefined }
-
-  try {
-    const url = new URL(value)
-    const urlState = url.searchParams.get('state')
-    if (urlState && urlState !== expectedState) {
-      throw new Error('State mismatch in pasted URL')
-    }
-    return { code: url.searchParams.get('code') ?? undefined }
-  } catch {
-    // Not a URL — treat as raw code
+  const parsed = parseManualAuthCodeInput(input)
+  if (!parsed) return { code: undefined }
+  if (parsed.state && parsed.state !== expectedState) {
+    throw new Error('State mismatch in pasted URL')
   }
-
-  if (value.includes('code=')) {
-    const params = new URLSearchParams(value)
-    return { code: params.get('code') ?? undefined }
-  }
-
-  return { code: value }
+  return { code: parsed.code }
 }

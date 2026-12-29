@@ -139,3 +139,33 @@ describe('sanitizeFullwidthSpecialTokens: copy-on-write walk', () => {
     expect(out.stop[3]![0]).toBe('nested <|y|>')
   })
 })
+
+describe('sanitizeFullwidthSpecialTokens: signature safety', () => {
+  test('does not rewrite signed reasoning text or signature fields', () => {
+    const req = {
+      messages: [
+        {
+          role: 'assistant',
+          content: [
+            {
+              type: 'reasoning',
+              text: 'contains <|deepseek_image|> token',
+              providerState: {
+                anthropic: { signature: 'sig<|x|>' },
+              },
+            },
+            { type: 'text', text: 'answer <|deepseek_image|>' },
+          ],
+        },
+      ],
+    }
+    const out = sanitizeFullwidthSpecialTokens(req) as typeof req
+    const blocks = out.messages[0]!.content as Array<Record<string, unknown>>
+    expect(blocks[0]!.text).toBe('contains <|deepseek_image|> token')
+    expect(blocks[1]!.text).toBe('answer <|deepseek_image|>')
+    expect(
+      (blocks[0]!.providerState as { anthropic: { signature: string } })
+        .anthropic.signature,
+    ).toBe('sig<|x|>')
+  })
+})

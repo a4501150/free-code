@@ -35,6 +35,58 @@ export function parseScopes(scopeString?: string): string[] {
   return scopeString?.split(' ').filter(Boolean) ?? []
 }
 
+/**
+ * Parse a manually pasted OAuth callback value. Accepts a full redirect URL
+ * (query or fragment parameters), a `code#state` collect string (Anthropic's
+ * manual page), a `code=...&state=...` snippet, or a bare code.
+ */
+export function parseManualAuthCodeInput(
+  value: string,
+): { code: string; state?: string } | null {
+  const input = value.trim()
+  if (!input) return null
+
+  if (/^https?:\/\//i.test(input)) {
+    try {
+      const url = new URL(input)
+      let code = url.searchParams.get('code') ?? undefined
+      let state = url.searchParams.get('state') ?? undefined
+      const fragment = url.hash.replace(/^[#?&]+/, '')
+      if (fragment) {
+        const params = new URLSearchParams(fragment)
+        code ??= params.get('code') ?? undefined
+        state ??= params.get('state') ?? undefined
+      }
+      if (code) {
+        return { code, ...(state ? { state } : {}) }
+      }
+      return null
+    } catch {
+      // Malformed URL — fall through to plain-value parsing.
+    }
+  }
+
+  const hashIndex = input.indexOf('#')
+  if (hashIndex >= 0) {
+    const code = input.slice(0, hashIndex)
+    const state = input.slice(hashIndex + 1)
+    if (code) {
+      return { code, ...(state ? { state } : {}) }
+    }
+  }
+
+  if (input.includes('code=')) {
+    const params = new URLSearchParams(input.replace(/^[?#]/, ''))
+    const code = params.get('code')
+    if (code) {
+      const state = params.get('state')
+      return { code, ...(state ? { state } : {}) }
+    }
+  }
+
+  return { code: input }
+}
+
 export function buildAuthUrl({
   codeChallenge,
   state,

@@ -73,6 +73,8 @@ export type ProviderState = {
   openaiChatCompletions?: OpenAIChatCompletionsProviderState
   bedrockConverse?: BedrockConverseProviderState
   gemini?: GeminiProviderState
+  /** Alias used by the proxies for Vertex/Gemini thought signatures. */
+  vertex?: GeminiProviderState
   antigravity?: AntigravityProviderState
 }
 
@@ -187,6 +189,7 @@ export type DomainAssistantContent = {
   usage: DomainUsage
   container?: unknown
   context_management?: unknown
+  input_transformations?: unknown[]
 }
 
 // ── User Content Blocks ───────────────────────────────────────────

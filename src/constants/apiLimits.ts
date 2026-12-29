@@ -48,9 +48,3 @@ export const PDF_TARGET_RAW_SIZE = 20 * 1024 * 1024 // 20 MB
  */
 export const API_PDF_MAX_PAGES = 100
 
-/**
- * Maximum number of media items (images + PDFs) allowed per API request.
- * The API rejects requests exceeding this limit with a confusing error.
- * We validate client-side to provide a clear error message.
- */
-export const API_MAX_MEDIA_PER_REQUEST = 100

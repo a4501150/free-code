@@ -522,9 +522,8 @@ export async function runForkedAgent({
   })
 
   // Do NOT filterIncompleteToolCalls here — it drops the whole assistant on
-  // partial tool batches, orphaning the paired results (API 400). Dangling
-  // tool_uses are repaired downstream by ensureToolResultPairing in claude.ts,
-  // same as the main thread — identical post-repair prefix keeps the cache hit.
+  // partial tool batches, orphaning the paired results (API 400). The fork's
+  // history is a byte-identical prefix of the parent, keeping the cache hit.
   const initialMessages: Message[] = [...forkContextMessages, ...promptMessages]
 
   let lastRecordedUuid: UUID | null = null

@@ -55,9 +55,14 @@ export type DomainToolDefinition = {
 }
 
 export type DomainThinkingConfig =
-  | { type: 'enabled'; budgetTokens: number }
-  | { type: 'adaptive' }
-  | { type: 'disabled' }
+  | {
+      type: 'enabled'
+      budgetTokens: number
+      // Snake_case because Anthropic-wire adapters pass this straight through.
+      block_binding?: Record<string, unknown>
+    }
+  | { type: 'adaptive'; block_binding?: Record<string, unknown> }
+  | { type: 'disabled'; block_binding?: Record<string, unknown> }
 
 export type DomainToolChoice =
   | { type: 'auto'; disableParallelToolUse?: boolean }

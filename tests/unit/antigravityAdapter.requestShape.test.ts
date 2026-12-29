@@ -360,10 +360,9 @@ describe('Antigravity adapter: request shape', () => {
     const fnCalls = parts.filter(p => p.functionCall)
     expect(fnCalls).toHaveLength(2)
     expect(fnCalls[0]!.thoughtSignature).toBe('real-signature')
-    // First synthetic call gets the documented bypass sentinel (Base64 wire form)
-    expect(fnCalls[1]!.thoughtSignature).toBe(
-      'c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=',
-    )
+    // Only the first functionCall of a model turn gets a signature(sentinel
+    // when synthetic); later parallel calls stay unsigned.
+    expect(fnCalls[1]!.thoughtSignature).toBeUndefined()
   })
 
   test('reuses the cached project across requests for the same provider slot', async () => {

@@ -121,8 +121,8 @@ describe('Codex Responses reasoning request and replay', () => {
       id: 'rs_1',
       encrypted_content: 'encrypted',
       summary: [{ type: 'summary_text', text: 'Stored summary.' }],
-      content: [{ type: 'reasoning_text', text: 'Actual raw reasoning.' }],
     })
+    expect(reasoning?.content).toBeUndefined()
   })
 
   test('does not add a summary field without model metadata', async () => {

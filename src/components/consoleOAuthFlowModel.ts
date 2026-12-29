@@ -3,6 +3,7 @@ import { setClipboard } from '../ink/termio/osc.js'
 import { getSSLErrorHint } from '../services/api/errorUtils.js'
 import { sendNotification } from '../services/notifier.js'
 import { OAuthService } from '../services/oauth/index.js'
+import { parseManualAuthCodeInput } from '../services/oauth/client.js'
 import { getOauthAccountInfo } from '../utils/auth.js'
 import { logError } from '../utils/log.js'
 
@@ -15,10 +16,8 @@ export function submitConsoleOAuthManualCode(
   value: string,
 ): { ok: true } | { ok: false; message: string } {
   try {
-    // Expecting format "authorizationCode#state" from the authorization callback URL
-    const [authorizationCode, state] = value.split('#')
-
-    if (!authorizationCode || !state) {
+    const parsed = parseManualAuthCodeInput(value)
+    if (!parsed?.code || !parsed.state) {
       return {
         ok: false,
         message: 'Invalid code. Please make sure the full code was copied',
@@ -26,8 +25,8 @@ export function submitConsoleOAuthManualCode(
     }
 
     oauthService.handleManualAuthCodeInput({
-      authorizationCode,
-      state,
+      authorizationCode: parsed.code,
+      state: parsed.state,
     })
     return { ok: true }
   } catch (err: unknown) {

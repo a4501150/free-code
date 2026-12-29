@@ -26,6 +26,7 @@ export type WireMessage = {
     output_tokens: number
     [key: string]: unknown
   }
+  input_transformations?: unknown[]
 }
 export type WireStreamEvent = { type: string; [key: string]: unknown }
 
@@ -42,11 +43,83 @@ import type {
   ProviderState,
 } from './domain.js'
 
+// ── Provider-state carrier (Anthropic dialect extension) ───────────
+
+/**
+ * Non-Anthropic provider continuation state carried through Anthropic-shaped
+ * wire messages (e.g. an Anthropic-dialect client talking to a proxy that
+ * fronts Codex or Gemini). Uses the same tagged signature format both proxies
+ * emit.
+ */
+export const PROVIDER_STATE_CARRIER_PREFIX = 'llmproxy.state.v1:'
+
+export function encodeProviderStateCarrier(
+  providerState: ProviderState,
+): string {
+  return (
+    PROVIDER_STATE_CARRIER_PREFIX +
+    Buffer.from(JSON.stringify(providerState), 'utf8').toString('base64url')
+  )
+}
+
+export function decodeProviderStateCarrier(
+  value: unknown,
+): ProviderState | null {
+  if (
+    typeof value !== 'string' ||
+    !value.startsWith(PROVIDER_STATE_CARRIER_PREFIX)
+  ) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(
+      Buffer.from(
+        value.slice(PROVIDER_STATE_CARRIER_PREFIX.length),
+        'base64url',
+      ).toString('utf8'),
+    )
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const out: Record<string, Record<string, unknown>> = {}
+    for (const [provider, state] of Object.entries(parsed)) {
+      if (!state || typeof state !== 'object' || Array.isArray(state)) {
+        return null
+      }
+      out[provider] = state as Record<string, unknown>
+    }
+    return Object.keys(out).length > 0 ? (out as ProviderState) : null
+  } catch {
+    return null
+  }
+}
+
+function hasCarryableProviderState(
+  providerState: ProviderState | undefined,
+): providerState is ProviderState {
+  if (!providerState) return false
+  for (const key in providerState) {
+    if (key === 'anthropic') continue
+    const state = providerState[key as keyof ProviderState]
+    if (state && typeof state === 'object' && Object.keys(state).length > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 // ── Inbound: Anthropic SDK → Domain ────────────────────────────────
 
 export function anthropicBlockToDomain(
   block: WireContentBlock,
 ): DomainContentBlock {
+  // Thinking signatures stay put: a carrier in thinking.signature is replayed
+  // verbatim to the proxy, and decoding it here would make the Anthropic
+  // reasoning predicate strip the block before replay.
+  const carriedState =
+    block.type === 'thinking' || block.type === 'redacted_thinking'
+      ? null
+      : decodeProviderStateCarrier(block.signature)
   switch (block.type) {
     case 'thinking':
       return {
@@ -74,6 +147,7 @@ export function anthropicBlockToDomain(
         type: 'text',
         text: block.text as string,
         ...(block.citations ? { citations: block.citations } : {}),
+        ...(carriedState ? { providerState: carriedState } : {}),
       }
     case 'tool_use':
       return {
@@ -81,6 +155,7 @@ export function anthropicBlockToDomain(
         id: block.id as string,
         name: block.name as string,
         input: block.input,
+        ...(carriedState ? { providerState: carriedState } : {}),
       }
     case 'server_tool_use':
       return {
@@ -88,10 +163,18 @@ export function anthropicBlockToDomain(
         id: block.id as string,
         name: block.name as string,
         input: block.input,
+        ...(carriedState ? { providerState: carriedState } : {}),
       }
     default:
       // Passthrough for block types we don't explicitly model.
-      // Preserve the full structure as-is.
+      // Preserve the full structure as-is (minus a carrier signature field).
+      if (carriedState) {
+        const { signature: _signature, ...rest } = block
+        return {
+          ...rest,
+          providerState: carriedState,
+        } as unknown as DomainContentBlock
+      }
       return block as unknown as DomainContentBlock
   }
 }
@@ -121,6 +204,9 @@ export function anthropicMessageToDomain(
         server_tool_use: msg.usage.server_tool_use,
       }),
     },
+    ...(Array.isArray(msg.input_transformations)
+      ? { input_transformations: msg.input_transformations }
+      : {}),
   }
 }
 
@@ -129,9 +215,20 @@ export function anthropicMessageToDomain(
 export function domainBlockToAnthropic(
   block: DomainContentBlock,
 ): WireContentBlock | null {
+  const blockProviderState = (block as { providerState?: ProviderState })
+    .providerState
+  let carrier: string | undefined | null = null
+  const carrierSignature = (): string | undefined => {
+    if (carrier === null) {
+      carrier = hasCarryableProviderState(blockProviderState)
+        ? encodeProviderStateCarrier(blockProviderState)
+        : undefined
+    }
+    return carrier
+  }
   switch (block.type) {
     case 'reasoning': {
-      const sig = block.providerState?.anthropic?.signature
+      const sig = block.providerState?.anthropic?.signature ?? carrierSignature()
       if (!sig) return null
       return {
         type: 'thinking',
@@ -140,37 +237,54 @@ export function domainBlockToAnthropic(
       }
     }
     case 'redacted_reasoning': {
-      const data = block.providerState?.anthropic?.redactedData
+      const data =
+        block.providerState?.anthropic?.redactedData ?? carrierSignature()
       if (!data) return null
       return {
         type: 'redacted_thinking',
         data,
       } as WireContentBlock
     }
-    case 'text':
+    case 'text': {
+      const signature = carrierSignature()
       return {
         type: 'text',
         text: block.text,
         ...(block.citations ? { citations: block.citations } : {}),
+        ...(signature ? { signature } : {}),
       } as WireContentBlock
-    case 'tool_use':
+    }
+    case 'tool_use': {
+      const signature = carrierSignature()
       return {
         type: 'tool_use',
         id: block.id,
         name: block.name,
         input: block.input,
+        ...(signature ? { signature } : {}),
       } as WireContentBlock
-    case 'server_tool_use':
+    }
+    case 'server_tool_use': {
+      const signature = carrierSignature()
       return {
         type: 'server_tool_use',
         id: block.id,
         name: block.name,
         input: block.input,
+        ...(signature ? { signature } : {}),
       } as WireContentBlock
+    }
     case 'server_tool_result':
       return block as unknown as WireContentBlock
-    default:
-      return block as unknown as WireContentBlock
+    default: {
+      const raw = block as unknown as Record<string, unknown>
+      if (!raw.providerState) return block as unknown as WireContentBlock
+      const { providerState: _ps, ...rest } = raw
+      const signature = carrierSignature()
+      return (
+        signature ? { ...rest, signature } : rest
+      ) as WireContentBlock
+    }
   }
 }
 

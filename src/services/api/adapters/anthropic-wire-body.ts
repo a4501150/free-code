@@ -85,10 +85,16 @@ export function buildAnthropicWireBody(
   if (request.tools && request.tools.length > 0) body.tools = request.tools
   if (request.toolChoice) body.tool_choice = request.toolChoice
   if (request.thinking) {
-    body.thinking =
-      request.thinking.type === 'enabled'
-        ? { type: 'enabled', budget_tokens: request.thinking.budgetTokens }
-        : request.thinking
+    if (request.thinking.type === 'enabled') {
+      const { type: _type, budgetTokens, ...rest } = request.thinking
+      body.thinking = {
+        ...rest,
+        type: 'enabled',
+        budget_tokens: budgetTokens,
+      }
+    } else {
+      body.thinking = request.thinking
+    }
   }
   if (request.temperature !== undefined) body.temperature = request.temperature
   if (request.speed) body.speed = request.speed

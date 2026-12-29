@@ -29,6 +29,7 @@ import {
   codexLoginSlotForConfig,
   ensureCodexLoginFresh,
 } from '../../oauth/logins/codex.js'
+import { CODEX_ORIGINATOR } from '../../../constants/codex-oauth.js'
 import { getSessionId } from '../../../bootstrap/state.js'
 import { logForDebugging } from '../../../utils/debug.js'
 import { getInitialSettings } from '../../../utils/settings/settings.js'
@@ -310,8 +311,13 @@ function domainMessagesToCodexInput(
             encrypted_content: encryptedContent,
             summary,
           }
-          if (rawContent.length > 0) {
-            reasoningItem.content = rawContent
+          // Codex CLI drops plaintext reasoning text on replay
+          // (should_serialize_reasoning_content); keep only non-reasoning-text
+          // content parts.
+          if (rawContent.some(part => part.type !== 'reasoning_text')) {
+            reasoningItem.content = rawContent.filter(
+              part => part.type !== 'reasoning_text',
+            )
           }
           codexInput.push(reasoningItem)
         }
@@ -1404,7 +1410,7 @@ export const codexAdapter: ProviderAdapter = {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
       Authorization: `Bearer ${currentToken}`,
-      originator: 'pi',
+      originator: CODEX_ORIGINATOR,
       // session-id is the cache-affinity header the ChatGPT backend documents;
       // thread-id and x-client-request-id carry the thread identity the way
       // codex-rs ships them (dash spelling only — the underscore session_id
@@ -1487,7 +1493,7 @@ export const codexAdapter: ProviderAdapter = {
       ...getAdditionalHeaders(provider),
       'Content-Type': 'application/json',
       Authorization: `Bearer ${currentToken}`,
-      originator: 'pi',
+      originator: CODEX_ORIGINATOR,
       'session-id': sessionId,
       'thread-id': sessionId,
       'x-client-request-id': sessionId,

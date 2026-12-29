@@ -50,6 +50,13 @@ export function sanitizeFullwidthSpecialTokens<T>(value: T): T {
   return result
 }
 
+const SIGNATURE_BOUND_BLOCK_TYPES = new Set([
+  'reasoning',
+  'redacted_reasoning',
+  'thinking',
+  'redacted_thinking',
+])
+
 function rewrite(value: unknown): unknown {
   if (typeof value === 'string') {
     return value.replace(FULLWIDTH_TOKEN_RE, '<|$1|>')
@@ -71,9 +78,22 @@ function rewrite(value: unknown): unknown {
   }
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>
+    const signatureBound =
+      typeof record.type === 'string' &&
+      SIGNATURE_BOUND_BLOCK_TYPES.has(record.type)
     let changed = false
     const nexts = new Map<string, unknown>()
     for (const key of Object.keys(record)) {
+      // Signature-bound data must stay byte-identical or the provider rejects
+      // the block (thinking text is covered by the signature).
+      if (
+        key === 'providerState' ||
+        key === 'signature' ||
+        (signatureBound &&
+          (key === 'text' || key === 'thinking' || key === 'data'))
+      ) {
+        continue
+      }
       const next = rewrite(record[key])
       if (next !== record[key]) {
         changed = true

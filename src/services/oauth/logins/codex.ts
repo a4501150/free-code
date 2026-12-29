@@ -87,7 +87,7 @@ export function installCodexLoginTokens(tokens: CodexTokens): void {
 /** Runs the browser PKCE flow and installs the resulting tokens. */
 export function startCodexLogin(
   onUrlReady: (url: string) => Promise<void>,
-  onManualInput?: () => Promise<string>,
+  onManualInput: () => Promise<string>,
 ): Promise<CodexTokens> {
   return runCodexOAuthFlow(onUrlReady, onManualInput).then(tokens => {
     installCodexLoginTokens(tokens)

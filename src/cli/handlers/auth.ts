@@ -1,5 +1,6 @@
 /* eslint-disable custom-rules/no-process-exit -- CLI subcommand handler intentionally exits */
 
+import { createInterface } from 'node:readline'
 import {
   clearAuthRelatedCaches,
   performLogout,
@@ -8,6 +9,7 @@ import { getSSLErrorHint } from '../../services/api/errorUtils.js'
 import {
   createAndStoreApiKey,
   fetchAndStoreUserRoles,
+  parseManualAuthCodeInput,
   refreshOAuthToken,
   shouldUseClaudeAIAuth,
   storeOAuthAccountInfo,
@@ -157,6 +159,17 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
   await clearAuthRelatedCaches()
 }
 
+/** Prompts the terminal for a pasted OAuth code / redirect URL. */
+function promptForManualAuthInput(prompt: string): Promise<string> {
+  return new Promise(resolve => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    rl.question(prompt, answer => {
+      rl.close()
+      resolve(answer)
+    })
+  })
+}
+
 export async function authLogin({
   email,
   sso,
@@ -179,10 +192,16 @@ export async function authLogin({
 
   if (codex) {
     try {
-      await startCodexLogin(async url => {
-        process.stdout.write('Opening browser to sign in…\n')
-        process.stdout.write(`If the browser didn't open, visit: ${url}\n`)
-      })
+      await startCodexLogin(
+        async url => {
+          process.stdout.write('Opening browser to sign in…\n')
+          process.stdout.write(`If the browser didn't open, visit: ${url}\n`)
+        },
+        () =>
+          promptForManualAuthInput(
+            'After signing in, paste the redirect URL (or code): ',
+          ),
+      )
       process.stdout.write('Login successful.\n')
       process.exit(0)
     } catch (err) {
@@ -207,6 +226,25 @@ export async function authLogin({
       async url => {
         process.stdout.write('Opening browser to sign in…\n')
         process.stdout.write(`If the browser didn't open, visit: ${url}\n`)
+        process.stdout.write(
+          'After signing in, copy the code or redirect URL and paste it here.\n',
+        )
+        void (async () => {
+          for (;;) {
+            const raw = await promptForManualAuthInput('Paste code: ')
+            const parsed = parseManualAuthCodeInput(raw)
+            if (parsed?.code && parsed.state) {
+              oauthService.handleManualAuthCodeInput({
+                authorizationCode: parsed.code,
+                state: parsed.state,
+              })
+              return
+            }
+            process.stderr.write(
+              'Invalid code. Please paste the full code or redirect URL.\n',
+            )
+          }
+        })()
       },
       {
         loginWithClaudeAi,

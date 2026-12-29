@@ -5,6 +5,8 @@ export const CONTEXT_MANAGEMENT_BETA_HEADER = 'context-management-2025-06-27'
 export const TASK_BUDGETS_BETA_HEADER = 'task-budgets-2026-03-13'
 export const FAST_MODE_BETA_HEADER = 'fast-mode-2026-02-01'
 export const REDACT_THINKING_BETA_HEADER = 'redact-thinking-2026-02-12'
+export const THINKING_BINDING_CONTROLS_BETA_HEADER =
+  'thinking-binding-controls-2026-08-01'
 
 /**
  * Beta headers that must be delivered in the request body (via extraBodyParams)

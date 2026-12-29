@@ -85,11 +85,6 @@ type State = {
   initialMainLoopModel: ModelSetting
   isInteractive: boolean
   assistantActive: boolean
-  // When true, ensureToolResultPairing throws on mismatch instead of
-  // repairing with synthetic placeholders. HFI opts in at startup so
-  // trajectories fail fast rather than conditioning the model on fake
-  // tool_results.
-  strictToolResultPairing: boolean
   sdkAgentProgressSummariesEnabled: boolean
   userMsgOptIn: boolean
   clientType: string
@@ -248,7 +243,6 @@ function getInitialState(): State {
     initialMainLoopModel: null,
     isInteractive: false,
     assistantActive: false,
-    strictToolResultPairing: false,
     sdkAgentProgressSummariesEnabled: false,
     userMsgOptIn: false,
     clientType: 'cli',
@@ -967,10 +961,6 @@ export function getAssistantActive(): boolean {
 
 export function setAssistantActive(value: boolean): void {
   S().assistantActive = value
-}
-
-export function getStrictToolResultPairing(): boolean {
-  return STATE.strictToolResultPairing
 }
 
 // Field name 'userMsgOptIn' avoids excluded-string substrings ('BriefTool',

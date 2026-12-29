@@ -566,9 +566,9 @@ export function getAssistantMessageFromError(
     })
   }
 
-  // Duplicate tool_use IDs. ensureToolResultPairing strips these
-  // before send, so hitting this means a new corruption path slipped through.
-  // Log for root-causing, and give users a recovery path instead of deadlock.
+  // Duplicate tool_use IDs. Outbound history is no longer rewritten to repair
+  // this, so hitting it means the transcript carries duplicated blocks. Log
+  // for root-causing, and give users a recovery path instead of deadlock.
   if (
     error instanceof DomainTransportError &&
     error.status === 400 &&

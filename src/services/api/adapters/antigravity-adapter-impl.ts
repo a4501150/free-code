@@ -41,6 +41,7 @@ import {
   type ResolvedProvider,
 } from '../../../utils/model/providerRegistry.js'
 import { requireAntigravityAccessToken } from './antigravityAuth.js'
+import { SKIP_THOUGHT_SIGNATURE_VALIDATOR } from './gemini-thought-signature.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
 import { getAntigravityTlsFetch } from './antigravityTlsShim.js'
 import {
@@ -97,17 +98,6 @@ interface AntigravityContent {
   role: string
   parts: AntigravityPart[]
 }
-
-/**
- * Documented bypass sentinel (Google): applied to the first functionCall of a
- * synthetic model turn whose signature was not minted by a prior antigravity
- * response. Real signatures replay through providerState. Sent as the Base64
- * form on the wire (real thought signatures are Base64, so the plain string
- * "skip_thought_signature_validator" is itself a client fingerprint mismatch;
- * the backend decodes before comparing).
- */
-const SKIP_THOUGHT_SIGNATURE_VALIDATOR =
-  'c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I='
 
 // ── Tool schema translation (same OpenAPI subset as the Gemini adapter) ─────
 
@@ -219,7 +209,7 @@ function domainMessagesToAntigravity(messages: DomainMessageParam[]): {
     // Only the first functionCall of a synthetic model turn carries the
     // bypass sentinel; later parallel calls and text/thought parts keep
     // their native unsigned shape (CLIProxyAPI's replay policy).
-    let appliedSentinelThisTurn = false
+    let sawFunctionCallThisTurn = false
 
     for (const block of msg.content) {
       const signature = (block as { providerState?: ProviderState })
@@ -229,15 +219,22 @@ function domainMessagesToAntigravity(messages: DomainMessageParam[]): {
 
       if (block.type === 'reasoning') {
         // Replaying the summary text as a thought part keeps the signature
-        // attached to the part it was minted for.
+        // attached to the part it was minted for. Omit empty text when the
+        // part carries a signature (the API rejects empty parts).
+        const text = (block as { text: string }).text || ''
         parts.push(
           withSignature({
-            text: (block as { text: string }).text || '',
+            ...(text || !signature ? { text } : {}),
             thought: true,
           }),
         )
       } else if (block.type === 'text') {
-        parts.push(withSignature({ text: (block as { text: string }).text }))
+        const text = (block as { text: string }).text
+        parts.push(
+          withSignature({
+            ...(text || !signature ? { text } : {}),
+          }),
+        )
       } else if (block.type === 'tool_use') {
         const tb = block as { name: string; input: unknown }
         const base: AntigravityPart = {
@@ -248,16 +245,16 @@ function domainMessagesToAntigravity(messages: DomainMessageParam[]): {
         }
         if (signature) {
           parts.push({ ...base, thoughtSignature: signature })
-        } else if (role === 'model' && !appliedSentinelThisTurn) {
+        } else if (role === 'model' && !sawFunctionCallThisTurn) {
           // Synthetic/migrated history has no real signature to preserve.
           parts.push({
             ...base,
             thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
           })
-          appliedSentinelThisTurn = true
         } else {
           parts.push(base)
         }
+        sawFunctionCallThisTurn = true
       } else if (block.type === 'tool_result') {
         const tr = block as {
           tool_use_id: string
@@ -1164,9 +1161,19 @@ async function* parseAntigravityStream(
 
         if (content?.parts) {
           for (const part of content.parts) {
+            const signatureState = part.thoughtSignature
+              ? { antigravity: { thoughtSignature: part.thoughtSignature } }
+              : undefined
             if (part.text !== undefined) {
               if (part.text || part.thoughtSignature) {
                 const kind = part.thought ? 'reasoning' : 'text'
+                if (
+                  openBlockKind === kind &&
+                  (part.thoughtSignature || pendingSignature)
+                ) {
+                  const closeEvent = closeCurrentTextBlock()
+                  if (closeEvent) yield closeEvent
+                }
                 if (openBlockKind !== kind) {
                   const closeEvent = closeCurrentTextBlock()
                   if (closeEvent) yield closeEvent
@@ -1175,8 +1182,20 @@ async function* parseAntigravityStream(
                     index: contentBlockIndex,
                     content_block:
                       kind === 'reasoning'
-                        ? { type: 'reasoning', text: '' }
-                        : { type: 'text', text: '' },
+                        ? {
+                            type: 'reasoning',
+                            text: '',
+                            ...(signatureState && {
+                              providerState: signatureState,
+                            }),
+                          }
+                        : {
+                            type: 'text',
+                            text: '',
+                            ...(signatureState && {
+                              providerState: signatureState,
+                            }),
+                          },
                   }
                   openBlockKind = kind
                 }
@@ -1211,6 +1230,7 @@ async function* parseAntigravityStream(
                   id: toolUseId,
                   name: part.functionCall.name,
                   input: {},
+                  ...(signatureState && { providerState: signatureState }),
                 },
               }
               yield {
@@ -1224,11 +1244,7 @@ async function* parseAntigravityStream(
               yield {
                 type: 'content_block_stop',
                 index: contentBlockIndex,
-                ...(part.thoughtSignature && {
-                  providerState: {
-                    antigravity: { thoughtSignature: part.thoughtSignature },
-                  },
-                }),
+                ...(signatureState && { providerState: signatureState }),
               }
               contentBlockIndex++
             }

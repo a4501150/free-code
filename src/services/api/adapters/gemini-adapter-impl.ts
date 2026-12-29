@@ -30,6 +30,7 @@ import {
   type ResolvedProvider,
 } from '../../../utils/model/providerRegistry.js'
 import { normalizeModelStringForAPI } from '../../../utils/model/modelResolution.js'
+import { SKIP_THOUGHT_SIGNATURE_VALIDATOR } from './gemini-thought-signature.js'
 import {
   type GoogleAuthResult,
   resolveGoogleAccessToken,
@@ -244,37 +245,59 @@ function domainMessagesToGemini(messages: DomainMessageParam[]): {
   for (const msg of messages) {
     const role = msg.role === 'assistant' ? 'model' : 'user'
     const parts: GeminiPart[] = []
+    let sawFunctionCallThisTurn = false
 
     for (const block of msg.content) {
       // A thought signature is metadata on the whole Part, so it survives on
       // whichever block it arrived with. Gemini 3 rejects a multi-step
       // function call whose signature is missing.
-      const signature = (block as { providerState?: ProviderState })
-        .providerState?.gemini?.thoughtSignature
+      const providerState = (block as { providerState?: ProviderState })
+        .providerState
+      const signature =
+        providerState?.gemini?.thoughtSignature ??
+        providerState?.vertex?.thoughtSignature
       const withSignature = <T extends GeminiPart>(part: T): T =>
         signature ? { ...part, thoughtSignature: signature } : part
 
       if (block.type === 'reasoning') {
         // Replaying the summary text as a thought part keeps the signature
-        // attached to the part it was minted for.
+        // attached to the part it was minted for. An empty-text part is
+        // represented without the `text` key (the API rejects empty parts
+        // when another field is present).
+        const text = (block as { text: string }).text || ''
         parts.push(
           withSignature({
-            text: (block as { text: string }).text || '',
+            ...(text || !signature ? { text } : {}),
             thought: true,
           }),
         )
       } else if (block.type === 'text') {
-        parts.push(withSignature({ text: (block as { text: string }).text }))
-      } else if (block.type === 'tool_use') {
-        const tb = block as { name: string; input: unknown }
+        const text = (block as { text: string }).text
         parts.push(
           withSignature({
-            functionCall: {
-              name: tb.name || '',
-              args: (tb.input as Record<string, unknown>) || {},
-            },
+            ...(text || !signature ? { text } : {}),
           }),
         )
+      } else if (block.type === 'tool_use') {
+        const tb = block as { name: string; input: unknown }
+        const base: GeminiPart = {
+          functionCall: {
+            name: tb.name || '',
+            args: (tb.input as Record<string, unknown>) || {},
+          },
+        }
+        if (signature) {
+          parts.push({ ...base, thoughtSignature: signature })
+        } else if (role === 'model' && !sawFunctionCallThisTurn) {
+          // Synthetic/migrated history has no real signature to preserve.
+          parts.push({
+            ...base,
+            thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+          })
+        } else {
+          parts.push(base)
+        }
+        sawFunctionCallThisTurn = true
       } else if (block.type === 'tool_result') {
         const tr = block as {
           tool_use_id: string
@@ -598,6 +621,9 @@ async function* parseGeminiStream(
 
         if (content?.parts) {
           for (const part of content.parts) {
+            const signatureState = part.thoughtSignature
+              ? { gemini: { thoughtSignature: part.thoughtSignature } }
+              : undefined
             if (part.text !== undefined) {
               // Vertex AI's final chunk after functionCall routinely carries
               // an empty text part with no thoughtSignature; skip it so we
@@ -606,6 +632,16 @@ async function* parseGeminiStream(
               // is preserved.
               if (part.text || part.thoughtSignature) {
                 const kind = part.thought ? 'reasoning' : 'text'
+                // Never merge a signed part with another part: a new signature
+                // starts a new block, and a signed open block closes before an
+                // unsigned part continues the run.
+                if (
+                  openBlockKind === kind &&
+                  (part.thoughtSignature || pendingSignature)
+                ) {
+                  const closeEvent = closeCurrentTextBlock()
+                  if (closeEvent) yield closeEvent
+                }
                 if (openBlockKind !== kind) {
                   const closeEvent = closeCurrentTextBlock()
                   if (closeEvent) yield closeEvent
@@ -614,8 +650,20 @@ async function* parseGeminiStream(
                     index: contentBlockIndex,
                     content_block:
                       kind === 'reasoning'
-                        ? { type: 'reasoning', text: '' }
-                        : { type: 'text', text: '' },
+                        ? {
+                            type: 'reasoning',
+                            text: '',
+                            ...(signatureState && {
+                              providerState: signatureState,
+                            }),
+                          }
+                        : {
+                            type: 'text',
+                            text: '',
+                            ...(signatureState && {
+                              providerState: signatureState,
+                            }),
+                          },
                   }
                   openBlockKind = kind
                 }
@@ -650,6 +698,7 @@ async function* parseGeminiStream(
                   id: toolUseId,
                   name: part.functionCall.name,
                   input: {},
+                  ...(signatureState && { providerState: signatureState }),
                 },
               }
               yield {
@@ -663,11 +712,7 @@ async function* parseGeminiStream(
               yield {
                 type: 'content_block_stop',
                 index: contentBlockIndex,
-                ...(part.thoughtSignature && {
-                  providerState: {
-                    gemini: { thoughtSignature: part.thoughtSignature },
-                  },
-                }),
+                ...(signatureState && { providerState: signatureState }),
               }
               contentBlockIndex++
             }

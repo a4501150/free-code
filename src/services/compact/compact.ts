@@ -206,8 +206,7 @@ export function truncateHeadForPTLRetry(
   // groupMessagesByApiRound puts the preamble in group 0 and starts every
   // subsequent group with an assistant message. Dropping group 0 leaves an
   // assistant-first sequence which the API rejects (first message must be
-  // role=user). Prepend a synthetic user marker — ensureToolResultPairing
-  // already handles any orphaned tool_results this creates.
+  // role=user). Prepend a synthetic user marker.
   if (sliced[0]?.type === 'assistant') {
     return [
       createUserMessage({ content: PTL_RETRY_MARKER, isMeta: true }),

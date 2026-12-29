@@ -66,7 +66,6 @@ import {
   createAssistantAPIErrorMessage,
   createSystemAPIErrorMessage,
   createUserMessage,
-  ensureToolResultPairing,
   normalizeContentFromAPI,
   normalizeMessagesForAPI,
   stripForeignReasoningBlocks,
@@ -134,7 +133,6 @@ import {
   modelSupportsThinking,
   type ThinkingConfig,
 } from 'src/utils/thinking.js'
-import { API_MAX_MEDIA_PER_REQUEST } from '../../constants/apiLimits.js'
 import {
   normalizeModelStringForAPI,
   parseUserSpecifiedModel,
@@ -841,90 +839,6 @@ function getPreviousRequestIdFromMessages(
   return undefined
 }
 
-function isMedia(block: unknown): boolean {
-  return (
-    !!block &&
-    typeof block === 'object' &&
-    ((block as { type?: string }).type === 'image' ||
-      (block as { type?: string }).type === 'document')
-  )
-}
-
-function isToolResult(
-  block: unknown,
-): block is { type: 'tool_result'; content?: unknown[] } {
-  return (
-    !!block &&
-    typeof block === 'object' &&
-    (block as { type?: string }).type === 'tool_result'
-  )
-}
-
-/**
- * Ensures messages contain at most `limit` media items (images + documents).
- * Strips oldest media first to preserve the most recent.
- */
-export function stripExcessMediaItems(
-  messages: (UserMessage | AssistantMessage)[],
-  limit: number,
-): (UserMessage | AssistantMessage)[] {
-  let toRemove = 0
-  for (const msg of messages) {
-    if (!Array.isArray(msg.message.content)) continue
-    for (const block of msg.message.content) {
-      if (isMedia(block)) toRemove++
-      if (isToolResult(block) && Array.isArray(block.content)) {
-        for (const nested of block.content) {
-          if (isMedia(nested)) toRemove++
-        }
-      }
-    }
-  }
-  toRemove -= limit
-  if (toRemove <= 0) return messages
-
-  return messages.map(msg => {
-    if (toRemove <= 0) return msg
-    const content = msg.message.content
-    if (!Array.isArray(content)) return msg
-
-    const before = toRemove
-    const stripped = content
-      .map(block => {
-        if (
-          toRemove <= 0 ||
-          !isToolResult(block) ||
-          !Array.isArray(block.content)
-        )
-          return block
-        const filtered = block.content.filter(n => {
-          if (toRemove > 0 && isMedia(n)) {
-            toRemove--
-            return false
-          }
-          return true
-        })
-        return filtered.length === block.content.length
-          ? block
-          : { ...block, content: filtered }
-      })
-      .filter(block => {
-        if (toRemove > 0 && isMedia(block)) {
-          toRemove--
-          return false
-        }
-        return true
-      })
-
-    return before === toRemove
-      ? msg
-      : {
-          ...msg,
-          message: { ...msg.message, content: stripped },
-        }
-  }) as (UserMessage | AssistantMessage)[]
-}
-
 async function* queryModel(
   messages: Message[],
   systemPrompt: SystemPrompt,
@@ -1024,19 +938,6 @@ async function* queryModel(
     registry.getProviderType(options.model),
     registry.getCapability(options.model, 'preservesReasoningAcrossTurns'),
     options.model,
-  )
-
-  // Repair tool_use/tool_result pairing mismatches that can occur when resuming
-  // remote/teleport sessions. Inserts synthetic error tool_results for orphaned
-  // tool_uses and strips orphaned tool_results referencing non-existent tool_uses.
-  messagesForAPI = ensureToolResultPairing(messagesForAPI)
-
-  // The API rejects requests with >100 media items but returns a confusing error.
-  // Rather than erroring (which is hard to recover from in Cowork/CCD), we
-  // silently drop the oldest media items to stay within the limit.
-  messagesForAPI = stripExcessMediaItems(
-    messagesForAPI,
-    API_MAX_MEDIA_PER_REQUEST,
   )
 
   // Compute fingerprint from first user message for attribution.
@@ -1189,6 +1090,18 @@ async function* queryModel(
       }
     }
 
+    const extraThinking = extraBodyParams.thinking
+    if (
+      extraThinking &&
+      typeof extraThinking === 'object' &&
+      !Array.isArray(extraThinking)
+    ) {
+      const extra = extraThinking as Record<string, unknown>
+      thinking = thinking
+        ? ({ ...thinking, ...extra } as DomainMessageRequest['thinking'])
+        : (extra as DomainMessageRequest['thinking'])
+    }
+
     const contextManagement = getAPIContextManagement({
       hasThinking,
     })
@@ -1204,7 +1117,11 @@ async function* queryModel(
       ? (options.temperatureOverride ?? 1)
       : undefined
 
-    const { output_config: _oc, ...restExtraBody } = extraBodyParams
+    const {
+      output_config: _oc,
+      thinking: _extraThinking,
+      ...restExtraBody
+    } = extraBodyParams
 
     const fallbackIdentity = options.agentId ?? getSessionId()
     const conversationId = options.conversationId ?? fallbackIdentity
