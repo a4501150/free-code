@@ -102,6 +102,17 @@ const VISIBLE_FIXTURES: Array<[Attachment, string]> = [
   ],
   [
     {
+      type: 'session_handover',
+      fromSessionId: '00000000-0000-0000-0000-000000000000',
+      trigger: 'auto',
+      preTokens: 100,
+      summary: 'handover summary probe',
+      references: [],
+    },
+    'handover summary probe',
+  ],
+  [
+    {
       type: 'poll_brake',
       waitedMs: 60_000,
       taskIds: ['b1'],
@@ -220,7 +231,7 @@ const OUT_OF_BAND_FIXTURES: Attachment[] = [
 
 // Union members with no renderer case at all — consumed by consumers
 // (runAgent reads structured_output/max_turns_reached), or UI-only records.
-const NO_RENDERER_TYPES = ['max_turns_reached', 'current_session_memory']
+const NO_RENDERER_TYPES = ['max_turns_reached']
 
 function rendererSource(): string {
   const src = readFileSync(

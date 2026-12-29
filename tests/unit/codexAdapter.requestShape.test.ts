@@ -95,6 +95,21 @@ describe('Codex Responses request shape', () => {
     expect(headers.session_id).toBeUndefined()
   })
 
+  test('cacheKey drives the session headers and prompt_cache_key', async () => {
+    const { headers, body } = await capture(
+      testConfig,
+      makeRequest({
+        cacheKey: 'fork-parent-cache',
+        conversationId: 'fork-conversation',
+      }),
+    )
+
+    expect(headers['session-id']).toBe('fork-parent-cache')
+    expect(headers['thread-id']).toBe('fork-parent-cache')
+    expect(headers['x-client-request-id']).toBe('fork-parent-cache')
+    expect(body.prompt_cache_key).toBe('fork-parent-cache')
+  })
+
   test('sends stream_options only with a summary on the direct OpenAI backend', async () => {
     const proxied = await capture(
       testConfig,

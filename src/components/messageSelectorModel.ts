@@ -19,13 +19,7 @@ import {
   isToolUseResultMessage,
 } from '../utils/messages.js'
 
-export type RestoreOption =
-  | 'both'
-  | 'conversation'
-  | 'code'
-  | 'summarize'
-  | 'summarize_up_to'
-  | 'nevermind'
+export type RestoreOption = 'both' | 'conversation' | 'code' | 'nevermind'
 
 type RestoreOptionBase = {
   value: RestoreOption
@@ -46,12 +40,6 @@ export type RestoreOptionDescriptor =
       showLabelWithValue?: boolean
       labelValueSeparator?: string
     })
-
-export function isSummarizeOption(
-  option: RestoreOption | null,
-): option is 'summarize' | 'summarize_up_to' {
-  return option === 'summarize' || option === 'summarize_up_to'
-}
 
 export function buildMessageOptions(
   messages: Message[],
@@ -88,7 +76,6 @@ export function getFirstVisibleIndex({
 
 export function getRestoreOptions(
   canRestoreCode: boolean,
-  onSummarizeFromFeedbackChange: (value: string) => void,
 ): RestoreOptionDescriptor[] {
   const baseOptions: RestoreOptionDescriptor[] = canRestoreCode
     ? [
@@ -98,20 +85,6 @@ export function getRestoreOptions(
       ]
     : [{ value: 'conversation', label: 'Restore conversation' }]
 
-  const summarizeInputProps = {
-    type: 'input' as const,
-    placeholder: 'add context (optional)',
-    initialValue: '',
-    allowEmptySubmitToCancel: true,
-    showLabelWithValue: true,
-    labelValueSeparator: ': ',
-  }
-  baseOptions.push({
-    value: 'summarize',
-    label: 'Summarize from here',
-    ...summarizeInputProps,
-    onChange: onSummarizeFromFeedbackChange,
-  })
   baseOptions.push({ value: 'nevermind', label: 'Never mind' })
   return baseOptions
 }
@@ -120,10 +93,6 @@ export function getRestoreOptionConversationText(
   option: RestoreOption,
 ): string {
   switch (option) {
-    case 'summarize':
-      return 'Messages after this point will be summarized.'
-    case 'summarize_up_to':
-      return 'Preceding messages will be summarized. This and subsequent messages will remain unchanged — you will stay at the end of the conversation.'
     case 'both':
     case 'conversation':
       return 'The conversation will be forked.'
@@ -183,29 +152,6 @@ export function getDiffFileSummaryLabel(
     return `${path.basename(filesChanged![0])} `
   }
   return `${numFilesChanged} files changed `
-}
-
-export function getSummarizeDirection(
-  option: 'summarize' | 'summarize_up_to',
-): 'up_to' | 'from' {
-  return option === 'summarize_up_to' ? 'up_to' : 'from'
-}
-
-export function getSummarizeFeedback({
-  direction,
-  summarizeUpToFeedback,
-  summarizeFromFeedback,
-}: {
-  direction: 'up_to' | 'from'
-  summarizeUpToFeedback: string
-  summarizeFromFeedback: string
-}): string | undefined {
-  return (
-    (direction === 'up_to'
-      ? summarizeUpToFeedback
-      : summarizeFromFeedback
-    ).trim() || undefined
-  )
 }
 
 export function buildRestoreErrorMessage({

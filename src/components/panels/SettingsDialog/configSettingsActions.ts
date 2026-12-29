@@ -341,9 +341,6 @@ export function applyConfigSettingChange({
     case 'streamingToolExecution':
       updateUserSettings({ streamingToolExecution: value as boolean })
       return
-    case 'sessionMemory':
-      updateUserSettings({ sessionMemory: value as boolean })
-      return
     case 'planModeInterviewPhase':
       updateUserSettings({
         planModeInterviewPhase: value ? true : false,

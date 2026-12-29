@@ -5,12 +5,17 @@
  * AppState, so the mapping lives here once rather than twice. Keep this
  * module free of React and of anything that renders.
  */
+import { stat } from 'fs/promises'
 import type { AppState } from '../state/AppStateStore.js'
 import type { AgentId } from '../types/ids.js'
 import type { Message } from '../types/message.js'
 import type { TaskState } from '../tasks/types.js'
 import { stopTask } from '../tasks/stopTask.js'
-import { getAgentTranscript } from '../utils/sessionStorage.js'
+import {
+  getAgentTranscript,
+  getAgentTranscriptPath,
+  mergeTranscriptMessages,
+} from '../utils/sessionStorage.js'
 import type { WebTaskSummary } from '../webui/protocol/attachSchemas.js'
 
 /**
@@ -83,6 +88,44 @@ export type TaskTranscriptMessages = {
   messages: readonly Message[]
 }
 
+const DISK_TRANSCRIPT_CACHE_LIMIT = 32
+const diskTranscriptCache = new Map<
+  string,
+  { mtimeMs: number; size: number; messages: readonly Message[] }
+>()
+
+async function loadAgentTranscriptCached(
+  agentId: AgentId,
+): Promise<readonly Message[] | null> {
+  let mtimeMs: number
+  let size: number
+  try {
+    const info = await stat(getAgentTranscriptPath(agentId))
+    mtimeMs = info.mtimeMs
+    size = info.size
+  } catch {
+    return null
+  }
+  const cached = diskTranscriptCache.get(agentId)
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+    return cached.messages
+  }
+  const disk = await getAgentTranscript(agentId, {
+    includePreCompactHistory: true,
+  })
+  if (!disk) return null
+  diskTranscriptCache.set(agentId, {
+    mtimeMs,
+    size,
+    messages: disk.messages,
+  })
+  if (diskTranscriptCache.size > DISK_TRANSCRIPT_CACHE_LIMIT) {
+    const oldest = diskTranscriptCache.keys().next().value
+    if (oldest !== undefined) diskTranscriptCache.delete(oldest)
+  }
+  return disk.messages
+}
+
 /**
  * The transcript behind one task.
  *
@@ -102,13 +145,14 @@ export async function getTaskTranscriptMessages(
   if (task.type !== 'local_agent') {
     return null
   }
-  if (task.messages?.length) {
-    return { messages: task.messages }
+  const live = task.messages ?? []
+  // A classic drill-down bootstrap already merged the disk prefix into
+  // task.messages; the live array is the complete chain, no disk read needed.
+  if (task.diskLoaded && live.length > 0) {
+    return { messages: live }
   }
-  const disk = await getAgentTranscript(task.agentId as AgentId, {
-    includePreCompactHistory: true,
-  })
-  return disk ? { messages: disk.messages } : { messages: [] }
+  const disk = await loadAgentTranscriptCached(task.agentId as AgentId)
+  return { messages: mergeTranscriptMessages(disk, live) }
 }
 
 /**

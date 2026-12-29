@@ -49,7 +49,6 @@ const TYPES_WITHOUT_SUMMARY_LINE = [
   'token_usage',
   'ultrathink_effort',
   'max_turns_reached',
-  'current_session_memory',
   'companion_intro',
   'date_change',
   'user_context_snapshot',
@@ -126,6 +125,7 @@ function endsWithInjectedContextRow(
   if (!showInjectedContext) return false
   if (msg.type === 'attachment') {
     return (
+      msg.attachment.type !== 'session_handover' &&
       !isQueuedTaskNotification(msg.attachment) &&
       attachmentHasSystemReminder(msg.attachment)
     )

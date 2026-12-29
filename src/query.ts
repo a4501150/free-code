@@ -7,7 +7,6 @@ import {
   calculateTokenWarningState,
   type AutoCompactTrackingState,
 } from './services/compact/autoCompact.js'
-import { buildPostCompactMessages } from './services/compact/compact.js'
 import { ImageSizeError } from './utils/imageValidation.js'
 import { ImageResizeError } from './utils/imageResizer.js'
 import {
@@ -29,6 +28,7 @@ import type {
 import { logError } from './utils/log.js'
 import { PROMPT_TOO_LONG_ERROR_MESSAGE } from './services/api/errors.js'
 import { logAntError, logForDebugging } from './utils/debug.js'
+import { getConversationIdentity } from './utils/conversationIdentity.js'
 import {
   createUserMessage,
   createUserInterruptionMessage,
@@ -40,10 +40,10 @@ import {
 } from './utils/messages.js'
 import { generateToolUseSummary } from './services/toolUseSummary/toolUseSummaryGenerator.js'
 import {
-  formatUserContextMessageContent,
   insertUserContextFromSnapshot,
   mergeUserContextRowAtAnchor,
 } from './utils/contextInjection.js'
+import { buildUserContextSnapshotAttachment } from './utils/contextSnapshots.js'
 import { getEnvContext } from './context.js'
 import {
   contextToOrderedEntries,
@@ -54,7 +54,6 @@ import {
   getUserContextDeltaAttachment,
   scanUserContextAttachments,
   startRelevantMemoryPrefetch,
-  type Attachment,
   type UserContextDomain,
 } from './utils/attachments.js'
 import {
@@ -323,7 +322,7 @@ async function* queryLoop(
     const fullSystemPrompt = asSystemPrompt(systemPrompt)
 
     queryCheckpoint('query_autocompact_start')
-    const { compactionResult, consecutiveFailures } = await deps.autocompact(
+    const { handover, consecutiveFailures } = await deps.autocompact(
       messagesForQuery,
       toolUseContext,
       {
@@ -338,9 +337,9 @@ async function* queryLoop(
     )
     queryCheckpoint('query_autocompact_end')
 
-    if (compactionResult) {
+    if (handover) {
       // task_budget: capture pre-compact final context window before
-      // messagesForQuery is replaced with postCompactMessages below.
+      // messagesForQuery is replaced with the handover seed below.
       // iterations[-1] is the authoritative final window (post server tool
       // loops).
       if (params.taskBudget) {
@@ -363,13 +362,11 @@ async function* queryLoop(
         consecutiveFailures: 0,
       }
 
-      const postCompactMessages = buildPostCompactMessages(compactionResult)
-
-      for (const message of postCompactMessages) {
-        yield message
-      }
-
-      messagesForQuery = postCompactMessages
+      // The handover event carries the complete seed for session B; consumers
+      // replace active messages with it. The query continues immediately with
+      // the seed in the same iteration (auto-compact).
+      yield handover.event
+      messagesForQuery = handover.seed
     } else if (consecutiveFailures !== undefined) {
       // Autocompact failed — propagate failure count so the circuit breaker
       // can stop retrying on the next iteration.
@@ -468,22 +465,18 @@ async function* queryLoop(
         }
         continue
       }
-      const freshEntries = contextToOrderedEntries(context)
-      const rendered = formatUserContextMessageContent(context)
-      if (rendered) {
-        const snapshotAttachment: Attachment = {
-          type: 'user_context_snapshot',
-          domain,
-          renderedContent: rendered,
-          entries: freshEntries,
-        }
+      const snapshotAttachment = buildUserContextSnapshotAttachment(
+        domain,
+        context,
+      )
+      if (snapshotAttachment) {
         const snapshotMsg = createAttachmentMessage(snapshotAttachment)
         messagesForQuery = mergeUserContextRowAtAnchor(
           messagesForQuery,
           snapshotMsg,
         )
         yield snapshotMsg
-        prependBlocks.push(rendered)
+        prependBlocks.push(snapshotAttachment.renderedContent)
       }
     }
     const prependContent =
@@ -500,9 +493,9 @@ async function* queryLoop(
     )
 
     // Block if estimated tokens exceed the configured context window.
-    // Skip compact/session_memory forked agents — they inherit the full
-    // conversation and need to run to reduce it.
-    if (querySource !== 'compact' && querySource !== 'session_memory') {
+    // Skip compact forked agents — they inherit the full conversation and
+    // need to run to reduce it.
+    if (querySource !== 'compact') {
       const { isAtBlockingLimit } = calculateTokenWarningState(
         tokenCountWithEstimation(messagesForQuery),
         toolUseContext.options.mainLoopModel,
@@ -517,6 +510,7 @@ async function* queryLoop(
     }
 
     queryCheckpoint('query_api_loop_start')
+    const conversationIdentity = getConversationIdentity(toolUseContext)
     let streamingFallbackOccured = false
     let streamingRecoveryOccured = false
     const streamingRecoveryMessageUUIDs = new Set<string>()
@@ -564,6 +558,8 @@ async function* queryLoop(
           effortValue: toolUseContext.effortOverride,
           skipCacheWrite,
           agentId: toolUseContext.agentId,
+          conversationId: String(conversationIdentity.conversationId),
+          cacheKey: conversationIdentity.cacheKey,
           addNotification: toolUseContext.addNotification,
           ...(params.taskBudget && {
             taskBudget: {

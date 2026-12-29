@@ -19,6 +19,7 @@ import { isCoordinatorMode } from '../../coordinator/coordinatorModeGate.js'
 import { startAgentSummarization } from '../../services/AgentSummary/agentSummary.js'
 import { clearDumpState } from '../../services/api/dumpPrompts.js'
 import {
+  appendHandoverSeedToLocalAgent,
   appendRetainedAgentMessage,
   completeAgentTask as completeAsyncAgent,
   createActivityDescriptionResolver,
@@ -52,6 +53,7 @@ import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import {
   createUserMessage,
   extractTextContent,
+  isSessionHandoverMessage,
   isSyntheticMessage,
   normalizeMessages,
 } from '../../utils/messages.js'
@@ -976,6 +978,15 @@ export const AgentTool = buildTool({
                         }
 
                         const m = msg as MessageType
+                        if (isSessionHandoverMessage(m)) {
+                          appendHandoverSeedToLocalAgent({
+                            taskId: backgroundedTaskId,
+                            seed: m.seed,
+                            agentMessages,
+                            setAppState: rootSetAppState,
+                          })
+                          continue
+                        }
                         agentMessages.push(m)
                         appendRetainedAgentMessage(
                           backgroundedTaskId,
@@ -1161,6 +1172,15 @@ export const AgentTool = buildTool({
               }
 
               const message = value as MessageType
+              if (isSessionHandoverMessage(message)) {
+                appendHandoverSeedToLocalAgent({
+                  taskId: foregroundTaskId,
+                  seed: message.seed,
+                  agentMessages,
+                  setAppState: rootSetAppState,
+                })
+                continue
+              }
               agentMessages.push(message)
               if (foregroundTaskId) {
                 appendRetainedAgentMessage(

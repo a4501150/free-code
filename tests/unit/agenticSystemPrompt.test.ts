@@ -83,7 +83,6 @@ describe('agentic system prompt invariants', () => {
       'compact',
       'side_question',
       'generate_session_title',
-      'session_memory',
       'user',
       'unknown',
       'new_unclassified_source',

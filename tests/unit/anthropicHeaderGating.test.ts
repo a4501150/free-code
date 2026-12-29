@@ -38,6 +38,7 @@ function makeProvider(
 
 async function captureHeaders(
   provider: ResolvedProviderTarget,
+  requestOverrides: Partial<DomainMessageRequest> = {},
 ): Promise<Headers> {
   let captured: Headers | undefined
   const fetchOverride = (async (_url: string, init: RequestInit) => {
@@ -50,7 +51,7 @@ async function captureHeaders(
 
   await anthropicAdapter.createMessage(
     provider,
-    request,
+    { ...request, ...requestOverrides },
     new AbortController().signal,
     fetchOverride,
   )
@@ -79,5 +80,22 @@ describe('Anthropic adapter identity gating', () => {
     expect(headers.get('x-claude-code-session-id')).toBe(getSessionId())
     expect(headers.get('user-agent')).toMatch(/^claude-cli\//)
     expect(headers.get('session-id')).toBeNull()
+  })
+
+  test('cacheKey drives the affinity header while conversationId stays metadata', async () => {
+    const proxy = await captureHeaders(
+      makeProvider({ active: 'bearer', bearer: { token: 'proxy-secret' } }),
+      { cacheKey: 'fork-parent-cache', conversationId: 'fork-conversation' },
+    )
+    expect(proxy.get('session-id')).toBe('fork-parent-cache')
+
+    const attributed = await captureHeaders(
+      makeProvider(
+        { active: 'bearer', bearer: { token: 'proxy-secret' } },
+        { claudeAttribution: true },
+      ),
+      { cacheKey: 'fork-parent-cache', conversationId: 'fork-conversation' },
+    )
+    expect(attributed.get('x-claude-code-session-id')).toBe('fork-parent-cache')
   })
 })

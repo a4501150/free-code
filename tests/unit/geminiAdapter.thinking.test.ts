@@ -678,6 +678,16 @@ describe('gemini session propagation', () => {
     expect(typeof body.session_id).toBe('string')
     expect((body.session_id as string).length).toBeGreaterThan(0)
   })
+
+  test('cacheKey drives the Vertex session_id while conversationId stays metadata', async () => {
+    const body = await capturedBody(
+      makeRequest({
+        cacheKey: 'fork-parent-cache',
+        conversationId: 'fork-conversation',
+      }),
+    )
+    expect(body.session_id).toBe('fork-parent-cache')
+  })
 })
 
 describe('gemini API-key routing', () => {

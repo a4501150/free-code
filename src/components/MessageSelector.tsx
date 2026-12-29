@@ -9,11 +9,7 @@ import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeyb
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js'
 import { Box, Text } from '../ink.js'
 import { useKeybinding, useKeybindings } from '../keybindings/useKeybinding.js'
-import type {
-  Message,
-  PartialCompactDirection,
-  UserMessage,
-} from '../types/message.js'
+import type { Message, UserMessage } from '../types/message.js'
 import { formatRelativeTimeAgo, truncate } from '../utils/format.js'
 import { Select } from './CustomSelect/select.js'
 import { Divider } from './design-system/Divider.js'
@@ -26,28 +22,18 @@ import {
   getRestoreFileLabel,
   getRestoreOptionConversationText,
   getRestoreOptions,
-  getSummarizeDirection,
-  getSummarizeFeedback,
   hasCodeChangesToRestore,
-  isSummarizeOption,
   loadFileHistoryMetadata,
   loadRestoreDiffStatsForMessage,
   parseUserMessageDisplay,
   type RestoreOption,
   shouldShowCodeRestore,
 } from './messageSelectorModel.js'
-import { Spinner } from './Spinner.js'
-
 type Props = {
   messages: Message[]
   onPreRestore: () => void
   onRestoreMessage: (message: UserMessage) => Promise<void>
   onRestoreCode: (message: UserMessage) => Promise<void>
-  onSummarize: (
-    message: UserMessage,
-    feedback?: string,
-    direction?: PartialCompactDirection,
-  ) => Promise<void>
   onClose: () => void
   /** Skip pick-list, land on confirm. Caller ran skip-check first. Esc closes fully (no back-to-list). */
   preselectedMessage?: UserMessage
@@ -60,7 +46,6 @@ export function MessageSelector({
   onPreRestore,
   onRestoreMessage,
   onRestoreCode,
-  onSummarize,
   onClose,
   preselectedMessage,
 }: Props): React.ReactNode {
@@ -107,15 +92,8 @@ export function MessageSelector({
   }, [preselectedMessage, isFileHistoryEnabled, fileHistory])
 
   const [isRestoring, setIsRestoring] = useState(false)
-  const [restoringOption, setRestoringOption] = useState<RestoreOption | null>(
-    null,
-  )
   const [selectedRestoreOption, setSelectedRestoreOption] =
     useState<RestoreOption>('both')
-  // Per-option feedback state; Select's internal inputValues Map persists
-  // per-option text independently, so sharing one variable would desync.
-  const [summarizeFromFeedback, setSummarizeFromFeedback] = useState('')
-  const [summarizeUpToFeedback, setSummarizeUpToFeedback] = useState('')
 
   useEffect(() => {}, [])
 
@@ -161,33 +139,6 @@ export function MessageSelector({
     if (option === 'nevermind') {
       if (preselectedMessage) onClose()
       else setMessageToRestore(undefined)
-      return
-    }
-
-    if (isSummarizeOption(option)) {
-      onPreRestore()
-      setIsRestoring(true)
-      setRestoringOption(option)
-      setError(undefined)
-      try {
-        const direction = getSummarizeDirection(option)
-        const feedback = getSummarizeFeedback({
-          direction,
-          summarizeUpToFeedback,
-          summarizeFromFeedback,
-        })
-        await onSummarize(messageToRestore, feedback, direction)
-        setIsRestoring(false)
-        setRestoringOption(null)
-        setMessageToRestore(undefined)
-        onClose()
-      } catch (error) {
-        logError(error as Error)
-        setIsRestoring(false)
-        setRestoringOption(null)
-        setMessageToRestore(undefined)
-        setError(`Failed to summarize:\n${error}`)
-      }
       return
     }
 
@@ -366,32 +317,18 @@ export function MessageSelector({
               canRestoreCode={!!canRestoreCode}
               diffStatsForRestore={diffStatsForRestore}
             />
-            {isRestoring && isSummarizeOption(restoringOption) ? (
-              <Box flexDirection="row" gap={1}>
-                <Spinner />
-                <Text>Summarizing…</Text>
-              </Box>
-            ) : (
-              <Select
-                isDisabled={isRestoring}
-                options={getRestoreOptions(
-                  !!canRestoreCode,
-                  setSummarizeFromFeedback,
-                )}
-                defaultFocusValue={canRestoreCode ? 'both' : 'conversation'}
-                onFocus={value =>
-                  setSelectedRestoreOption(value as RestoreOption)
-                }
-                onChange={value =>
-                  onSelectRestoreOption(value as RestoreOption)
-                }
-                onCancel={() =>
-                  preselectedMessage
-                    ? onClose()
-                    : setMessageToRestore(undefined)
-                }
-              />
-            )}
+            <Select
+              isDisabled={isRestoring}
+              options={getRestoreOptions(!!canRestoreCode)}
+              defaultFocusValue={canRestoreCode ? 'both' : 'conversation'}
+              onFocus={value =>
+                setSelectedRestoreOption(value as RestoreOption)
+              }
+              onChange={value => onSelectRestoreOption(value as RestoreOption)}
+              onCancel={() =>
+                preselectedMessage ? onClose() : setMessageToRestore(undefined)
+              }
+            />
             {canRestoreCode && (
               <Box marginBottom={1}>
                 <Text dimColor>
@@ -522,12 +459,11 @@ function RestoreOptionDescription({
       <Text dimColor>
         {getRestoreOptionConversationText(selectedRestoreOption)}
       </Text>
-      {!isSummarizeOption(selectedRestoreOption) &&
-        (showCodeRestore ? (
-          <RestoreCodeConfirmation diffStatsForRestore={diffStatsForRestore} />
-        ) : (
-          <Text dimColor>The code will be unchanged.</Text>
-        ))}
+      {showCodeRestore ? (
+        <RestoreCodeConfirmation diffStatsForRestore={diffStatsForRestore} />
+      ) : (
+        <Text dimColor>The code will be unchanged.</Text>
+      )}
     </Box>
   )
 }

@@ -10,6 +10,7 @@ import type { AppState } from '../../state/AppStateStore.js'
 import type { Tool, Tools, ToolUseContext } from '../../Tool.js'
 import { toolMatchesName } from '../../Tool.js'
 import {
+  appendHandoverSeedToLocalAgent,
   appendRetainedAgentMessage,
   completeAgentTask as completeAsyncAgent,
   createActivityDescriptionResolver,
@@ -36,6 +37,7 @@ import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import {
   extractTextContent,
   getLastAssistantMessage,
+  isSessionHandoverMessage,
 } from '../../utils/messages.js'
 import type { PermissionMode } from '../../utils/permissions/PermissionMode.js'
 import { permissionRuleValueFromString } from '../../utils/permissions/permissionRuleParser.js'
@@ -561,6 +563,15 @@ export async function runAsyncAgentLifecycle({
       }
 
       const message = value as MessageType
+      if (isSessionHandoverMessage(message)) {
+        appendHandoverSeedToLocalAgent({
+          taskId,
+          seed: message.seed,
+          agentMessages,
+          setAppState: rootSetAppState,
+        })
+        continue
+      }
       agentMessages.push(message)
       appendRetainedAgentMessage(taskId, message, rootSetAppState)
       updateProgressFromMessage(

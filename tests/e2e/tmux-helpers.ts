@@ -914,10 +914,13 @@ function getPermissionOrIdleState(
     screen.includes('Started in background.') ||
     screen.includes('Ran 1 bash command') ||
     screen.includes('bash commands') ||
-    // A live/pinned monitor replaces the `for shortcuts` hint with the
-    // task pill, so an otherwise-idle CLI with a monitor never matches
-    // readyText — the pill itself is the idle marker.
-    screen.includes('monitor · ↓ to manage')
+    // A live/pinned monitor or background shell replaces the `for shortcuts`
+    // hint with the task pill, so an otherwise-idle CLI with a task never
+    // matches readyText — the pill itself is the idle marker (unless the
+    // turn is still running and showing its interrupt hint).
+    screen.includes('monitor · ↓ to manage') ||
+    (screen.includes('shell · ↓ to manage') &&
+      !screen.includes('esc to interrupt'))
   ) {
     return 'idle'
   }

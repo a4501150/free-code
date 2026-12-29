@@ -352,6 +352,29 @@ export function appendRetainedAgentMessage(
   )
 }
 
+/**
+ * Applies a subagent-compaction handover seed to the live drill-down: the
+ * control event itself is not shown; its seed rows are the new context.
+ */
+export function appendHandoverSeedToLocalAgent({
+  taskId,
+  seed,
+  agentMessages,
+  setAppState,
+}: {
+  taskId?: string
+  seed: readonly Message[]
+  agentMessages?: Message[]
+  setAppState?: SetAppState
+}): void {
+  for (const message of seed) {
+    agentMessages?.push(message)
+    if (taskId && setAppState) {
+      appendRetainedAgentMessage(taskId, message, setAppState)
+    }
+  }
+}
+
 export function drainPendingMessages(
   taskId: string,
   getAppState: () => AppState,

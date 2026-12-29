@@ -23,7 +23,6 @@ import {
   updateLastInteractionTime,
 } from '../bootstrap/state.js'
 import { compactProgressLabel } from '../services/compact/compactProgressLabel.js'
-import { runPostCompactCleanup } from '../services/compact/postCompactCleanup.js'
 import { activityManager } from '../utils/activityManager.js'
 import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js'
 import {
@@ -90,7 +89,6 @@ import {
 import { prependModeCharacterToInput } from '../components/PromptInput/inputModes.js'
 import { prependToShellHistoryCache } from '../utils/suggestions/shellHistoryCompletion.js'
 import { useApiKeyVerification } from '../hooks/useApiKeyVerification.js'
-import { getShortcutDisplay } from '../keybindings/shortcutFormat.js'
 import { errorMessage } from '../utils/errors.js'
 import { logError } from '../utils/log.js'
 import useCanUseTool from '../hooks/useCanUseTool.js'
@@ -111,7 +109,6 @@ import {
   type StreamingToolUse,
   type StreamingThinking,
   isCompactBoundaryMessage,
-  getMessagesAfterCompactBoundary,
   getContentText,
   createUserMessage,
   createAssistantMessage,
@@ -143,7 +140,6 @@ import type {
   UserMessage,
   ProgressMessage,
   HookResultMessage,
-  PartialCompactDirection,
 } from '../types/message.js'
 import { query } from '../query.js'
 import { mergeClients, useMergedClients } from '../hooks/useMergedClients.js'
@@ -197,6 +193,7 @@ import {
   isLoggableMessage,
   saveWorktreeState,
   getAgentTranscript,
+  mergeTranscriptMessages,
   saveMode,
   saveAiGeneratedTitle,
 } from '../utils/sessionStorage.js'
@@ -335,7 +332,6 @@ import {
   restoreReadFileStateFromMessages,
   shouldConfirmRewind,
   shutdownDiagnostics,
-  summarizeMessagesWithContext,
 } from './replModel.js'
 import {
   createAttachmentMessage,
@@ -469,17 +465,13 @@ export function REPL({
         const t = prev.tasks[taskId]
         if (!isLocalAgentTask(t) || t.diskLoaded || !t.retain) return prev
         const live = t.messages ?? []
-        const liveUuids = new Set(live.map(m => m.uuid))
-        const diskOnly = result
-          ? result.messages.filter(m => !liveUuids.has(m.uuid))
-          : []
         return {
           ...prev,
           tasks: {
             ...prev.tasks,
             [taskId]: {
               ...t,
-              messages: [...diskOnly, ...live],
+              messages: mergeTranscriptMessages(result?.messages, live),
               diskLoaded: true,
             },
           },
@@ -2010,88 +2002,6 @@ export function REPL({
                         },
                         message.uuid,
                       )
-                    }}
-                    onSummarize={async (
-                      message: UserMessage,
-                      feedback?: string,
-                      direction: PartialCompactDirection = 'from',
-                    ) => {
-                      const compactMessages =
-                        getMessagesAfterCompactBoundary(messages)
-
-                      const messageIndex = compactMessages.indexOf(message)
-                      if (messageIndex === -1) {
-                        setMessages(prev => [
-                          ...prev,
-                          createSystemMessage(
-                            'That message is no longer in the active context (pre-compact). Choose a more recent message.',
-                            'warning',
-                          ),
-                        ])
-                        return
-                      }
-
-                      const newAbortController = createAbortController()
-                      const context = getToolUseContext(
-                        compactMessages,
-                        [],
-                        newAbortController,
-                        mainLoopModel,
-                      )
-
-                      const result = await summarizeMessagesWithContext({
-                        compactMessages,
-                        messageIndex,
-                        context,
-                        feedback,
-                        direction,
-                      })
-
-                      const kept = result.messagesToKeep ?? []
-                      const ordered =
-                        direction === 'up_to'
-                          ? [...result.summaryMessages, ...kept]
-                          : [...kept, ...result.summaryMessages]
-                      const postCompact = [
-                        result.boundaryMarker,
-                        ...ordered,
-                        ...result.attachments,
-                        ...result.hookResults,
-                      ]
-                      if (direction === 'from') {
-                        setMessages(old => {
-                          const rawIdx = old.findIndex(
-                            m => m.uuid === message.uuid,
-                          )
-                          return [
-                            ...old.slice(0, rawIdx === -1 ? 0 : rawIdx),
-                            ...postCompact,
-                          ]
-                        })
-                      } else {
-                        setMessages(postCompact)
-                      }
-                      setConversationId(randomUUID())
-                      runPostCompactCleanup(context.options.querySource)
-
-                      if (direction === 'from') {
-                        const r = textForResubmit(message)
-                        if (r) {
-                          setInputValue(r.text)
-                          setInputMode(r.mode)
-                        }
-                      }
-
-                      const historyShortcut = getShortcutDisplay(
-                        'app:toggleTranscript',
-                        'Global',
-                      )
-                      addNotification({
-                        key: 'summarize-ctrl-o-hint',
-                        text: `Conversation summarized (${historyShortcut} for history)`,
-                        priority: 'medium',
-                        timeoutMs: 8000,
-                      })
                     }}
                     onRestoreMessage={handleRestoreMessage}
                     onClose={() => {

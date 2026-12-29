@@ -21,6 +21,11 @@ import type { AgentId } from '../types/ids.js'
 import type { Message, StreamEvent } from '../types/message.js'
 import { createChildAbortController } from './abortController.js'
 import { withAgenticSystemPromptInvariants } from './agenticSystemPrompt.js'
+import {
+  type ConversationIdentity,
+  createChildConversationIdentity,
+  getConversationIdentity,
+} from './conversationIdentity.js'
 import { logForDebugging } from './debug.js'
 import { cloneFileStateCache } from './fileStateCache.js'
 import type { REPLHookContext } from './hooks/postSamplingHooks.js'
@@ -28,6 +33,7 @@ import {
   createUserMessage,
   extractTextContent,
   getLastAssistantMessage,
+  isSessionHandoverMessage,
 } from './messages.js'
 import { parseToolListFromCLI } from './permissions/permissionSetup.js'
 import {
@@ -85,7 +91,7 @@ export type ForkedAgentParams = {
   cacheSafeParams: CacheSafeParams
   canUseTool: CanUseToolFn
   querySource: QuerySource
-  /** Label for analytics (e.g., 'session_memory', 'supervisor') */
+  /** Label for analytics (e.g., 'supervisor') */
   forkLabel: string
   /** Optional overrides for the subagent context (e.g., readFileState from setup phase) */
   overrides?: SubagentContextOverrides
@@ -289,6 +295,11 @@ export type SubagentContextOverrides = {
    * When provided, takes precedence over parent's effortOverride.
    * Otherwise the parent's value propagates so nested subagents inherit. */
   effortOverride?: EffortTypes.EffortValue
+  /** Share the parent's provider cache-affinity key (for forks that inherit
+   * the parent prompt/tools/history prefix). Conversation id stays unique. */
+  inheritParentCacheKey?: boolean
+  /** Explicit conversation identity override. */
+  conversationIdentity?: ConversationIdentity
 }
 
 /**
@@ -331,6 +342,16 @@ export function createSubagentContext(
   parentContext: ToolUseContext,
   overrides?: SubagentContextOverrides,
 ): ToolUseContext {
+  const agentId = overrides?.agentId ?? createAgentId()
+  const parentIdentity = getConversationIdentity(parentContext)
+  const conversationIdentity =
+    overrides?.conversationIdentity ??
+    createChildConversationIdentity({
+      parent: parentIdentity,
+      conversationId: agentId,
+      inheritParentCacheKey: overrides?.inheritParentCacheKey === true,
+    })
+
   // Determine abortController: explicit override > share parent's > new child
   const abortController =
     overrides?.abortController ??
@@ -419,7 +440,8 @@ export function createSubagentContext(
     options: overrides?.options ?? parentContext.options,
     messages: overrides?.messages ?? parentContext.messages,
     // Generate new agentId for subagents (each subagent should have its own ID)
-    agentId: overrides?.agentId ?? createAgentId(),
+    agentId,
+    conversationIdentity,
     agentType: overrides?.agentType,
 
     queryTracking: {
@@ -456,8 +478,8 @@ export function createSubagentContext(
  *     forkContextMessages: messages,
  *   },
  *   canUseTool,
- *   querySource: 'session_memory',
- *   forkLabel: 'session_memory',
+ *   querySource: 'side_question',
+ *   forkLabel: 'side_question',
  * })
  * ```
  */
@@ -487,10 +509,17 @@ export async function runForkedAgent({
     forkContextMessages,
   } = cacheSafeParams
 
-  const isolatedToolUseContext = createSubagentContext(
-    toolUseContext,
-    overrides,
-  )
+  // Generate agent ID and record initial messages for transcript
+  // When skipTranscript is set, skip agent ID creation and all transcript I/O
+  const agentId = skipTranscript
+    ? undefined
+    : (overrides?.agentId ?? createAgentId(forkLabel))
+
+  const isolatedToolUseContext = createSubagentContext(toolUseContext, {
+    ...overrides,
+    ...(agentId ? { agentId } : {}),
+    inheritParentCacheKey: true,
+  })
 
   // Do NOT filterIncompleteToolCalls here — it drops the whole assistant on
   // partial tool batches, orphaning the paired results (API 400). Dangling
@@ -498,9 +527,6 @@ export async function runForkedAgent({
   // same as the main thread — identical post-repair prefix keeps the cache hit.
   const initialMessages: Message[] = [...forkContextMessages, ...promptMessages]
 
-  // Generate agent ID and record initial messages for transcript
-  // When skipTranscript is set, skip agent ID creation and all transcript I/O
-  const agentId = skipTranscript ? undefined : createAgentId(forkLabel)
   let lastRecordedUuid: UUID | null = null
   if (agentId) {
     await recordSidechainTranscript(initialMessages, agentId).catch(err =>
@@ -541,6 +567,26 @@ export async function runForkedAgent({
         continue
       }
       if (message.type === 'stream_request_start') {
+        continue
+      }
+      if (isSessionHandoverMessage(message)) {
+        if (agentId) {
+          await recordSidechainTranscript(
+            message.seed,
+            agentId,
+            lastRecordedUuid,
+          ).catch(err =>
+            logForDebugging(
+              `Forked agent [${forkLabel}] failed to record handover transcript: ${err}`,
+            ),
+          )
+          lastRecordedUuid =
+            getLastLoggedMessageUuid(message.seed) ?? lastRecordedUuid
+        }
+        for (const seedMessage of message.seed) {
+          outputMessages.push(seedMessage)
+          onMessage?.(seedMessage)
+        }
         continue
       }
 

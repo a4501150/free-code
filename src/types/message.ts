@@ -51,16 +51,10 @@ export type MessageOrigin =
   | { kind: 'webui' }
   | { kind: 'agent-message'; from?: string }
 
-/** Which side of the timeline a partial compact covers. */
-export type PartialCompactDirection = 'from' | 'up_to'
-
 /** Serialized compact metadata attached to SystemCompactBoundaryMessage. */
 export type CompactMetadata = {
   trigger: 'manual' | 'auto'
   preTokens: number
-  userContext?: string
-  messagesSummarized?: number
-  direction?: PartialCompactDirection
   preservedSegment?: {
     headUuid: UUID
     anchorUuid: UUID
@@ -132,11 +126,6 @@ export type UserMessage = {
   isVisibleInTranscriptOnly?: true | boolean
   isVirtual?: true | boolean
   isCompactSummary?: true | boolean
-  summarizeMetadata?: {
-    messagesSummarized: number
-    userContext?: string
-    direction?: PartialCompactDirection
-  }
   toolUseResult?: unknown
   mcpMeta?: {
     _meta?: Record<string, unknown>
@@ -265,6 +254,15 @@ export type SystemCompactBoundaryMessage = SystemBase & {
   compactMetadata: CompactMetadata
 }
 
+export type SystemSessionHandoverMessage = SystemBase & {
+  subtype: 'session_handover'
+  sessionId: string
+  fromSessionId: string
+  trigger: 'auto' | 'manual'
+  seed: Message[]
+  userDisplayMessage?: string
+}
+
 export type SystemMicrocompactBoundaryMessage = SystemBase & {
   subtype: 'microcompact_boundary'
   content: string
@@ -313,6 +311,7 @@ export type SystemMessage =
   | SystemApiMetricsMessage
   | SystemLocalCommandMessage
   | SystemCompactBoundaryMessage
+  | SystemSessionHandoverMessage
   | SystemMicrocompactBoundaryMessage
   | SystemAPIErrorMessage
   | SystemFileSnapshotMessage

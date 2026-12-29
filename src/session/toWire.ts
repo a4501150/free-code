@@ -21,7 +21,9 @@ import type { Attachment } from '../utils/attachments.js'
 import stripAnsi from 'strip-ansi'
 import {
   extractTag,
+  formatSessionHandoverTitle,
   getAttachmentSystemReminderBodies,
+  isSessionHandoverMessage,
   NO_RESPONSE_REQUESTED,
 } from '../utils/messages.js'
 import { unescapeXml } from '../utils/xml.js'
@@ -61,13 +63,13 @@ function fingerprint(input: string): string {
   return (h >>> 0).toString(36)
 }
 
-function clip(text: string): string {
+export function clip(text: string): string {
   return text.length > MAX_TEXT_BYTES
     ? `${text.slice(0, MAX_TEXT_BYTES)}\n… truncated`
     : text
 }
 
-function finish(item: Omit<WireItem, 'rev'>): WireItem {
+export function finish(item: Omit<WireItem, 'rev'>): WireItem {
   // Hash everything except the id, so a resumed message with the same content
   // does not look changed.
   const { id: _id, ...rest } = item
@@ -94,7 +96,7 @@ const UNWRAP_TAGS = [
   'bash-stdout',
   'bash-stderr',
 ]
-function stripSyntheticTags(text: string): string {
+export function stripSyntheticTags(text: string): string {
   let result = text
   for (const tag of STRIP_TAGS) {
     result = result.replace(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>`, 'g'), '')
@@ -281,6 +283,17 @@ function attachmentFieldsFor(att: Record<string, any>): WireAttachmentPayload {
         data: { files: att.files, isNew: att.isNew },
       }
     }
+    case 'session_handover':
+      return {
+        type,
+        display: formatSessionHandoverTitle(String(att.fromSessionId ?? '')),
+        data: {
+          fromSessionId: att.fromSessionId,
+          trigger: att.trigger,
+          preTokens: att.preTokens,
+          references: att.references,
+        },
+      }
     case 'task_status':
       return {
         type,
@@ -697,7 +710,10 @@ function assistantBlockItems(
  * An item's id is `${message.uuid}:${blockIndex}` — `GET /image` resolves
  * against it, so changing the id scheme orphans image fetches silently.
  */
-export function toWireItems(messages: readonly Message[]): WireItem[] {
+export function toWireItems(
+  messages: readonly Message[],
+  options?: { includeProgress?: boolean },
+): WireItem[] {
   const items: WireItem[] = []
 
   for (const message of messages) {
@@ -709,6 +725,7 @@ export function toWireItems(messages: readonly Message[]): WireItem[] {
         items.push(...assistantBlockItems(message))
         break
       case 'progress': {
+        if (options?.includeProgress === false) break
         // v2 carries tool progress as items (keyed by the message uuid so the
         // core's in-place replacement patches one item, not a remove+add pair).
         const data = message.data as Record<string, any> | undefined
@@ -744,6 +761,29 @@ export function toWireItems(messages: readonly Message[]): WireItem[] {
                     .join('\n')
                 : ''
           if (text) {
+            // A mid-turn task-notification drain: same card as the idle path,
+            // keyed off the queue metadata rather than the text shape.
+            const isNotice =
+              att.origin?.kind === 'task-notification' ||
+              att.commandMode === 'task-notification'
+            const parsed = isNotice
+              ? (parseTaskNotification(text) ?? {
+                  summary: '',
+                  raw: text.trim(),
+                })
+              : parseTaskNotification(text)
+            if (parsed) {
+              items.push(
+                finish({
+                  id: `${message.uuid}:0`,
+                  kind: 'notification',
+                  timestamp: message.timestamp,
+                  isMeta: true,
+                  notification: parsed,
+                }),
+              )
+              break
+            }
             items.push(
               finish({
                 id: `${message.uuid}:0`,
@@ -769,6 +809,9 @@ export function toWireItems(messages: readonly Message[]): WireItem[] {
       }
       case 'system': {
         const subtype = (message as { subtype?: string }).subtype
+        // The in-process handover control event is consumed by the query loop;
+        // its `seed` carries the persisted handover attachment and items.
+        if (isSessionHandoverMessage(message)) break
         if (
           subtype === 'compact_boundary' ||
           subtype === 'microcompact_boundary'

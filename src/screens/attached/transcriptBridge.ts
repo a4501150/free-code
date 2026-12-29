@@ -71,7 +71,6 @@ export const INJECTED_CONTEXT_TYPES: ReadonlySet<string> = new Set([
   'plan_mode_exit',
   'plan_mode_reentry',
   'date_change',
-  'current_session_memory',
 ])
 
 export function isInjectedContextItem(item: WireItem): boolean {

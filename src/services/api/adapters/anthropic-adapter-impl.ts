@@ -260,6 +260,7 @@ async function getAnthropicClient({
   provider,
   fetchOverride,
   source,
+  cacheKey,
 }: {
   apiKey?: string
   maxRetries: number
@@ -273,12 +274,13 @@ async function getAnthropicClient({
   provider?: ResolvedProviderTarget
   fetchOverride?: ClientOptions['fetch']
   source?: string
+  cacheKey?: string
 }): Promise<Anthropic> {
   const resolved = provider ?? resolveProviderForModel(model)
   const attributionEnabled = deriveCapabilities(
     resolved.config,
   ).claudeAttribution
-  const sessionId = getSessionId()
+  const sessionId = cacheKey ?? getSessionId()
 
   const customHeaders = getCustomHeaders()
   const defaultHeaders: { [key: string]: string } = {
@@ -584,6 +586,7 @@ export const anthropicAdapter: ProviderAdapter = {
       model: request.model,
       source: 'adapter',
       fetchOverride,
+      cacheKey: request.cacheKey,
     })
     const params = buildAnthropicWireBody(
       request,
@@ -626,6 +629,7 @@ export const anthropicAdapter: ProviderAdapter = {
       model: request.model,
       source: 'adapter',
       fetchOverride,
+      cacheKey: request.cacheKey,
       ...(configApiKey && { apiKey: configApiKey }),
     })
     const params = buildAnthropicWireBody(

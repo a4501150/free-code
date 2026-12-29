@@ -185,7 +185,6 @@ export function resolveInitialMemoryPath(
 
 export type MemoryToggleState = {
   autoMemoryOn: boolean
-  sessionMemoryOn: boolean
   autoDreamOn: boolean
   showDreamRow: boolean
 }
@@ -193,7 +192,6 @@ export type MemoryToggleState = {
 export function getInitialMemoryToggleState(): MemoryToggleState {
   return {
     autoMemoryOn: isAutoMemoryEnabled(),
-    sessionMemoryOn: getInitialSettings()?.sessionMemory ?? false,
     autoDreamOn: isAutoDreamEnabled(),
     // Dream row is only meaningful when auto-memory is on (dream consolidates
     // that dir). Snapshot at mount so the row doesn't vanish mid-navigation
@@ -204,10 +202,6 @@ export function getInitialMemoryToggleState(): MemoryToggleState {
 
 export function setAutoMemoryPreference(enabled: boolean): void {
   updateSettingsForSource('userSettings', { autoMemoryEnabled: enabled })
-}
-
-export function setSessionMemoryPreference(enabled: boolean): void {
-  updateSettingsForSource('userSettings', { sessionMemory: enabled })
 }
 
 export function setAutoDreamPreference(enabled: boolean): void {

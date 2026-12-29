@@ -109,6 +109,7 @@ import { executeSubagentStartHooks } from '../../utils/hooks.js'
 import {
   createUserMessage,
   isCompactBoundaryMessage,
+  isSessionHandoverMessage,
   pruneMessagesToLastCompactBoundary,
   type StreamingThinking,
 } from '../../utils/messages.js'
@@ -741,6 +742,7 @@ export async function* runAgent({
       agentDefinition.effort !== undefined
         ? parseEffortValue(agentDefinition.effort)
         : undefined,
+    inheritParentCacheKey: forkContextMessages !== undefined,
   })
 
   // Every subagent's transcript is viewable in the agent drill-down, and
@@ -1207,6 +1209,26 @@ export async function* runAgent({
           message.event.type === 'message_delta' &&
           message.event.usage
         ) {
+          yield message
+          continue
+        }
+
+        // Subagent compaction is a sidechain handover: replace the in-memory
+        // round state with the seed and append it to this agent's transcript
+        // (no main session switch).
+        if (isSessionHandoverMessage(message)) {
+          const seed = message.seed
+          await recordSidechainTranscript(
+            seed,
+            agentId,
+            lastRecordedUuid,
+          ).catch(err =>
+            logForDebugging(`Failed to record sidechain transcript: ${err}`),
+          )
+          lastRecordedUuid = getLastLoggedMessageUuid(seed) ?? lastRecordedUuid
+          initialMessages.length = 0
+          runMessages.length = 0
+          runMessages.push(...seed)
           yield message
           continue
         }

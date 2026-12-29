@@ -48,7 +48,7 @@ function getFilePathFromInput(
 function getSessionFileTypeFromInput(
   toolName: string,
   toolInput: unknown,
-): 'session_memory' | 'session_transcript' | null {
+): 'session_transcript' | null {
   switch (toolName) {
     case FILE_READ_TOOL_NAME: {
       const parsed = FileReadTool.inputSchema.safeParse(toolInput)

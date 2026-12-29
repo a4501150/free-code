@@ -104,6 +104,10 @@ describe('Post-compact background task carry-over', () => {
     // context.
     await session.waitForText('Done after compact.', 60_000)
 
+    // TUI: the compact landed as the collapsed handover row in session B.
+    const handover = await session.waitForText('compacted from session', 10_000)
+    expect(handover).toContain('compacted from session')
+
     // TUI: the footer pill still counts the running background shell.
     await session.waitForText('1 shell', 10_000)
 
@@ -134,5 +138,15 @@ describe('Post-compact background task carry-over', () => {
       },
     )
     expect(postCompact).toBeDefined()
+    const postCompactText = userTextBlob(postCompact)
+    expect(postCompactText).toContain(
+      '<system-reminder type="session_handover">',
+    )
+    expect(postCompactText).toContain(
+      'This session is being continued from a previous conversation',
+    )
+    expect(postCompactText).toContain(
+      'Continue the conversation from where it left off',
+    )
   })
 })

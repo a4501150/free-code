@@ -29,7 +29,6 @@ export type QuerySource =
   | 'permission_explainer'
   | 'prompt_suggestion'
   | 'rename_generate_name'
-  | 'session_memory'
   | 'session_search'
   | 'side_question'
   | 'skill_improvement_apply'

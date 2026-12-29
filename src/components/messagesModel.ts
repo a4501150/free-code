@@ -441,6 +441,9 @@ export function isMessageClickable({
   lookups: ReturnType<typeof buildMessageLookups>
 }): boolean {
   if (msg.type === 'collapsed_read_search') return true
+  if (msg.type === 'attachment' && msg.attachment.type === 'session_handover') {
+    return true
+  }
   if (msg.type === 'user' && msg.isCompactSummary) return true
   if (showInjectedContext) {
     if (msg.type === 'attachment') {

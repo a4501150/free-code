@@ -55,6 +55,7 @@ import type { FileStateCache } from './utils/fileStateCache.js'
 import type { PermissionDecision } from './utils/permissions/PermissionResult.js'
 import type { SystemPrompt } from './utils/systemPromptType.js'
 import type { ContentReplacementState } from './utils/toolResultStorage.js'
+import type { ConversationIdentity } from './utils/conversationIdentity.js'
 
 export type {
   AgentToolProgress,
@@ -248,6 +249,8 @@ export type ToolUseContext = {
   setConversationId?: (id: UUID) => void
   scrollToBottom?: () => void
   agentId?: AgentId // Only set for subagents; use getSessionId() for session ID. Hooks use this to distinguish subagent calls.
+  /** Unique transcript/thread identity + provider cache-affinity key. */
+  conversationIdentity?: ConversationIdentity
   agentType?: string // Subagent type name. For the main thread's --agent type, hooks fall back to getMainThreadAgentType().
   /** When true, canUseTool must always be called even when hooks auto-approve.
    *  Used by speculation for overlay file path rewriting. */

@@ -1,8 +1,4 @@
-import type { UUID } from 'crypto'
-import { writeSessionTranscriptSegment } from '../sessionTranscript/sessionTranscript.js'
-
 import { DomainUserAbortError } from '../api/domain-errors.js'
-import { markPostCompaction } from 'src/bootstrap/state.js'
 import { getInvokedSkillsForAgent } from '../../bootstrap/state.js'
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext, CanUseToolFn } from '../../Tool.js'
@@ -10,20 +6,12 @@ import type { LocalAgentTaskState } from '../../tasks/LocalAgentTask/LocalAgentT
 import { isLocalShellTask } from '../../tasks/LocalShellTask/guards.js'
 import type { TaskState } from '../../tasks/types.js'
 import { FileReadTool } from '../../tools/FileReadTool/FileReadTool.js'
-import {
-  FILE_READ_TOOL_NAME,
-  FILE_UNCHANGED_STUB,
-} from '../../tools/FileReadTool/prompt.js'
 import type { DomainStreamEvent } from '../../types/domain.js'
 import type { AgentId } from '../../types/ids.js'
 import type {
   AssistantMessage,
   AttachmentMessage,
-  HookResultMessage,
   Message,
-  PartialCompactDirection,
-  SystemCompactBoundaryMessage,
-  SystemMessage,
   UserMessage,
 } from '../../types/message.js'
 import {
@@ -38,7 +26,6 @@ import {
   getSessionGuidanceAttachment,
   getSubagentGuidanceAttachment,
   getGitInstructionsAttachment,
-  getPostCompactSkillListingAttachment,
 } from '../../utils/attachments.js'
 import { snapshotPlanModeRenderContext } from '../../utils/planMode.js'
 import { isMemoryFilePath } from '../../utils/claudemd.js'
@@ -46,29 +33,19 @@ import {
   COMPACT_MAX_OUTPUT_TOKENS,
   getModelMaxOutputTokens,
 } from '../../utils/context.js'
-import {
-  analyzeContext,
-  tokenStatsToStatsigMetrics,
-} from '../../utils/contextAnalysis.js'
 import { logForDebugging } from '../../utils/debug.js'
+import { getConversationIdentity } from '../../utils/conversationIdentity.js'
 import { hasExactErrorMessage } from '../../utils/errors.js'
-import { cacheToObject } from '../../utils/fileStateCache.js'
 import {
   type CacheSafeParams,
   runForkedAgent,
 } from '../../utils/forkedAgent.js'
-import {
-  executePostCompactHooks,
-  executePreCompactHooks,
-} from '../../utils/hooks.js'
 import { logError } from '../../utils/log.js'
 import {
-  createCompactBoundaryMessage,
   createUserMessage,
   getAssistantMessageText,
   getLastAssistantMessage,
   getMessagesAfterCompactBoundary,
-  isCompactBoundaryMessage,
   normalizeMessagesForAPI,
 } from '../../utils/messages.js'
 import { expandPath } from '../../utils/path.js'
@@ -78,38 +55,18 @@ import {
   isSessionActivityTrackingActive,
   sendSessionActivitySignal,
 } from '../../utils/sessionActivity.js'
-import { processSessionStartHooks } from '../../utils/sessionStart.js'
-import {
-  getTranscriptPath,
-  reAppendSessionMetadata,
-} from '../../utils/sessionStorage.js'
 import { sleep } from '../../utils/sleep.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
-import {
-  getTokenUsage,
-  tokenCountFromLastAPIResponse,
-  tokenCountWithEstimation,
-} from '../../utils/tokens.js'
 import { queryModelWithStreaming } from '../api/claude.js'
-import {
-  getPromptTooLongTokenGap,
-  PROMPT_TOO_LONG_ERROR_MESSAGE,
-  startsWithApiErrorPrefix,
-} from '../api/errors.js'
-import { notifyCompaction } from '../api/promptCacheBreakDetection.js'
+import { getPromptTooLongTokenGap } from '../api/errors.js'
 import { getRetryDelay } from '../api/withRetry.js'
 import {
   roughTokenCountEstimation,
   roughTokenCountEstimationForMessages,
 } from '../tokenEstimation.js'
 import { groupMessagesByApiRound } from './grouping.js'
-import {
-  getCompactPrompt,
-  getCompactUserSummaryMessage,
-  getPartialCompactPrompt,
-} from './prompt.js'
 
 export const POST_COMPACT_MAX_FILES_TO_RESTORE = 5
 export const POST_COMPACT_TOKEN_BUDGET = 50_000
@@ -196,7 +153,7 @@ export function stripReinjectedAttachments(messages: Message[]): Message[] {
 
 export const ERROR_MESSAGE_NOT_ENOUGH_MESSAGES =
   'Not enough messages to compact.'
-const MAX_PTL_RETRIES = 3
+export const MAX_PTL_RETRIES = 3
 const PTL_RETRY_MARKER = '[earlier conversation truncated for compaction retry]'
 
 /**
@@ -266,21 +223,8 @@ export const ERROR_MESSAGE_USER_ABORT = 'API Error: Request was aborted.'
 export const ERROR_MESSAGE_INCOMPLETE_RESPONSE =
   'Compaction interrupted · This may be due to network issues — please try again.'
 
-export interface CompactionResult {
-  boundaryMarker: SystemMessage
-  summaryMessages: UserMessage[]
-  attachments: AttachmentMessage[]
-  hookResults: HookResultMessage[]
-  messagesToKeep?: Message[]
-  userDisplayMessage?: string
-  preCompactTokenCount?: number
-  postCompactTokenCount?: number
-  truePostCompactTokenCount?: number
-  compactionUsage?: ReturnType<typeof getTokenUsage>
-}
-
 /**
- * Diagnosis context passed from autoCompactIfNeeded into compactConversation.
+ * Diagnosis context passed from autoCompactIfNeeded into the handover.
  * Lets the tengu_compact event disambiguate same-chain loops (H2) from
  * cross-agent (H1/H5) and manual-vs-auto (H3) compactions without joins.
  */
@@ -290,50 +234,6 @@ export type RecompactionInfo = {
   previousCompactTurnId?: string
   autoCompactThreshold: number
   querySource?: QuerySource
-}
-
-/**
- * Build the base post-compact messages array from a CompactionResult.
- * This ensures consistent ordering across all compaction paths.
- * Order: boundaryMarker, summaryMessages, messagesToKeep, attachments, hookResults
- */
-export function buildPostCompactMessages(result: CompactionResult): Message[] {
-  return [
-    result.boundaryMarker,
-    ...result.summaryMessages,
-    ...(result.messagesToKeep ?? []),
-    ...result.attachments,
-    ...result.hookResults,
-  ]
-}
-
-/**
- * Annotate a compact boundary with relink metadata for messagesToKeep.
- * Preserved messages keep their original parentUuids on disk (dedup-skipped);
- * the loader uses this to patch head→anchor and anchor's-other-children→tail.
- *
- * `anchorUuid` = what sits immediately before keep[0] in the desired chain:
- *   - suffix-preserving (reactive/session-memory): last summary message
- *   - prefix-preserving (partial compact): the boundary itself
- */
-export function annotateBoundaryWithPreservedSegment(
-  boundary: SystemCompactBoundaryMessage,
-  anchorUuid: UUID,
-  messagesToKeep: readonly Message[] | undefined,
-): SystemCompactBoundaryMessage {
-  const keep = messagesToKeep ?? []
-  if (keep.length === 0) return boundary
-  return {
-    ...boundary,
-    compactMetadata: {
-      ...boundary.compactMetadata,
-      preservedSegment: {
-        headUuid: keep[0]!.uuid,
-        anchorUuid,
-        tailUuid: keep.at(-1)!.uuid,
-      },
-    },
-  }
 }
 
 /**
@@ -356,7 +256,7 @@ export function mergeHookInstructions(
  * one). Each attachment type owns its own diff and re-arm; this keeps the two
  * compaction paths from drifting apart.
  */
-async function pushReAnnounceAttachments(
+export async function pushReAnnounceAttachments(
   target: AttachmentMessage[],
   context: ToolUseContext,
   scanMessages: Message[],
@@ -410,539 +310,7 @@ async function pushReAnnounceAttachments(
   }
 }
 
-export async function compactConversation(
-  messages: Message[],
-  context: ToolUseContext,
-  cacheSafeParams: CacheSafeParams,
-  suppressFollowUpQuestions: boolean,
-  customInstructions?: string,
-  isAutoCompact: boolean = false,
-  recompactionInfo?: RecompactionInfo,
-): Promise<CompactionResult> {
-  try {
-    if (messages.length === 0) {
-      throw new Error(ERROR_MESSAGE_NOT_ENOUGH_MESSAGES)
-    }
-
-    const preCompactTokenCount = tokenCountWithEstimation(messages)
-
-    const appState = context.getAppState()
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'pre_compact',
-    })
-
-    context.setSDKStatus?.('compacting')
-    const hookResult = await executePreCompactHooks(
-      {
-        trigger: isAutoCompact ? 'auto' : 'manual',
-        customInstructions: customInstructions ?? null,
-      },
-      context.abortController.signal,
-    )
-    customInstructions = mergeHookInstructions(
-      customInstructions,
-      hookResult.newCustomInstructions,
-    )
-    const userDisplayMessage = hookResult.userDisplayMessage
-
-    context.setStreamMode?.('requesting')
-    context.setResponseLength?.(() => 0)
-    context.onCompactProgress?.({ type: 'compact_start' })
-
-    const compactPrompt = getCompactPrompt(customInstructions)
-    const summaryRequest = createUserMessage({
-      content: compactPrompt,
-    })
-
-    let messagesToSummarize = messages
-    let retryCacheSafeParams = cacheSafeParams
-    let summaryResponse: AssistantMessage
-    let summary: string | null
-    let ptlAttempts = 0
-    for (;;) {
-      summaryResponse = await streamCompactSummary({
-        messages: messagesToSummarize,
-        summaryRequest,
-        appState,
-        context,
-        preCompactTokenCount,
-        cacheSafeParams: retryCacheSafeParams,
-      })
-      summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
-
-      // Compact request itself hit prompt-too-long. Truncate the
-      // oldest API-round groups and retry rather than leaving the user stuck.
-      ptlAttempts++
-      const truncated =
-        ptlAttempts <= MAX_PTL_RETRIES
-          ? truncateHeadForPTLRetry(messagesToSummarize, summaryResponse)
-          : null
-      if (!truncated) {
-        throw new Error(ERROR_MESSAGE_PROMPT_TOO_LONG)
-      }
-      messagesToSummarize = truncated
-      // The forked-agent path reads from cacheSafeParams.forkContextMessages,
-      // not the messages param — thread the truncated set through both paths.
-      retryCacheSafeParams = {
-        ...retryCacheSafeParams,
-        forkContextMessages: truncated,
-      }
-    }
-
-    if (!summary) {
-      logForDebugging(
-        `Compact failed: no summary text in response. Response: ${jsonStringify(summaryResponse)}`,
-        { level: 'error' },
-      )
-      throw new Error(
-        `Failed to generate conversation summary - response did not contain valid text content`,
-      )
-    } else if (startsWithApiErrorPrefix(summary)) {
-      throw new Error(summary)
-    }
-
-    const preCompactReadFileState = cacheToObject(context.readFileState)
-
-    context.readFileState.clear()
-    context.loadedNestedMemoryPaths?.clear()
-
-    // Keep full skill descriptions suppressed after compact; restore only the
-    // names-only allowlist needed for valid Skill invocation below.
-
-    const [fileAttachments, asyncAgentAttachments] = await Promise.all([
-      createPostCompactFileAttachments(
-        preCompactReadFileState,
-        context,
-        POST_COMPACT_MAX_FILES_TO_RESTORE,
-      ),
-      createBackgroundTaskAttachmentsIfNeeded(context),
-    ])
-
-    const postCompactFileAttachments: AttachmentMessage[] = [
-      ...fileAttachments,
-      ...asyncAgentAttachments,
-    ]
-    const planAttachment = createPlanAttachmentIfNeeded(context.agentId)
-    if (planAttachment) {
-      postCompactFileAttachments.push(planAttachment)
-    }
-
-    // Add plan mode instructions if currently in plan mode, so the model
-    // continues operating in plan mode after compaction
-    const planModeAttachment = await createPlanModeAttachmentIfNeeded(context)
-    if (planModeAttachment) {
-      postCompactFileAttachments.push(planModeAttachment)
-    }
-
-    const skillAttachment = createSkillAttachmentIfNeeded(context.agentId)
-    if (skillAttachment) {
-      postCompactFileAttachments.push(skillAttachment)
-    }
-    const skillListingAttachment =
-      await getPostCompactSkillListingAttachment(context)
-    if (skillListingAttachment) {
-      postCompactFileAttachments.push(
-        createAttachmentMessage(skillListingAttachment),
-      )
-    }
-
-    // Compaction ate prior delta attachments. Re-announce from the current
-    // state so the model has tool/instruction context on the first
-    // post-compact turn. Scanning [] means every carrier diffs against
-    // nothing and announces its full set; the catalog baseline especially
-    // needs a fresh home in post-compact history.
-    await pushReAnnounceAttachments(postCompactFileAttachments, context, [])
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'session_start',
-    })
-    const hookMessages = await processSessionStartHooks('compact', {
-      model: context.options.mainLoopModel,
-    })
-
-    // Create the compact boundary marker and summary messages before the
-    // event so we can compute the true resulting-context size.
-    const boundaryMarker = createCompactBoundaryMessage(
-      isAutoCompact ? 'auto' : 'manual',
-      preCompactTokenCount ?? 0,
-      messages.at(-1)?.uuid,
-    )
-    const transcriptPath = getTranscriptPath()
-    const summaryMessages: UserMessage[] = [
-      createUserMessage({
-        content: getCompactUserSummaryMessage(
-          summary,
-          suppressFollowUpQuestions,
-          transcriptPath,
-        ),
-        isCompactSummary: true,
-        isVisibleInTranscriptOnly: true,
-      }),
-    ]
-
-    // This is the
-    // compact API call's total usage (input_tokens ≈ preCompactTokenCount),
-    // NOT the size of the resulting context.
-    const compactionCallTotalTokens = tokenCountFromLastAPIResponse([
-      summaryResponse,
-    ])
-
-    // Message-payload estimate of the resulting context. The next iteration's
-    // shouldAutoCompact will see this PLUS ~20-40K for system prompt + tools +
-    // userContext (via API usage.input_tokens). So `willRetriggerNextTurn: true`
-    // is a strong signal; `false` may still retrigger when this is close to threshold.
-    const truePostCompactTokenCount = roughTokenCountEstimationForMessages([
-      boundaryMarker,
-      ...summaryMessages,
-      ...postCompactFileAttachments,
-      ...hookMessages,
-    ])
-
-    const compactionUsage = getTokenUsage(summaryResponse)
-
-    const querySourceForEvent =
-      recompactionInfo?.querySource ?? context.options.querySource ?? 'unknown'
-
-    // Reset cache read baseline so the post-compact drop isn't flagged as a break
-    notifyCompaction(context.options.querySource ?? 'compact', context.agentId)
-    markPostCompaction()
-
-    // Re-append session metadata (custom title, tag) so it stays within
-    // the 16KB tail window that readLiteMetadata reads for --resume display.
-    // Without this, enough post-compaction messages push the metadata entry
-    // out of the window, causing --resume to show the auto-generated title
-    // instead of the user-set session name.
-    reAppendSessionMetadata()
-
-    // Write a reduced transcript segment for the pre-compaction messages
-    // (assistant mode only). Fire-and-forget — errors are logged internally.
-    void writeSessionTranscriptSegment(messages)
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'post_compact',
-    })
-    const postCompactHookResult = await executePostCompactHooks(
-      {
-        trigger: isAutoCompact ? 'auto' : 'manual',
-        compactSummary: summary,
-      },
-      context.abortController.signal,
-    )
-
-    const combinedUserDisplayMessage = [
-      userDisplayMessage,
-      postCompactHookResult.userDisplayMessage,
-    ]
-      .filter(Boolean)
-      .join('\n')
-
-    return {
-      boundaryMarker,
-      summaryMessages,
-      attachments: postCompactFileAttachments,
-      hookResults: hookMessages,
-      userDisplayMessage: combinedUserDisplayMessage || undefined,
-      preCompactTokenCount,
-      postCompactTokenCount: compactionCallTotalTokens,
-      truePostCompactTokenCount,
-      compactionUsage,
-    }
-  } catch (error) {
-    // Only show the error notification for manual /compact.
-    // Auto-compact failures are retried on the next turn and the
-    // notification is confusing when compaction eventually succeeds.
-    if (!isAutoCompact) {
-      addErrorNotificationIfNeeded(error, context)
-    }
-    throw error
-  } finally {
-    context.setStreamMode?.('requesting')
-    context.setResponseLength?.(() => 0)
-    context.onCompactProgress?.({ type: 'compact_end' })
-    context.setSDKStatus?.(null)
-  }
-}
-
-/**
- * Performs a partial compaction around the selected message index.
- * Direction 'from': summarizes messages after the index, keeps earlier ones.
- *   Prompt cache for kept (earlier) messages is preserved.
- * Direction 'up_to': summarizes messages before the index, keeps later ones.
- *   Prompt cache is invalidated since the summary precedes the kept messages.
- */
-export async function partialCompactConversation(
-  allMessages: Message[],
-  pivotIndex: number,
-  context: ToolUseContext,
-  cacheSafeParams: CacheSafeParams,
-  userFeedback?: string,
-  direction: PartialCompactDirection = 'from',
-): Promise<CompactionResult> {
-  try {
-    const messagesToSummarize =
-      direction === 'up_to'
-        ? allMessages.slice(0, pivotIndex)
-        : allMessages.slice(pivotIndex)
-    // 'up_to' must strip old compact boundaries/summaries: for 'up_to',
-    // summary_B sits BEFORE kept, so a stale boundary_A in kept wins
-    // findLastCompactBoundaryIndex's backward scan and drops summary_B.
-    // 'from' keeps them: summary_B sits AFTER kept (backward scan still
-    // works), and removing an old summary would lose its covered history.
-    const messagesToKeep =
-      direction === 'up_to'
-        ? allMessages
-            .slice(pivotIndex)
-            .filter(
-              m =>
-                m.type !== 'progress' &&
-                !isCompactBoundaryMessage(m) &&
-                !(m.type === 'user' && m.isCompactSummary),
-            )
-        : allMessages.slice(0, pivotIndex).filter(m => m.type !== 'progress')
-
-    if (messagesToSummarize.length === 0) {
-      throw new Error(
-        direction === 'up_to'
-          ? 'Nothing to summarize before the selected message.'
-          : 'Nothing to summarize after the selected message.',
-      )
-    }
-
-    const preCompactTokenCount = tokenCountWithEstimation(allMessages)
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'pre_compact',
-    })
-
-    context.setSDKStatus?.('compacting')
-    const hookResult = await executePreCompactHooks(
-      {
-        trigger: 'manual',
-        customInstructions: null,
-      },
-      context.abortController.signal,
-    )
-
-    let customInstructions: string | undefined
-    if (hookResult.newCustomInstructions && userFeedback) {
-      customInstructions = `${hookResult.newCustomInstructions}\n\nUser context: ${userFeedback}`
-    } else if (hookResult.newCustomInstructions) {
-      customInstructions = hookResult.newCustomInstructions
-    } else if (userFeedback) {
-      customInstructions = `User context: ${userFeedback}`
-    }
-
-    context.setStreamMode?.('requesting')
-    context.setResponseLength?.(() => 0)
-    context.onCompactProgress?.({ type: 'compact_start' })
-
-    const compactPrompt = getPartialCompactPrompt(customInstructions, direction)
-    const summaryRequest = createUserMessage({
-      content: compactPrompt,
-    })
-
-    const failureMetadata = {
-      preCompactTokenCount,
-      direction: direction,
-      messagesSummarized: messagesToSummarize.length,
-    }
-
-    // 'up_to' prefix hits cache directly; 'from' sends all (tail wouldn't cache).
-    // PTL retry breaks the cache prefix but unblocks the user.
-    let apiMessages = direction === 'up_to' ? messagesToSummarize : allMessages
-    let retryCacheSafeParams =
-      direction === 'up_to'
-        ? { ...cacheSafeParams, forkContextMessages: messagesToSummarize }
-        : cacheSafeParams
-    let summaryResponse: AssistantMessage
-    let summary: string | null
-    let ptlAttempts = 0
-    for (;;) {
-      summaryResponse = await streamCompactSummary({
-        messages: apiMessages,
-        summaryRequest,
-        appState: context.getAppState(),
-        context,
-        preCompactTokenCount,
-        cacheSafeParams: retryCacheSafeParams,
-      })
-      summary = getAssistantMessageText(summaryResponse)
-      if (!summary?.startsWith(PROMPT_TOO_LONG_ERROR_MESSAGE)) break
-
-      ptlAttempts++
-      const truncated =
-        ptlAttempts <= MAX_PTL_RETRIES
-          ? truncateHeadForPTLRetry(apiMessages, summaryResponse)
-          : null
-      if (!truncated) {
-        throw new Error(ERROR_MESSAGE_PROMPT_TOO_LONG)
-      }
-      apiMessages = truncated
-      retryCacheSafeParams = {
-        ...retryCacheSafeParams,
-        forkContextMessages: truncated,
-      }
-    }
-    if (!summary) {
-      throw new Error(
-        'Failed to generate conversation summary - response did not contain valid text content',
-      )
-    } else if (startsWithApiErrorPrefix(summary)) {
-      throw new Error(summary)
-    }
-
-    const preCompactReadFileState = cacheToObject(context.readFileState)
-    context.readFileState.clear()
-    context.loadedNestedMemoryPaths?.clear()
-    // Keep full skill descriptions suppressed after compact; restore only the
-    // names-only allowlist needed for valid Skill invocation below.
-
-    const [fileAttachments, asyncAgentAttachments] = await Promise.all([
-      createPostCompactFileAttachments(
-        preCompactReadFileState,
-        context,
-        POST_COMPACT_MAX_FILES_TO_RESTORE,
-        messagesToKeep,
-      ),
-      createBackgroundTaskAttachmentsIfNeeded(context),
-    ])
-
-    const postCompactFileAttachments: AttachmentMessage[] = [
-      ...fileAttachments,
-      ...asyncAgentAttachments,
-    ]
-    const planAttachment = createPlanAttachmentIfNeeded(context.agentId)
-    if (planAttachment) {
-      postCompactFileAttachments.push(planAttachment)
-    }
-
-    const planModeAttachment = await createPlanModeAttachmentIfNeeded(context)
-    if (planModeAttachment) {
-      postCompactFileAttachments.push(planModeAttachment)
-    }
-
-    const skillAttachment = createSkillAttachmentIfNeeded(context.agentId)
-    if (skillAttachment) {
-      postCompactFileAttachments.push(skillAttachment)
-    }
-    const skillListingAttachment =
-      await getPostCompactSkillListingAttachment(context)
-    if (skillListingAttachment) {
-      postCompactFileAttachments.push(
-        createAttachmentMessage(skillListingAttachment),
-      )
-    }
-
-    // Re-announce only what was in the summarized portion — the kept tail is
-    // scanned, so anything already announced there is skipped.
-    await pushReAnnounceAttachments(
-      postCompactFileAttachments,
-      context,
-      messagesToKeep,
-    )
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'session_start',
-    })
-    const hookMessages = await processSessionStartHooks('compact', {
-      model: context.options.mainLoopModel,
-    })
-
-    const postCompactTokenCount = tokenCountFromLastAPIResponse([
-      summaryResponse,
-    ])
-    const compactionUsage = getTokenUsage(summaryResponse)
-
-    // Progress messages aren't loggable, so forkSessionImpl would null out
-    // a logicalParentUuid pointing at one. Both directions skip them.
-    const lastPreCompactUuid =
-      direction === 'up_to'
-        ? allMessages.slice(0, pivotIndex).findLast(m => m.type !== 'progress')
-            ?.uuid
-        : messagesToKeep.at(-1)?.uuid
-    const boundaryMarker = createCompactBoundaryMessage(
-      'manual',
-      preCompactTokenCount ?? 0,
-      lastPreCompactUuid,
-      userFeedback,
-      messagesToSummarize.length,
-    )
-    const transcriptPath = getTranscriptPath()
-    const summaryMessages: UserMessage[] = [
-      createUserMessage({
-        content: getCompactUserSummaryMessage(summary, false, transcriptPath),
-        isCompactSummary: true,
-        ...(messagesToKeep.length > 0
-          ? {
-              summarizeMetadata: {
-                messagesSummarized: messagesToSummarize.length,
-                userContext: userFeedback,
-                direction,
-              },
-            }
-          : { isVisibleInTranscriptOnly: true as const }),
-      }),
-    ]
-
-    notifyCompaction(context.options.querySource ?? 'compact', context.agentId)
-    markPostCompaction()
-
-    // Re-append session metadata (custom title, tag) so it stays within
-    // the 16KB tail window that readLiteMetadata reads for --resume display.
-    reAppendSessionMetadata()
-
-    void writeSessionTranscriptSegment(messagesToSummarize)
-
-    context.onCompactProgress?.({
-      type: 'hooks_start',
-      hookType: 'post_compact',
-    })
-    const postCompactHookResult = await executePostCompactHooks(
-      {
-        trigger: 'manual',
-        compactSummary: summary,
-      },
-      context.abortController.signal,
-    )
-
-    const anchorUuid =
-      direction === 'up_to'
-        ? (summaryMessages.at(-1)?.uuid ?? boundaryMarker.uuid)
-        : boundaryMarker.uuid
-    return {
-      boundaryMarker: annotateBoundaryWithPreservedSegment(
-        boundaryMarker,
-        anchorUuid,
-        messagesToKeep,
-      ),
-      summaryMessages,
-      messagesToKeep,
-      attachments: postCompactFileAttachments,
-      hookResults: hookMessages,
-      userDisplayMessage: postCompactHookResult.userDisplayMessage,
-      preCompactTokenCount,
-      postCompactTokenCount,
-      compactionUsage,
-    }
-  } catch (error) {
-    addErrorNotificationIfNeeded(error, context)
-    throw error
-  } finally {
-    context.setStreamMode?.('requesting')
-    context.setResponseLength?.(() => 0)
-    context.onCompactProgress?.({ type: 'compact_end' })
-    context.setSDKStatus?.(null)
-  }
-}
-
-function addErrorNotificationIfNeeded(
+export function addErrorNotificationIfNeeded(
   error: unknown,
   context: Pick<ToolUseContext, 'addNotification'>,
 ) {
@@ -990,19 +358,15 @@ function countStreamedTextCharacters(
   }
 }
 
-async function streamCompactSummary({
+export async function streamCompactSummary({
   messages,
   summaryRequest,
-  appState,
   context,
-  preCompactTokenCount,
   cacheSafeParams,
 }: {
   messages: Message[]
   summaryRequest: UserMessage
-  appState: Awaited<ReturnType<ToolUseContext['getAppState']>>
   context: ToolUseContext
-  preCompactTokenCount: number
   cacheSafeParams: CacheSafeParams
 }): Promise<AssistantMessage> {
   // Send keep-alive signals during compaction to prevent remote session
@@ -1083,6 +447,7 @@ async function streamCompactSummary({
         ? MAX_COMPACT_STREAMING_RETRIES
         : 1
 
+    const identity = getConversationIdentity(context)
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       let hasStartedStreaming = false
       let response: AssistantMessage | undefined
@@ -1120,6 +485,8 @@ async function streamCompactSummary({
           querySource: 'compact',
           agents: context.options.agentDefinitions.activeAgents,
           effortValue: context.effortOverride,
+          conversationId: String(identity.conversationId),
+          cacheKey: identity.cacheKey,
         },
       })
       const streamIter = streamingGen[Symbol.asyncIterator]()
@@ -1180,17 +547,12 @@ async function streamCompactSummary({
  * Re-reads files using FileReadTool to get fresh content with proper validation.
  * Files are selected based on recency, but constrained by both file count and token budget limits.
  *
- * Files already present as Read tool results in preservedMessages are skipped —
- * re-injecting identical content the model can already see in the preserved tail
- * is pure waste (up to 25K tok/compact).
  */
 export async function createPostCompactFileAttachments(
   readFileState: Record<string, { content: string; timestamp: number }>,
   toolUseContext: ToolUseContext,
   maxFiles: number,
-  preservedMessages: Message[] = [],
 ): Promise<AttachmentMessage[]> {
-  const preservedReadPaths = collectReadToolFilePaths(preservedMessages)
   const recentFiles = Object.entries(readFileState)
     .map(([filename, state]) => ({ filename, ...state }))
     .filter(
@@ -1198,7 +560,7 @@ export async function createPostCompactFileAttachments(
         !shouldExcludeFromPostCompactRestore(
           file.filename,
           toolUseContext.agentId,
-        ) && !preservedReadPaths.has(expandPath(file.filename)),
+        ),
     )
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, maxFiles)
@@ -1401,62 +763,6 @@ function createTaskStatusAttachmentMessage(task: TaskState): AttachmentMessage {
       ? { command: task.command, kind: task.kind ?? 'bash' }
       : {}),
   })
-}
-
-/**
- * Scan messages for Read tool_use blocks and collect their file_path inputs
- * (normalized via expandPath). Used to dedup post-compact file restoration
- * against what's already visible in the preserved tail.
- *
- * Skips Reads whose tool_result is a dedup stub — the stub points at an
- * earlier full Read that may have been compacted away, so we want
- * createPostCompactFileAttachments to re-inject the real content.
- */
-function collectReadToolFilePaths(messages: Message[]): Set<string> {
-  const stubIds = new Set<string>()
-  for (const message of messages) {
-    if (message.type !== 'user' || !Array.isArray(message.message.content)) {
-      continue
-    }
-    for (const block of message.message.content) {
-      if (
-        block.type === 'tool_result' &&
-        typeof block.content === 'string' &&
-        block.content.startsWith(FILE_UNCHANGED_STUB)
-      ) {
-        stubIds.add(block.tool_use_id)
-      }
-    }
-  }
-
-  const paths = new Set<string>()
-  for (const message of messages) {
-    if (
-      message.type !== 'assistant' ||
-      !Array.isArray(message.message.content)
-    ) {
-      continue
-    }
-    for (const block of message.message.content) {
-      if (
-        block.type !== 'tool_use' ||
-        block.name !== FILE_READ_TOOL_NAME ||
-        stubIds.has(block.id)
-      ) {
-        continue
-      }
-      const input = block.input
-      if (
-        input &&
-        typeof input === 'object' &&
-        'file_path' in input &&
-        typeof input.file_path === 'string'
-      ) {
-        paths.add(expandPath(input.file_path))
-      }
-    }
-  }
-  return paths
 }
 
 const SKILL_TRUNCATION_MARKER =

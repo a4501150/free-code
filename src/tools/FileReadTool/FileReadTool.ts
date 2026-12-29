@@ -1,6 +1,5 @@
 import { FilesystemPermissionRequest } from '../../components/permissions/FilesystemPermissionRequest/FilesystemPermissionRequest.js'
 import * as path from 'path'
-import { posix, win32 } from 'path'
 import { z } from 'zod/v4'
 import { hasBinaryExtension } from '../../constants/files.js'
 import { memoryFreshnessNote } from '../../memdir/memoryAge.js'
@@ -16,7 +15,7 @@ import {
 import type { ToolUseContext } from '../../Tool.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import { getCwd } from '../../utils/cwd.js'
-import { getClaudeConfigHomeDir, isBareMode } from '../../utils/envUtils.js'
+import { isBareMode } from '../../utils/envUtils.js'
 import { getErrnoCode, isENOENT } from '../../utils/errors.js'
 import {
   FILE_NOT_FOUND_CWD_NOTE,
@@ -145,34 +144,6 @@ export class MaxFileReadTokenExceededError extends Error {
 }
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
-
-function detectSessionFileType(
-  filePath: string,
-): 'session_memory' | 'session_transcript' | null {
-  const configDir = getClaudeConfigHomeDir()
-
-  if (!filePath.startsWith(configDir)) {
-    return null
-  }
-
-  const normalizedPath = filePath.split(win32.sep).join(posix.sep)
-
-  if (
-    normalizedPath.includes('/session-memory/') &&
-    normalizedPath.endsWith('.md')
-  ) {
-    return 'session_memory'
-  }
-
-  if (
-    normalizedPath.includes('/projects/') &&
-    normalizedPath.endsWith('.jsonl')
-  ) {
-    return 'session_transcript'
-  }
-
-  return null
-}
 
 const inputSchema = z.strictObject({
   file_path: z.string().describe('Must be absolute.'),
@@ -827,8 +798,6 @@ async function callInner(
     filePath: fullFilePath,
     content,
   })
-
-  const sessionFileType = detectSessionFileType(fullFilePath)
 
   return { data }
 }

@@ -15,7 +15,6 @@ import {
   resolveInitialMemoryPath,
   setAutoDreamPreference,
   setAutoMemoryPreference,
-  setSessionMemoryPreference,
   type MemoryDialogAgent,
 } from './memoryDialogModel.js'
 
@@ -55,9 +54,6 @@ export function MemoryFileSelector({
   const [autoMemoryOn, setAutoMemoryOn] = useState(
     initialToggleState.autoMemoryOn,
   )
-  const [sessionMemoryOn, setSessionMemoryOn] = useState(
-    initialToggleState.sessionMemoryOn,
-  )
   const [autoDreamOn, setAutoDreamOn] = useState(initialToggleState.autoDreamOn)
   const showDreamRow = initialToggleState.showDreamRow
 
@@ -69,22 +65,15 @@ export function MemoryFileSelector({
 
   const dreamStatus = formatDreamStatus(isDreamRunning, lastDreamAt)
 
-  // null = Select has focus, 0 = auto-memory, 1 = session-memory,
-  // 2 = auto-dream (if showDreamRow)
+  // null = Select has focus, 0 = auto-memory, 1 = auto-dream (if showDreamRow)
   const [focusedToggle, setFocusedToggle] = useState<number | null>(null)
   const toggleFocused = focusedToggle !== null
-  const lastToggleIndex = showDreamRow ? 2 : 1
+  const lastToggleIndex = showDreamRow ? 1 : 0
 
   function handleToggleAutoMemory(): void {
     const newValue = !autoMemoryOn
     setAutoMemoryPreference(newValue)
     setAutoMemoryOn(newValue)
-  }
-
-  function handleToggleSessionMemory(): void {
-    const newValue = !sessionMemoryOn
-    setSessionMemoryPreference(newValue)
-    setSessionMemoryOn(newValue)
   }
 
   function handleToggleAutoDream(): void {
@@ -101,8 +90,7 @@ export function MemoryFileSelector({
     'confirm:yes',
     () => {
       if (focusedToggle === 0) handleToggleAutoMemory()
-      else if (focusedToggle === 1) handleToggleSessionMemory()
-      else if (focusedToggle === 2) handleToggleAutoDream()
+      else if (focusedToggle === 1) handleToggleAutoDream()
     },
     { context: 'Confirmation', isActive: toggleFocused },
   )
@@ -129,12 +117,9 @@ export function MemoryFileSelector({
         <ListItem isFocused={focusedToggle === 0}>
           <Text>Auto-memory: {autoMemoryOn ? 'on' : 'off'}</Text>
         </ListItem>
-        <ListItem isFocused={focusedToggle === 1}>
-          <Text>Session memory: {sessionMemoryOn ? 'on' : 'off'}</Text>
-        </ListItem>
         {showDreamRow && (
-          <ListItem isFocused={focusedToggle === 2} styled={false}>
-            <Text color={focusedToggle === 2 ? 'suggestion' : undefined}>
+          <ListItem isFocused={focusedToggle === 1} styled={false}>
+            <Text color={focusedToggle === 1 ? 'suggestion' : undefined}>
               Auto-dream: {autoDreamOn ? 'on' : 'off'}
               {dreamStatus && <Text dimColor> · {dreamStatus}</Text>}
               {!isDreamRunning && autoDreamOn && (

@@ -179,16 +179,16 @@ describe('compact skill discovery refresh', () => {
     ).toBe('- review-code\n- suite:publish')
   })
 
-  test('both compact paths restore the names-only skill listing', () => {
+  test('the handover restores the names-only skill listing', () => {
     const attachmentSource = readSource('src/utils/attachments.ts')
-    const compactSource = readSource('src/services/compact/compact.ts')
+    const handoverSource = readSource('src/services/compact/handover.ts')
 
     expect(attachmentSource).toContain('getPostCompactSkillListingAttachment')
     expect(attachmentSource).toContain(
       'content: formatSkillNamesOnly(allCommands)',
     )
     expect(
-      compactSource.match(/getPostCompactSkillListingAttachment\(context\)/g),
-    ).toHaveLength(2)
+      handoverSource.match(/getPostCompactSkillListingAttachment\(context\)/g),
+    ).toHaveLength(1)
   })
 })

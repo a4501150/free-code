@@ -42,7 +42,7 @@ import {
 } from './Tool.js'
 import type { AgentDefinition } from './tools/AgentTool/loadAgentsDir.js'
 import { SYNTHETIC_OUTPUT_TOOL_NAME } from './tools/SyntheticOutputTool/SyntheticOutputTool.js'
-import type { Message } from './types/message.js'
+import type { Message, SystemSessionHandoverMessage } from './types/message.js'
 import type { OrphanedPermission } from './types/textInputTypes.js'
 import { createAbortController } from './utils/abortController.js'
 import { getCwd } from './utils/cwd.js'
@@ -64,7 +64,9 @@ import { registerStructuredOutputEnforcement } from './utils/hooks/hookHelpers.j
 import { getInMemoryErrors } from './utils/log.js'
 import {
   countToolCalls,
+  getSessionHandoverPreTokens,
   isCompactBoundaryMessage,
+  isSessionHandoverMessage,
   pruneMessagesToLastCompactBoundary,
   SYNTHETIC_MESSAGES,
 } from './utils/messages.js'
@@ -102,6 +104,21 @@ import {
   isResultSuccessful,
   normalizeMessage,
 } from './utils/queryHelpers.js'
+
+function toSessionHandoverBoundary(
+  message: SystemSessionHandoverMessage,
+): SDKCompactBoundaryMessage {
+  return {
+    type: 'system',
+    subtype: 'compact_boundary',
+    session_id: getSessionId(),
+    uuid: message.uuid,
+    compact_metadata: {
+      trigger: message.trigger,
+      pre_tokens: getSessionHandoverPreTokens(message),
+    },
+  }
+}
 
 export type QueryEngineConfig = {
   cwd: string
@@ -368,16 +385,28 @@ export class QueryEngine {
       querySource: 'sdk',
     })
 
-    this.mutableMessages.push(...messagesFromUserInput)
+    const handoverEvent = messagesFromUserInput.find(isSessionHandoverMessage)
+    if (handoverEvent) {
+      // Manual /compact switches to session B and returns a handover event
+      // carrying the complete seed. Replace in place (callers hold the array
+      // by reference).
+      this.mutableMessages.splice(
+        0,
+        this.mutableMessages.length,
+        ...handoverEvent.seed,
+      )
+    } else {
+      this.mutableMessages.push(...messagesFromUserInput)
 
-    // A manual /compact returns post-compact messages led by a compact
-    // boundary. The stream path splices at the boundary inside the query
-    // loop below, but shouldQuery=false skips that loop — prune here so
-    // repeated manual compacts don't strand every pre-compact generation
-    // in this aliased array (print loop + attach runtime hold it by
-    // reference; splice in place, never reassign).
-    if (messagesFromUserInput.some(isCompactBoundaryMessage)) {
-      pruneMessagesToLastCompactBoundary(this.mutableMessages)
+      // A manual /compact returns post-compact messages led by a compact
+      // boundary. The stream path splices at the boundary inside the query
+      // loop below, but shouldQuery=false skips that loop — prune here so
+      // repeated manual compacts don't strand every pre-compact generation
+      // in this aliased array (print loop + attach runtime hold it by
+      // reference; splice in place, never reassign).
+      if (messagesFromUserInput.some(isCompactBoundaryMessage)) {
+        pruneMessagesToLastCompactBoundary(this.mutableMessages)
+      }
     }
 
     const messages = [...this.mutableMessages]
@@ -550,6 +579,9 @@ export class QueryEngine {
             uuid: msg.uuid,
             compact_metadata: toSDKCompactMetadata(msg.compactMetadata),
           } as SDKCompactBoundaryMessage
+        }
+        if (isSessionHandoverMessage(msg)) {
+          yield toSessionHandoverBoundary(msg)
         }
       }
 
@@ -842,6 +874,22 @@ export class QueryEngine {
         case 'stream_request_start':
           break
         case 'system': {
+          if (isSessionHandoverMessage(message)) {
+            // Auto-compact created session B mid-query. Replace the active
+            // conversation with the seed, record it under B, and keep the
+            // query loop going (it already continued on the seed).
+            this.mutableMessages.splice(
+              0,
+              this.mutableMessages.length,
+              ...message.seed,
+            )
+            messages.splice(0, messages.length, ...message.seed)
+            if (persistSession) {
+              await recordTranscript(message.seed)
+            }
+            yield toSessionHandoverBoundary(message)
+            break
+          }
           this.mutableMessages.push(message)
           if (
             message.subtype === 'compact_boundary' &&

@@ -366,6 +366,28 @@ export function AttachedTranscript({
       prevRenderedInjected = true
       continue
     }
+    if (unit.item.attachment?.type === 'session_handover') {
+      const attKey = `att:${unit.item.id}`
+      const expanded = verbose || expandedKeys.has(attKey)
+      body.push(
+        <HoverableRow
+          key={unit.item.id}
+          rowKey={attKey}
+          clickable={true}
+          expanded={expanded}
+          onToggle={toggleExpanded}
+        >
+          <Box flexDirection="column" marginTop={1} paddingX={2}>
+            <Text bold>{unit.item.attachment.display}</Text>
+            {expanded && (
+              <Text dimColor>{unit.item.attachment.reminder ?? ''}</Text>
+            )}
+          </Box>
+        </HoverableRow>,
+      )
+      prevRenderedInjected = false
+      continue
+    }
     const view0 = attachmentView(unit.item)
     if (!view0) continue
     // Summary-less carriers (deferred tool deltas, token budgets, …) render

@@ -32,6 +32,7 @@ import { saveAiGeneratedTitle } from '../../utils/sessionStorage.js'
 import {
   handleMessageFromStream,
   isCompactBoundaryMessage,
+  isSessionHandoverMessage,
   getMessagesAfterCompactBoundary,
   getContentText,
   createUserMessage,
@@ -183,11 +184,24 @@ export function useReplQueryExecution({
   sessionTitle: string | undefined
   agentTitle: string | undefined
 }) {
+  const applyHandoverSeed = useCallback(
+    (seed: MessageType[]) => {
+      setMessages(() => seed)
+      setConversationId(randomUUID())
+      scrollRef.current?.scrollToBottom()
+    },
+    [setMessages, setConversationId, scrollRef],
+  )
+
   const onQueryEvent = useCallback(
     (event: Parameters<typeof handleMessageFromStream>[0]) => {
       handleMessageFromStream(
         event,
         newMessage => {
+          if (isSessionHandoverMessage(newMessage)) {
+            applyHandoverSeed(newMessage.seed)
+            return
+          }
           if (isCompactBoundaryMessage(newMessage)) {
             setMessages(old => [
               ...getMessagesAfterCompactBoundary(old),
@@ -252,6 +266,7 @@ export function useReplQueryExecution({
       onStreamingText,
       scrollRef,
       setConversationId,
+      applyHandoverSeed,
     ],
   )
 
@@ -472,7 +487,12 @@ export function useReplQueryExecution({
 
       try {
         resetTimingRefs()
-        setMessages(oldMessages => [...oldMessages, ...newMessages])
+        const handoverEvent = newMessages.find(isSessionHandoverMessage)
+        if (handoverEvent) {
+          applyHandoverSeed(handoverEvent.seed)
+        } else {
+          setMessages(oldMessages => [...oldMessages, ...newMessages])
+        }
         setResponseLength(_ => 0)
         setStreamingToolUses([])
         setStreamingText(null)
@@ -564,6 +584,7 @@ export function useReplQueryExecution({
       messagesRef,
       setAbortController,
       setConversationId,
+      applyHandoverSeed,
       setLastQueryCompletionTime,
       inputValueRef,
       loadingStartTimeRef,

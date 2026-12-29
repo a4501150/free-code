@@ -30,7 +30,6 @@ import type {
   NormalizedAssistantMessage,
   NormalizedMessage,
   NormalizedUserMessage,
-  PartialCompactDirection,
   ProgressMessage,
   RequestStartEvent,
   StopHookInfo,
@@ -39,6 +38,7 @@ import type {
   SystemAPIErrorMessage,
   SystemAwaySummaryMessage,
   SystemCompactBoundaryMessage,
+  SystemSessionHandoverMessage,
   SystemInformationalMessage,
   SystemLocalCommandMessage,
   SystemMemorySavedMessage,
@@ -411,7 +411,6 @@ export function createUserMessage({
   isVisibleInTranscriptOnly,
   isVirtual,
   isCompactSummary,
-  summarizeMetadata,
   toolUseResult,
   mcpMeta,
   uuid,
@@ -447,11 +446,6 @@ export function createUserMessage({
   sourceToolAssistantUUID?: UUID
   // Permission mode when message was sent (for rewind restoration)
   permissionMode?: PermissionMode
-  summarizeMetadata?: {
-    messagesSummarized: number
-    userContext?: string
-    direction?: PartialCompactDirection
-  }
   // Provenance of this message. undefined = human (keyboard).
   origin?: MessageOrigin
 }): UserMessage {
@@ -469,7 +463,6 @@ export function createUserMessage({
     isVisibleInTranscriptOnly,
     isVirtual,
     isCompactSummary,
-    summarizeMetadata,
     uuid: (uuid as UUID | undefined) || randomUUID(),
     timestamp: timestamp ?? new Date().toISOString(),
     toolUseResult,
@@ -2889,9 +2882,41 @@ export function attachmentHasSystemReminder(attachment: Attachment): boolean {
  * text only exists after normalizeAttachmentForAPI, so producing it is the
  * only way to know what an attachment injects.
  */
+export function formatSessionHandoverTitle(fromSessionId: string): string {
+  return `compacted from session ${fromSessionId}`
+}
+
+export function formatSessionHandoverReference(reference: {
+  kind: string
+  label: string
+  path?: string
+}): string {
+  const location = reference.path ? ` (${reference.path})` : ''
+  return `- ${reference.kind}: ${reference.label}${location}`
+}
+
+export function formatSessionHandoverBody(
+  attachment: Extract<Attachment, { type: 'session_handover' }>,
+): string {
+  const parts = [attachment.summary]
+  if (attachment.userDisplayMessage) {
+    parts.push(attachment.userDisplayMessage)
+  }
+  if (attachment.references.length > 0) {
+    const references = attachment.references
+      .map(formatSessionHandoverReference)
+      .join('\n')
+    parts.push(`Referenced items:\n${references}`)
+  }
+  return parts.join('\n\n')
+}
+
 export function getAttachmentSystemReminderBodies(
   attachment: Attachment,
 ): string[] {
+  if (attachment.type === 'session_handover') {
+    return [formatSessionHandoverBody(attachment)]
+  }
   // The snapshot's wire bytes are materialized by insertUserContextFromSnapshot,
   // so normalizeAttachmentForAPI yields nothing for it. The persisted
   // attachment IS what the model received (renderedContent is already
@@ -3312,6 +3337,17 @@ function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
       return wrapMessagesInSystemReminder([
         createUserMessage({
           content: `A plan file exists from plan mode at: ${attachment.planFilePath}\n\nPlan contents:\n\n${attachment.planContent}\n\nIf this plan is relevant to the current work and not already complete, continue working on it.`,
+          isMeta: true,
+        }),
+      ])
+    }
+    case 'session_handover': {
+      // Wrap in a typed system-reminder so the model knows this is injected
+      // compaction context, not a new user turn, while preserving the
+      // summary text and auto-continue instruction verbatim.
+      return wrapMessagesInSystemReminder([
+        createUserMessage({
+          content: attachment.summary,
           isMeta: true,
         }),
       ])
@@ -4191,8 +4227,6 @@ export function createCompactBoundaryMessage(
   trigger: 'manual' | 'auto',
   preTokens: number,
   lastPreCompactMessageUuid?: UUID,
-  userContext?: string,
-  messagesSummarized?: number,
 ): SystemCompactBoundaryMessage {
   return {
     type: 'system',
@@ -4205,8 +4239,6 @@ export function createCompactBoundaryMessage(
     compactMetadata: {
       trigger,
       preTokens,
-      userContext,
-      messagesSummarized,
     },
     ...(lastPreCompactMessageUuid && {
       logicalParentUuid: lastPreCompactMessageUuid,
@@ -4252,6 +4284,35 @@ export function createSystemAPIErrorMessage(
     timestamp: new Date().toISOString(),
     uuid: randomUUID(),
   }
+}
+
+export function isSessionHandoverMessage(
+  message: unknown,
+): message is SystemSessionHandoverMessage {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    'type' in message &&
+    message.type === 'system' &&
+    'subtype' in message &&
+    message.subtype === 'session_handover'
+  )
+}
+
+export function getSessionHandoverPreTokens(
+  message: SystemSessionHandoverMessage,
+): number {
+  const attachment = message.seed.find(
+    m => m.type === 'attachment' && m.attachment.type === 'session_handover',
+  )
+  if (
+    attachment &&
+    attachment.type === 'attachment' &&
+    attachment.attachment.type === 'session_handover'
+  ) {
+    return attachment.attachment.preTokens
+  }
+  return 0
 }
 
 export function isCompactBoundaryMessage(

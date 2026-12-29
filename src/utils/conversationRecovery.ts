@@ -34,14 +34,13 @@ import {
 import { copyPlanForResume } from './plans.js'
 import { processSessionStartHooks } from './sessionStart.js'
 import {
-  buildConversationChain,
   checkResumeConsistency,
   getLastSessionLog,
   getSessionIdFromLog,
   isLiteLog,
+  loadConversationTranscriptFromFile,
   loadFullLog,
   loadMessageLogs,
-  loadTranscriptFile,
   removeExtraFields,
 } from './sessionStorage.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
@@ -316,6 +315,17 @@ function detectTurnInterruption(
   }
 
   if (lastMessage.type === 'attachment') {
+    // A session handover seed (handover attachment plus sibling context items)
+    // is a fresh conversation start, not an interrupted turn.
+    const lastTurnIdx = messages.findLastIndex(
+      m => m.type === 'user' || m.type === 'assistant',
+    )
+    const lastHandoverIdx = messages.findLastIndex(
+      m => m.type === 'attachment' && m.attachment.type === 'session_handover',
+    )
+    if (lastHandoverIdx > lastTurnIdx) {
+      return { kind: 'none' }
+    }
     // Attachments are part of the user turn — the user provided context but
     // the assistant never responded.
     return { kind: 'interrupted_turn' }
@@ -393,39 +403,29 @@ export function restoreSkillStateFromMessages(messages: Message[]): void {
 }
 
 /**
- * Chain-walk a transcript jsonl by path.  Same sequence loadFullLog
- * runs internally — loadTranscriptFile → find newest non-sidechain
- * leaf → buildConversationChain → removeExtraFields — just starting
- * from an arbitrary path instead of the sid-derived one.
- *
- * leafUuids is populated by loadTranscriptFile as "uuids that no
- * other message's parentUuid points at" — the chain tips.  There can
- * be several (sidechains, orphans); newest non-sidechain is the main
+ * Chain-walk a transcript jsonl by path through the shared conversation
+ * loader, starting from an arbitrary path instead of the sid-derived one.
+ * leafUuids are the chain tips; newest non-sidechain is the main
  * conversation's end.
  */
 export async function loadMessagesFromJsonlPath(path: string): Promise<{
   messages: SerializedMessage[]
   sessionId: UUID | undefined
 }> {
-  const { messages: byUuid, leafUuids } = await loadTranscriptFile(path)
-  let tip: (typeof byUuid extends Map<UUID, infer T> ? T : never) | null = null
-  let tipTs = 0
-  for (const m of byUuid.values()) {
-    if (m.isSidechain || !leafUuids.has(m.uuid)) continue
-    const ts = new Date(m.timestamp).getTime()
-    if (ts > tipTs) {
-      tipTs = ts
-      tip = m
-    }
-  }
-  if (!tip) return { messages: [], sessionId: undefined }
-  const chain = buildConversationChain(byUuid, tip)
+  const { transcript, leafMessage } = await loadConversationTranscriptFromFile(
+    path,
+    {
+      leafSelector: (message, leafUuids) =>
+        !message.isSidechain && leafUuids.has(message.uuid),
+    },
+  )
+  if (!leafMessage) return { messages: [], sessionId: undefined }
   return {
-    messages: removeExtraFields(chain),
+    messages: removeExtraFields(transcript),
     // Leaf's sessionId — forked sessions copy chain[0] from the source
     // transcript, so the root retains the source session's ID. Matches
     // loadFullLog's mostRecentLeaf.sessionId.
-    sessionId: tip.sessionId as UUID | undefined,
+    sessionId: leafMessage.sessionId as UUID | undefined,
   }
 }
 

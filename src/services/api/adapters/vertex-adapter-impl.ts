@@ -146,7 +146,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
           // sends the claude-cli UA; match it on this raw-fetch path.
           'User-Agent': getUserAgent(),
           // Pins Anthropic-on-Vertex prompt cache to one serving replica.
-          'X-Vertex-Ai-Session-Id': getSessionId(),
+          'X-Vertex-Ai-Session-Id': request.cacheKey ?? getSessionId(),
           Authorization: `Bearer ${authResult.token}`,
           ...(request.clientRequestId && {
             'x-client-request-id': request.clientRequestId,
@@ -205,7 +205,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
           // sends the claude-cli UA; match it on this raw-fetch path.
           'User-Agent': getUserAgent(),
           // Pins Anthropic-on-Vertex prompt cache to one serving replica.
-          'X-Vertex-Ai-Session-Id': getSessionId(),
+          'X-Vertex-Ai-Session-Id': request.cacheKey ?? getSessionId(),
           Authorization: `Bearer ${authResult.token}`,
           ...(request.clientRequestId && {
             'x-client-request-id': request.clientRequestId,

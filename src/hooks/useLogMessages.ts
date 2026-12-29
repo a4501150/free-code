@@ -19,21 +19,30 @@ export function useLogMessages(messages: Message[], ignore: boolean = false) {
   // Guard against stale async .then() overwriting a fresher sync update when
   // an incremental render fires before the compaction .then() resolves.
   const callSeqRef = useRef(0)
+  // Last element of the array as of the previous effect. A changed value at
+  // prevLength-1 means something was inserted ahead of the tail; the tail
+  // slice would miss it, so fall back to recording the full array.
+  const lastTailUuidRef = useRef<UUID | undefined>(undefined)
 
   useEffect(() => {
     if (ignore) return
 
     const currentFirstUuid = messages[0]?.uuid as UUID | undefined
     const prevLength = lastRecordedLengthRef.current
+    const tailUuid = messages.at(-1)?.uuid as UUID | undefined
 
     // First-render: firstMessageUuidRef is undefined. Compaction: first uuid changes.
     // Both are !isIncremental, but first-render sync-walk is safe (no messagesToKeep).
     const wasFirstRender = firstMessageUuidRef.current === undefined
+    const tailDisplaced =
+      prevLength > 0 &&
+      messages[prevLength - 1]?.uuid !== lastTailUuidRef.current
     const isIncremental =
       currentFirstUuid !== undefined &&
       !wasFirstRender &&
       currentFirstUuid === firstMessageUuidRef.current &&
-      prevLength <= messages.length
+      prevLength <= messages.length &&
+      !tailDisplaced
     // Same-head shrink: tombstone filter, rewind, partial-compact.
     // Distinguished from compaction (first uuid changes) because the tail
     // is either an existing on-disk message or a fresh message that this
@@ -46,7 +55,10 @@ export function useLogMessages(messages: Message[], ignore: boolean = false) {
       prevLength > messages.length
 
     const startIndex = isIncremental ? prevLength : 0
-    if (startIndex === messages.length) return
+    if (startIndex === messages.length) {
+      lastTailUuidRef.current = tailUuid
+      return
+    }
 
     // Full array on first call + after compaction: recordTranscript's own
     // O(n) dedup loop handles messagesToKeep interleaving correctly there.
@@ -89,5 +101,6 @@ export function useLogMessages(messages: Message[], ignore: boolean = false) {
 
     lastRecordedLengthRef.current = messages.length
     firstMessageUuidRef.current = currentFirstUuid
+    lastTailUuidRef.current = tailUuid
   }, [messages, ignore])
 }

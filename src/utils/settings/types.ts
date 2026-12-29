@@ -1562,18 +1562,6 @@ const _settingsSchemaValue = z
       .describe(
         'Enable content replacement for tool results to save tokens by replacing stale large results with stubs.',
       ),
-    sessionMemory: z
-      .boolean()
-      .optional()
-      .describe(
-        'Enable session memory to automatically maintain context notes across long conversations.',
-      ),
-    sessionMemoryCompact: z
-      .boolean()
-      .optional()
-      .describe(
-        'Use session memory as the compaction strategy instead of traditional LLM-based summarization.',
-      ),
     compactStreamingRetry: z
       .boolean()
       .optional()
@@ -1761,16 +1749,6 @@ const _settingsSchemaValue = z
       .optional()
       .describe(
         'Line cap on the MEMORY.md entrypoint loaded into every turn. Defaults to 2000.',
-      ),
-    sessionMemoryCompactConfig: z
-      .object({
-        maxTokens: z.number().int().positive(),
-        minTextBlockMessages: z.number().int().positive(),
-        minTokens: z.number().int().positive(),
-      })
-      .optional()
-      .describe(
-        'Configuration for session memory compaction token limits and message thresholds.',
       ),
     alwaysDebugLog: z
       .boolean()

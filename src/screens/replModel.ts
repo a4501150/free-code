@@ -1,18 +1,10 @@
 import { getOriginalCwd, getLastInteractionTime } from '../bootstrap/state.js'
-import { getSystemContext, getUserContext } from '../context.js'
-import { getSystemPrompt } from '../constants/prompts.js'
 import { setClipboard } from '../ink/termio/osc.js'
 import { sendNotification } from '../services/notifier.js'
 import { diagnosticTracker } from '../services/diagnosticTracking.js'
-import { partialCompactConversation } from '../services/compact/compact.js'
 import type { AppState } from '../state/AppStateStore.js'
-import type { ToolUseContext } from '../Tool.js'
 import type { DomainUserImageBlock } from '../types/domain.js'
-import type {
-  Message as MessageType,
-  PartialCompactDirection,
-  UserMessage,
-} from '../types/message.js'
+import type { Message as MessageType, UserMessage } from '../types/message.js'
 import { getMemoryFiles } from '../utils/claudemd.js'
 import type { PastedContent } from '../utils/config.js'
 import { logForDebugging } from '../utils/debug.js'
@@ -31,7 +23,6 @@ import {
   extractReadFilesFromMessages,
 } from '../utils/queryHelpers.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
-import { buildEffectiveSystemPrompt } from '../utils/systemPrompt.js'
 
 type ReadFileStateCache = ReturnType<typeof createFileStateCacheWithSizeLimit>
 
@@ -210,54 +201,6 @@ export function notifyIdlePromptIfNeeded({
       terminal,
     )
   }
-}
-
-export async function summarizeMessagesWithContext({
-  compactMessages,
-  messageIndex,
-  context,
-  feedback,
-  direction,
-}: {
-  compactMessages: MessageType[]
-  messageIndex: number
-  context: ToolUseContext
-  feedback?: string
-  direction: PartialCompactDirection
-}) {
-  const appState = context.getAppState()
-  const defaultSysPrompt = await getSystemPrompt(
-    context.options.tools,
-    Array.from(
-      appState.toolPermissionContext.additionalWorkingDirectories.keys(),
-    ),
-  )
-  const systemPrompt = buildEffectiveSystemPrompt({
-    mainThreadAgentDefinition: undefined,
-    toolUseContext: context,
-    customSystemPrompt: context.options.customSystemPrompt,
-    defaultSystemPrompt: defaultSysPrompt,
-    appendSystemPrompt: context.options.appendSystemPrompt,
-  })
-  const [userContext, systemContext] = await Promise.all([
-    getUserContext(),
-    getSystemContext(),
-  ])
-
-  return partialCompactConversation(
-    compactMessages,
-    messageIndex,
-    context,
-    {
-      systemPrompt,
-      userContext,
-      systemContext,
-      toolUseContext: context,
-      forkContextMessages: compactMessages,
-    },
-    feedback,
-    direction,
-  )
 }
 
 export function isTerminalTitleDisabled(): boolean {

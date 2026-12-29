@@ -28,7 +28,6 @@ import type {
 } from 'src/types/message.js'
 import { addInvokedSkill, getSessionId } from '../../bootstrap/state.js'
 import { COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG } from '../../constants/xml.js'
-import { buildPostCompactMessages } from '../../services/compact/compact.js'
 import type { Progress as AgentProgress } from '../../tools/AgentTool/AgentTool.js'
 import { runAgent } from '../../tools/AgentTool/runAgent.js'
 import { renderToolUseProgressMessage } from '../../tools/AgentTool/UI.js'
@@ -60,6 +59,7 @@ import {
   createUserMessage,
   formatCommandInputTags,
   isCompactBoundaryMessage,
+  isSessionHandoverMessage,
   isSystemLocalCommandMessage,
   normalizeMessages,
   prepareUserContent,
@@ -534,7 +534,8 @@ export async function processSlashCommand(
   const isCompactResult =
     newMessages.length > 0 &&
     newMessages[0] &&
-    isCompactBoundaryMessage(newMessages[0])
+    (isCompactBoundaryMessage(newMessages[0]) ||
+      isSessionHandoverMessage(newMessages[0]))
 
   return {
     messages:
@@ -721,7 +722,6 @@ async function getMessagesForSlashCommand(
         })
 
         try {
-          const syntheticCaveatMessage = createSyntheticUserCaveatMessage()
           const result = await command.call(args, context)
 
           if (result.type === 'skip') {
@@ -733,38 +733,11 @@ async function getMessagesForSlashCommand(
           }
 
           if (result.type === 'compact') {
-            // Append slash command messages to messagesToKeep so that
-            // attachments and hookResults come after user messages
-            const slashCommandMessages = [
-              syntheticCaveatMessage,
-              userMessage,
-              ...(result.displayText
-                ? [
-                    createUserMessage({
-                      content: `<local-command-stdout>${result.displayText}</local-command-stdout>`,
-                      // --resume looks at latest timestamp message to determine which message to resume from
-                      // This is a perf optimization to avoid having to recaculcate the leaf node every time
-                      // Since we're creating a bunch of synthetic messages for compact, it's important to set
-                      // the timestamp of the last message to be slightly after the current time
-                      // This is mostly important for sdk / -p mode
-                      timestamp: new Date(Date.now() + 100).toISOString(),
-                    }),
-                  ]
-                : []),
-            ]
-            const compactionResultWithSlashMessages = {
-              ...result.compactionResult,
-              messagesToKeep: [
-                ...(result.compactionResult.messagesToKeep ?? []),
-                ...slashCommandMessages,
-              ],
-            }
-            // Budget state (on toolUseContext) needs no reset: stale entries
-            // are inert (UUIDs never repeat, so they're never looked up).
+            // Manual compact has already switched to session B and built its
+            // seed; the handover event tells consumers to replace active
+            // messages with that seed and skips the API call.
             return {
-              messages: buildPostCompactMessages(
-                compactionResultWithSlashMessages,
-              ),
+              messages: [result.handover.event],
               shouldQuery: false,
               command,
             }

@@ -1,4 +1,3 @@
-import { getSessionMemoryContent } from '../../services/SessionMemory/sessionMemoryUtils.js'
 import type { Message } from '../../types/message.js'
 import { globalConfigDir } from '../../utils/envUtils.js'
 import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
@@ -25,11 +24,6 @@ const SKILLIFY_PROMPT = `# Skillify {{userDescriptionBlock}}
 You are capturing this session's repeatable process as a reusable skill.
 
 ## Your Session Context
-
-Here is the session memory summary:
-<session_memory>
-{{sessionMemory}}
-</session_memory>
 
 Here are the user's messages during this session. Pay attention to how they steered the process, to help capture their detailed preferences in the skill:
 <user_messages>
@@ -166,8 +160,6 @@ export function registerSkillifySkill(): void {
     disableModelInvocation: true,
     argumentHint: '[description of the process you want to capture]',
     async getPromptForCommand(args, context) {
-      const sessionMemory =
-        (await getSessionMemoryContent()) ?? 'No session memory available.'
       const userMessages = extractUserMessages(
         getMessagesAfterCompactBoundary(context.messages),
       )
@@ -176,9 +168,10 @@ export function registerSkillifySkill(): void {
         ? `The user described this process as: "${args}"`
         : ''
 
-      const prompt = SKILLIFY_PROMPT.replace('{{sessionMemory}}', sessionMemory)
-        .replace('{{userMessages}}', userMessages.join('\n\n---\n\n'))
-        .replace('{{userDescriptionBlock}}', userDescriptionBlock)
+      const prompt = SKILLIFY_PROMPT.replace(
+        '{{userMessages}}',
+        userMessages.join('\n\n---\n\n'),
+      ).replace('{{userDescriptionBlock}}', userDescriptionBlock)
 
       return [{ type: 'text', text: prompt }]
     },

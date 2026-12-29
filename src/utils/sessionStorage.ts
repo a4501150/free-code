@@ -52,6 +52,7 @@ import type { QueuedCommand } from '../types/textInputTypes.js'
 import { registerCleanup } from './cleanupRegistry.js'
 import { updateSessionName } from './concurrentSessions.js'
 import { getCwd } from './cwd.js'
+import type { ConversationIdentity } from './conversationIdentity.js'
 import { logForDebugging } from './debug.js'
 import { getEntrypoint } from './entrypoint.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
@@ -63,7 +64,11 @@ import { getWorktreePaths } from './getWorktreePaths.js'
 import { getBranch } from './git.js'
 import { parseJSONL } from './json.js'
 import { logError } from './log.js'
-import { extractTag, isCompactBoundaryMessage } from './messages.js'
+import {
+  extractTag,
+  isCompactBoundaryMessage,
+  isSessionHandoverMessage,
+} from './messages.js'
 import { sanitizePath } from './path.js'
 import {
   extractJsonStringField,
@@ -237,17 +242,92 @@ export function clearAgentTranscriptSubdir(agentId: string): void {
   agentTranscriptSubdirs.delete(agentId)
 }
 
-export function getAgentTranscriptPath(agentId: AgentId): string {
+/**
+ * Unified transcript target for main sessions and subagents/forks. The
+ * disk format stays backward compatible: agent transcripts still carry
+ * isSidechain + agentId stamps.
+ */
+export type ConversationTarget =
+  | { kind: 'main'; sessionId: SessionId }
+  | { kind: 'agent'; parentSessionId: SessionId; agentId: AgentId }
+
+export function mainConversationTarget(
+  sessionId: SessionId = getSessionId(),
+): ConversationTarget {
+  return { kind: 'main', sessionId }
+}
+
+export function agentConversationTarget(
+  agentId: AgentId,
+  parentSessionId: SessionId = getSessionId(),
+): ConversationTarget {
+  return { kind: 'agent', parentSessionId, agentId }
+}
+
+export function conversationTargetFromIdentity(
+  identity: ConversationIdentity,
+): ConversationTarget {
+  if (identity.parentSessionId) {
+    return {
+      kind: 'agent',
+      parentSessionId: identity.parentSessionId,
+      agentId: identity.conversationId as AgentId,
+    }
+  }
+  return { kind: 'main', sessionId: identity.conversationId as SessionId }
+}
+
+export function conversationTargetFromContext(context: {
+  conversationIdentity?: ConversationIdentity
+  agentId?: AgentId
+}): ConversationTarget {
+  if (context.conversationIdentity) {
+    return conversationTargetFromIdentity(context.conversationIdentity)
+  }
+  if (context.agentId) {
+    return agentConversationTarget(context.agentId)
+  }
+  return mainConversationTarget()
+}
+
+export function getConversationTranscriptPath(
+  target: ConversationTarget,
+): string {
+  if (target.kind === 'main') {
+    return getTranscriptPathForSession(target.sessionId)
+  }
   // Same sessionProjectDir consistency as getTranscriptPathForSession —
-  // subagent transcripts live under the session dir, so if the session
-  // transcript is at sessionProjectDir, subagent transcripts are too.
+  // subagent transcripts live under the parent session dir, so if the
+  // session transcript is at sessionProjectDir, subagent transcripts are too.
   const projectDir = getSessionProjectDir() ?? getProjectDir(getOriginalCwd())
-  const sessionId = getSessionId()
-  const subdir = agentTranscriptSubdirs.get(agentId)
+  const subdir = agentTranscriptSubdirs.get(target.agentId)
   const base = subdir
-    ? join(projectDir, sessionId, 'subagents', subdir)
-    : join(projectDir, sessionId, 'subagents')
-  return join(base, `agent-${agentId}.jsonl`)
+    ? join(projectDir, target.parentSessionId, 'subagents', subdir)
+    : join(projectDir, target.parentSessionId, 'subagents')
+  return join(base, `agent-${target.agentId}.jsonl`)
+}
+
+function conversationTargetForEntry(entry: {
+  isSidechain?: boolean
+  agentId?: string
+  sessionId?: unknown
+}): ConversationTarget {
+  const sessionId =
+    typeof entry.sessionId === 'string'
+      ? (entry.sessionId as SessionId)
+      : getSessionId()
+  if (entry.isSidechain && entry.agentId !== undefined) {
+    return {
+      kind: 'agent',
+      parentSessionId: sessionId,
+      agentId: asAgentId(entry.agentId),
+    }
+  }
+  return { kind: 'main', sessionId }
+}
+
+export function getAgentTranscriptPath(agentId: AgentId): string {
+  return getConversationTranscriptPath(agentConversationTarget(agentId))
 }
 
 function getAgentMetadataPath(agentId: AgentId): string {
@@ -828,7 +908,7 @@ class Project {
     if (this.shouldSkipPersistence()) return
     return this.trackWrite(async () => {
       const targetFile = agentId
-        ? getAgentTranscriptPath(agentId)
+        ? getConversationTranscriptPath(agentConversationTarget(agentId))
         : this.sessionFile
       if (!targetFile) return
       const op = this.drainChain.then(async () => {
@@ -965,11 +1045,14 @@ class Project {
 
   async insertMessageChain(
     messages: Transcript,
-    isSidechain: boolean = false,
-    agentId?: string,
+    target: ConversationTarget,
     startingParentUuid?: UUID | null,
   ) {
     return this.trackWrite(async () => {
+      const isSidechain = target.kind === 'agent'
+      const agentId = target.kind === 'agent' ? target.agentId : undefined
+      const stampedSessionId =
+        target.kind === 'main' ? target.sessionId : target.parentSessionId
       let parentUuid: UUID | null = startingParentUuid ?? null
 
       // Materialize on a chain that carries a real message, so cached
@@ -989,7 +1072,7 @@ class Project {
         gitBranch = undefined
       }
 
-      const sessionId = getSessionId()
+      const sessionId = stampedSessionId
       const slug = getPlanSlugCache().get(sessionId)
 
       for (const message of messages) {
@@ -1041,7 +1124,7 @@ class Project {
       // Cache this turn's user prompt for reAppendSessionMetadata —
       // the --resume picker shows what the user was last doing.
       // Overwritten every turn by design.
-      if (!isSidechain) {
+      if (target.kind === 'main') {
         const text = getFirstMeaningfulUserMessageTextContent(messages)
         if (text) {
           const flat = text.replace(/\n/g, ' ').trim()
@@ -1159,19 +1242,28 @@ class Project {
     } else if (entry.type === 'queue-state') {
       void this.enqueueWrite(sessionFile, entry)
     } else if (entry.type === 'content-replacement') {
-      const targetFile = entry.agentId
-        ? getAgentTranscriptPath(entry.agentId)
-        : sessionFile
+      const contentTarget = entry.agentId
+        ? agentConversationTarget(
+            entry.agentId,
+            (entry.sessionId as SessionId) ?? getSessionId(),
+          )
+        : mainConversationTarget(
+            (entry.sessionId as SessionId) ?? getSessionId(),
+          )
+      const targetFile =
+        contentTarget.kind === 'agent'
+          ? getConversationTranscriptPath(contentTarget)
+          : sessionFile
       void this.enqueueWrite(targetFile, entry)
     } else {
       const messageSet = await getSessionMessages(sessionId)
       if (entry.type === 'queue-operation') {
         void this.enqueueWrite(sessionFile, entry)
       } else {
-        const isAgentSidechain =
-          entry.isSidechain && entry.agentId !== undefined
+        const entryTarget = conversationTargetForEntry(entry)
+        const isAgentSidechain = entryTarget.kind === 'agent'
         const targetFile = isAgentSidechain
-          ? getAgentTranscriptPath(asAgentId(entry.agentId!))
+          ? getConversationTranscriptPath(entryTarget)
           : sessionFile
 
         // For message entries, check if UUID already exists in current session.
@@ -1263,80 +1355,70 @@ class Project {
 //    parent chain for new messages.
 //  - Compaction (useLogMessages): new CB/summary appear FIRST, then recorded
 //    messagesToKeep → not a prefix → not tracked → CB gets parentUuid=null
-export function recordTranscript(
+
+export async function recordConversationTranscript(
+  target: ConversationTarget,
   messages: Message[],
-  startingParentUuidHint?: UUID,
+  startingParentUuidHint?: UUID | null,
 ): Promise<UUID | null> {
-  // Tracked BEFORE the getSessionMessages await so a flush()/truncate that
-  // runs while this is parked waits for it — otherwise the dedup check and
-  // the enqueue straddle the truncation and this pre-truncate entry lands
-  // in the freshly-emptied file (see Project.trackWrite).
+  // Tracked BEFORE the dedup-set await so a flush()/truncate that runs while
+  // this is parked waits for it — otherwise the dedup check and the enqueue
+  // straddle the truncation and this pre-truncate entry lands in the freshly
+  // emptied file (see Project.trackWrite).
   return getProject().trackWrite(async () => {
     const cleanedMessages = cleanMessagesForLogging(messages)
-    const sessionId = getSessionId() as UUID
-    const messageSet = await getSessionMessages(sessionId)
+    const existingUuids =
+      target.kind === 'main'
+        ? await getSessionMessages(target.sessionId as UUID)
+        : await getSidechainUuidsForFile(getConversationTranscriptPath(target))
     const { newMessages, parentUuid } = filterNewChainMessages(
       cleanedMessages,
-      messageSet,
+      existingUuids,
       startingParentUuidHint,
     )
     if (newMessages.length > 0) {
-      await getProject().insertMessageChain(
-        newMessages,
-        false,
-        undefined,
-        parentUuid,
-      )
+      await getProject().insertMessageChain(newMessages, target, parentUuid)
     }
     // Return the last ACTUALLY recorded chain-participant's UUID, OR the
     // prefix-tracked UUID if no new chain participants were recorded. This
     // lets callers (useLogMessages) maintain the correct parent chain even
     // when the slice is all-recorded (rewind, /resume scenarios where every
-    // message is already in messageSet). Progress is skipped — it's written
+    // message is already in existingUuids). Progress is skipped — it's written
     // to the JSONL but nothing chains TO it (see isChainParticipant).
     const lastRecorded = newMessages.findLast(isChainParticipant)
     return (lastRecorded?.uuid as UUID | undefined) ?? parentUuid ?? null
   })
 }
 
+export function recordTranscript(
+  messages: Message[],
+  startingParentUuidHint?: UUID,
+): Promise<UUID | null> {
+  return recordConversationTranscript(
+    mainConversationTarget(),
+    messages,
+    startingParentUuidHint,
+  )
+}
+
 export async function recordSidechainTranscript(
   messages: Message[],
   agentId?: string,
   startingParentUuid?: UUID | null,
-) {
-  const cleanedMessages = cleanMessagesForLogging(messages)
+): Promise<void> {
   if (!agentId) {
-    await getProject().insertMessageChain(
-      cleanedMessages,
-      true,
-      undefined,
+    await recordConversationTranscript(
+      mainConversationTarget(),
+      messages,
       startingParentUuid,
     )
     return
   }
-  // Idempotent per agent file: a resume re-records its entire seed, and the
-  // seed IS the agent's persisted transcript — deduping against the agent's
-  // OWN uuids (never the main-session set, which fork-inherited messages
-  // legitimately share — see appendEntry's sidechain bypass) keeps every
-  // resume from doubling the file. The skipped prefix advances the parent
-  // cursor like recordTranscript, so the fresh tail (the resume prompt)
-  // chains to the last persisted uuid.
-  const agentFile = getAgentTranscriptPath(asAgentId(agentId))
-  await getProject().trackWrite(async () => {
-    const { newMessages, parentUuid } = filterNewChainMessages(
-      cleanedMessages,
-      await getSidechainUuidsForFile(agentFile),
-      startingParentUuid,
-    )
-    if (newMessages.length > 0) {
-      await getProject().insertMessageChain(
-        newMessages,
-        true,
-        agentId,
-        parentUuid,
-      )
-    }
-  })
+  await recordConversationTranscript(
+    agentConversationTarget(asAgentId(agentId)),
+    messages,
+    startingParentUuid,
+  )
 }
 
 /**
@@ -1357,15 +1439,41 @@ function filterNewChainMessages<T extends Message>(
   const newMessages: typeof cleanedMessages = []
   let parentUuid: UUID | undefined = startingParentUuid ?? undefined
   let seenNewMessage = false
-  for (const m of cleanedMessages) {
+
+  // Tail of the already-persisted chain among this array's members. A new
+  // message inserted before that tail (a fresh user_context_snapshot merged
+  // at the context anchor, mid-array) must chain from the tail itself:
+  // chaining it from the message physically before the insert forks the
+  // append-only chain and orphans everything between anchor and tail on
+  // resume. A new compact boundary is the exception — it is a deliberate
+  // re-root whose logicalParentUuid is its prefix cursor.
+  let recordedTailIdx = -1
+  for (let i = cleanedMessages.length - 1; i >= 0; i--) {
+    const m = cleanedMessages[i]!
+    if (isChainParticipant(m) && existingUuids.has(m.uuid as UUID)) {
+      recordedTailIdx = i
+      break
+    }
+  }
+
+  for (let i = 0; i < cleanedMessages.length; i++) {
+    const m = cleanedMessages[i]!
     if (existingUuids.has(m.uuid as UUID)) {
       if (!seenNewMessage && isChainParticipant(m)) {
         parentUuid = m.uuid as UUID
       }
-    } else {
-      newMessages.push(m)
-      seenNewMessage = true
+      continue
     }
+    if (
+      !seenNewMessage &&
+      recordedTailIdx > i &&
+      !isCompactBoundaryMessage(m)
+    ) {
+      parentUuid =
+        startingParentUuid ?? (cleanedMessages[recordedTailIdx]!.uuid as UUID)
+    }
+    newMessages.push(m)
+    seenNewMessage = true
   }
   return { newMessages, parentUuid }
 }
@@ -1404,7 +1512,11 @@ export function clearAgentSidechainUuidsCache(): void {
 export function getLastLoggedMessageUuid(
   messages: readonly Message[],
 ): UUID | null {
-  return cleanMessagesForLogging([...messages]).at(-1)?.uuid ?? null
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!
+    if (isLoggableMessage(message)) return message.uuid as UUID
+  }
+  return null
 }
 
 export async function recordQueueOperation(queueOp: QueueOperationMessage) {
@@ -1758,7 +1870,10 @@ function findLatestMessage<T extends { timestamp: string }>(
   for (const m of messages) {
     if (!predicate(m)) continue
     const t = Date.parse(m.timestamp)
-    if (t > maxTime) {
+    // On equal timestamps, later file order wins: a seed burst (handover
+    // attachment plus sibling context items) can share one millisecond, and
+    // the last row is still the newest link in the chain.
+    if (t >= maxTime) {
       maxTime = t
       latest = m
     }
@@ -2313,6 +2428,54 @@ export function restoreSessionMetadata(meta: {
   if (meta.prRepository) project.currentSessionPrRepository = meta.prRepository
 }
 
+export type SessionMetadataSnapshot = {
+  customTitle?: string
+  tag?: string
+  agentName?: string
+  agentColor?: string
+  agentSetting?: string
+  mode?: 'coordinator' | 'normal'
+  cacheTtl1h?: boolean
+  worktreeSession?: PersistedWorktreeSession | null
+  prNumber?: number
+  prUrl?: string
+  prRepository?: string
+}
+
+export function snapshotSessionMetadata(): SessionMetadataSnapshot {
+  const project = getProject()
+  return {
+    customTitle: project.currentSessionTitle,
+    tag: project.currentSessionTag,
+    agentName: project.currentSessionAgentName,
+    agentColor: project.currentSessionAgentColor,
+    agentSetting: project.currentSessionAgentSetting,
+    mode: project.currentSessionMode,
+    cacheTtl1h: project.currentSessionCacheTtl1h,
+    worktreeSession: project.currentSessionWorktree,
+    prNumber: project.currentSessionPrNumber,
+    prUrl: project.currentSessionPrUrl,
+    prRepository: project.currentSessionPrRepository,
+  }
+}
+
+export async function getSessionAiTitle(
+  sessionId: SessionId,
+): Promise<string | undefined> {
+  try {
+    const filePath = getTranscriptPathForSession(sessionId)
+    const { size } = await stat(filePath)
+    const buf = Buffer.allocUnsafe(LITE_READ_BUF_SIZE)
+    const { head, tail } = await readHeadAndTail(filePath, size, buf)
+    return (
+      extractLastJsonStringField(tail, 'aiTitle') ??
+      extractLastJsonStringField(head, 'aiTitle')
+    )
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Clear all cached session metadata (title, tag, agent name/color).
  * Called when /clear creates a new session so stale metadata
@@ -2503,23 +2666,21 @@ export async function loadFullLog(log: LogOption): Promise<LogOption> {
       fileHistorySnapshots,
       contentReplacements,
       leafUuids,
-    } = await loadTranscriptFile(sessionFile)
+      transcript,
+      leafMessage: mostRecentLeaf,
+    } = await loadConversationTranscriptFromFile(sessionFile, {
+      leafSelector: (msg, leaves) =>
+        leaves.has(msg.uuid) &&
+        (msg.type === 'user' || msg.type === 'assistant'),
+    })
 
     if (messages.size === 0) {
       return log
     }
 
-    const mostRecentLeaf = findLatestMessage(
-      messages.values(),
-      msg =>
-        leafUuids.has(msg.uuid) &&
-        (msg.type === 'user' || msg.type === 'assistant'),
-    )
     if (!mostRecentLeaf) {
       return log
     }
-
-    const transcript = buildConversationChain(messages, mostRecentLeaf)
     // Leaf's sessionId — forked sessions copy chain[0] from the source, but
     // metadata entries (custom-title etc.) are keyed by the current session.
     const sessionId = mostRecentLeaf.sessionId as UUID | undefined
@@ -3271,6 +3432,81 @@ export async function loadTranscriptFile(
   }
 }
 
+export type LoadedConversationTranscript = Awaited<
+  ReturnType<typeof loadTranscriptFile>
+> & {
+  filePath: string
+  transcript: TranscriptMessage[]
+  leafMessage?: TranscriptMessage
+}
+
+export type LoadConversationTranscriptOptions = {
+  keepAllLeaves?: boolean
+  followCompactBoundaries?: boolean
+  leafSelector?: (message: TranscriptMessage, leafUuids: Set<UUID>) => boolean
+}
+
+async function loadTranscriptForTarget(
+  filePath: string,
+  opts: LoadConversationTranscriptOptions | undefined,
+  agentId?: AgentId,
+): Promise<LoadedConversationTranscript> {
+  const loaded = await loadTranscriptFile(filePath, {
+    keepAllLeaves: opts?.keepAllLeaves,
+  })
+  let leafMessage: TranscriptMessage | undefined
+  let transcript: TranscriptMessage[] = []
+  if (agentId) {
+    const agentMessages = Array.from(loaded.messages.values()).filter(
+      msg => msg.agentId === agentId && msg.isSidechain,
+    )
+    const parentUuids = new Set(agentMessages.map(msg => msg.parentUuid))
+    leafMessage = findLatestMessage(
+      agentMessages,
+      msg => !parentUuids.has(msg.uuid),
+    )
+    transcript = leafMessage
+      ? buildConversationChain(loaded.messages, leafMessage, {
+          followCompactBoundaries: opts?.followCompactBoundaries,
+        }).filter(msg => msg.agentId === agentId)
+      : []
+  } else {
+    const leafSelector =
+      opts?.leafSelector ??
+      ((message: TranscriptMessage) => !message.isSidechain)
+    leafMessage =
+      loaded.messages.size > 0
+        ? findLatestMessage(loaded.messages.values(), message =>
+            leafSelector(message, loaded.leafUuids),
+          )
+        : undefined
+    transcript = leafMessage
+      ? buildConversationChain(loaded.messages, leafMessage, {
+          followCompactBoundaries: opts?.followCompactBoundaries,
+        })
+      : []
+  }
+  return { ...loaded, filePath, transcript, leafMessage }
+}
+
+export async function loadConversationTranscriptFromFile(
+  filePath: string,
+  opts?: LoadConversationTranscriptOptions,
+): Promise<LoadedConversationTranscript> {
+  return loadTranscriptForTarget(filePath, opts)
+}
+
+export async function loadConversationTranscript(
+  target: ConversationTarget,
+  opts?: LoadConversationTranscriptOptions,
+): Promise<LoadedConversationTranscript> {
+  return loadTranscriptForTarget(
+    getConversationTranscriptPath(target),
+    opts,
+    target.kind === 'agent' ? target.agentId : undefined,
+  )
+}
+
 async function loadSessionFile(sessionId: UUID): Promise<{
   messages: Map<UUID, TranscriptMessage>
   summaries: Map<UUID, string>
@@ -3332,6 +3568,9 @@ export async function getPersistedQueueState(
 export async function getLastSessionLog(
   sessionId: UUID,
 ): Promise<LogOption | null> {
+  const loaded = await loadConversationTranscript(
+    mainConversationTarget(sessionId as SessionId),
+  )
   const {
     messages,
     summaries,
@@ -3341,7 +3580,9 @@ export async function getLastSessionLog(
     worktreeStates,
     fileHistorySnapshots,
     contentReplacements,
-  } = await loadSessionFile(sessionId)
+    transcript,
+    leafMessage: lastMessage,
+  } = loaded
   if (messages.size === 0) return null
   // Prime getSessionMessages cache so recordTranscript (called after REPL
   // mount on --resume) skips a second full file load. -170~227ms on large sessions.
@@ -3355,10 +3596,7 @@ export async function getLastSessionLog(
     )
   }
 
-  const lastMessage = findLatestMessage(messages.values(), m => !m.isSidechain)
   if (!lastMessage) return null
-
-  const transcript = buildConversationChain(messages, lastMessage)
 
   const summary = summaries.get(lastMessage.uuid)
   const customTitle = customTitles.get(lastMessage.sessionId as UUID)
@@ -3570,45 +3808,43 @@ export async function getAgentTranscript(
   messages: Message[]
   contentReplacements: ContentReplacementRecord[]
 } | null> {
-  const agentFile = getAgentTranscriptPath(agentId)
-
   try {
-    const { messages, agentContentReplacements } =
-      await loadTranscriptFile(agentFile)
-
-    const agentMessages = Array.from(messages.values()).filter(
-      msg => msg.agentId === agentId && msg.isSidechain,
+    const loaded = await loadConversationTranscript(
+      agentConversationTarget(agentId),
+      { followCompactBoundaries: opts?.includePreCompactHistory },
     )
-
-    if (agentMessages.length === 0) {
+    if (!loaded.leafMessage || loaded.transcript.length === 0) {
       return null
     }
-
-    const parentUuids = new Set(agentMessages.map(msg => msg.parentUuid))
-    const leafMessage = findLatestMessage(
-      agentMessages,
-      msg => !parentUuids.has(msg.uuid),
-    )
-
-    if (!leafMessage) {
-      return null
-    }
-
-    const transcript = buildConversationChain(messages, leafMessage, {
-      followCompactBoundaries: opts?.includePreCompactHistory,
-    })
-
-    const agentTranscript = transcript.filter(msg => msg.agentId === agentId)
-
     return {
-      messages: agentTranscript.map(
+      messages: loaded.transcript.map(
         ({ isSidechain, parentUuid, ...msg }) => msg,
       ),
-      contentReplacements: agentContentReplacements.get(agentId) ?? [],
+      contentReplacements: loaded.agentContentReplacements.get(agentId) ?? [],
     }
   } catch {
     return null
   }
+}
+
+/**
+ * Merges a sidechain's on-disk prefix with the live suffix a retained task has
+ * accumulated. Disk is written before yield, so live is always a suffix of
+ * disk; deduplicating by UUID keeps the prefix order and prefers live rows.
+ * Shared by the classic drill-down bootstrap, the attached-session host
+ * snapshot, and the webui task transcript poll.
+ */
+export function mergeTranscriptMessages(
+  disk: readonly Message[] | null | undefined,
+  live: readonly Message[],
+): Message[] {
+  if (live.length === 0) return disk ? [...disk] : []
+  if (!disk || disk.length === 0) return [...live]
+  const liveUuids = new Set<string>()
+  for (const message of live) liveUuids.add(message.uuid)
+  const merged = disk.filter(m => !liveUuids.has(m.uuid))
+  for (const message of live) merged.push(message)
+  return merged
 }
 
 // Exported so useLogMessages can sync-compute the last loggable uuid
@@ -3628,6 +3864,8 @@ export const EPHEMERAL_ATTACHMENT_TYPES: ReadonlySet<string> = new Set()
 export function isLoggableMessage(m: Message): boolean {
   // High-frequency tool progress ticks: dropped for volume, not privacy.
   if (m.type === 'progress') return false
+  // Internal handover event — the seed it carries is persisted instead.
+  if (isSessionHandoverMessage(m)) return false
   if (m.type === 'attachment') {
     return !EPHEMERAL_ATTACHMENT_TYPES.has(m.attachment.type)
   }

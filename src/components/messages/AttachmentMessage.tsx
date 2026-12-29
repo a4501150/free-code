@@ -14,6 +14,8 @@ import { basename, sep } from 'path'
 import { UserTextMessage } from './UserTextMessage.js'
 import { DiagnosticsDisplay } from '../DiagnosticsDisplay.js'
 import {
+  formatSessionHandoverReference,
+  formatSessionHandoverTitle,
   getAttachmentSystemReminderBodies,
   getContentText,
 } from 'src/utils/messages.js'
@@ -52,7 +54,9 @@ export function AttachmentMessage(props: Props): React.ReactNode {
   const content = <AttachmentMessageContent {...props} />
 
   const reminders =
-    showInjectedContext && !isQueuedTaskNotification(attachment)
+    showInjectedContext &&
+    attachment.type !== 'session_handover' &&
+    !isQueuedTaskNotification(attachment)
       ? getAttachmentSystemReminderBodies(attachment)
       : []
   if (reminders.length === 0) {
@@ -125,6 +129,48 @@ function AttachmentMessageContent({
           Referenced file <Text bold>{attachment.displayPath}</Text>
         </Line>
       )
+    case 'session_handover': {
+      const showBody = verbose || isTranscriptMode
+      return (
+        <Box
+          flexDirection="column"
+          marginTop={addMargin ? 1 : 0}
+          backgroundColor={bg}
+        >
+          <Box flexDirection="row">
+            <Box minWidth={2}>
+              <Text color="text">{BLACK_CIRCLE}</Text>
+            </Box>
+            <Box flexDirection="column">
+              <Text bold>
+                {formatSessionHandoverTitle(attachment.fromSessionId)}
+                {!showBody && <CtrlOToExpand />}
+              </Text>
+            </Box>
+          </Box>
+          {showBody && (
+            <MessageResponse>
+              <Box flexDirection="column">
+                <Text>{attachment.summary}</Text>
+                {attachment.userDisplayMessage && (
+                  <Text dimColor>{attachment.userDisplayMessage}</Text>
+                )}
+                {attachment.references.length > 0 && (
+                  <Box flexDirection="column" marginTop={1}>
+                    <Text dimColor>Referenced items:</Text>
+                    {attachment.references.map((ref, index) => (
+                      <Text key={`${ref.kind}:${ref.label}:${index}`} dimColor>
+                        {formatSessionHandoverReference(ref)}
+                      </Text>
+                    ))}
+                  </Box>
+                )}
+              </Box>
+            </MessageResponse>
+          )}
+        </Box>
+      )
+    }
     case 'pdf_reference':
       return (
         <Line>

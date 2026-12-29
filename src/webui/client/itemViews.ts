@@ -128,6 +128,8 @@ export function attachmentGutter(type: string): string {
       return '▤'
     case 'task_status':
       return '◷'
+    case 'session_handover':
+      return '↩'
     case 'hook_system_message':
       return '⚑'
     case 'mcp_resource':
@@ -195,6 +197,8 @@ export function attachmentView(item: WireItem): AttachmentView | null {
     case 'plan_mode':
     case 'plan_mode_exit':
     case 'plan_mode_reentry':
+      return { cls, label: att.display }
+    case 'session_handover':
       return { cls, label: att.display }
     case 'command_permissions':
     case 'critical_system_reminder':

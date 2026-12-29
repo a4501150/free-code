@@ -27,8 +27,13 @@ import {
   type SubagentContext,
 } from '../utils/agentContext.js'
 import { registerCleanup } from '../utils/cleanupRegistry.js'
+import {
+  createChildConversationIdentity,
+  getConversationIdentity,
+} from '../utils/conversationIdentity.js'
 import { logForDebugging } from '../utils/debug.js'
 import { logError } from '../utils/log.js'
+import { isSessionHandoverMessage } from '../utils/messages.js'
 import { enqueuePendingNotification } from '../utils/messageQueueManager.js'
 import { emitTaskTerminatedStructured } from '../utils/structuredEventQueue.js'
 import {
@@ -316,6 +321,17 @@ export function startBackgroundSession({
       for await (const event of query({
         messages: bgMessages,
         ...queryParams,
+        toolUseContext: {
+          ...queryParams.toolUseContext,
+          conversationIdentity: createChildConversationIdentity({
+            parent: getConversationIdentity(queryParams.toolUseContext),
+            conversationId: asAgentId(taskId),
+            // The background session starts from the same prompt/tools and
+            // copied history as the parent, so it can reuse the parent's
+            // prompt-cache affinity while owning its own transcript identity.
+            inheritParentCacheKey: true,
+          }),
+        },
       })) {
         if (abortSignal.aborted) {
           // Aborted mid-stream — completeMainSessionTask won't be reached.
@@ -341,15 +357,37 @@ export function startBackgroundSession({
           continue
         }
 
-        bgMessages.push(event)
+        if (isSessionHandoverMessage(event)) {
+          // Subagent-style compaction: append the handover seed to this
+          // task's display chain and sidechain transcript; the control event
+          // itself is not persisted or displayed.
+          for (const seedMessage of event.seed) {
+            bgMessages.push(seedMessage)
+          }
+          await recordSidechainTranscript(
+            event.seed,
+            taskId,
+            lastRecordedUuid,
+          ).catch(err =>
+            logForDebugging(`bg-session transcript write failed: ${err}`),
+          )
+          lastRecordedUuid =
+            getLastLoggedMessageUuid(event.seed) ?? lastRecordedUuid
+        } else {
+          bgMessages.push(event)
 
-        // Per-message write (matches runAgent.ts pattern) — gives live
-        // TaskOutput progress and keeps the transcript file current even if
-        // /clear re-links the symlink mid-run.
-        void recordSidechainTranscript([event], taskId, lastRecordedUuid).catch(
-          err => logForDebugging(`bg-session transcript write failed: ${err}`),
-        )
-        lastRecordedUuid = event.uuid
+          // Per-message write (matches runAgent.ts pattern) — gives live
+          // TaskOutput progress and keeps the transcript file current even if
+          // /clear re-links the symlink mid-run.
+          void recordSidechainTranscript(
+            [event],
+            taskId,
+            lastRecordedUuid,
+          ).catch(err =>
+            logForDebugging(`bg-session transcript write failed: ${err}`),
+          )
+          lastRecordedUuid = event.uuid
+        }
 
         if (event.type === 'assistant') {
           for (const block of event.message.content) {

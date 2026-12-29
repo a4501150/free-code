@@ -408,6 +408,32 @@ export type HookNonBlockingErrorAttachment = {
   durationMs?: number
 }
 
+export type SessionHandoverReferenceKind =
+  | 'file'
+  | 'task'
+  | 'plan'
+  | 'skill'
+  | 'context'
+  | 'hook'
+  | 'reannounce'
+
+export type SessionHandoverReference = {
+  kind: SessionHandoverReferenceKind
+  label: string
+  path?: string
+}
+
+export type SessionHandoverAttachment = {
+  type: 'session_handover'
+  fromSessionId: UUID
+  trigger: 'auto' | 'manual'
+  preTokens: number
+  summary: string
+  references: SessionHandoverReference[]
+  /** Pre/PostCompact hook text for the user (display only, not sent to the model). */
+  userDisplayMessage?: string
+}
+
 export type Attachment =
   | FileAttachment
   | CompactFileReferenceAttachment
@@ -525,6 +551,7 @@ export type Attachment =
       planFilePath: string
       planContent: string
     }
+  | SessionHandoverAttachment
   | {
       type: 'mcp_resource'
       server: string
@@ -591,12 +618,6 @@ export type Attachment =
       // Internal signal: the model called FinishRun; query ends the loop and
       // runAgent consumes this. Never rendered to the API.
       type: 'end_turn_requested'
-    }
-  | {
-      type: 'current_session_memory'
-      content: string
-      path: string
-      tokenCount: number
     }
   | {
       type: 'stale_task_list'

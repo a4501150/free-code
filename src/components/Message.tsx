@@ -226,6 +226,10 @@ function MessageImpl({
         // Logged at creation time in createMicrocompactBoundaryMessage
         return null
       }
+      if (message.subtype === 'session_handover') {
+        // In-process control event; its seed carries the handover attachment.
+        return null
+      }
       if (message.subtype === 'local_command') {
         return (
           <UserTextMessage

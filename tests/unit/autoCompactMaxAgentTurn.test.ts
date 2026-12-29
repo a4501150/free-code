@@ -160,8 +160,5 @@ describe('shouldAutoCompact with maxAgentTurn', () => {
     expect(await shouldAutoCompact(messages, 'test:limited', 'compact')).toBe(
       false,
     )
-    expect(
-      await shouldAutoCompact(messages, 'test:limited', 'session_memory'),
-    ).toBe(false)
   })
 })

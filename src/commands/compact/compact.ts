@@ -1,18 +1,11 @@
-import chalk from 'chalk'
-import { markPostCompaction } from 'src/bootstrap/state.js'
 import { getSystemPrompt } from '../../constants/prompts.js'
 import { getSystemContext, getUserContext } from '../../context.js'
-import { getShortcutDisplay } from '../../keybindings/shortcutFormat.js'
-import { notifyCompaction } from '../../services/api/promptCacheBreakDetection.js'
 import {
-  compactConversation,
   ERROR_MESSAGE_INCOMPLETE_RESPONSE,
   ERROR_MESSAGE_NOT_ENOUGH_MESSAGES,
 } from '../../services/compact/compact.js'
+import { performSessionHandover } from '../../services/compact/handover.js'
 import { suppressCompactWarning } from '../../services/compact/compactWarningState.js'
-import { runPostCompactCleanup } from '../../services/compact/postCompactCleanup.js'
-import { trySessionMemoryCompaction } from '../../services/compact/sessionMemoryCompact.js'
-import { setLastSummarizedMessageId } from '../../services/SessionMemory/sessionMemoryUtils.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { LocalCommandCall } from '../../types/command.js'
 import type { Message } from '../../types/message.js'
@@ -37,58 +30,20 @@ export const call: LocalCommandCall = async (args, context) => {
   const customInstructions = args.trim()
 
   try {
-    // Try session memory compaction first if no custom instructions
-    // (session memory compaction doesn't support custom instructions).
-    // It emits no progress of its own and can block in
-    // waitForSessionMemoryExtraction, so bracket it or a successful
-    // session-memory compact shows no compaction UI at all.
-    if (!customInstructions) {
-      context.onCompactProgress?.({ type: 'compact_start' })
-      const sessionMemoryResult = await trySessionMemoryCompaction(
-        messages,
-        context.agentId,
-      )
-      if (sessionMemoryResult) {
-        context.onCompactProgress?.({ type: 'compact_end' })
-        getUserContext.cache.clear?.()
-        runPostCompactCleanup()
-        // Reset cache read baseline so the post-compact drop isn't flagged
-        // as a break. compactConversation does this internally; SM-compact doesn't.
-        notifyCompaction(
-          context.options.querySource ?? 'compact',
-          context.agentId,
-        )
-        markPostCompaction()
-        suppressCompactWarning()
-
-        return {
-          type: 'compact',
-          compactionResult: sessionMemoryResult,
-          displayText: buildDisplayText(context),
-        }
-      }
-    }
-
-    const result = await compactConversation(
+    const handover = await performSessionHandover({
       messages,
       context,
-      await getCacheSharingParams(context, messages),
-      false,
-      customInstructions,
-      false,
-    )
-
-    setLastSummarizedMessageId(undefined)
+      cacheSafeParams: await getCacheSharingParams(context, messages),
+      trigger: 'manual',
+      suppressFollowUpQuestions: false,
+      customInstructions: customInstructions || undefined,
+    })
 
     suppressCompactWarning()
 
-    getUserContext.cache.clear?.()
-    runPostCompactCleanup()
-
     return {
       type: 'compact',
-      compactionResult: result,
-      displayText: buildDisplayText(context, result.userDisplayMessage),
+      handover,
     }
   } catch (error) {
     if (abortController.signal.aborted) {
@@ -102,20 +57,6 @@ export const call: LocalCommandCall = async (args, context) => {
       throw new Error(`Error during compaction: ${error}`)
     }
   }
-}
-
-function buildDisplayText(
-  context: ToolUseContext,
-  userDisplayMessage?: string,
-): string {
-  const expandShortcut = getShortcutDisplay('app:toggleTranscript', 'Global')
-  const dimmed = [
-    ...(context.options.verbose
-      ? []
-      : [`(${expandShortcut} to see full summary)`]),
-    ...(userDisplayMessage ? [userDisplayMessage] : []),
-  ]
-  return chalk.dim('Compacted ' + dimmed.join('\n'))
 }
 
 async function getCacheSharingParams(

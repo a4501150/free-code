@@ -107,9 +107,26 @@ const Row = memo(function Row({
         <NotificationCard item={item} tasks={tasks} onOpenTask={onOpenTask} />
       )
 
+    case 'attachment':
+      if (item.attachment?.type === 'session_handover') {
+        return (
+          <div className="row row--system">
+            <div className="row__body">
+              <details>
+                <summary>{item.attachment.display}</summary>
+                <pre style={{ whiteSpace: 'pre-wrap' }}>
+                  {item.attachment.reminder ?? ''}
+                </pre>
+              </details>
+            </div>
+          </div>
+        )
+      }
+      return null
+
     // Tool results render inside their tool card, and attachments are noise.
     case 'tool_result':
-    case 'attachment':
+    case 'progress':
       return null
   }
 })

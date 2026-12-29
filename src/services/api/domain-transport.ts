@@ -83,6 +83,10 @@ export type DomainMessageRequest = {
   clientRequestId?: string
   contextManagement?: Record<string, unknown>
   stopSequences?: string[]
+  /** Unique transcript/thread identity (metadata, telemetry). */
+  conversationId?: string
+  /** Provider cache-affinity key (session-id headers, prompt_cache_key). */
+  cacheKey?: string
 }
 
 export type { DomainStreamEvent, DomainAssistantContent }

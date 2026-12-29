@@ -832,6 +832,7 @@ function geminiEndpoint(
   provider: ResolvedProviderTarget,
   model: string,
   access: GoogleAuthResult,
+  cacheKey?: string,
 ) {
   const { config } = provider
   const headers: Record<string, string> = {
@@ -845,7 +846,7 @@ function geminiEndpoint(
     const studioModel = model.startsWith('models/') ? model : `models/${model}`
     headers['x-goog-api-key'] = access.token
     // The Developer API does not accept Vertex's session_id body field.
-    headers['session-id'] = getSessionId()
+    headers['session-id'] = cacheKey ?? getSessionId()
     return {
       baseUrl,
       modelUrl: `${baseUrl}/${studioModel}`,
@@ -870,14 +871,16 @@ async function geminiGenerationRequest(
   request: DomainMessageRequest,
 ) {
   const access = await requireGoogleAccessToken(provider.config, 'gemini')
+  const cacheKey = request.cacheKey ?? getSessionId()
   const { modelUrl, headers, studioModel } = geminiEndpoint(
     provider,
     request.model,
     access,
+    cacheKey,
   )
   const body = domainRequestToGeminiBody(
     request,
-    studioModel ? undefined : getSessionId(),
+    studioModel ? undefined : cacheKey,
   )
   return { modelUrl, headers, body }
 }

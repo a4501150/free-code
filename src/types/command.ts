@@ -1,6 +1,6 @@
 import type { DomainUserContentBlock } from './domain.js'
 import type { UUID } from 'crypto'
-import type { CompactionResult } from '../services/compact/compact.js'
+import type { HandoverResult } from '../services/compact/handover.js'
 import type { ScopedMcpServerConfig } from '../services/mcp/types.js'
 import type { ToolUseContext, CanUseToolFn } from '../Tool.js'
 import type { EffortValue } from '../utils/effort.js'
@@ -16,8 +16,7 @@ export type LocalCommandResult =
   | { type: 'text'; value: string }
   | {
       type: 'compact'
-      compactionResult: CompactionResult
-      displayText?: string
+      handover: HandoverResult
     }
   | { type: 'skip' }
 

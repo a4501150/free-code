@@ -1,4 +1,3 @@
-import { markPostCompaction } from 'src/bootstrap/state.js'
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
@@ -8,23 +7,14 @@ import { hasExactErrorMessage } from '../../utils/errors.js'
 import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import { logError } from '../../utils/log.js'
 import { tokenCountWithEstimation } from '../../utils/tokens.js'
-import { notifyCompaction } from '../api/promptCacheBreakDetection.js'
-import { setLastSummarizedMessageId } from '../SessionMemory/sessionMemoryUtils.js'
-import {
-  buildPostCompactMessages,
-  type CompactionResult,
-  compactConversation,
-  ERROR_MESSAGE_USER_ABORT,
-  type RecompactionInfo,
-} from './compact.js'
+import { ERROR_MESSAGE_USER_ABORT, type RecompactionInfo } from './compact.js'
+import { type HandoverResult, performSessionHandover } from './handover.js'
 import {
   getAutoCompactThresholdForContextWindow,
   isAutoCompactEnabled,
 } from './autoCompactConfig.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
 import { getConfiguredContextWindowSize } from './contextWindowSize.js'
-import { runPostCompactCleanup } from './postCompactCleanup.js'
-import { trySessionMemoryCompaction } from './sessionMemoryCompact.js'
 import { getModelMaxAgentTurn } from '../../utils/context.js'
 import { countAssistantTurns } from '../../utils/messages.js'
 
@@ -53,17 +43,6 @@ const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3
 export function getAutoCompactThreshold(model: string): number {
   return getAutoCompactThresholdForContextWindow(
     getConfiguredContextWindowSize(model),
-  )
-}
-
-function turnCapStillExceeded(
-  result: CompactionResult,
-  model: string,
-): boolean {
-  const maxAgentTurn = getModelMaxAgentTurn(model)
-  if (maxAgentTurn === undefined) return false
-  return (
-    countAssistantTurns(buildPostCompactMessages(result)) >= maxAgentTurn - 1
   )
 }
 
@@ -123,9 +102,8 @@ export async function shouldAutoCompact(
   model: string,
   querySource?: QuerySource,
 ): Promise<boolean> {
-  // Recursion guards. session_memory and compact are forked agents that
-  // would deadlock.
-  if (querySource === 'session_memory' || querySource === 'compact') {
+  // Recursion guard. compact is a forked agent that would deadlock.
+  if (querySource === 'compact') {
     return false
   }
   if (!isAutoCompactEnabled()) {
@@ -170,7 +148,7 @@ export async function autoCompactIfNeeded(
   tracking?: AutoCompactTrackingState,
 ): Promise<{
   wasCompacted: boolean
-  compactionResult?: CompactionResult
+  handover?: HandoverResult
   consecutiveFailures?: number
 }> {
   if (isEnvTruthy(process.env.DISABLE_COMPACT)) {
@@ -202,57 +180,19 @@ export async function autoCompactIfNeeded(
     querySource,
   }
 
-  // EXPERIMENT: Try session memory compaction first.
-  // trySessionMemoryCompaction emits no progress of its own and can block for a
-  // while in waitForSessionMemoryExtraction, so bracket it here or a successful
-  // session-memory compact shows no compaction UI at all.
-  toolUseContext.onCompactProgress?.({ type: 'compact_start' })
-  const sessionMemoryResult = await trySessionMemoryCompaction(
-    messages,
-    toolUseContext.agentId,
-    recompactionInfo.autoCompactThreshold,
-  )
-
-  // Session-memory compaction keeps a recent tail; if that tail still leaves
-  // the conversation over the provider turn cap, fall through to a full compact.
-  if (
-    sessionMemoryResult &&
-    !turnCapStillExceeded(sessionMemoryResult, model)
-  ) {
-    toolUseContext.onCompactProgress?.({ type: 'compact_end' })
-    // Reset lastSummarizedMessageId since session memory compaction prunes messages
-    // and the old message UUID will no longer exist after the REPL replaces messages
-    setLastSummarizedMessageId(undefined)
-    runPostCompactCleanup(querySource)
-    // Reset cache read baseline so the post-compact drop isn't flagged as a
-    // break. compactConversation does this internally; SM-compact doesn't.
-    // BQ 2026-03-01: missing this made 20% of tengu_prompt_cache_break events
-    // false positives (systemPromptChanged=true, timeSinceLastAssistantMsg=-1).
-    notifyCompaction(querySource ?? 'compact', toolUseContext.agentId)
-    markPostCompaction()
-    return {
-      wasCompacted: true,
-      compactionResult: sessionMemoryResult,
-    }
-  }
-
   try {
-    const compactionResult = await compactConversation(
+    const handover = await performSessionHandover({
       messages,
-      toolUseContext,
+      context: toolUseContext,
       cacheSafeParams,
-      true,
-      undefined,
-      true,
+      trigger: 'auto',
+      suppressFollowUpQuestions: true,
       recompactionInfo,
-    )
-
-    setLastSummarizedMessageId(undefined)
-    runPostCompactCleanup(querySource)
+    })
 
     return {
       wasCompacted: true,
-      compactionResult,
+      handover,
       consecutiveFailures: 0,
     }
   } catch (error) {

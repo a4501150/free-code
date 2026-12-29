@@ -828,6 +828,121 @@ export function fileHistoryRestoreStateFromLog(
   })
 }
 
+async function copyFileHistoryBackupsTo(
+  previousSessionId: string,
+  fileHistorySnapshots: FileHistorySnapshot[],
+  recordSnapshots: boolean,
+): Promise<void> {
+  const sessionId = getSessionId()
+  if (previousSessionId === sessionId) {
+    logForDebugging(
+      `FileHistory: No need to copy file history for resuming with same session id: ${sessionId}`,
+    )
+    return
+  }
+
+  try {
+    // All backups share the same directory: {configDir}/file-history/{sessionId}/
+    const newBackupDir = join(
+      getClaudeConfigHomeDir(),
+      'file-history',
+      sessionId,
+    )
+    await mkdir(newBackupDir, { recursive: true })
+
+    // Later snapshots reuse the same backupFileName; link each unique file once.
+    const backupFileNames = new Set<string>()
+    for (const snapshot of fileHistorySnapshots) {
+      for (const backup of Object.values(snapshot.trackedFileBackups)) {
+        if (typeof backup.backupFileName === 'string') {
+          backupFileNames.add(backup.backupFileName)
+        }
+      }
+    }
+    const names = [...backupFileNames]
+    const copyResults = await Promise.allSettled(
+      names.map(async backupFileName => {
+        const oldBackupPath = resolveBackupPath(
+          backupFileName,
+          previousSessionId,
+        )
+        const newBackupPath = join(newBackupDir, backupFileName)
+
+        try {
+          await link(oldBackupPath, newBackupPath)
+        } catch (e: unknown) {
+          const code = getErrnoCode(e)
+          if (code === 'EEXIST') {
+            return
+          }
+          if (code === 'ENOENT') {
+            logError(
+              new Error(
+                `FileHistory: Failed to copy backup ${backupFileName} on restore (backup file does not exist in ${previousSessionId})`,
+              ),
+            )
+            throw e
+          }
+          logError(
+            new Error(
+              `FileHistory: Error hard linking backup file from previous session`,
+            ),
+          )
+          try {
+            await copyFile(oldBackupPath, newBackupPath)
+          } catch (copyErr) {
+            logError(
+              new Error(
+                `FileHistory: Error copying over backup from previous session`,
+              ),
+            )
+            throw copyErr
+          }
+        }
+
+        logForDebugging(
+          `FileHistory: Copied backup ${backupFileName} from session ${previousSessionId} to ${sessionId}`,
+        )
+      }),
+    )
+    const failedBackups = new Set<string>()
+    copyResults.forEach((result, index) => {
+      if (result.status === 'rejected') failedBackups.add(names[index]!)
+    })
+
+    for (const snapshot of fileHistorySnapshots) {
+      const snapshotFilenames = Object.values(snapshot.trackedFileBackups)
+        .map(backup => backup.backupFileName)
+        .filter((name): name is string => typeof name === 'string')
+      const copyFailed = snapshotFilenames.some(name => failedBackups.has(name))
+      // Record the snapshot only if we have successfully migrated its backup files.
+      if (!copyFailed && recordSnapshots) {
+        void recordFileHistorySnapshot(
+          snapshot.messageId,
+          snapshot,
+          false, // isSnapshotUpdate
+        ).catch(_ => {
+          logError(
+            new Error(`FileHistory: Failed to record copy backup snapshot`),
+          )
+        })
+      }
+    }
+  } catch (error) {
+    logError(error)
+  }
+}
+
+export async function copyFileHistoryBackupsForHandover(
+  previousSessionId: string,
+  fileHistorySnapshots: FileHistorySnapshot[],
+): Promise<void> {
+  if (!fileHistoryEnabled() || fileHistorySnapshots.length === 0) {
+    return
+  }
+  await copyFileHistoryBackupsTo(previousSessionId, fileHistorySnapshots, false)
+}
+
 export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
   if (!fileHistoryEnabled()) {
     return
@@ -847,100 +962,7 @@ export async function copyFileHistoryForResume(log: LogOption): Promise<void> {
     )
     return
   }
-
-  const sessionId = getSessionId()
-  if (previousSessionId === sessionId) {
-    logForDebugging(
-      `FileHistory: No need to copy file history for resuming with same session id: ${sessionId}`,
-    )
-    return
-  }
-
-  try {
-    // All backups share the same directory: {configDir}/file-history/{sessionId}/
-    // Create it once upfront instead of once per backup file
-    const newBackupDir = join(
-      getClaudeConfigHomeDir(),
-      'file-history',
-      sessionId,
-    )
-    await mkdir(newBackupDir, { recursive: true })
-
-    let failedSnapshots = 0
-    await Promise.allSettled(
-      fileHistorySnapshots.map(async snapshot => {
-        const backupEntries = Object.values(snapshot.trackedFileBackups).filter(
-          (backup): backup is typeof backup & { backupFileName: string } =>
-            backup.backupFileName !== null,
-        )
-
-        const results = await Promise.allSettled(
-          backupEntries.map(async ({ backupFileName }) => {
-            const oldBackupPath = resolveBackupPath(
-              backupFileName,
-              previousSessionId,
-            )
-            const newBackupPath = join(newBackupDir, backupFileName)
-
-            try {
-              await link(oldBackupPath, newBackupPath)
-            } catch (e: unknown) {
-              const code = getErrnoCode(e)
-              if (code === 'EEXIST') {
-                return
-              }
-              if (code === 'ENOENT') {
-                logError(
-                  new Error(
-                    `FileHistory: Failed to copy backup ${backupFileName} on restore (backup file does not exist in ${previousSessionId})`,
-                  ),
-                )
-                throw e
-              }
-              logError(
-                new Error(
-                  `FileHistory: Error hard linking backup file from previous session`,
-                ),
-              )
-              try {
-                await copyFile(oldBackupPath, newBackupPath)
-              } catch (copyErr) {
-                logError(
-                  new Error(
-                    `FileHistory: Error copying over backup from previous session`,
-                  ),
-                )
-                throw copyErr
-              }
-            }
-
-            logForDebugging(
-              `FileHistory: Copied backup ${backupFileName} from session ${previousSessionId} to ${sessionId}`,
-            )
-          }),
-        )
-
-        const copyFailed = results.some(r => r.status === 'rejected')
-
-        // Record the snapshot only if we have successfully migrated the backup files
-        if (!copyFailed) {
-          void recordFileHistorySnapshot(
-            snapshot.messageId,
-            snapshot,
-            false, // isSnapshotUpdate
-          ).catch(_ => {
-            logError(
-              new Error(`FileHistory: Failed to record copy backup snapshot`),
-            )
-          })
-        } else {
-          failedSnapshots++
-        }
-      }),
-    )
-  } catch (error) {
-    logError(error)
-  }
+  await copyFileHistoryBackupsTo(previousSessionId, fileHistorySnapshots, true)
 }
 
 /**

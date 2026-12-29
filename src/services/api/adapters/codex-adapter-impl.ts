@@ -1395,7 +1395,7 @@ export const codexAdapter: ProviderAdapter = {
     }
 
     const currentToken = auth.getRefreshedToken()
-    const sessionId = getSessionId()
+    const sessionId = request.cacheKey ?? getSessionId()
     const codexBody = domainRequestToCodexBody(request, sessionId, config)
     const codexUrl = `${auth.baseUrl.replace(/\/$/, '')}/responses`
 
@@ -1477,7 +1477,7 @@ export const codexAdapter: ProviderAdapter = {
     }
 
     const currentToken = auth.getRefreshedToken()
-    const sessionId = getSessionId()
+    const sessionId = request.cacheKey ?? getSessionId()
     const codexBody = domainRequestToCodexBody(request, sessionId, config)
     codexBody.stream = false
 

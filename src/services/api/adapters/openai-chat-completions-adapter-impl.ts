@@ -798,7 +798,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
           // Neutral session id for proxies/backends that key cache affinity.
-          'session-id': getSessionId(),
+          'session-id': request.cacheKey ?? getSessionId(),
           ...authHeaders,
         },
         body: JSON.stringify(body),
@@ -856,7 +856,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
         headers: {
           ...getAdditionalHeaders(provider),
           'Content-Type': 'application/json',
-          'session-id': getSessionId(),
+          'session-id': request.cacheKey ?? getSessionId(),
           ...authHeaders,
         },
         body: JSON.stringify(body),

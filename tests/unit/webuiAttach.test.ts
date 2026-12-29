@@ -1358,7 +1358,10 @@ describe('local command rows', () => {
         },
       } as unknown as Message,
     ])
-    const item = snapshot.items.find(candidate => candidate.kind === 'user')
+    const item = snapshot.items.find(
+      candidate =>
+        candidate.kind === 'system' && candidate.subtype === 'local_command',
+    )
     expect(item).toBeDefined()
     expect(item!.text).toBe('Set model to GLM-5.3')
   })

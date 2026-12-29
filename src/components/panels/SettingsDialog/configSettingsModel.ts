@@ -700,12 +700,6 @@ export function buildConfigSettingsItems({
       settingsData?.streamingToolExecution ?? true,
     ),
     booleanSetting(
-      'sessionMemory',
-      'contextSession',
-      'Session memory',
-      settingsData?.sessionMemory ?? false,
-    ),
-    booleanSetting(
       'planModeInterviewPhase',
       'modelReasoning',
       'Plan mode interview',
