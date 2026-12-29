@@ -927,12 +927,7 @@ function runHeadlessStreaming(
     suggestionState.lastEmitted = null
     suggestionState.pendingSuggestion = null
     for (const task of getRunningTasks(getAppState())) {
-      if (
-        isBackgroundTask(task) &&
-        // The main session registers itself as a local_agent task for the
-        // terminal panel; it is not a subagent to kill.
-        !(task.type === 'local_agent' && task.agentType === 'main-session')
-      ) {
+      if (isBackgroundTask(task)) {
         void stopTask(
           task.id,
           { getAppState, setAppState },

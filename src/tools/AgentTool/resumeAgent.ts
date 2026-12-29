@@ -9,7 +9,6 @@ import {
   registerAsyncAgent,
   updateAgentStreamingThinking,
 } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
-import { isMainSessionTask } from '../../tasks/LocalMainSessionTask.js'
 import { errorMessage } from '../../utils/errors.js'
 import { assembleToolPool } from './assembleToolPool.js'
 import { asAgentId } from '../../types/ids.js'
@@ -256,7 +255,7 @@ export async function messageAgentTask(opts: {
   invokingRequestId?: string
 }): Promise<{ success: boolean; message: string }> {
   const task = opts.getAppState().tasks[opts.agentId]
-  if (isLocalAgentTask(task) && !isMainSessionTask(task)) {
+  if (isLocalAgentTask(task)) {
     if (task.status === 'running') {
       queuePendingMessage(opts.agentId, opts.message, opts.setAppStateForTasks)
       return {

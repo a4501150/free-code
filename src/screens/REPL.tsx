@@ -247,8 +247,7 @@ import {
   removeByFilter,
 } from '../utils/messageQueueManager.js'
 import { useCommandQueue } from '../hooks/useCommandQueue.js'
-import { SessionBackgroundHint } from '../components/SessionBackgroundHint.js'
-import { useSessionBackgrounding } from '../hooks/useSessionBackgrounding.js'
+import { TaskBackgroundKeybinding } from '../components/TaskBackgroundKeybinding.js'
 import type { EffortValue } from '../utils/effort.js'
 import { createAbortController } from '../utils/abortController.js'
 import { MCPConnectionManager } from 'src/services/mcp/MCPConnectionManager.js'
@@ -313,7 +312,6 @@ import { useReplQueryExecution } from '../hooks/repl/useReplQueryExecution.js'
 import { useReplStreaming } from '../hooks/repl/useReplStreaming.js'
 import { useReplQueryLifecycle } from '../hooks/repl/useReplQueryLifecycle.js'
 import { useReplToolUseContext } from '../hooks/repl/useReplToolUseContext.js'
-import { useReplBackgrounding } from '../hooks/repl/useReplBackgrounding.js'
 import { useReplDialogs } from '../hooks/repl/useReplDialogs.js'
 import { useReplComposerHost } from '../hooks/repl/useReplComposerHost.js'
 import { useReplSubmission } from '../hooks/repl/useReplSubmission.js'
@@ -1104,24 +1102,6 @@ export function REPL({
     setIDEToInstallExtension,
     setIsMessageSelectorVisible,
     thinkingConfig,
-  })
-
-  const { handleBackgroundSession } = useReplBackgrounding({
-    abortController,
-    mainLoopModel,
-    toolPermissionContext,
-    mainThreadAgentDefinition,
-    getToolUseContext,
-    customSystemPrompt,
-    appendSystemPrompt,
-    canUseTool,
-    setAppState,
-    messagesRef,
-    terminalTitle,
-    setMessages,
-    setIsExternalLoading,
-    resetLoadingState,
-    setAbortController,
   })
 
   const { onQuery, onQueryEvent, handleIncomingPrompt } = useReplQueryExecution(
@@ -1978,10 +1958,7 @@ export function REPL({
                         insertTextRef={insertTextRef}
                         conversationId={conversationId}
                       />
-                      <SessionBackgroundHint
-                        onBackgroundSession={handleBackgroundSession}
-                        isLoading={isLoading}
-                      />
+                      <TaskBackgroundKeybinding />
                     </>
                   )}
                 {cursor && <MessageActionsBar cursor={cursor} />}

@@ -110,8 +110,6 @@ export type AppState = DeepImmutable<{
   // expanded. Click-to-expand toggles entries in/out of this set; Ctrl+O
   // transcript mode is independent.
   expandedAgentToolUseIds: Set<string>
-  // Task ID that has been foregrounded - its messages are shown in main view
-  foregroundedTaskId?: string
   // Task ID of the background agent whose transcript is being viewed (undefined = main view)
   viewingAgentTaskId?: string
   // The store's deep read-only view uses the local DeepImmutable

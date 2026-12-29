@@ -90,20 +90,20 @@ describe('conversation identity and cache affinity', () => {
     expect(getAgentTranscriptPath(agentId)).toContain(`agent-${agentId}.jsonl`)
   })
 
-  test('background main-session child identity targets a sidechain transcript', () => {
+  test('child conversation identity targets a sidechain transcript', () => {
     regenerateSessionId()
     const parent = getConversationIdentity({})
-    const background = createChildConversationIdentity({
+    const child = createChildConversationIdentity({
       parent,
-      conversationId: asAgentId('bg-task-1'),
+      conversationId: asAgentId('child-task-1'),
       inheritParentCacheKey: true,
     })
     expect(
-      conversationTargetFromContext({ conversationIdentity: background }),
+      conversationTargetFromContext({ conversationIdentity: child }),
     ).toEqual({
       kind: 'agent',
       parentSessionId: getSessionId(),
-      agentId: asAgentId('bg-task-1'),
+      agentId: asAgentId('child-task-1'),
     })
     expect(conversationTargetFromContext({})).toEqual({
       kind: 'main',

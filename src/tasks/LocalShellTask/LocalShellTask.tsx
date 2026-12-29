@@ -25,7 +25,6 @@ import {
   backgroundAgentTask,
   isLocalAgentTask,
 } from '../LocalAgentTask/LocalAgentTask.js'
-import { isMainSessionTask } from '../LocalMainSessionTask.js'
 import {
   type BashTaskKind,
   isLocalShellTask,
@@ -369,19 +368,13 @@ function backgroundTask(
 
 /**
  * Check if there are any foreground tasks (bash or agent) that can be backgrounded.
- * Used to determine whether Ctrl+B should background existing tasks vs. background the session.
  */
 export function hasForegroundTasks(state: AppState): boolean {
   return Object.values(state.tasks).some(task => {
     if (isLocalShellTask(task) && !task.isBackgrounded && task.shellCommand) {
       return true
     }
-    // Exclude main session tasks - they display in the main view, not as foreground tasks
-    if (
-      isLocalAgentTask(task) &&
-      !task.isBackgrounded &&
-      !isMainSessionTask(task)
-    ) {
+    if (isLocalAgentTask(task) && !task.isBackgrounded) {
       return true
     }
     return false

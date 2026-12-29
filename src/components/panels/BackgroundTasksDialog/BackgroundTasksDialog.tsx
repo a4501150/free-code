@@ -48,8 +48,6 @@ type Props = {
   initialDetailTaskId?: string
   /** All background tasks keyed by id — the host reads its own store. */
   tasks: Record<string, TaskState> | undefined
-  /** Task currently foregrounded in the main UI (excluded from the list). */
-  foregroundedTaskId: string | undefined
   /** Host-side kill dispatch; the panel decides which task from its data. */
   onKill: (type: KillableTaskType, taskId: string) => void
 }
@@ -86,19 +84,14 @@ type ListItem =
 
 function getSelectableBackgroundTasks(
   tasks: Record<string, TaskState> | undefined,
-  foregroundedTaskId: string | undefined,
 ): TaskState[] {
-  const backgroundTasks = Object.values(tasks ?? {}).filter(isBackgroundTask)
-  return backgroundTasks.filter(
-    task => !(task.type === 'local_agent' && task.id === foregroundedTaskId),
-  )
+  return Object.values(tasks ?? {}).filter(isBackgroundTask)
 }
 
 export function BackgroundTasksDialog({
   onDone,
   initialDetailTaskId,
   tasks,
-  foregroundedTaskId,
   onKill,
 }: Props): React.ReactNode {
   const killAgentsShortcut = useShortcutDisplay('chat:killAgents', 'Chat')
@@ -111,7 +104,7 @@ export function BackgroundTasksDialog({
       skippedListOnMount.current = true
       return { mode: 'detail', itemId: initialDetailTaskId }
     }
-    const allItems = getSelectableBackgroundTasks(tasks, foregroundedTaskId)
+    const allItems = getSelectableBackgroundTasks(tasks)
     if (allItems.length === 1) {
       skippedListOnMount.current = true
       return { mode: 'detail', itemId: allItems[0]!.id }
@@ -151,10 +144,7 @@ export function BackgroundTasksDialog({
           (item.type === 'local_bash' && item.task.kind === 'monitor') ||
           item.type === 'monitor_mcp',
       )
-      // Exclude foregrounded task - it's being viewed in the main UI, not a background task
-      const agent = sorted.filter(
-        item => item.type === 'local_agent' && item.id !== foregroundedTaskId,
-      )
+      const agent = sorted.filter(item => item.type === 'local_agent')
       const dreamTasks = sorted.filter(item => item.type === 'dream')
       return {
         bashTasks: shells,
@@ -171,7 +161,7 @@ export function BackgroundTasksDialog({
           ...dreamTasks,
         ],
       }
-    }, [tasks, foregroundedTaskId])
+    }, [tasks])
 
   const currentSelection = allSelectableItems[selectedIndex] ?? null
 
@@ -194,7 +184,7 @@ export function BackgroundTasksDialog({
     { context: 'Confirmation', isActive: viewState.mode === 'list' },
   )
 
-  // Component-specific shortcuts (x=stop, f=foreground, right=zoom) shown in UI.
+  // Component-specific shortcuts (x=stop) shown in UI.
   // These are task-type and status dependent, not standard dialog keybindings.
   const handleKeyDown = (e: KeyboardEvent) => {
     if (viewState.mode !== 'list') return

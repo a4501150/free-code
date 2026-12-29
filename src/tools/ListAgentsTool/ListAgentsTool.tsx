@@ -8,7 +8,6 @@ import {
   isLocalAgentTask,
   resolveParentAgentId,
 } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
-import { isMainSessionTask } from '../../tasks/LocalMainSessionTask.js'
 import type { TaskState } from '../../tasks/types.js'
 import { listLiveSessions } from '../../utils/concurrentSessions.js'
 import { LIST_AGENTS_TOOL_NAME, DESCRIPTION } from './constants.js'
@@ -195,7 +194,7 @@ export const ListAgentsTool = buildTool({
     }
 
     const agents: AgentRow[] = Object.values(tasks)
-      .filter(t => isLocalAgentTask(t) && !isMainSessionTask(t))
+      .filter(isLocalAgentTask)
       .map(toAgentRow)
 
     const sessions: SessionRow[] = liveSessions

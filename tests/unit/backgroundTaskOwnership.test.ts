@@ -32,7 +32,6 @@ function shellTask(agentId?: string): LocalShellTaskState {
 function agentTask(fields: {
   agentId: string
   parentAgentId?: string
-  agentType?: string
   status?: string
 }): LocalAgentTaskState {
   return {
@@ -47,7 +46,7 @@ function agentTask(fields: {
       ? { parentAgentId: fields.parentAgentId }
       : {}),
     prompt: 'do the thing',
-    agentType: fields.agentType ?? 'general-purpose',
+    agentType: 'general-purpose',
     pendingMessages: [],
     isBackgrounded: true,
     retain: false,
@@ -55,18 +54,12 @@ function agentTask(fields: {
 }
 
 describe('mayStopTask', () => {
-  test('main thread may stop anything except the main-session pseudo-task', () => {
+  test('main thread may stop anything', () => {
     expect(mayStopTask(shellTask() as TaskState, undefined)).toBe(true)
     expect(mayStopTask(shellTask(OTHER) as TaskState, undefined)).toBe(true)
     expect(
       mayStopTask(agentTask({ agentId: 's1' }) as TaskState, undefined),
     ).toBe(true)
-    expect(
-      mayStopTask(
-        agentTask({ agentId: 's1', agentType: 'main-session' }) as TaskState,
-        undefined,
-      ),
-    ).toBe(false)
   })
 
   test('subagent may stop only shell tasks it owns', () => {
@@ -95,30 +88,14 @@ describe('mayStopTask', () => {
     )
   })
 
-  test('main-session pseudo-task is not stoppable by anyone', () => {
-    expect(
-      mayStopTask(
-        agentTask({ agentId: 's1', agentType: 'main-session' }) as TaskState,
-        ME,
-      ),
-    ).toBe(false)
-  })
-})
-
-describe('taskCoordinationAgentId', () => {
   test('points at the owning agent, or undefined for main-owned', () => {
     expect(taskCoordinationAgentId(shellTask(OTHER) as TaskState)).toBe(OTHER)
     expect(taskCoordinationAgentId(shellTask() as TaskState)).toBeUndefined()
   })
 
-  test('points at the agent itself for agent tasks, never the main session', () => {
+  test('points at the agent itself for agent tasks', () => {
     expect(
       taskCoordinationAgentId(agentTask({ agentId: OTHER }) as TaskState),
     ).toBe(OTHER)
-    expect(
-      taskCoordinationAgentId(
-        agentTask({ agentId: 's1', agentType: 'main-session' }) as TaskState,
-      ),
-    ).toBeUndefined()
   })
 })

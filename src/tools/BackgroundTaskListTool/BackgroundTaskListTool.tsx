@@ -119,14 +119,10 @@ function toHint(
 }
 
 // Owning agent of a task: the agentId stamp for bash/monitor tasks, the
-// agent's own id for agent tasks ('main' when unowned/main-session).
+// agent's own id for agent tasks ('main' when unowned).
 function taskOwnerAgentId(task: TaskState): AgentId | undefined {
   if (task.type === 'local_bash') return task.agentId
-  if (task.type === 'local_agent') {
-    return task.agentType === 'main-session'
-      ? undefined
-      : (task.agentId as AgentId)
-  }
+  if (task.type === 'local_agent') return task.agentId as AgentId
   return undefined
 }
 
@@ -271,8 +267,7 @@ export const BackgroundTaskListTool = buildTool({
           task =>
             !mayStopTask(task, agentId) &&
             task.status === 'running' &&
-            taskOwnerAgentId(task) !== agentId &&
-            !(task.type === 'local_agent' && task.agentType === 'main-session'),
+            taskOwnerAgentId(task) !== agentId,
         )
         .map(task => {
           const ownerAgentId = taskOwnerAgentId(task)

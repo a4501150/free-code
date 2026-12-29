@@ -140,10 +140,10 @@ export const SendMessageTool: Tool<InputSchema, SendMessageToolOutput> =
 
       // Parent addressing: the agent that spawned the caller. From a
       // depth-1 agent the parent is the main session — not routable by
-      // name/ID (the isMainSessionTask guard below), so deliver on the
-      // main thread's notification lane instead: mode 'task-notification'
-      // with agentId undefined is drained at the main session's next tool
-      // round, rendered with the agent-message origin.
+      // name/ID, so deliver on the main thread's notification lane instead:
+      // mode 'task-notification' with agentId undefined is drained at the
+      // main session's next tool round, rendered with the agent-message
+      // origin.
       if (input.to === 'parent') {
         const senderAgentId = context.agentId
         if (!senderAgentId) {

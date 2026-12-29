@@ -108,7 +108,7 @@ describe('BackgroundTaskStopTool.validateInput ownership', () => {
     expect(message).toContain(`SendMessage to: "${OTHER}"`)
   })
 
-  test('subagent may not stop a main-session task; denial says so', async () => {
+  test('subagent may not stop a main-owned task; denial says so', async () => {
     const result = await BackgroundTaskStopTool.validateInput?.(
       { task_id: 'b0000003' },
       context(tasks, { agentId: ME }),
@@ -145,7 +145,6 @@ describe('BackgroundTaskListTool.call scoping', () => {
     shellTask('b0000002', OTHER, 'completed'),
     shellTask('b0000003'),
     agentTask({ agentId: CHILD, parentAgentId: ME }),
-    agentTask({ agentId: 's1', agentType: 'main-session' }),
   ]
 
   test('subagent sees own tasks in full and others only as running hints', async () => {
@@ -165,13 +164,12 @@ describe('BackgroundTaskListTool.call scoping', () => {
       other_running_tasks?: Array<{ task_id: string; owner: string }>
     }
 
-    // Own section: my bash + my spawned agent. Not my own agent entry,
-    // not the main-session pseudo-task.
+    // Own section: my bash + my spawned agent. Not my own agent entry.
     expect(data.tasks.map(t => t.task_id).sort()).toEqual(
       ['b0000001', CHILD].sort(),
     )
-    // Hints: only OTHER agents' RUNNING tasks — the completed foreign bash,
-    // the main-session row, and my own agent entry are excluded.
+    // Hints: only OTHER agents' RUNNING tasks — the completed foreign bash
+    // and my own agent entry are excluded.
     expect(data.other_running_tasks?.map(t => t.task_id)).toEqual(['b0000003'])
     expect(data.other_running_tasks?.[0].owner).toBe('main')
   })
@@ -200,7 +198,7 @@ describe('BackgroundTaskListTool.call scoping', () => {
       tasks: Array<{ task_id: string; owner?: string }>
       other_running_tasks?: unknown[]
     }
-    // Everything except the main-session pseudo-task, each labeled with owner.
+    // Every task, each labeled with owner.
     expect(data.count).toBe(4)
     expect(data.other_running_tasks).toBeUndefined()
     const mine = data.tasks.find(t => t.task_id === 'b0000001')

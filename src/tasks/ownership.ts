@@ -18,11 +18,6 @@ export function mayStopTask(
   task: TaskState,
   callerAgentId: AgentId | undefined,
 ): boolean {
-  // The main-session pseudo-task is never stoppable — its abortController is
-  // the session itself, so "stopping" it would abort the whole session.
-  if (task.type === 'local_agent' && task.agentType === 'main-session') {
-    return false
-  }
   if (callerAgentId === undefined) return true
   if (task.type === 'local_bash') return task.agentId === callerAgentId
   if (task.type === 'local_agent') {
@@ -71,11 +66,8 @@ export function namedTaskIds(ids: string[]): string {
 export function taskCoordinationAgentId(task: TaskState): AgentId | undefined {
   if (task.type === 'local_bash') return task.agentId
   if (task.type === 'local_agent') {
-    // Never point at the main-session pseudo-task or at an agent's parent;
-    // the agent itself is the autonomous party.
-    return task.agentType === 'main-session'
-      ? undefined
-      : (task.agentId as AgentId)
+    // Never point at an agent's parent; the agent itself is the autonomous party.
+    return task.agentId as AgentId
   }
   return undefined
 }

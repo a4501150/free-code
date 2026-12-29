@@ -1350,9 +1350,9 @@ class Project {
 //
 // Skip-tracking: already-recorded messages are tracked as the parent ONLY if
 // they form a PREFIX (appear before any new message). This handles both cases:
-//  - Growing-array callers (QueryEngine, queryHelpers, LocalMainSessionTask,
-//    trajectory): recorded messages are always a prefix → tracked → correct
-//    parent chain for new messages.
+//  - Growing-array callers (QueryEngine, queryHelpers, trajectory): recorded
+//    messages are always a prefix → tracked → correct parent chain for new
+//    messages.
 //  - Compaction (useLogMessages): new CB/summary appear FIRST, then recorded
 //    messagesToKeep → not a prefix → not tracked → CB gets parentUuid=null
 

@@ -299,9 +299,9 @@ export async function performSessionHandover({
   recompactionInfo,
 }: PerformSessionHandoverOptions): Promise<HandoverResult> {
   const isAuto = trigger === 'auto'
-  // Only a main-session conversation owns the live session id; subagent,
-  // forked-agent, and background-main-session queries all write sidechain
-  // transcripts and must keep the active session unchanged.
+  // Only a main-session conversation owns the live session id; subagent and
+  // forked-agent queries write sidechain transcripts and must keep the
+  // active session unchanged.
   const isSidechain = conversationTargetFromContext(context).kind === 'agent'
   try {
     if (messages.length === 0) {

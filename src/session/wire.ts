@@ -451,7 +451,7 @@ export type WireTask = {
   agentId?: string
   /** Steering name from the agent-name registry, when the agent registered one. */
   name?: string
-  /** Agent-task flavor; `main-session` marks the host's own session, not a subagent. */
+  /** Agent-task flavor (for example `general-purpose`). */
   agentType?: string
   model?: string
   /** local_bash: the shell's exit code once it has one. */

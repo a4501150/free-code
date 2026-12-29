@@ -47,7 +47,6 @@ export function BackgroundTasksDialog({
         : undefined,
     [tasks, viewingAgentTaskId],
   )
-  const foregroundedTaskId = useAppState(s => s.foregroundedTaskId)
   const setAppState = useSetAppState()
 
   const onKill = (type: KillableTaskType, taskId: string): void => {
@@ -72,7 +71,6 @@ export function BackgroundTasksDialog({
       onDone={onDone}
       initialDetailTaskId={initialDetailTaskId}
       tasks={scopedTasks}
-      foregroundedTaskId={foregroundedTaskId}
       onKill={onKill}
     />
   )

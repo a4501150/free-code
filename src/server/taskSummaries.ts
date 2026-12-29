@@ -18,15 +18,6 @@ import {
 } from '../utils/sessionStorage.js'
 import type { WebTaskSummary } from '../webui/protocol/attachSchemas.js'
 
-/**
- * The main session registers itself as a `local_agent` task so the terminal's
- * panel can treat it uniformly. It is not a subagent, so the browser list
- * drops it — the same exclusion `isPanelAgentTask` makes in the TUI.
- */
-function isWebVisibleTask(task: TaskState): boolean {
-  return !(task.type === 'local_agent' && task.agentType === 'main-session')
-}
-
 export function findAgentName(
   appState: AppState,
   agentId: string,
@@ -76,7 +67,7 @@ export function buildWebTaskSummaries(appState: AppState): WebTaskSummary[] {
   const tasks = appState.tasks ?? {}
   const out: WebTaskSummary[] = []
   for (const task of Object.values(tasks)) {
-    if (isWebVisibleTask(task)) out.push(buildWebTaskSummary(task, appState))
+    out.push(buildWebTaskSummary(task, appState))
   }
   // Newest first: the list reads like a timeline, and a long-running old
   // task must not push today's agents off the bottom of the panel.

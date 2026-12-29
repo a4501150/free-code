@@ -260,7 +260,8 @@ export function ScrollKeybindingHandler({
   //
   // Safe because the conflicting handlers aren't reachable here:
   //   ctrl+u → kill-line, ctrl+d → exit: PromptInput not mounted
-  //   ctrl+b → task:background: SessionBackgroundHint not mounted
+  //   ctrl+b → task:background: TaskBackgroundKeybinding inactive without a
+  //            foreground task
   //   ctrl+f → chat:killAgents moved to ctrl+x ctrl+k; no conflict
   //   g/G → printable chars: no prompt to eat them, no vim/sticky gate needed
   //
