@@ -27,9 +27,7 @@ function setActive(providers: Record<string, ProviderConfig>): void {
   resetProviderRegistry()
   const [name, config] = Object.entries(providers)[0]!
   initProviderRegistry(providers, {
-    defaultModel: config.models[0]
-      ? `${name}:${config.models[0].id}`
-      : undefined,
+    model: config.models[0] ? `${name}:${config.models[0].id}` : undefined,
   })
 }
 

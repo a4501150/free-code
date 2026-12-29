@@ -29,7 +29,7 @@ describe('isModelInheritKeyword', () => {
 })
 
 describe('getAgentModel with inherit keywords', () => {
-  // An unconfigured registry: a configured defaultSubagentModel (real user
+  // An unconfigured registry: a configured subagentModel (real user
   // settings can set one) intentionally wins over everything below it and
   // would mask the keyword branch. A null instance won't do — it lazily
   // rebuilds from freecode.json — so install an explicitly empty one.
@@ -57,7 +57,7 @@ describe('getAgentModel with inherit keywords', () => {
 })
 
 describe('getAgentModel role-configured precedence', () => {
-  // defaultSubagentModel installed as the blanket override. parseUserSpecifiedModel
+  // subagentModel installed as the blanket override. parseUserSpecifiedModel
   // resolves the same string both inside getAgentModel and here, so comparing
   // against its output sidesteps normalization differences. The override model
   // must be declared by a registered provider — settings model references
@@ -74,7 +74,7 @@ describe('getAgentModel role-configured precedence', () => {
           models: [{ id: 'claude-haiku-4-5' }],
         },
       },
-      { defaultSubagentModel: override },
+      { subagentModel: override },
     ),
   )
   afterEach(() => resetProviderRegistry())
@@ -85,7 +85,7 @@ describe('getAgentModel role-configured precedence', () => {
     )
   })
 
-  test('role-configured model (advisor, plan) beats the blanket override', () => {
+  test('role-configured model (advisor) beats the blanket override', () => {
     expect(
       getAgentModel('anthropic:claude-opus-4-1', parent, {
         roleConfiguredModel: true,

@@ -24,7 +24,11 @@ import {
   formatAutoUpdaterDisabledReason,
   type AutoUpdaterDisabledReason,
 } from '../../../utils/config.js'
-import type { ModelSetting } from '../../../utils/model/model.js'
+import {
+  getDefaultMainLoopModelSetting,
+  type ModelSetting,
+} from '../../../utils/model/model.js'
+import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
 import type { SettingsJson } from '../../../utils/settings/types.js'
 import type { ThemeSetting } from '../../../utils/theme.js'
 import type { Setting, SettingCategory } from './settingsRows.js'
@@ -955,7 +959,11 @@ export function buildConfigSettingsItems({
       id: 'model',
       category: 'modelReasoning',
       label: 'Model',
-      value: mainLoopModel === null ? 'Default (recommended)' : mainLoopModel,
+      value:
+        mainLoopModel ??
+        (getProviderRegistry().hasModels()
+          ? getDefaultMainLoopModelSetting()
+          : 'No models configured'),
       type: 'managedEnum',
       onChange(next: string) {
         onSettingChange('model', next)

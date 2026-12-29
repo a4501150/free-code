@@ -86,7 +86,7 @@ export function onChangeAppState({
     newState.mainLoopModel !== oldState.mainLoopModel &&
     newState.mainLoopModel === null
   ) {
-    updateSettingsForSource('userSettings', { defaultModel: undefined })
+    updateSettingsForSource('userSettings', { model: undefined })
     setMainLoopModelOverride(null)
   }
 
@@ -95,7 +95,7 @@ export function onChangeAppState({
     newState.mainLoopModel !== null
   ) {
     updateSettingsForSource('userSettings', {
-      defaultModel: newState.mainLoopModel,
+      model: newState.mainLoopModel,
     })
     setMainLoopModelOverride(newState.mainLoopModel)
   }

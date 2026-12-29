@@ -376,15 +376,15 @@ describe('Provider Config E2E', () => {
   describe('Default Model Config', () => {
     let session: TmuxSession
 
-    test('defaultModel in settings routes to correct provider', async () => {
-      // Use settings.defaultModel (provider-qualified) to select a model
+    test('model in settings routes to correct provider', async () => {
+      // Use settings.model (provider-qualified) to select a model
       // without --model flag. Should route to the OpenAI server.
       openaiServer.reset([{ kind: 'text', text: 'From default model config' }])
       anthropicServer.reset([textResponse('fallback')])
 
       session = await startSession({
         settings: {
-          defaultModel: 'test-openai:test-model',
+          model: 'test-openai:test-model',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -414,12 +414,12 @@ describe('Provider Config E2E', () => {
       expect(openaiRequests[0]!.body.model).toBe('test-model')
     })
 
-    test('defaultModel routes to the correct provider', async () => {
-      openaiServer.reset([{ kind: 'text', text: 'From defaultModel' }])
+    test('model routes to the correct provider', async () => {
+      openaiServer.reset([{ kind: 'text', text: 'From model' }])
 
       session = await startSession({
         settings: {
-          defaultModel: 'test-openai:test-model',
+          model: 'test-openai:test-model',
           providers: {
             'test-openai': {
               type: 'openai-chat-completions',
@@ -432,20 +432,20 @@ describe('Provider Config E2E', () => {
       })
 
       await session.sendLine('Hello')
-      const screen = await session.waitForText('From defaultModel', 15_000)
-      expect(screen).toContain('From defaultModel')
+      const screen = await session.waitForText('From model', 15_000)
+      expect(screen).toContain('From model')
 
       const openaiRequests = openaiServer.getRequestLog()
       expect(openaiRequests.length).toBeGreaterThanOrEqual(1)
     })
 
-    test('--model flag overrides defaultModel', async () => {
+    test('--model flag overrides model', async () => {
       anthropicServer.reset([textResponse('From --model flag')])
-      openaiServer.reset([{ kind: 'text', text: 'From defaultModel' }])
+      openaiServer.reset([{ kind: 'text', text: 'From model' }])
 
       session = await startSession({
         settings: {
-          defaultModel: 'test-openai:test-model',
+          model: 'test-openai:test-model',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -479,8 +479,8 @@ describe('Provider Config E2E', () => {
   // Exercises the utility sentinel in src/utils/model/agent.ts:
   //   1. Subagent with model: utility uses utilityModel when
   //      configured.
-  //   2. defaultSubagentModel is a blunt override that beats the sentinel.
-  //   3. Falls back to defaultModel when utilityModel is unset
+  //   2. subagentModel is a blunt override that beats the sentinel.
+  //   3. Falls back to model when utilityModel is unset
   //      (getUtilityModel's fallback — same as the main model here since
   //      no /model override is in play).
   //
@@ -601,7 +601,7 @@ describe('Provider Config E2E', () => {
       session = await startSession({
         cwd: tierCwd,
         settings: {
-          defaultModel: 'test-anthropic:main-model',
+          model: 'test-anthropic:main-model',
           utilityModel: 'test-anthropic:powerful-model',
           providers: {
             'test-anthropic': {
@@ -625,10 +625,10 @@ describe('Provider Config E2E', () => {
       expect(requests.some(r => r.body.model === 'main-model')).toBe(true)
     })
 
-    test('defaultSubagentModel overrides utility sentinel (clause a)', async () => {
+    test('subagentModel overrides utility sentinel (clause a)', async () => {
       tierCwd = await setupTierAgentCwd()
 
-      // With defaultSubagentModel set, the tier sentinel is short-circuited —
+      // With subagentModel set, the tier sentinel is short-circuited —
       // sub-model wins regardless of utilityModel.
       anthropicServer.reset([
         toolUseResponse([
@@ -650,9 +650,9 @@ describe('Provider Config E2E', () => {
       session = await startSession({
         cwd: tierCwd,
         settings: {
-          defaultModel: 'test-anthropic:main-model',
+          model: 'test-anthropic:main-model',
           utilityModel: 'test-anthropic:powerful-model',
-          defaultSubagentModel: 'test-anthropic:sub-model',
+          subagentModel: 'test-anthropic:sub-model',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -675,10 +675,10 @@ describe('Provider Config E2E', () => {
       assertTierSubagentModel(requests, 'sub-model')
     })
 
-    test('utility falls back to defaultModel when utilityModel is unset', async () => {
+    test('utility falls back to model when utilityModel is unset', async () => {
       tierCwd = await setupTierAgentCwd()
 
-      // With only defaultModel configured, getUtilityModel() falls back to
+      // With only model configured, getUtilityModel() falls back to
       // it — the subagent uses main-model.
       anthropicServer.reset([
         toolUseResponse([
@@ -700,8 +700,8 @@ describe('Provider Config E2E', () => {
       session = await startSession({
         cwd: tierCwd,
         settings: {
-          defaultModel: 'test-anthropic:main-model',
-          // no utilityModel, no defaultSubagentModel
+          model: 'test-anthropic:main-model',
+          // no utilityModel, no subagentModel
           providers: {
             'test-anthropic': {
               type: 'anthropic',

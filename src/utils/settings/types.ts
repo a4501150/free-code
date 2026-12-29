@@ -1082,18 +1082,18 @@ const _settingsSchemaValue = z
     permissions: PermissionsSchema.optional().describe(
       'Tool usage permissions configuration',
     ),
-    defaultModel: z
+    model: z
       .string()
       .optional()
       .describe(
-        'Provider-qualified default model (e.g. "anthropic:claude-opus-4-6"). ' +
+        'Provider-qualified model (e.g. "anthropic:claude-opus-4-6"). ' +
           'Canonical location is modelSettings.json.',
       ),
-    defaultSubagentModel: z
+    subagentModel: z
       .string()
       .optional()
       .describe(
-        'Provider-qualified default subagent model (e.g. "anthropic:claude-sonnet-4-6"). ' +
+        'Provider-qualified subagent model (e.g. "anthropic:claude-sonnet-4-6"). ' +
           'Canonical location is modelSettings.json.',
       ),
     utilityModel: z
@@ -1102,7 +1102,15 @@ const _settingsSchemaValue = z
       .describe(
         'Provider-qualified model for background utility calls: token estimation, hooks, ' +
           'summaries, quota checks, memory lookup, session search ' +
-          '(e.g. "anthropic:claude-haiku-4-5-20251001"). Falls back to defaultModel if not set.',
+          '(e.g. "anthropic:claude-haiku-4-5-20251001"). Falls back to model if not set.',
+      ),
+    advisorModel: z
+      .string()
+      .optional()
+      .describe(
+        'Provider-qualified model for the advisor agent (e.g. "anthropic:claude-opus-4-6"). ' +
+          'Set to enable the advisor; remove or turn it off with /advisor off to disable. ' +
+          'Canonical location is modelSettings.json.',
       ),
     modelOverrides: z
       .record(z.string(), z.string())
@@ -1647,15 +1655,6 @@ const _settingsSchemaValue = z
       .optional()
       .describe(
         'Allowlist of query source patterns eligible for 1-hour prompt cache TTL. Supports wildcard suffix matching (e.g. "repl_main_thread*").',
-      ),
-    advisorConfig: z
-      .object({
-        enabled: z.boolean().optional(),
-        advisorModel: z.string().optional(),
-      })
-      .optional()
-      .describe(
-        'Advisor tool configuration. Set advisorModel to a provider-qualified model ID (e.g. "anthropic:claude-opus-4-6-20250820") and enabled to true.',
       ),
     memoryExtractionInterval: z
       .number()

@@ -39,8 +39,8 @@ function getModelDisplayForPrompt(agent: AgentDefinition): string {
   if (!model || isModelInheritKeyword(model)) return ''
   try {
     // Advertise what the agent will actually run: resolve through
-    // getAgentModel so a defaultSubagentModel override is reflected
-    // (role-configured models — advisor, plan — are exempt via their flag).
+    // getAgentModel so a subagentModel override is reflected
+    // (role-configured models — advisor — are exempt via their flag).
     const effective = getAgentModel(model, getMainLoopModel(), {
       roleConfiguredModel: agent.roleConfiguredModel,
     })

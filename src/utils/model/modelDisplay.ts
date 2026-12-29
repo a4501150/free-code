@@ -29,14 +29,6 @@ export function getPublicModelName(model: ModelName): string {
   return `Free Code (${model})`
 }
 
-export function getClaudeAiUserDefaultModelDescription(
-  _fastMode = false,
-): string {
-  const model = getDefaultMainLoopModel()
-  const displayName = getPublicModelDisplayName(model)
-  return displayName ?? renderModelName(model)
-}
-
 export function renderModelSetting(setting: string): string {
   return renderModelName(setting)
 }
@@ -47,7 +39,8 @@ export function renderDefaultModelSetting(setting: string): string {
 
 export function modelDisplayString(model: ModelSetting): string {
   if (model === null) {
-    return `Default (${getClaudeAiUserDefaultModelDescription()})`
+    if (!getProviderRegistry().hasModels()) return 'No models configured'
+    return renderModelName(getDefaultMainLoopModel())
   }
   const resolvedModel = parseUserSpecifiedModel(model)
   return model === resolvedModel ? resolvedModel : `${model} (${resolvedModel})`

@@ -144,8 +144,8 @@ files split the configuration strictly:
   `scheduledTasksEnabled`, `coordinatorMode`, `autoMemoryEnabled`, and the
   `tunnel` block.
 - **`modelSettings.json`** — providers and model routing only: `providers`,
-  `defaultModel`, `defaultSubagentModel`, `utilityModel`, `modelOverrides`, and
-  `advisorConfig`. Keys outside this set are dropped before validation.
+  `model`, `subagentModel`, `utilityModel`, `modelOverrides`, and
+  `advisorModel`. Keys outside this set are dropped before validation.
 
 Per-project settings live in `.freecode/freecode.json` (committed) and
 `.freecode/freecode.local.json` (personal, gitignored). Legacy `.claude/`

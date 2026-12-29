@@ -225,18 +225,18 @@ export class ProviderRegistry {
   >
   private readonly providerNames: Set<string>
 
-  /** Provider-qualified default model from freecode.json (e.g. "anthropic:claude-opus-4-6") */
-  private readonly _defaultModel: string | undefined
-  /** Provider-qualified default subagent model from freecode.json */
-  private readonly _defaultSubagentModel: string | undefined
+  /** Provider-qualified model from modelSettings.json (e.g. "anthropic:claude-opus-4-6") */
+  private readonly _model: string | undefined
+  /** Provider-qualified subagent model from modelSettings.json */
+  private readonly _subagentModel: string | undefined
   /** Provider-qualified utility model for background calls from modelSettings.json */
   private readonly _utilityModel: string | undefined
 
   constructor(
     providers: Record<string, ProviderConfig>,
     opts?: {
-      defaultModel?: string
-      defaultSubagentModel?: string
+      model?: string
+      subagentModel?: string
       utilityModel?: string
     },
   ) {
@@ -275,12 +275,12 @@ export class ProviderRegistry {
         )
       }
     }
-    requireQualified('defaultModel', opts?.defaultModel)
-    requireQualified('defaultSubagentModel', opts?.defaultSubagentModel)
+    requireQualified('model', opts?.model)
+    requireQualified('subagentModel', opts?.subagentModel)
     requireQualified('utilityModel', opts?.utilityModel)
 
-    this._defaultModel = opts?.defaultModel
-    this._defaultSubagentModel = opts?.defaultSubagentModel
+    this._model = opts?.model
+    this._subagentModel = opts?.subagentModel
     this._utilityModel = opts?.utilityModel
   }
 
@@ -349,6 +349,18 @@ export class ProviderRegistry {
       }
     }
     return result
+  }
+
+  hasModels(): boolean {
+    return this.qualifiedIndex.size > 0
+  }
+
+  getFirstModel(): ConfiguredModel | null {
+    for (const [providerName, config] of this.providers) {
+      const model = config.models[0]
+      if (model) return { providerName, config, model }
+    }
+    return null
   }
 
   hasProviders(): boolean {
@@ -525,12 +537,12 @@ export class ProviderRegistry {
     return { name: first.value[0], config: first.value[1] }
   }
 
-  getConfiguredDefaultModel(): string | undefined {
-    return this._defaultModel
+  getConfiguredModel(): string | undefined {
+    return this._model
   }
 
-  getConfiguredDefaultSubagentModel(): string | undefined {
-    return this._defaultSubagentModel
+  getConfiguredSubagentModel(): string | undefined {
+    return this._subagentModel
   }
 
   getConfiguredUtilityModel(): string | undefined {
@@ -564,8 +576,8 @@ export function getProviderRegistry(): ProviderRegistry {
     _instance = new ProviderRegistry(
       (settings.providers ?? {}) as Record<string, ProviderConfig>,
       {
-        defaultModel: readStr('defaultModel'),
-        defaultSubagentModel: readStr('defaultSubagentModel'),
+        model: readStr('model'),
+        subagentModel: readStr('subagentModel'),
         utilityModel: readStr('utilityModel'),
       },
     )
@@ -576,8 +588,8 @@ export function getProviderRegistry(): ProviderRegistry {
 export function initProviderRegistry(
   providers: Record<string, ProviderConfig>,
   opts?: {
-    defaultModel?: string
-    defaultSubagentModel?: string
+    model?: string
+    subagentModel?: string
     utilityModel?: string
   },
 ): ProviderRegistry {

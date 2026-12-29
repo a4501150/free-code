@@ -26,8 +26,6 @@ import {
 } from '../../../utils/model/providerRegistry.js'
 import { updateProviderModelConfig } from '../../../utils/settings/modelSettings.js'
 
-export const NO_PREFERENCE = '__NO_PREFERENCE__'
-
 export type SelectOption = {
   value: string
   label: string
@@ -37,9 +35,17 @@ export type SelectOption = {
 
 export function resolveOptionModel(value?: string): string | undefined {
   if (!value) return undefined
-  return value === NO_PREFERENCE
-    ? getDefaultMainLoopModel()
-    : parseUserSpecifiedModel(value)
+  return parseUserSpecifiedModel(value)
+}
+
+/**
+ * Resolve the picker's initial selection to a configured model string.
+ * Returns '' when no models are configured.
+ */
+export function getInitialModelValue(initial: string | null): string {
+  const resolved = resolveOptionModel(initial ?? undefined)
+  if (resolved) return resolved
+  return getProviderRegistry().hasModels() ? getDefaultMainLoopModel() : ''
 }
 
 export function cycleEffortLevel(
@@ -66,7 +72,10 @@ export function getFastModePrefForOption(value?: string): boolean {
 }
 
 export function getDefaultEffortLevelForOption(value?: string): EffortLevel {
-  const resolved = resolveOptionModel(value) ?? getDefaultMainLoopModel()
+  const resolved =
+    resolveOptionModel(value) ??
+    (getProviderRegistry().hasModels() ? getDefaultMainLoopModel() : undefined)
+  if (!resolved) return 'high'
   // Check selectedEffort from provider config first (user's persisted preference)
   const selectedEffort = getProviderRegistry().getModelSelectedEffort(resolved)
   if (selectedEffort !== undefined) {
@@ -80,50 +89,35 @@ export function getDefaultEffortLevelForOption(value?: string): EffortLevel {
 
 export function buildGroupSelectOptions({
   groups,
-  initial,
   initialValue,
 }: {
   groups: ModelOptionGroup[]
-  initial: string | null
   initialValue: string
 }): SelectOption[][] {
+  const allOpts = groups.flatMap(g => g.options.map(o => o.value))
+  const needsCustomEntry =
+    initialValue !== '' && !allOpts.includes(initialValue)
   // The initial value belongs under the tab of the provider that serves
   // it; unresolvable models fall back to the first group.
-  const ownerProvider =
-    initial !== null
-      ? getProviderRegistry()
-          .getProviderForModel(initialValue)
-          ?.providerName.toLowerCase()
-      : undefined
+  const ownerProvider = needsCustomEntry
+    ? getProviderRegistry()
+        .getProviderForModel(initialValue)
+        ?.providerName.toLowerCase()
+    : undefined
   return groups.map(group => {
-    let opts: SelectOption[] = group.options.map(opt => ({
-      ...opt,
-      value: opt.value === null ? NO_PREFERENCE : (opt.value as string),
-    }))
-
-    if (
-      initial !== null &&
-      !opts.some(opt => opt.value === initialValue) &&
-      (ownerProvider
-        ? group.provider.toLowerCase() === ownerProvider
-        : group === groups[0])
-    ) {
-      const allOpts = groups.flatMap(g =>
-        g.options.map(o => (o.value === null ? NO_PREFERENCE : o.value)),
-      )
-      if (!allOpts.includes(initialValue)) {
-        opts = [
-          ...opts,
-          {
-            value: initialValue,
-            label: modelDisplayString(initial),
-            description: 'Current model',
-          },
-        ]
-      }
-    }
-
-    return opts
+    if (!needsCustomEntry) return group.options
+    const isOwner = ownerProvider
+      ? group.provider.toLowerCase() === ownerProvider
+      : group === groups[0]
+    if (!isOwner) return group.options
+    return [
+      ...group.options,
+      {
+        value: initialValue,
+        label: modelDisplayString(initialValue),
+        description: 'Current model',
+      },
+    ]
   })
 }
 
@@ -215,12 +209,12 @@ export function applyModelSelection({
   hasToggledFastMode: boolean
   fastModeOn: boolean
   skipSettingsWrite: boolean | undefined
-  onSelect: (model: string | null, effort: EffortLevel | undefined) => void
+  onSelect: (model: string, effort: EffortLevel | undefined) => void
 }): void {
   // Persist selectedEffort per-model in provider config when the user
   // explicitly toggled effort in the picker. No global effortLevel write —
   // effort is now strictly per-model.
-  if (!skipSettingsWrite && hasToggledEffort && value !== NO_PREFERENCE) {
+  if (!skipSettingsWrite && hasToggledEffort) {
     const resolvedModel = resolveOptionModel(value)
     if (resolvedModel && modelSupportsEffort(resolvedModel)) {
       const registry = getProviderRegistry()
@@ -237,7 +231,7 @@ export function applyModelSelection({
 
   // Persist the per-model fast-mode toggle when the user flipped it in the
   // picker. Written before onSelect so the host re-reads the fresh entry.
-  if (!skipSettingsWrite && hasToggledFastMode && value !== NO_PREFERENCE) {
+  if (!skipSettingsWrite && hasToggledFastMode) {
     const toggledModel = resolveOptionModel(value)
     if (toggledModel && isFastModeSupportedByModel(toggledModel)) {
       const registry = getProviderRegistry()
@@ -258,10 +252,6 @@ export function applyModelSelection({
     hasToggledEffort && selectedModel && modelSupportsEffort(selectedModel)
       ? effort
       : undefined
-  if (value === NO_PREFERENCE) {
-    onSelect(null, selectedEffort)
-    return
-  }
   onSelect(value, selectedEffort)
 }
 

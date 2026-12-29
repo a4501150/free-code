@@ -23,14 +23,14 @@ const FIXTURE = `{
     }
   },
   /* model default */
-  "defaultModel": "anthropic:claude-opus-4-6"
+  "model": "anthropic:claude-opus-4-6"
 }
 `
 
 describe('safeParseJSONC', () => {
   test('parses a JSONC document with line and block comments', () => {
     const out = safeParseJSONC(FIXTURE) as Record<string, unknown>
-    expect(out.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(out.model).toBe('anthropic:claude-opus-4-6')
     const providers = out.providers as Record<string, unknown>
     expect(Object.keys(providers).sort()).toEqual(['anthropic', 'claude-ai'])
   })
@@ -53,24 +53,20 @@ describe('safeParseJSONC', () => {
 
 describe('modifyJsoncKey', () => {
   test('updates a leaf value and preserves surrounding comments', () => {
-    const out = modifyJsoncKey(
-      FIXTURE,
-      ['defaultModel'],
-      'anthropic:claude-haiku-4-5',
-    )
+    const out = modifyJsoncKey(FIXTURE, ['model'], 'anthropic:claude-haiku-4-5')
     expect(out).toContain('// my provider config')
     expect(out).toContain('// keep anthropic')
     expect(out).toContain('/* model default */')
     expect(out).toContain('"anthropic:claude-haiku-4-5"')
     expect(out).not.toContain('"anthropic:claude-opus-4-6"')
     const parsed = safeParseJSONC(out) as Record<string, unknown>
-    expect(parsed.defaultModel).toBe('anthropic:claude-haiku-4-5')
+    expect(parsed.model).toBe('anthropic:claude-haiku-4-5')
   })
 
   test('deletes a key when value is undefined', () => {
-    const out = modifyJsoncKey(FIXTURE, ['defaultModel'], undefined)
+    const out = modifyJsoncKey(FIXTURE, ['model'], undefined)
     const parsed = safeParseJSONC(out) as Record<string, unknown>
-    expect('defaultModel' in parsed).toBe(false)
+    expect('model' in parsed).toBe(false)
     // Comments attached to *other* keys survive.
     expect(out).toContain('// my provider config')
     expect(out).toContain('// keep anthropic')
@@ -131,45 +127,45 @@ describe('patchJsoncFile', () => {
   })
 
   test('updating a top-level scalar leaves the providers block (and comments) untouched', () => {
-    const out = patchJsoncFile(FIXTURE, { defaultModel: 'x' })
+    const out = patchJsoncFile(FIXTURE, { model: 'x' })
     expect(out).toContain('// my provider config')
     expect(out).toContain('// keep anthropic')
     expect(out).toContain('"anthropic"')
     expect(out).toContain('"claude-ai"')
     const parsed = safeParseJSONC(out) as Record<string, unknown>
-    expect(parsed.defaultModel).toBe('x')
+    expect(parsed.model).toBe('x')
   })
 
   test('deleting a top-level key preserves comments', () => {
-    const out = patchJsoncFile(FIXTURE, { defaultModel: undefined })
+    const out = patchJsoncFile(FIXTURE, { model: undefined })
     const parsed = safeParseJSONC(out) as Record<string, unknown>
-    expect('defaultModel' in parsed).toBe(false)
+    expect('model' in parsed).toBe(false)
     expect(out).toContain('// my provider config')
     expect(out).toContain('// keep anthropic')
   })
 
   test('null/empty content serializes fresh JSON with trailing newline', () => {
-    const a = patchJsoncFile(null, { defaultModel: 'x' })
-    const b = patchJsoncFile('', { defaultModel: 'x' })
-    expect(a).toBe('{\n  "defaultModel": "x"\n}\n')
+    const a = patchJsoncFile(null, { model: 'x' })
+    const b = patchJsoncFile('', { model: 'x' })
+    expect(a).toBe('{\n  "model": "x"\n}\n')
     expect(b).toBe(a)
   })
 
   test('always emits a trailing newline', () => {
     const noTrailing = FIXTURE.replace(/\n$/, '')
-    const out = patchJsoncFile(noTrailing, { defaultModel: 'x' })
+    const out = patchJsoncFile(noTrailing, { model: 'x' })
     expect(out.endsWith('\n')).toBe(true)
   })
 
   test('adding a provider to a file that has no providers block seeds the parent', () => {
-    const start = '{\n  "defaultModel": "x"\n}\n'
+    const start = '{\n  "model": "x"\n}\n'
     const out = patchJsoncFile(start, {
       providers: { anthropic: { type: 'anthropic' } },
     })
     const parsed = safeParseJSONC(out) as Record<string, unknown>
     const providers = parsed.providers as Record<string, unknown>
     expect(providers.anthropic).toEqual({ type: 'anthropic' })
-    expect(parsed.defaultModel).toBe('x')
+    expect(parsed.model).toBe('x')
   })
 
   test('SETTINGS_DEEP_KEYS exposes the expected set', () => {
@@ -179,6 +175,6 @@ describe('patchJsoncFile', () => {
     expect(SETTINGS_DEEP_KEYS.has('pluginConfigs')).toBe(true)
     expect(SETTINGS_DEEP_KEYS.has('env')).toBe(true)
     expect(SETTINGS_DEEP_KEYS.has('extraKnownMarketplaces')).toBe(true)
-    expect(SETTINGS_DEEP_KEYS.has('defaultModel')).toBe(false)
+    expect(SETTINGS_DEEP_KEYS.has('model')).toBe(false)
   })
 })

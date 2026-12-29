@@ -220,9 +220,8 @@ export class TmuxSession {
           ],
         },
       }
-      if (!effectiveSettings.defaultModel) {
-        effectiveSettings.defaultModel =
-          'test-anthropic:claude-sonnet-4-20250514'
+      if (!effectiveSettings.model) {
+        effectiveSettings.model = 'test-anthropic:claude-sonnet-4-20250514'
       }
     }
 

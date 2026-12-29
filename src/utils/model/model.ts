@@ -12,7 +12,6 @@ export {
   normalizeModelStringForAPI,
 } from './modelResolution.js'
 export {
-  getClaudeAiUserDefaultModelDescription,
   renderModelSetting,
   renderDefaultModelSetting,
   getPublicModelDisplayName,

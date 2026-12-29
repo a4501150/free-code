@@ -19,7 +19,7 @@ export function ModelSelector({
     [initialModel],
   )
 
-  const defaultModel = initialModel ?? 'inherit'
+  const selectedModel = initialModel ?? 'inherit'
 
   return (
     <Box flexDirection="column">
@@ -30,7 +30,7 @@ export function ModelSelector({
       </Box>
       <Select
         options={modelOptions}
-        defaultValue={defaultModel}
+        defaultValue={selectedModel}
         onChange={onComplete}
         onCancel={() => (onCancel ? onCancel() : onComplete(undefined))}
       />

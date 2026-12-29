@@ -1004,16 +1004,12 @@ function runHeadlessStreaming(
 
   const modelOptions = getModelOptions()
   const modelInfos = modelOptions.map(option => {
-    const modelId = option.value === null ? 'default' : option.value
-    const resolvedModel =
-      modelId === 'default'
-        ? getDefaultMainLoopModel()
-        : parseUserSpecifiedModel(modelId)
+    const resolvedModel = parseUserSpecifiedModel(option.value)
     const hasEffort = modelSupportsEffort(resolvedModel)
     const hasAdaptiveThinking = modelSupportsAdaptiveThinking(resolvedModel)
     const hasFastMode = isFastModeSupportedByModel(option.value)
     return {
-      value: modelId,
+      value: option.value,
       displayName: option.label,
       description: option.description,
       ...(hasEffort && {

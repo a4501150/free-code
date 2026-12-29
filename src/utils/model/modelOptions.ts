@@ -3,46 +3,17 @@ import { getInitialMainLoopModel } from '../../bootstrap/state.js'
 import { formatModelPricing } from '../modelCost.js'
 import { getProviderRegistry } from './providerRegistry.js'
 import {
-  getClaudeAiUserDefaultModelDescription,
-  getDefaultMainLoopModelSetting,
   getPublicModelDisplayName,
   getUserSpecifiedModelSetting,
-  renderDefaultModelSetting,
   type ModelSetting,
 } from './model.js'
-import { isClaudeAISubscriber } from '../auth.js'
 import type { ProviderModelConfig } from '../settings/types.js'
 
-// @[MODEL LAUNCH]: Update all the available and default model option strings below.
-
 export type ModelOption = {
-  value: ModelSetting
+  value: string
   label: string
   description: string
   descriptionForModel?: string
-}
-
-function getDefaultOptionForUser(): ModelOption {
-  if (isClaudeAISubscriber()) {
-    return {
-      value: null,
-      label: 'Default (recommended)',
-      description: getClaudeAiUserDefaultModelDescription(),
-    }
-  }
-
-  const registry = getProviderRegistry()
-  const defaultModelId = getDefaultMainLoopModelSetting()
-  const resolved = registry.getProviderForModel(defaultModelId)
-  const pricingSuffix = resolved?.model.pricing
-    ? ` · ${formatModelPricing({ inputTokens: resolved.model.pricing.input ?? 0, outputTokens: resolved.model.pricing.output ?? 0, promptCacheWriteTokens: resolved.model.pricing.cacheWrite ?? 0, promptCacheReadTokens: resolved.model.pricing.cacheRead ?? 0, webSearchRequests: resolved.model.pricing.webSearch ?? 0 })}`
-    : ''
-
-  return {
-    value: null,
-    label: 'Default (recommended)',
-    description: `Use the default model (currently ${renderDefaultModelSetting(defaultModelId)})${pricingSuffix}`,
-  }
 }
 
 /** Format a context window size as a short tag for the model picker label. */
@@ -116,8 +87,8 @@ export type ModelOptionGroup = {
   options: ModelOption[]
 }
 
-// Groups are built purely from the provider registry (freecode.json providers,
-// populated by login or legacy migration).
+// Groups are built purely from the provider registry (modelSettings.json
+// providers, populated by login or hand configuration).
 export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
   const registry = getProviderRegistry()
   const allProviders = registry.getAllProviders()
@@ -139,23 +110,6 @@ export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
       groupByProvider.set(providerName.toLowerCase(), group)
       groups.push(group)
     }
-  }
-
-  // "Default (recommended)" belongs to the provider that actually serves
-  // the default model, so the tab header names the provider behind it.
-  // groups[0] only applies when the default model resolves to nothing.
-  const defaultGroup = groupByProvider.get(
-    registry
-      .getProviderForModel(getDefaultMainLoopModelSetting())
-      ?.providerName.toLowerCase() ?? '',
-  )
-  ;(defaultGroup ?? groups[0])?.options.unshift(getDefaultOptionForUser())
-
-  if (groups.length === 0) {
-    groups.push({
-      provider: 'Anthropic',
-      options: [getDefaultOptionForUser()],
-    })
   }
 
   let customModel: ModelSetting = null

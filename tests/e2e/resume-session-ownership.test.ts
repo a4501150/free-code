@@ -414,7 +414,7 @@ describe('Resume session ownership', () => {
             models: [{ id: 'claude-sonnet-4-20250514' }],
           },
         },
-        defaultModel: 'test-anthropic:claude-sonnet-4-20250514',
+        model: 'test-anthropic:claude-sonnet-4-20250514',
       }),
     )
     const sourceProject = await projectDir()

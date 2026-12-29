@@ -4,9 +4,9 @@
 // take the whole provider configuration down with it.
 export const MODEL_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'providers',
-  'defaultModel',
-  'defaultSubagentModel',
+  'model',
+  'subagentModel',
   'utilityModel',
   'modelOverrides',
-  'advisorConfig',
+  'advisorModel',
 ])

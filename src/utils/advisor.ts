@@ -39,16 +39,11 @@ export function isAdvisorBlock(param: {
   )
 }
 
-type AdvisorConfig = {
-  enabled?: boolean
-  advisorModel?: string
-}
-
-export function getAdvisorConfig(): AdvisorConfig {
-  return getInitialSettings()?.advisorConfig ?? {}
+/** Configured advisor model; undefined means the advisor is disabled. */
+export function getAdvisorModel(): string | undefined {
+  return getInitialSettings()?.advisorModel
 }
 
 export function isAdvisorEnabled(): boolean {
-  const config = getAdvisorConfig()
-  return (config.enabled ?? false) && !!config.advisorModel
+  return !!getAdvisorModel()
 }

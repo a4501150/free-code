@@ -38,17 +38,17 @@ function init(): void {
 describe('provider-qualified model strings', () => {
   test('registry rejects bare model references in settings at construction', () => {
     expect(() =>
-      initProviderRegistry(providers, { defaultModel: 'claude-opus-5-5' }),
+      initProviderRegistry(providers, { model: 'claude-opus-5-5' }),
     ).toThrow(/must be provider-qualified/)
     expect(() =>
-      initProviderRegistry(providers, { defaultSubagentModel: 'glm-5-3' }),
+      initProviderRegistry(providers, { subagentModel: 'glm-5-3' }),
     ).toThrow(/must be provider-qualified/)
     expect(() =>
       initProviderRegistry(providers, { utilityModel: 'nope:glm-5-3' }),
     ).toThrow(/unknown provider "nope"/)
     expect(() =>
       initProviderRegistry(providers, {
-        defaultModel: 'taskforce:claude-opus-5-5',
+        model: 'taskforce:claude-opus-5-5',
       }),
     ).toThrow(/does not declare that model/)
   })
@@ -56,8 +56,8 @@ describe('provider-qualified model strings', () => {
   test('registry accepts valid qualified settings references', () => {
     expect(() =>
       initProviderRegistry(providers, {
-        defaultModel: 'anthropic:claude-opus-5-5',
-        defaultSubagentModel: 'taskforce:glm-5-3',
+        model: 'anthropic:claude-opus-5-5',
+        subagentModel: 'taskforce:glm-5-3',
         utilityModel: 'anthropic:claude-opus-5-5',
       }),
     ).not.toThrow()

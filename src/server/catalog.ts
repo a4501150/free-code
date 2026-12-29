@@ -16,9 +16,7 @@ export function buildWireCatalog(
   let models: WireCatalog['models'] = []
   try {
     models = getModelOptions().map(option => ({
-      // The null-valued entry IS the "Default" choice on the v2 wire —
-      // `model_set` carries null to return to it.
-      value: typeof option.value === 'string' ? option.value : null,
+      value: option.value,
       label: option.label,
     }))
   } catch {

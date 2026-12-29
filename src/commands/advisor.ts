@@ -4,7 +4,7 @@ import type {
   LocalJSXCommandContext,
 } from '../types/command.js'
 import { getOriginalCwd } from '../bootstrap/state.js'
-import { getAdvisorConfig, isAdvisorEnabled } from '../utils/advisor.js'
+import { getAdvisorModel } from '../utils/advisor.js'
 import { parseUserSpecifiedModel } from '../utils/model/model.js'
 import { getProviderRegistry } from '../utils/model/providerRegistry.js'
 import { validateModel } from '../utils/model/validateModel.js'
@@ -50,8 +50,8 @@ const call: LocalCommandCall = async (args, context) => {
     // Read via the settings cache, not app state: state.settings is a
     // startup snapshot, so it would report a pre-/advisor value from
     // earlier in this same session.
-    const { enabled, advisorModel } = getAdvisorConfig()
-    if (!advisorModel || !enabled) {
+    const advisorModel = getAdvisorModel()
+    if (!advisorModel) {
       return {
         type: 'text',
         value:
@@ -65,11 +65,9 @@ const call: LocalCommandCall = async (args, context) => {
   }
 
   if (arg.toLowerCase() === 'unset' || arg.toLowerCase() === 'off') {
-    const { advisorModel: prev } = getAdvisorConfig()
-    const wasEnabled = isAdvisorEnabled()
-    updateSettingsForSource('userSettings', {
-      advisorConfig: { enabled: false, advisorModel: prev },
-    })
+    const prev = getAdvisorModel()
+    const wasEnabled = !!prev
+    updateSettingsForSource('userSettings', { advisorModel: undefined })
     let value = prev
       ? `Advisor disabled (was ${prev}).`
       : 'Advisor already unset.'
@@ -94,9 +92,7 @@ const call: LocalCommandCall = async (args, context) => {
     }
   }
 
-  updateSettingsForSource('userSettings', {
-    advisorConfig: { enabled: true, advisorModel: resolvedModel },
-  })
+  updateSettingsForSource('userSettings', { advisorModel: resolvedModel })
   const refreshError = await refreshAdvisorAgentPool(context)
 
   return {

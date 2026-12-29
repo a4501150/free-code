@@ -824,10 +824,10 @@ export function getPromptBorderColor(mode: PromptInputMode): keyof Theme {
 
 export function planModelSelection(
   prev: { fastMode?: boolean | null },
-  model: string | null,
+  model: string,
 ): {
   next: {
-    mainLoopModel: string | null
+    mainLoopModel: string
     mainLoopModelForSession: null
     fastMode: boolean
   }
@@ -854,7 +854,7 @@ export function buildModelSwitchedMessage({
   effectiveFastMode,
   wasFastModeDisabled,
 }: {
-  model: string | null
+  model: string
   effectiveFastMode: boolean
   wasFastModeDisabled: boolean
 }): string {

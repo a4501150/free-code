@@ -109,8 +109,8 @@ export type BaseAgentDefinition = {
   initialPrompt?: string // Prepended to the first user turn (slash commands work)
   memory?: AgentMemoryScope // Persistent memory scope
   isolation?: 'worktree' // Run in an isolated git worktree
-  /** Role-configured built-ins only (advisor, plan): the model comes from a
-   * dedicated settings key, so it outranks defaultSubagentModel — the blanket
+  /** Role-configured built-ins only (advisor): the model comes from a
+   * dedicated settings key, so it outranks subagentModel — the blanket
    * override must not silently mask an explicitly configured role model. */
   roleConfiguredModel?: boolean
   pendingSnapshotUpdate?: { snapshotTimestamp: string }

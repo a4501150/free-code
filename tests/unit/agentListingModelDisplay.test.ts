@@ -37,11 +37,11 @@ function testAgent(
 describe('formatAgentLine effective model display', () => {
   afterEach(() => resetProviderRegistry())
 
-  describe('with defaultSubagentModel set', () => {
+  describe('with subagentModel set', () => {
     beforeEach(() =>
       initProviderRegistry(providers, {
-        defaultModel: 'anthropic:claude-sonnet-4-5',
-        defaultSubagentModel: 'anthropic:claude-haiku-4-5',
+        model: 'anthropic:claude-sonnet-4-5',
+        subagentModel: 'anthropic:claude-haiku-4-5',
       }),
     )
 
@@ -52,7 +52,7 @@ describe('formatAgentLine effective model display', () => {
       expect(line).not.toContain('Opus')
     })
 
-    test('role-configured agents (advisor, plan) advertise their own model', () => {
+    test('role-configured agents (advisor) advertise their own model', () => {
       const line = formatAgentLine(testAgent('anthropic:claude-opus-4-1', true))
       expect(line).toContain('Default model:')
       expect(line).not.toContain('haiku')
@@ -71,10 +71,10 @@ describe('formatAgentLine effective model display', () => {
     })
   })
 
-  describe('without defaultSubagentModel', () => {
+  describe('without subagentModel', () => {
     beforeEach(() =>
       initProviderRegistry(providers, {
-        defaultModel: 'anthropic:claude-sonnet-4-5',
+        model: 'anthropic:claude-sonnet-4-5',
       }),
     )
 

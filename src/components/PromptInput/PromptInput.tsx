@@ -1642,7 +1642,7 @@ function PromptInput({
   // state (like notifications) changes. This prevents the inline model picker
   // from visually "jumping" when notifications arrive.
   const handleModelSelect = useCallback(
-    (model: string | null, _effort: EffortLevel | undefined) => {
+    (model: string, _effort: EffortLevel | undefined) => {
       const plan = planModelSelection(store.getState(), model)
       setAppState(prev => ({
         ...prev,

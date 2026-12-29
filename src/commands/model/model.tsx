@@ -44,10 +44,7 @@ function ModelPickerWrapper({
     })
   }
 
-  function handleSelect(
-    model: string | null,
-    effort: EffortLevel | undefined,
-  ): void {
+  function handleSelect(model: string, effort: EffortLevel | undefined): void {
     // Fast mode follows the model: re-init from the new model's entry.
     clearFastModeCooldown()
     const nextFastMode = getInitialFastModeSetting(model)
@@ -199,7 +196,7 @@ function ShowModelAndClose({
 
   if (mainLoopModelForSession) {
     onDone(
-      `Current model: ${chalk.bold(renderModelLabel(mainLoopModelForSession))} (session override from plan mode)\nBase model: ${displayModel}${effortInfo}`,
+      `Current model: ${chalk.bold(renderModelLabel(mainLoopModelForSession))} (session override)\nBase model: ${displayModel}${effortInfo}`,
     )
   } else {
     onDone(`Current model: ${displayModel}${effortInfo}`)
@@ -229,8 +226,5 @@ export const call: LocalJSXCommandCall = async (onDone, _context, args) => {
 }
 
 function renderModelLabel(model: string | null): string {
-  const rendered = renderDefaultModelSetting(
-    model ?? getDefaultMainLoopModelSetting(),
-  )
-  return model === null ? `${rendered} (default)` : rendered
+  return renderDefaultModelSetting(model ?? getDefaultMainLoopModelSetting())
 }

@@ -77,8 +77,8 @@ describe('Coordinator worker transcript view', () => {
             models: [{ id: 'main-model' }, { id: 'worker-model' }],
           },
         },
-        defaultModel: 'test-anthropic:main-model',
-        defaultSubagentModel: 'test-anthropic:worker-model',
+        model: 'test-anthropic:main-model',
+        subagentModel: 'test-anthropic:worker-model',
         // Harness default is false; coordinator transcripts need real
         // background tasks.
         coordinatorMode: true,
@@ -168,8 +168,8 @@ describe('Coordinator worker transcript view', () => {
             models: [{ id: 'main-model' }, { id: 'worker-model' }],
           },
         },
-        defaultModel: 'test-anthropic:main-model',
-        defaultSubagentModel: 'test-anthropic:worker-model',
+        model: 'test-anthropic:main-model',
+        subagentModel: 'test-anthropic:worker-model',
         coordinatorMode: true,
         backgroundTasksEnabled: true,
       },

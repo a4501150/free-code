@@ -1929,17 +1929,15 @@ async function run(): Promise<CommanderCommand> {
         initialMainLoopModel ?? getDefaultMainLoopModel(),
       )
 
-      if (isAdvisorEnabled()) {
-        const advisorOption = (options as { advisor?: string }).advisor
-        if (advisorOption) {
-          const resolvedAdvisor = parseUserSpecifiedModel(advisorOption)
-          updateSettingsForSource('userSettings', {
-            advisorConfig: { enabled: true, advisorModel: resolvedAdvisor },
-          })
-          logForDebugging(`[AdvisorTool] Advisor model: ${resolvedAdvisor}`)
-        } else {
-          logForDebugging(`[AdvisorTool] Advisor enabled from settings`)
-        }
+      const advisorOption = (options as { advisor?: string }).advisor
+      if (advisorOption) {
+        const resolvedAdvisor = parseUserSpecifiedModel(advisorOption)
+        updateSettingsForSource('userSettings', {
+          advisorModel: resolvedAdvisor,
+        })
+        logForDebugging(`[AdvisorTool] Advisor model: ${resolvedAdvisor}`)
+      } else if (isAdvisorEnabled()) {
+        logForDebugging(`[AdvisorTool] Advisor enabled from settings`)
       }
 
       maybeActivateBrief(options)

@@ -27,18 +27,18 @@ import {
   getFocusedModelName,
   getFocusedModelState,
   getInitialFocusValue,
+  getInitialModelValue,
   getInitialTabIndex,
   getSessionModelDisplayName,
   getTabChangeTarget,
   getVisibleOptionCounts,
-  NO_PREFERENCE,
   type SelectOption,
 } from './modelPickerModel.js'
 
 export type Props = {
   initial: string | null
   sessionModel?: ModelSetting
-  onSelect: (model: string | null, effort: EffortLevel | undefined) => void
+  onSelect: (model: string, effort: EffortLevel | undefined) => void
   onCancel?: () => void
   isStandaloneCommand?: boolean
   showFastModeNotice?: boolean
@@ -69,7 +69,7 @@ export function ModelPicker({
   const exitState = useExitOnCtrlCDWithKeybindings()
   const maxVisible = 10
 
-  const initialValue = initial === null ? NO_PREFERENCE : initial
+  const initialValue = useMemo(() => getInitialModelValue(initial), [initial])
 
   // Effort overrides are keyed by option value so adjusting one model does
   // not bleed into the displayed value or persisted setting of another.
@@ -83,10 +83,9 @@ export function ModelPicker({
 
   const groups = useMemo(() => getGroupedModelOptions(isFastMode), [isFastMode])
 
-  // Build per-group select options (with NO_PREFERENCE sentinel for null values)
   const groupSelectOptions = useMemo(
-    () => buildGroupSelectOptions({ groups, initial, initialValue }),
-    [groups, initial, initialValue],
+    () => buildGroupSelectOptions({ groups, initialValue }),
+    [groups, initialValue],
   )
 
   const initialTabIndex = useMemo(
@@ -95,8 +94,6 @@ export function ModelPicker({
   )
 
   const [activeTabIndex, setActiveTabIndex] = useState(initialTabIndex)
-  const hasMultipleGroups = groups.length > 1
-  const initialHeaderFocused = hasMultipleGroups
 
   // Track focused value — use a single state since only one tab's Select is active
   const [focusedValue, setFocusedValue] = useState<string | undefined>(
@@ -283,27 +280,36 @@ export function ModelPicker({
           {sessionModel && (
             <Text dimColor>
               Currently using {getSessionModelDisplayName(sessionModel)} for
-              this session (set by plan mode). Selecting a model will undo this.
+              this session. Selecting a model will undo this.
             </Text>
           )}
         </Box>
 
-        <TabbedModelList
-          groups={groups}
-          groupSelectOptions={groupSelectOptions}
-          activeTabIndex={activeTabIndex}
-          initialValue={initialValue}
-          maxVisible={maxVisible}
-          initialHeaderFocused={initialHeaderFocused}
-          onSelect={handleSelect}
-          onFocus={handleFocus}
-          onCancel={onCancel ?? (() => {})}
-          onTabChange={handleTabChange}
-        />
-
-        {effortIndicator}
-        {fastModeIndicator}
-        {fastModeNotice}
+        {groups.length === 0 ? (
+          <Box marginBottom={1}>
+            <Text dimColor>
+              No models configured. Add a provider and models in
+              modelSettings.json.
+            </Text>
+          </Box>
+        ) : (
+          <>
+            <TabbedModelList
+              groups={groups}
+              groupSelectOptions={groupSelectOptions}
+              activeTabIndex={activeTabIndex}
+              initialValue={initialValue}
+              maxVisible={maxVisible}
+              onSelect={handleSelect}
+              onFocus={handleFocus}
+              onCancel={onCancel ?? (() => {})}
+              onTabChange={handleTabChange}
+            />
+            {effortIndicator}
+            {fastModeIndicator}
+            {fastModeNotice}
+          </>
+        )}
       </Box>
 
       {footer}
@@ -323,7 +329,6 @@ function TabbedModelList({
   activeTabIndex,
   initialValue,
   maxVisible,
-  initialHeaderFocused,
   onSelect,
   onFocus,
   onCancel,
@@ -334,7 +339,6 @@ function TabbedModelList({
   activeTabIndex: number
   initialValue: string
   maxVisible: number
-  initialHeaderFocused?: boolean
   onSelect: (value: string) => void
   onFocus: (value: string) => void
   onCancel: () => void
@@ -344,11 +348,13 @@ function TabbedModelList({
 
   return (
     <Box flexDirection="column" marginBottom={1}>
+      {/* Start on the current model in the selected provider's list; up-arrow
+          from the first item focuses the provider tabs. */}
       <Tabs
         selectedTab={activeProvider}
         onTabChange={onTabChange}
         color="permission"
-        initialHeaderFocused={initialHeaderFocused}
+        initialHeaderFocused={false}
       >
         {groups.map((group, i) => (
           <Tab key={group.provider} title={group.provider} id={group.provider}>

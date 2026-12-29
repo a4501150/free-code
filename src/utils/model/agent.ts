@@ -11,10 +11,10 @@ import { getPublicModelDisplayName } from './modelDisplay.js'
  * Sentinel value for agent definitions that want the configured utility model
  * (the background-call model: hooks, summaries, quota checks).
  * Resolved at runtime by getAgentModel() via getUtilityModel(), which falls
- * back to defaultModel if utilityModel is not configured.
+ * back to model if utilityModel is not configured.
  *
- * NOTE: still subject to the defaultSubagentModel blunt override — if the user
- * sets defaultSubagentModel, it wins over this sentinel.
+ * NOTE: still subject to the subagentModel blunt override — if the user
+ * sets subagentModel, it wins over this sentinel.
  */
 export const UTILITY_MODEL_SENTINEL = 'utility'
 
@@ -50,16 +50,15 @@ export function getAgentModel(
     /** Model override from skill/slash-command frontmatter (user-decided;
      * the Agent tool has no model param — the LLM cannot pick a subagent model). */
     commandModel?: string
-    /** Role-configured built-ins (advisor, plan) only: the agent model is an
-     * explicit settings choice and wins over defaultSubagentModel. */
+    /** Role-configured built-ins (advisor) only: the agent model is an
+     * explicit settings choice and wins over subagentModel. */
     roleConfiguredModel?: boolean
   },
 ): string {
-  // Priority: modelSettings.json defaultSubagentModel > model defaults.
-  // Exception: role-configured models (advisor, plan) are explicit settings
+  // Priority: modelSettings.json subagentModel > model defaults.
+  // Exception: role-configured models (advisor) are explicit settings
   // choices and outrank the blanket override.
-  const configSubagent =
-    getProviderRegistry().getConfiguredDefaultSubagentModel()
+  const configSubagent = getProviderRegistry().getConfiguredSubagentModel()
   if (configSubagent && !options?.roleConfiguredModel) {
     return parseUserSpecifiedModel(configSubagent)
   }

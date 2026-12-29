@@ -24,7 +24,7 @@ export function getUserSpecifiedModelSetting(): ModelSetting | undefined {
     specifiedModel = modelOverride
   } else {
     const registry = getProviderRegistry()
-    specifiedModel = registry.getConfiguredDefaultModel() || undefined
+    specifiedModel = registry.getConfiguredModel() || undefined
   }
 
   return specifiedModel
@@ -58,13 +58,12 @@ export function getMainLoopModel(): ModelName {
 
 export function getDefaultMainLoopModelSetting(): ModelName | string {
   const registry = getProviderRegistry()
-  const configured = registry.getConfiguredDefaultModel()
+  const configured = registry.getConfiguredModel()
   if (configured) {
     return configured
   }
-  const allModels = registry.getAllModels()
-  if (allModels.length > 0) {
-    const first = allModels[0]!
+  const first = registry.getFirstModel()
+  if (first) {
     return qualifyModel(first.providerName, first.model.id)
   }
   throw new Error(

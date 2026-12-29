@@ -3,7 +3,7 @@
  *
  * Exercises `readModelSettingsFile` + `writeModelSettingsFile` against a temp
  * config dir (`--config-dir`). modelSettings.json holds provider/model configuration
- * (providers, defaultModel, model overrides, etc.).
+ * (providers, model, model overrides, etc.).
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
@@ -34,7 +34,7 @@ const SEEDED = `{
     }
   },
   /* default model comment */
-  "defaultModel": "anthropic:claude-opus-4-6"
+  "model": "anthropic:claude-opus-4-6"
 }
 `
 
@@ -57,7 +57,7 @@ describe('modelSettings.json JSONC round-trip', () => {
     writeFileSync(join(tmpDir, 'modelSettings.json'), SEEDED)
     const parsed = readModelSettingsFile()
     expect(parsed).toBeTruthy()
-    expect(parsed?.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(parsed?.model).toBe('anthropic:claude-opus-4-6')
     const providers = parsed?.providers as Record<string, unknown>
     expect(Object.keys(providers).sort()).toEqual(['anthropic', 'claude-ai'])
   })
@@ -98,14 +98,14 @@ describe('modelSettings.json JSONC round-trip', () => {
     expect(providers['claude-ai']).toMatchObject({
       type: 'claudeai',
     })
-    expect(reparsed?.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(reparsed?.model).toBe('anthropic:claude-opus-4-6')
   })
 
-  test('writeModelSettingsFile updating defaultModel leaves the providers block untouched', () => {
+  test('writeModelSettingsFile updating model leaves the providers block untouched', () => {
     const path = join(tmpDir, 'modelSettings.json')
     writeFileSync(path, SEEDED)
 
-    writeModelSettingsFile({ defaultModel: 'anthropic:claude-haiku-4-5' })
+    writeModelSettingsFile({ model: 'anthropic:claude-haiku-4-5' })
 
     const content = readFileSync(path, 'utf8')
     expect(content).toContain('// user-authored top comment')
@@ -154,11 +154,11 @@ describe('modelSettings.json JSONC round-trip', () => {
   test('writeModelSettingsFile creates a new file when none exists', () => {
     const path = join(tmpDir, 'modelSettings.json')
     writeModelSettingsFile({
-      defaultModel: 'x',
+      model: 'x',
       providers: { anthropic: { type: 'anthropic' } },
     })
     const content = readFileSync(path, 'utf8')
-    expect(content).toContain('"defaultModel": "x"')
+    expect(content).toContain('"model": "x"')
     expect(content).toContain('"anthropic"')
     expect(content.endsWith('\n')).toBe(true)
   })

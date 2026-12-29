@@ -220,15 +220,13 @@ export function startAttachHost(
     }
   }
 
-  /**
-   * Options the browser may switch to. The null-valued "Default" entry is
-   * dropped, because `set_model` carries a model id and cannot express it.
-   */
+  /** Options the browser may switch to (`set_model` carries a model id). */
   function listModels(): WebModelOption[] {
     try {
-      return getModelOptions()
-        .filter(option => typeof option.value === 'string')
-        .map(option => ({ value: option.value as string, label: option.label }))
+      return getModelOptions().map(option => ({
+        value: option.value,
+        label: option.label,
+      }))
     } catch {
       // A misconfigured provider registry must not break attaching.
       return []

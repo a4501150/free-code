@@ -2,7 +2,7 @@ import { feature } from 'bun:bundle'
 import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js'
 import { ADVISOR_AGENT } from './built-in/advisorAgent.js'
 import { FORK_AGENT, isForkAgentEnabled } from './built-in/forkAgent.js'
-import { getAdvisorConfig } from '../../utils/advisor.js'
+import { getAdvisorModel } from '../../utils/advisor.js'
 import { VERIFICATION_AGENT } from './built-in/verificationAgent.js'
 import { parseUserSpecifiedModel } from '../../utils/model/modelResolution.js'
 import type { AgentDefinition } from './loadAgentsDir.js'
@@ -20,11 +20,11 @@ export function getBuiltInAgents(): AgentDefinition[] {
     agents.push(VERIFICATION_AGENT)
   }
 
-  const advisorConfig = getAdvisorConfig()
-  if (advisorConfig.enabled && advisorConfig.advisorModel) {
+  const advisorModel = getAdvisorModel()
+  if (advisorModel) {
     agents.push({
       ...ADVISOR_AGENT,
-      model: parseUserSpecifiedModel(advisorConfig.advisorModel),
+      model: parseUserSpecifiedModel(advisorModel),
       roleConfiguredModel: true,
     })
   }

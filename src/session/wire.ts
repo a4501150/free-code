@@ -490,8 +490,7 @@ export type WireTaskOutput = {
  * and a `catalog` event, not every meta update.
  */
 export type WireCatalog = {
-  /** `value` null is the account default. */
-  models: Array<{ value: string | null; label: string }>
+  models: Array<{ value: string; label: string }>
   commands: Array<{
     name: string
     description?: string

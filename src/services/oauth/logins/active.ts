@@ -44,9 +44,9 @@ export type ActiveLoginState =
 /** The provider config serving the configured default model. */
 export function getActiveProviderConfig(): ProviderConfig | null {
   const registry = getProviderRegistry()
-  const defaultModel = registry.getConfiguredDefaultModel()
-  if (defaultModel) {
-    const resolved = registry.getProviderForModel(defaultModel)
+  const configuredModel = registry.getConfiguredModel()
+  if (configuredModel) {
+    const resolved = registry.getProviderForModel(configuredModel)
     if (resolved) return resolved.config
   }
   return registry.getDefaultProvider()?.config ?? null

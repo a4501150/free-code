@@ -11,10 +11,12 @@ import {
   buildMemoryDiagnostics,
   buildSettingSourcesProperties,
   type Diagnostic,
-  getModelDisplayLabel,
   type Property,
 } from '../../../utils/status.js'
-import type { ModelSetting } from '../../../utils/model/model.js'
+import {
+  modelDisplayString,
+  type ModelSetting,
+} from '../../../utils/model/model.js'
 import type { ThemeName } from '../../../utils/theme.js'
 
 export function getStatusSessionFacts(): {
@@ -60,7 +62,7 @@ export function buildStatusSecondaryProperties({
   theme: ThemeName
   context: LocalJSXCommandContext
 }): Property[] {
-  const modelLabel = getModelDisplayLabel(mainLoopModel)
+  const modelLabel = modelDisplayString(mainLoopModel)
 
   return [
     { label: 'Model', value: modelLabel },

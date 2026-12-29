@@ -68,37 +68,37 @@ describe('freecode.json / modelSettings.json read split', () => {
 
   test('model keys are read from modelSettings.json', () => {
     writeFreecode({ theme: 'dark' })
-    writeModelSettings({ defaultModel: 'anthropic:claude-opus-4-6' })
+    writeModelSettings({ model: 'anthropic:claude-opus-4-6' })
 
     const settings = readUserSettings()
-    expect(settings?.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(settings?.model).toBe('anthropic:claude-opus-4-6')
     expect(settings?.theme).toBe('dark')
   })
 
   test('a model key in modelSettings.json wins over the same key in freecode.json', () => {
-    writeFreecode({ defaultModel: 'anthropic:legacy' })
-    writeModelSettings({ defaultModel: 'anthropic:claude-opus-4-6' })
+    writeFreecode({ model: 'anthropic:legacy' })
+    writeModelSettings({ model: 'anthropic:claude-opus-4-6' })
 
-    expect(readUserSettings()?.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(readUserSettings()?.model).toBe('anthropic:claude-opus-4-6')
   })
 
   test('a model key present only in freecode.json still resolves', () => {
-    writeFreecode({ defaultModel: 'anthropic:legacy' })
+    writeFreecode({ model: 'anthropic:legacy' })
     writeModelSettings({})
 
-    expect(readUserSettings()?.defaultModel).toBe('anthropic:legacy')
+    expect(readUserSettings()?.model).toBe('anthropic:legacy')
   })
 
   test('an invalid general key in modelSettings.json does not drop its model keys', () => {
     writeFreecode({})
     // `permissions` must be an object; a string fails schema validation. It is
-    // filtered out before merging, so defaultModel must survive.
+    // filtered out before merging, so model must survive.
     writeModelSettings({
       permissions: 'not-an-object',
-      defaultModel: 'anthropic:claude-opus-4-6',
+      model: 'anthropic:claude-opus-4-6',
     })
 
-    expect(readUserSettings()?.defaultModel).toBe('anthropic:claude-opus-4-6')
+    expect(readUserSettings()?.model).toBe('anthropic:claude-opus-4-6')
   })
 
   test('providers are read from modelSettings.json', () => {

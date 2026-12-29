@@ -1,4 +1,3 @@
-import chalk from 'chalk'
 import figures from 'figures'
 import * as React from 'react'
 import { color, Text } from '../ink.js'
@@ -7,7 +6,7 @@ import {
   getActiveLoginState,
   LOGIN_METHODS,
 } from '../services/oauth/logins/index.js'
-import { getAccountInformation, isClaudeAISubscriber } from './auth.js'
+import { getAccountInformation } from './auth.js'
 import {
   getLargeMemoryFiles,
   getMemoryFiles,
@@ -23,10 +22,6 @@ import {
   isJetBrainsIde,
   toIDEDisplayName,
 } from './ide.js'
-import {
-  getClaudeAiUserDefaultModelDescription,
-  modelDisplayString,
-} from './model/model.js'
 import { getProviderRegistry } from './model/providerRegistry.js'
 import { getProxyUrl } from './proxy.js'
 import { getSettingsWithAllErrors } from './settings/allErrors.js'
@@ -349,16 +344,4 @@ export function buildAPIProviderProperties(): Property[] {
   }
 
   return properties
-}
-
-export function getModelDisplayLabel(mainLoopModel: string | null): string {
-  let modelLabel = modelDisplayString(mainLoopModel)
-
-  if (mainLoopModel === null && isClaudeAISubscriber()) {
-    const description = getClaudeAiUserDefaultModelDescription()
-
-    modelLabel = `${chalk.bold('Default')} ${description}`
-  }
-
-  return modelLabel
 }
