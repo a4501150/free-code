@@ -10,7 +10,6 @@ import { getInitialSettings } from './settings/settings.js'
 import { isClaudeAISubscriber } from './auth.js'
 import { currentLimits } from '../services/claudeAiLimits.js'
 import { getProviderRegistry } from './model/providerRegistry.js'
-import { isEnvTruthy } from './envUtils.js'
 
 export function getCacheControl({
   querySource,
@@ -30,16 +29,6 @@ function should1hCacheTTL(querySource?: QuerySource): boolean {
   // The wire has to honor an explicit ttl marker at all; the registry owns
   // which providers do (automatic-prefix adapters drop the markers anyway).
   if (!getProviderRegistry().supports1hCacheTTL()) return false
-
-  if (
-    getProviderRegistry().getDefaultProvider()?.config.type ===
-      'bedrock-converse' &&
-    isEnvTruthy(process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK)
-  ) {
-    // Operator opted in via env; the opt-in forces 1h and skips the
-    // subscriber gate (a first-party billing fact).
-    return true
-  }
 
   let userEligible = getPromptCache1hEligible()
   if (userEligible === null) {

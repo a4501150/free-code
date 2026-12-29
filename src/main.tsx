@@ -45,11 +45,7 @@ import {
   prefetchAwsCredentialsAndBedRockInfoIfSafe,
   prefetchGcpCredentialsIfSafe,
 } from './utils/auth.js'
-import {
-  checkHasTrustDialogAccepted,
-  enableConfigs,
-  isAutoUpdaterDisabled,
-} from './utils/config.js'
+import { checkHasTrustDialogAccepted, enableConfigs } from './utils/config.js'
 import { seedEarlyInput, stopCapturingEarlyInput } from './utils/earlyInput.js'
 import {
   getInitialFastModeSetting,
@@ -121,12 +117,7 @@ import {
   loadConversationForResume,
   type LoadConversationForResumeOptions,
 } from './utils/conversationRecovery.js'
-import {
-  globalConfigDir,
-  hasNodeOption,
-  isBareMode,
-  isEnvTruthy,
-} from './utils/envUtils.js'
+import { globalConfigDir, hasNodeOption, isBareMode } from './utils/envUtils.js'
 import { refreshExampleCommands } from './utils/exampleCommands.js'
 import type { FpsMetrics } from './utils/fpsTracker.js'
 import { getWorktreePaths } from './utils/getWorktreePaths.js'
@@ -625,11 +616,7 @@ export async function main() {
   // Initialize entrypoint based on mode - needs to be set before any event is logged
   initializeEntrypoint(isNonInteractive)
 
-  const clientType = (() => {
-    if (isEnvTruthy(process.env.GITHUB_ACTIONS)) return 'github-action'
-    if (getEntrypoint() === 'sdk-cli') return 'sdk-cli'
-    return 'cli'
-  })()
+  const clientType = getEntrypoint() === 'sdk-cli' ? 'sdk-cli' : 'cli'
   setClientType(clientType)
 
   if (!clientType.startsWith('sdk-')) {

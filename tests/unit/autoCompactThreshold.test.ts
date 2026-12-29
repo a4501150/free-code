@@ -62,8 +62,6 @@ beforeEach(() => {
   setConfigDirOverride(configDir)
   setSettings({})
   globalConfig = { autoCompactEnabled: true }
-  delete process.env.DISABLE_COMPACT
-  delete process.env.DISABLE_AUTO_COMPACT
 })
 
 afterEach(() => {
@@ -130,12 +128,5 @@ describe('auto-compact enabled resolution', () => {
     globalConfig = { autoCompactEnabled: false }
 
     expect(isAutoCompactEnabled()).toBe(true)
-  })
-
-  test('disable env vars still turn auto-compact off', () => {
-    setSettings({ autoCompactEnabled: true })
-    process.env.DISABLE_AUTO_COMPACT = '1'
-
-    expect(isAutoCompactEnabled()).toBe(false)
   })
 })

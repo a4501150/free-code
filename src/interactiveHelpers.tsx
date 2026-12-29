@@ -143,11 +143,8 @@ export async function showSetupScreens(
   commands?: Command[],
   devChannels?: ChannelEntry[],
 ): Promise<boolean> {
-  if (
-    ('production' as string) === 'test' ||
-    isEnvTruthy(false) ||
-    process.env.IS_DEMO // Skip onboarding in demo mode
-  ) {
+  if (process.env.IS_DEMO) {
+    // Skip onboarding in demo mode
     return false
   }
 

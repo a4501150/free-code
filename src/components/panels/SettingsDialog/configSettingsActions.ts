@@ -4,11 +4,9 @@
  * wire state setters/callbacks into these actions.
  */
 import {
-  getAutoUpdaterDisabledReason,
   getCurrentProjectConfig,
   getGlobalConfig,
   saveGlobalConfig,
-  type AutoUpdaterDisabledReason,
 } from '../../../utils/config.js'
 import {
   getExternalClaudeMdIncludes,

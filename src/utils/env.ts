@@ -1,7 +1,6 @@
 import axios from 'axios'
 import memoize from 'lodash-es/memoize.js'
 import { isRunningWithBun } from './bundledMode.js'
-import { isEnvTruthy } from './envUtils.js'
 import { findExecutable } from './findExecutable.js'
 import { getFsImplementation } from './fsOperations.js'
 import { which } from './which.js'
@@ -186,70 +185,6 @@ function detectTerminal(): string | null {
   return null
 }
 
-/**
- * Detects the deployment environment/platform based on environment variables
- * @returns The deployment platform name, or 'unknown' if not detected
- */
-export const detectDeploymentEnvironment = memoize((): string => {
-  if (isEnvTruthy(process.env.CODESPACES)) return 'codespaces'
-  if (process.env.GITPOD_WORKSPACE_ID) return 'gitpod'
-  if (process.env.REPL_ID || process.env.REPL_SLUG) return 'replit'
-  if (process.env.PROJECT_DOMAIN) return 'glitch'
-
-  if (isEnvTruthy(process.env.VERCEL)) return 'vercel'
-  if (
-    process.env.RAILWAY_ENVIRONMENT_NAME ||
-    process.env.RAILWAY_SERVICE_NAME
-  ) {
-    return 'railway'
-  }
-  if (isEnvTruthy(process.env.RENDER)) return 'render'
-  if (isEnvTruthy(process.env.NETLIFY)) return 'netlify'
-  if (process.env.DYNO) return 'heroku'
-  if (process.env.FLY_APP_NAME || process.env.FLY_MACHINE_ID) return 'fly.io'
-  if (isEnvTruthy(process.env.CF_PAGES)) return 'cloudflare-pages'
-  if (process.env.DENO_DEPLOYMENT_ID) return 'deno-deploy'
-  if (process.env.AWS_LAMBDA_FUNCTION_NAME) return 'aws-lambda'
-  if (process.env.AWS_EXECUTION_ENV === 'AWS_ECS_FARGATE') return 'aws-fargate'
-  if (process.env.AWS_EXECUTION_ENV === 'AWS_ECS_EC2') return 'aws-ecs'
-  // Check for EC2 via hypervisor UUID
-  try {
-    const uuid = getFsImplementation()
-      .readFileSync('/sys/hypervisor/uuid', { encoding: 'utf8' })
-      .trim()
-      .toLowerCase()
-    if (uuid.startsWith('ec2')) return 'aws-ec2'
-  } catch {
-    // Ignore errors reading hypervisor UUID (ENOENT on non-EC2, etc.)
-  }
-  if (process.env.K_SERVICE) return 'gcp-cloud-run'
-  if (process.env.GOOGLE_CLOUD_PROJECT) return 'gcp'
-  if (process.env.WEBSITE_SITE_NAME || process.env.WEBSITE_SKU)
-    return 'azure-app-service'
-  if (process.env.AZURE_FUNCTIONS_ENVIRONMENT) return 'azure-functions'
-  if (process.env.APP_URL?.includes('ondigitalocean.app')) {
-    return 'digitalocean-app-platform'
-  }
-  if (process.env.SPACE_CREATOR_USER_ID) return 'huggingface-spaces'
-
-  if (isEnvTruthy(process.env.GITHUB_ACTIONS)) return 'github-actions'
-  if (isEnvTruthy(process.env.GITLAB_CI)) return 'gitlab-ci'
-  if (process.env.CIRCLECI) return 'circleci'
-  if (process.env.BUILDKITE) return 'buildkite'
-  if (isEnvTruthy(process.env.CI)) return 'ci'
-
-  if (process.env.KUBERNETES_SERVICE_HOST) return 'kubernetes'
-  try {
-    if (getFsImplementation().existsSync('/.dockerenv')) return 'docker'
-  } catch {}
-
-  if (env.platform === 'darwin') return 'unknown-darwin'
-  if (env.platform === 'linux') return 'unknown-linux'
-  if (env.platform === 'win32') return 'unknown-win32'
-
-  return 'unknown'
-})
-
 function isSSHSession(): boolean {
   return !!(
     process.env.SSH_CONNECTION ||
@@ -260,7 +195,6 @@ function isSSHSession(): boolean {
 
 export const env = {
   hasInternetAccess,
-  isCI: isEnvTruthy(process.env.CI),
   platform: (['win32', 'darwin'].includes(process.platform)
     ? process.platform
     : 'linux') as Platform,
@@ -274,7 +208,6 @@ export const env = {
   isWslEnvironment,
   isNpmFromWindowsPath,
   isConductor,
-  detectDeploymentEnvironment,
 }
 
 /** Returns the host platform for analytics reporting. */

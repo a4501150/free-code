@@ -876,19 +876,7 @@ export function Config({
           hideInputGuide
         >
           {autoUpdaterDisabledReason ? (
-            <>
-              <Text>
-                {autoUpdaterDisabledReason.type === 'env'
-                  ? 'Auto-updates are controlled by an environment variable and cannot be changed here.'
-                  : 'Auto-updates are disabled in development builds.'}
-              </Text>
-              {autoUpdaterDisabledReason.type === 'env' && (
-                <Text dimColor>
-                  Unset {autoUpdaterDisabledReason.envVar} to re-enable
-                  auto-updates.
-                </Text>
-              )}
-            </>
+            <Text>Auto-updates are disabled in development builds.</Text>
           ) : (
             <Select
               options={[

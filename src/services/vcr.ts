@@ -14,8 +14,7 @@ import type {
   UserMessage,
 } from '../types/message.js'
 import { getCwd } from '../utils/cwd.js'
-import { env } from '../utils/env.js'
-import { getClaudeConfigHomeDir, isEnvTruthy } from '../utils/envUtils.js'
+import { getClaudeConfigHomeDir } from '../utils/envUtils.js'
 import { getErrnoCode } from '../utils/errors.js'
 import { normalizeMessagesForAPI } from '../utils/messages.js'
 import { jsonParse, jsonStringify } from '../utils/slowOperations.js'
@@ -49,12 +48,6 @@ async function withFixture<T>(
     if (code !== 'ENOENT') {
       throw e
     }
-  }
-
-  if ((env.isCI || process.env.CI) && !isEnvTruthy(process.env.VCR_RECORD)) {
-    throw new Error(
-      `Fixture missing: ${filename}. Re-run tests with VCR_RECORD=1, then commit the result.`,
-    )
   }
 
   const result = await f()
@@ -111,16 +104,7 @@ export async function withVCR(
     }
   }
 
-  if (env.isCI && !isEnvTruthy(process.env.VCR_RECORD)) {
-    throw new Error(
-      `Anthropic API fixture missing: ${filename}. Re-run tests with VCR_RECORD=1, then commit the result. Input messages:\n${jsonStringify(dehydratedInput, null, 2)}`,
-    )
-  }
-
   const results = await f()
-  if (env.isCI && !isEnvTruthy(process.env.VCR_RECORD)) {
-    return results
-  }
 
   await mkdir(dirname(filename), { recursive: true })
   await writeFile(

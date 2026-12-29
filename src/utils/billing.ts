@@ -4,13 +4,8 @@ import {
   getSubscriptionType,
   isClaudeAISubscriber,
 } from './auth.js'
-import { isEnvTruthy } from './envUtils.js'
 
 export function hasConsoleBillingAccess(): boolean {
-  if (isEnvTruthy(process.env.DISABLE_COST_WARNINGS)) {
-    return false
-  }
-
   const isSubscriber = isClaudeAISubscriber()
 
   // This might be wrong if user is signed into Max but also using an API key, but

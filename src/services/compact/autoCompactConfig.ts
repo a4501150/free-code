@@ -1,4 +1,3 @@
-import { isEnvTruthy } from '../../utils/envUtils.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
 
 export const DEFAULT_AUTO_COMPACT_PERCENTAGE = 100
@@ -47,13 +46,6 @@ export function getAutoCompactThresholdForContextWindow(
 }
 
 export function isAutoCompactEnabled(): boolean {
-  if (isEnvTruthy(process.env.DISABLE_COMPACT)) {
-    return false
-  }
-  if (isEnvTruthy(process.env.DISABLE_AUTO_COMPACT)) {
-    return false
-  }
-
   const settings = getInitialSettings()
   return settings.autoCompactEnabled ?? true
 }

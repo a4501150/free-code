@@ -58,7 +58,6 @@ import {
 import { registerCleanup } from '../../utils/cleanupRegistry.js'
 import { detectCodeIndexingFromMcpServerName } from '../../utils/codeIndexing.js'
 import { logForDebugging } from '../../utils/debug.js'
-import { isEnvDefinedFalsy, isEnvTruthy } from '../../utils/envUtils.js'
 import {
   errorMessage,
   TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
@@ -2453,10 +2452,6 @@ export async function processMCPResult(
 
   if (!(await mcpContentNeedsTruncation(content))) {
     return content
-  }
-
-  if (isEnvDefinedFalsy(process.env.ENABLE_MCP_LARGE_OUTPUT_FILES)) {
-    return await truncateMcpContent(content)
   }
 
   // Save large output to file and return instructions for reading it

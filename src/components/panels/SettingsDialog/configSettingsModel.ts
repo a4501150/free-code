@@ -20,10 +20,7 @@ import {
   type ExternalPermissionMode,
   type PermissionMode,
 } from '../../../utils/permissions/PermissionMode.js'
-import {
-  formatAutoUpdaterDisabledReason,
-  type AutoUpdaterDisabledReason,
-} from '../../../utils/config.js'
+import type { AutoUpdaterDisabledReason } from '../../../utils/config.js'
 import {
   getDefaultMainLoopModelSetting,
   type ModelSetting,
@@ -815,7 +812,6 @@ export function buildConfigSettingsItems({
       'Copy on select',
       settingsData?.copyOnSelect ?? true,
     ),
-    // autoUpdates setting is hidden - use DISABLE_AUTOUPDATER env var to control
     autoUpdaterDisabledReason
       ? managedEnumSetting(
           'autoUpdatesChannel',

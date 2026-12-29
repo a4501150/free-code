@@ -36,7 +36,7 @@ import { AwsAuthStatusManager } from './awsAuthStatusManager.js'
 import { clearBetasCaches } from './betas.js'
 import { checkHasTrustDialogAccepted } from './config.js'
 import { logAntError, logForDebugging } from './debug.js'
-import { getClaudeConfigHomeDir, isBareMode, isEnvTruthy } from './envUtils.js'
+import { getClaudeConfigHomeDir, isBareMode } from './envUtils.js'
 import * as lockfile from './lockfile.js'
 import { logError } from './log.js'
 import { memoizeWithTTLAsync } from './memoize.js'
@@ -185,7 +185,7 @@ export function getAnthropicApiKeyWithSource(
     }
   }
 
-  if (isEnvTruthy(process.env.CI) || process.env.NODE_ENV === 'test') {
+  if (process.env.NODE_ENV === 'test') {
     if (!apiKeyEnv) {
       throw new Error('ANTHROPIC_API_KEY env var is required')
     }

@@ -9,23 +9,10 @@ import {
 import { getOrCreateUserID } from './config.js'
 import { getCwd } from './cwd.js'
 import { type env, getHostPlatformForAnalytics } from './env.js'
-import { isEnvTruthy } from './envUtils.js'
 
 // Cache for email fetched asynchronously at startup
 let cachedEmail: string | undefined | null = null // null means not fetched yet
 let emailFetchPromise: Promise<string | undefined> | null = null
-
-/**
- * GitHub Actions metadata when running in CI
- */
-export type GitHubActionsMetadata = {
-  actor?: string
-  actorId?: string
-  repository?: string
-  repositoryId?: string
-  repositoryOwner?: string
-  repositoryOwnerId?: string
-}
 
 /**
  * Core user data used as base for all analytics providers.
@@ -43,7 +30,6 @@ export type CoreUserData = {
   subscriptionType?: string
   rateLimitTier?: string
   firstTokenTime?: number
-  githubActionsMetadata?: GitHubActionsMetadata
 }
 
 /**
@@ -102,16 +88,6 @@ export const getCoreUserData = memoize(
       userType: process.env.USER_TYPE,
       subscriptionType,
       rateLimitTier,
-      ...(isEnvTruthy(process.env.GITHUB_ACTIONS) && {
-        githubActionsMetadata: {
-          actor: process.env.GITHUB_ACTOR,
-          actorId: process.env.GITHUB_ACTOR_ID,
-          repository: process.env.GITHUB_REPOSITORY,
-          repositoryId: process.env.GITHUB_REPOSITORY_ID,
-          repositoryOwner: process.env.GITHUB_REPOSITORY_OWNER,
-          repositoryOwnerId: process.env.GITHUB_REPOSITORY_OWNER_ID,
-        },
-      }),
     }
   },
 )

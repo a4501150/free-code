@@ -281,31 +281,4 @@ describe('getCacheControl', () => {
       type: 'ephemeral',
     })
   })
-
-  test('honours ENABLE_PROMPT_CACHING_1H_BEDROCK on bedrock', () => {
-    resetProviderRegistry()
-    const providers: Record<string, ProviderConfig> = {
-      bedrock: {
-        type: 'bedrock-converse',
-        cache: { type: 'explicit-breakpoint' },
-        auth: { active: 'aws', aws: { region: 'us-east-1' } },
-        models: [{ id: 'anthropic.claude-sonnet-4-5-20250929-v1:0' }],
-      },
-    }
-    initProviderRegistry(providers)
-    const previous = process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK
-    process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK = '1'
-    try {
-      expect(getCacheControl({ querySource: 'sdk' })).toEqual({
-        type: 'ephemeral',
-        ttl: '1h',
-      })
-    } finally {
-      if (previous === undefined) {
-        delete process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK
-      } else {
-        process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK = previous
-      }
-    }
-  })
 })

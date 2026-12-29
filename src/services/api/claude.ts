@@ -21,7 +21,6 @@ import { sanitizeFullwidthSpecialTokens } from './specialTokenGuard.js'
 import { randomUUID, type UUID } from 'crypto'
 import { getProviderRegistry } from 'src/utils/model/providerRegistry.js'
 import { isToolExposedToModel } from '../toolCatalog/exposure.js'
-import { stripProviderPrefix } from 'src/utils/model/parseModelStringWithRegistry.js'
 import {
   getAttributionHeader,
   getCLISyspromptPrefix,
@@ -59,7 +58,6 @@ import {
 import { getOrCreateUserID } from '../../utils/config.js'
 import { getModelMaxOutputTokens } from '../../utils/context.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
-import { isEnvTruthy } from '../../utils/envUtils.js'
 import { errorMessage } from '../../utils/errors.js'
 import { computeFingerprintFromMessages } from '../../utils/fingerprint.js'
 import { sleep } from '../../utils/sleep.js'
@@ -202,30 +200,11 @@ export function getExtraBodyParams(): JsonObject {
 }
 
 export function getPromptCachingEnabled(model: string): boolean {
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING)) return false
-
   // Per-provider caching: if the provider's cache type is 'none' or
   // 'automatic-prefix', disable explicit cache_control markers.
   // Only 'explicit-breakpoint' providers use our cache markers.
   const cacheType = getProviderRegistry().getProviderCacheType(model)
-  if (cacheType === 'none' || cacheType === 'automatic-prefix') return false
-
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_HAIKU)) {
-    const utilityModel = getUtilityModel()
-    if (model === utilityModel) return false
-  }
-
-  const bareModel = stripProviderPrefix(model).toLowerCase()
-
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_SONNET)) {
-    if (bareModel.includes('sonnet')) return false
-  }
-
-  if (isEnvTruthy(process.env.DISABLE_PROMPT_CACHING_OPUS)) {
-    if (bareModel.includes('opus')) return false
-  }
-
-  return true
+  return cacheType !== 'none' && cacheType !== 'automatic-prefix'
 }
 
 import { getCacheControl } from '../../utils/cacheControl.js'

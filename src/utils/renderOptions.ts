@@ -1,7 +1,6 @@
 import { openSync } from 'fs'
 import { ReadStream } from 'tty'
 import type { RenderOptions } from '../ink.js'
-import { isEnvTruthy } from './envUtils.js'
 import { logError } from './log.js'
 
 // Cached stdin override - computed once per process
@@ -19,12 +18,6 @@ function getStdinOverride(): ReadStream | undefined {
 
   // No override needed if stdin is already a TTY
   if (process.stdin.isTTY) {
-    cachedStdinOverride = undefined
-    return undefined
-  }
-
-  // Skip in CI environments
-  if (isEnvTruthy(process.env.CI)) {
     cachedStdinOverride = undefined
     return undefined
   }
