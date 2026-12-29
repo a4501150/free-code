@@ -221,7 +221,7 @@ export function getAssistantMessageContentLength(
  * Get the current context window size in tokens.
  *
  * This is the CANONICAL function for measuring context size when checking
- * thresholds (autocompact, session memory init, etc.). Uses the last API
+ * thresholds (autocompact, etc.). Uses the last API
  * response's token count (input + output + cache) plus estimates for any
  * messages added since.
  *

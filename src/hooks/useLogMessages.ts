@@ -43,7 +43,7 @@ export function useLogMessages(messages: Message[], ignore: boolean = false) {
       currentFirstUuid === firstMessageUuidRef.current &&
       prevLength <= messages.length &&
       !tailDisplaced
-    // Same-head shrink: tombstone filter, rewind, partial-compact.
+    // Same-head shrink: tombstone filter, rewind.
     // Distinguished from compaction (first uuid changes) because the tail
     // is either an existing on-disk message or a fresh message that this
     // same effect's recordTranscript(fullArray) will write — see sync-walk
@@ -83,7 +83,7 @@ export function useLogMessages(messages: Message[], ignore: boolean = false) {
     // (no messagesToKeep interleaving), and same-head shrink. Shrink is the
     // subtle one: the picked uuid is either already on disk (tombstone/rewind
     // — survivors were written before) or is being written by THIS effect's
-    // recordTranscript(fullArray) call (partial-compact tail — enqueueWrite
+    // recordTranscript(fullArray) call (same-head shrink tail — enqueueWrite
     // ordering guarantees it lands before any later write that chains to it).
     // Without this, the ref stays stale at a tombstoned uuid:
     // the async .then() correction is raced out by the next effect's seq bump

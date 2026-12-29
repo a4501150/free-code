@@ -1073,9 +1073,9 @@ export const SDKCompactBoundaryMessageSchema = z.object({
       })
       .optional()
       .describe(
-        'Relink info for messagesToKeep. Loaders splice the preserved ' +
+        'Legacy relink info for messagesToKeep. Loaders splice the preserved ' +
           'segment at anchor_uuid (summary for suffix-preserving, ' +
-          'boundary for prefix-preserving partial compact) so resume ' +
+          'boundary for prefix-preserving legacy partial compact) so resume ' +
           'includes preserved content. Unset when compaction summarizes ' +
           'everything (no messagesToKeep).',
       ),

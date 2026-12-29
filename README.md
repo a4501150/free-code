@@ -52,7 +52,7 @@ Run `/login` on first start, or configure providers by hand in
 ./cli --add-dir ../shared-lib           # add another working directory
 ./cli --worktree --tmux                 # work in a new git worktree inside tmux
 ./cli --permission-mode plan            # start in plan mode
-./cli --dangerously-skip-permissions    # no prompts; sandboxed environments only
+./cli --dangerously-skip-permissions    # skip trust, MCP, permission dialogs; sandboxed only
 ./cli --tasks                           # coordinator mode with the task list
 ./cli --brief                           # enable agent-to-user messages
 ./cli --config-dir /path/to/config      # use a different config home

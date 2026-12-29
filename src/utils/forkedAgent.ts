@@ -317,7 +317,7 @@ export type SubagentContextOverrides = {
  * - Explicitly opt-in to sharing specific callbacks (shareSetAppState, etc.)
  *
  * @example
- * // Full isolation (for background agents like session memory)
+ * // Full isolation (for background/subagent work)
  * const ctx = createSubagentContext(parentContext)
  *
  * @example
