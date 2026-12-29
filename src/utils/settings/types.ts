@@ -223,6 +223,14 @@ export const ProviderModelSchema = z.object({
     .number()
     .optional()
     .describe('The `max_tokens` value sent to the API for this model.'),
+  maxAgentTurn: z
+    .number()
+    .optional()
+    .describe(
+      "Maximum number of assistant turns this model's provider accepts in " +
+        'one conversation before rejecting requests. Auto-compact triggers ' +
+        'one turn before this limit so the compaction request stays under the cap.',
+    ),
   additionalHeaders: z
     .record(z.string(), z.string())
     .optional()

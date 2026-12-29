@@ -265,6 +265,28 @@ export function getLastAssistantMessage(
   )
 }
 
+/**
+ * Number of assistant model turns in the active conversation. One turn per
+ * assistant response: thinking, text and tool_use blocks logged from the same
+ * response share a message id and count once. Virtual and synthetic API-error
+ * messages never reach the wire, so they are excluded.
+ */
+export function countAssistantTurns(messages: Message[]): number {
+  const ids = new Set<string>()
+  let idless = 0
+  for (const message of messages) {
+    if (message.type !== 'assistant') continue
+    if (message.isVirtual || isSyntheticApiErrorMessage(message)) continue
+    const id = message.message.id
+    if (id) {
+      ids.add(id)
+    } else {
+      idless++
+    }
+  }
+  return ids.size + idless
+}
+
 export function hasToolCallsInLastAssistantTurn(messages: Message[]): boolean {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]

@@ -11,6 +11,7 @@ import { tokenCountWithEstimation } from '../../utils/tokens.js'
 import { notifyCompaction } from '../api/promptCacheBreakDetection.js'
 import { setLastSummarizedMessageId } from '../SessionMemory/sessionMemoryUtils.js'
 import {
+  buildPostCompactMessages,
   type CompactionResult,
   compactConversation,
   ERROR_MESSAGE_USER_ABORT,
@@ -24,6 +25,8 @@ import { getInitialSettings } from '../../utils/settings/settings.js'
 import { getConfiguredContextWindowSize } from './contextWindowSize.js'
 import { runPostCompactCleanup } from './postCompactCleanup.js'
 import { trySessionMemoryCompaction } from './sessionMemoryCompact.js'
+import { getModelMaxAgentTurn } from '../../utils/context.js'
+import { countAssistantTurns } from '../../utils/messages.js'
 
 export { isAutoCompactEnabled } from './autoCompactConfig.js'
 export { getConfiguredContextWindowSize }
@@ -50,6 +53,17 @@ const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3
 export function getAutoCompactThreshold(model: string): number {
   return getAutoCompactThresholdForContextWindow(
     getConfiguredContextWindowSize(model),
+  )
+}
+
+function turnCapStillExceeded(
+  result: CompactionResult,
+  model: string,
+): boolean {
+  const maxAgentTurn = getModelMaxAgentTurn(model)
+  if (maxAgentTurn === undefined) return false
+  return (
+    countAssistantTurns(buildPostCompactMessages(result)) >= maxAgentTurn - 1
   )
 }
 
@@ -116,6 +130,20 @@ export async function shouldAutoCompact(
   }
   if (!isAutoCompactEnabled()) {
     return false
+  }
+
+  // Provider turn caps count assistant replies in the request payload (tool
+  // calls included). Compact one turn early so the compaction request itself
+  // still fits under the cap.
+  const maxAgentTurn = getModelMaxAgentTurn(model)
+  if (maxAgentTurn !== undefined) {
+    const assistantTurns = countAssistantTurns(messages)
+    if (assistantTurns >= maxAgentTurn - 1) {
+      logForDebugging(
+        `autocompact: turns=${assistantTurns} maxAgentTurn=${maxAgentTurn} — compacting before provider turn limit`,
+      )
+      return true
+    }
   }
 
   const tokenCount = tokenCountWithEstimation(messages)
@@ -185,7 +213,12 @@ export async function autoCompactIfNeeded(
     recompactionInfo.autoCompactThreshold,
   )
 
-  if (sessionMemoryResult) {
+  // Session-memory compaction keeps a recent tail; if that tail still leaves
+  // the conversation over the provider turn cap, fall through to a full compact.
+  if (
+    sessionMemoryResult &&
+    !turnCapStillExceeded(sessionMemoryResult, model)
+  ) {
     toolUseContext.onCompactProgress?.({ type: 'compact_end' })
     // Reset lastSummarizedMessageId since session memory compaction prunes messages
     // and the old message UUID will no longer exist after the REPL replaces messages
