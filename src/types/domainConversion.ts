@@ -228,7 +228,8 @@ export function domainBlockToAnthropic(
   }
   switch (block.type) {
     case 'reasoning': {
-      const sig = block.providerState?.anthropic?.signature ?? carrierSignature()
+      const sig =
+        block.providerState?.anthropic?.signature ?? carrierSignature()
       if (!sig) return null
       return {
         type: 'thinking',
@@ -281,9 +282,7 @@ export function domainBlockToAnthropic(
       if (!raw.providerState) return block as unknown as WireContentBlock
       const { providerState: _ps, ...rest } = raw
       const signature = carrierSignature()
-      return (
-        signature ? { ...rest, signature } : rest
-      ) as WireContentBlock
+      return (signature ? { ...rest, signature } : rest) as WireContentBlock
     }
   }
 }

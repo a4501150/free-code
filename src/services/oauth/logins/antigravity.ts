@@ -23,10 +23,7 @@ import {
   writeModelSettingsFile,
 } from '../../../utils/settings/modelSettings.js'
 import type { ProviderConfig } from '../../../utils/settings/types.js'
-import {
-  isOAuthTokenExpired,
-  parseManualAuthCodeInput,
-} from '../client.js'
+import { isOAuthTokenExpired, parseManualAuthCodeInput } from '../client.js'
 import {
   ANTIGRAVITY_AUTHORIZE_URL,
   ANTIGRAVITY_CLIENT_ID,

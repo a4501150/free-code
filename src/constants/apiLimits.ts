@@ -47,4 +47,3 @@ export const PDF_TARGET_RAW_SIZE = 20 * 1024 * 1024 // 20 MB
  * Maximum number of pages in a PDF accepted by the API.
  */
 export const API_PDF_MAX_PAGES = 100
-
