@@ -348,13 +348,13 @@ function TabbedModelList({
 
   return (
     <Box flexDirection="column" marginBottom={1}>
-      {/* Start on the current model in the selected provider's list; up-arrow
-          from the first item focuses the provider tabs. */}
+      {/* Focus the provider tabs when there is more than one provider; single-
+          provider pickers can start directly in the model list. */}
       <Tabs
         selectedTab={activeProvider}
         onTabChange={onTabChange}
         color="permission"
-        initialHeaderFocused={false}
+        initialHeaderFocused={groups.length > 1}
       >
         {groups.map((group, i) => (
           <Tab key={group.provider} title={group.provider} id={group.provider}>
