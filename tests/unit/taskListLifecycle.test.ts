@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readdir, stat, utimes, writeFile } from 'fs/promises'
+import { mkdir, readdir, stat, utimes, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { tmpdir } from 'os'
 import {
   getSessionId,
   regenerateSessionId,
@@ -15,10 +14,7 @@ import {
   getTasksDir,
 } from '../../src/utils/tasks.js'
 import { asSessionId } from '../../src/types/ids.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 ;(globalThis as typeof globalThis & { MACRO?: unknown }).MACRO ??= {
   VERSION: 'test',
   BUILD_TIME: '',
@@ -27,8 +23,7 @@ import {
   FEEDBACK_CHANNEL: '',
 }
 
-let configDir: string
-let previousConfigDir: string | undefined
+let config: TestConfig
 
 async function seedList(taskListId: string): Promise<void> {
   const dir = getTasksDir(taskListId)
@@ -49,15 +44,13 @@ async function ageDir(taskListId: string, days: number): Promise<void> {
   await utimes(getTasksDir(taskListId), at, at)
 }
 
-beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'tasklist-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
   clearTaskListIdOverride()
 })
 
-afterEach(async () => {
-  setConfigDirOverride(previousConfigDir ?? null)
+afterEach(() => {
+  config.restore()
 })
 
 test('exit cleanup removes the session list this process owned', async () => {
@@ -109,7 +102,7 @@ test('gcStaleTaskLists deletes untouched lists older than a week', async () => {
 
   await gcStaleTaskLists()
 
-  const names = await readdir(join(configDir, 'tasks'))
+  const names = await readdir(join(config.dir, 'tasks'))
   expect(names).not.toContain('old-session-a')
   expect(names).toContain('fresh-session-b')
   expect(names).toContain(getSessionId())

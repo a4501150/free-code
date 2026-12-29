@@ -1,25 +1,25 @@
 import React, { useCallback } from 'react'
 
 import { Box, Link, Text } from '../ink.js'
-import type { ExternalClaudeMdInclude } from '../utils/claudemd.js'
-import { recordClaudeMdExternalIncludesDecision } from './ClaudeMdExternalIncludesDialogModel.js'
+import type { ExternalAgentMdInclude } from '../utils/agentMd.js'
+import { recordAgentMdExternalIncludesDecision } from './AgentMdExternalIncludesDialogModel.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
 
 type Props = {
   onDone(): void
   isStandaloneDialog?: boolean
-  externalIncludes?: ExternalClaudeMdInclude[]
+  externalIncludes?: ExternalAgentMdInclude[]
 }
 
-export function ClaudeMdExternalIncludesDialog({
+export function AgentMdExternalIncludesDialog({
   onDone,
   isStandaloneDialog,
   externalIncludes,
 }: Props): React.ReactNode {
   const handleSelection = useCallback(
     (value: 'yes' | 'no') => {
-      recordClaudeMdExternalIncludesDecision(value === 'yes')
+      recordAgentMdExternalIncludesDecision(value === 'yes')
       onDone()
     },
     [onDone],

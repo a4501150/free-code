@@ -1,24 +1,15 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtemp } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import { getUnifiedInstalledItems } from '../../src/components/panels/PluginDialog/managePluginsModel.js'
-import {
-  getConfigDirOverride,
-  setConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-let configDir: string
-let previousConfigDir: string | undefined
+let config: TestConfig
 
-beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'plugin-installed-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
+  config.restore()
 })
 
 const baseArgs = {

@@ -818,13 +818,13 @@ const _settingsSchemaValue = z
       })
       .optional()
       .describe('Customize attribution text for commits and PRs.'),
-    claudeMdEnabled: z
+    agentMdEnabled: z
       .boolean()
       .optional()
       .describe(
         'Load AGENTS.md project memory files into context (default: true). When false, AGENTS.md is never read, even with --add-dir.',
       ),
-    additionalDirectoriesClaudeMd: z
+    additionalDirectoriesAgentMd: z
       .boolean()
       .optional()
       .describe(
@@ -1523,7 +1523,7 @@ const _settingsSchemaValue = z
       .describe(
         'Whether the user has accepted the bypass permissions mode dialog',
       ),
-    claudeMdExcludes: z
+    agentMdExcludes: z
       .array(z.string())
       .optional()
       .describe(

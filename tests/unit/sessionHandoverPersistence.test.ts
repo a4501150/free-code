@@ -30,12 +30,9 @@ import {
 } from '../../src/utils/messages.js'
 import type { Message } from '../../src/types/message.js'
 
-process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
-
 const files: string[] = []
 
 afterAll(async () => {
-  delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
   for (const file of files) rmSync(file, { force: true })
   await resetSessionFilePointer()
 })

@@ -11,7 +11,7 @@ import {
   getLargeMemoryFiles,
   getMemoryFiles,
   MAX_MEMORY_CHARACTER_COUNT,
-} from './claudemd.js'
+} from './agentMd.js'
 import { getDoctorDiagnostic } from './doctorDiagnostic.js'
 import { getAWSRegion } from './envUtils.js'
 import { getDisplayPath } from './file.js'

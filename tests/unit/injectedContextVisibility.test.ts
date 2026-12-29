@@ -241,7 +241,7 @@ describe('injected-context row spacing', () => {
 
 describe('request-only user context', () => {
   const context = {
-    'CLAUDE.md': 'line one\nline two',
+    'AGENTS.md': 'line one\nline two',
     currentDate: "Today's date is 2026-08-05.",
   }
 

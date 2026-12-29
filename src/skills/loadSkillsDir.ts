@@ -11,7 +11,7 @@ import {
   relative,
 } from 'path'
 import {
-  getAdditionalDirectoriesForClaudeMd,
+  getAdditionalDirectoriesForAgentMd,
   getSessionId,
 } from '../bootstrap/state.js'
 import { roughTokenCountEstimation } from '../services/tokenEstimation.js'
@@ -621,7 +621,7 @@ export const getSkillDirCommands = memoize(
       `Loading skills from: user=[${userSkillsDirs.join(', ')}], project=[${projectSkillsDirs.join(', ')}]`,
     )
 
-    const additionalDirs = getAdditionalDirectoriesForClaudeMd()
+    const additionalDirs = getAdditionalDirectoriesForAgentMd()
     const projectSettingsEnabled = isSettingSourceEnabled('projectSettings')
 
     // --bare: skip auto-discovery (user/project dir walks + legacy

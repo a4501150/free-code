@@ -7,29 +7,18 @@ import {
   spyOn,
   test,
 } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import {
-  getConfigDirOverride,
-  setConfigDirOverride,
-} from '../../src/utils/envUtils.js'
 import * as settingsModule from '../../src/utils/settings/settings.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 let globalConfig = { autoCompactEnabled: true }
-let configDir: string
-let previousConfigDir: string | null = null
-
-const { resetSettingsCache } =
-  await import('../../src/utils/settings/settingsCache.js')
+let config: TestConfig
 
 function setSettings(settings: {
   autoCompactEnabled?: boolean
   autoCompactPercentage?: number
   autoCompactBuffer?: number
 }) {
-  writeFileSync(join(configDir, 'freecode.json'), JSON.stringify(settings))
-  resetSettingsCache()
+  config.set(settings)
 }
 
 // Load the real module before patching and spread it: when config.js has not
@@ -57,17 +46,12 @@ const {
 } = await import('../../src/services/compact/autoCompactConfig.js')
 
 beforeEach(() => {
-  previousConfigDir = getConfigDirOverride()
-  configDir = mkdtempSync(join(tmpdir(), 'auto-compact-threshold-'))
-  setConfigDirOverride(configDir)
-  setSettings({})
+  config = setupTestConfig({ autoCompactEnabled: true })
   globalConfig = { autoCompactEnabled: true }
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir)
-  rmSync(configDir, { recursive: true, force: true })
-  resetSettingsCache()
+  config.restore()
 })
 
 describe('auto-compact threshold', () => {

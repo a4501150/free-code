@@ -18,8 +18,8 @@ const VISIBLE_FIXTURES: Array<[Attachment, string]> = [
   [
     {
       type: 'user_context_delta',
-      replacements: [{ key: '/p/CLAUDE.md', value: 'new' }],
-      removals: ['/p/CLAUDE.local.md'],
+      replacements: [{ key: '/p/AGENTS.md', value: 'new' }],
+      removals: ['/p/AGENTS.local.md'],
     },
     'session context',
   ],
@@ -225,7 +225,7 @@ const OUT_OF_BAND_FIXTURES: Attachment[] = [
   {
     type: 'user_context_snapshot',
     renderedContent: '<system-reminder>ctx</system-reminder>',
-    entries: [{ key: '/p/CLAUDE.md', value: 'instructions' }],
+    entries: [{ key: '/p/AGENTS.md', value: 'instructions' }],
   },
 ]
 

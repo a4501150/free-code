@@ -52,23 +52,18 @@ import { approvalInput } from '../../src/webui/client/components/PlanTray.js'
 import type { DomainUserContentBlock } from '../../src/types/domain.js'
 import type { Message } from '../../src/types/message.js'
 import type { UUID } from 'crypto'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
+let testConfig: TestConfig
 let configDir: string
-let previous: string | undefined
 
 beforeEach(() => {
-  previous = getConfigDirOverride() ?? undefined
-  configDir = mkdtempSync(join(tmpdir(), 'webui-gw-unit-'))
-  setConfigDirOverride(configDir)
+  testConfig = setupTestConfig()
+  configDir = testConfig.dir
 })
 
 afterEach(() => {
-  setConfigDirOverride(previous ?? null)
-  rmSync(configDir, { recursive: true, force: true })
+  testConfig.restore()
 })
 
 describe('auth storage', () => {

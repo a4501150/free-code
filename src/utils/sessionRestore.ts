@@ -18,7 +18,7 @@ import {
 import { asSessionId } from '../types/ids.js'
 import type { PersistedWorktreeSession } from '../types/logs.js'
 import type { Message } from '../types/message.js'
-import { clearMemoryFileCaches } from './claudemd.js'
+import { clearMemoryFileCaches } from './agentMd.js'
 import {
   type ConcurrentSessionEntry,
   getLiveSessionHolders,

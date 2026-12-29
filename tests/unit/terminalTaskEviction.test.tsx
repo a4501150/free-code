@@ -1,18 +1,12 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import * as React from 'react'
-import { mkdtemp } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import { PassThrough } from 'stream'
 import { useTerminalTaskEviction } from '../../src/hooks/useTerminalTaskEviction.js'
 import { render } from '../../src/ink.js'
 import { AppStateProvider, useAppState } from '../../src/state/AppState.js'
 import { getDefaultAppState } from '../../src/state/AppStateStore.js'
 import { makeLocalAgentTask } from '../helpers/taskFixtures.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 ;(globalThis as typeof globalThis & { MACRO?: unknown }).MACRO ??= {
   VERSION: 'test',
   BUILD_TIME: '',
@@ -21,17 +15,14 @@ import {
   FEEDBACK_CHANNEL: '',
 }
 
-let configDir: string
-let previousConfigDir: string | undefined
+let config: TestConfig
 
-beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'task-eviction-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
+  config.restore()
 })
 
 // Ink needs columns/rows/isTTY at construction; a PassThrough provides

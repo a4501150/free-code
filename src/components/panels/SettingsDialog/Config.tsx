@@ -20,7 +20,7 @@ import figures from 'figures'
 import { ThemePicker as ThemePickerPanel } from '../ThemePickerDialog/ThemePicker.js'
 import { ModelPicker as ModelPickerPanel } from '../ModelPickerDialog/ModelPicker.js'
 import type { ModelSetting } from '../../../utils/model/model.js'
-import { ClaudeMdExternalIncludesDialog } from '../../ClaudeMdExternalIncludesDialog.js'
+import { AgentMdExternalIncludesDialog } from '../../AgentMdExternalIncludesDialog.js'
 import {
   ChannelDowngradeDialog,
   type ChannelDowngradeChoice,
@@ -37,7 +37,7 @@ import type {
 import type { AgentDefinition } from '../../../tools/AgentTool/loadAgentsDir.js'
 import type { Tool } from '../../../Tool.js'
 import TextInput from '../../TextInput.js'
-import { getMemoryFiles } from 'src/utils/claudemd.js'
+import { getMemoryFiles } from 'src/utils/agentMd.js'
 import {
   formatAutoUpdaterDisabledReason,
   getAutoUpdaterDisabledReason,
@@ -776,7 +776,7 @@ export function Config({
         </>
       ) : showSubmenu === 'ExternalIncludes' ? (
         <>
-          <ClaudeMdExternalIncludesDialog
+          <AgentMdExternalIncludesDialog
             onDone={() => {
               setShowSubmenu(null)
               setTabsHidden(false)

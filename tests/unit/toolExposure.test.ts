@@ -1,30 +1,23 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
   RUN_CODE_TOOL_NAME,
   isToolExposedToModel,
 } from '../../src/services/toolCatalog/exposure.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-const previousConfigDir = getConfigDirOverride() ?? undefined
+let config: TestConfig
 
-async function useSettings(settings: Record<string, unknown>) {
-  const dir = await mkdtemp(join(tmpdir(), 'tool-exposure-test-'))
-  await writeFile(join(dir, 'freecode.json'), JSON.stringify(settings))
-  setConfigDirOverride(dir)
-  resetSettingsCache()
-}
+beforeEach(() => {
+  config = setupTestConfig()
+})
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
-  resetSettingsCache()
+  config.restore()
 })
+
+function useSettings(settings: Record<string, unknown>) {
+  config.set(settings)
+}
 
 describe('tool exposure', () => {
   test('default: built-ins exposed, MCP cataloged', async () => {

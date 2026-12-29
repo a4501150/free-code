@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import type { ToolUseContext } from '../../src/Tool.js'
 import type { Message } from '../../src/types/message.js'
 import { getPlanModeExitAttachment } from '../../src/utils/attachments.js'
@@ -9,21 +6,16 @@ import {
   needsPlanModeExitAttachment,
   setNeedsPlanModeExitAttachment,
 } from '../../src/bootstrap/state.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-let configDir: string
+let config: TestConfig
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'plan-mode-exit-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
-afterEach(async () => {
-  setConfigDirOverride(null)
-  await rm(configDir, { recursive: true, force: true })
+afterEach(() => {
+  config.restore()
 })
 
 function contextWithMode(mode: string): ToolUseContext {

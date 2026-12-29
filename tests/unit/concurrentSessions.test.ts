@@ -1,14 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawn, spawnSync, type ChildProcess } from 'child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdir, rm, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
-import { tmpdir } from 'os'
 import { join } from 'path'
 import { getLiveSessionHolders } from '../../src/utils/concurrentSessions.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 // Only the registry reader is exercised here. checkResumeSessionOwnership is a
 // three-line wrapper in sessionRestore.ts, and importing that module pulls the
@@ -17,9 +13,8 @@ import {
 const TARGET = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
 
-let configDir: string
+let config: TestConfig
 let sessionsDir: string
-let previousConfigDir: string | undefined
 let children: ChildProcess[] = []
 
 // A PID that has certainly exited. Reuse within one test run is vanishingly
@@ -64,19 +59,15 @@ function validEntry(
 }
 
 beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'free-code-sessions-'))
-  // getClaudeConfigHomeDir memoizes on the env var itself, so no cache reset.
-  setConfigDirOverride(configDir)
-  sessionsDir = join(configDir, 'sessions')
+  config = setupTestConfig()
+  sessionsDir = join(config.dir, 'sessions')
   await mkdir(sessionsDir, { recursive: true })
 })
 
-afterEach(async () => {
+afterEach(() => {
   for (const child of children) child.kill()
   children = []
-  setConfigDirOverride(previousConfigDir ?? null)
-  await rm(configDir, { recursive: true, force: true })
+  config.restore()
 })
 
 describe('getLiveSessionHolders', () => {

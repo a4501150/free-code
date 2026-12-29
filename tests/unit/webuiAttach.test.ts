@@ -4,13 +4,11 @@ import {
   appendFileSync,
   chmodSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'fs'
 import { createConnection, type Socket } from 'net'
-import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { getTaskOutputPath } from '../../src/utils/task/diskOutput.js'
 import { PassThrough } from 'stream'
@@ -43,23 +41,18 @@ import {
 } from '../../src/webui/protocol/transcriptWire.js'
 import type { Message } from '../../src/types/message.js'
 import type { UUID } from 'crypto'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
+let testConfig: TestConfig
 let configDir: string
-let previousConfigDir: string | undefined
 
 beforeEach(() => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = mkdtempSync(join(tmpdir(), 'webui-attach-'))
-  setConfigDirOverride(configDir)
+  testConfig = setupTestConfig()
+  configDir = testConfig.dir
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
-  rmSync(configDir, { recursive: true, force: true })
+  testConfig.restore()
 })
 
 describe('ndjson framing', () => {

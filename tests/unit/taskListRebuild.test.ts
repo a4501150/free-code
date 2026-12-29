@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { writeFile } from 'fs/promises'
 import { randomUUID } from 'crypto'
-import { tmpdir } from 'os'
 import { join } from 'path'
 import { switchSession } from '../../src/bootstrap/state.js'
 import {
@@ -13,12 +12,9 @@ import {
 } from '../../src/utils/tasks.js'
 import { rebuildTaskListFromTranscript } from '../../src/utils/taskListRebuild.js'
 import { asSessionId } from '../../src/types/ids.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-let configDir: string
+let config: TestConfig
 let transcriptPath: string
 
 function assistantLine(
@@ -109,17 +105,15 @@ function freshSession(): string {
 
 let listId: string
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'tasklist-rebuild-'))
-  setConfigDirOverride(configDir)
-  transcriptPath = join(configDir, 'source-transcript.jsonl')
+beforeEach(() => {
+  config = setupTestConfig()
+  transcriptPath = join(config.dir, 'source-transcript.jsonl')
   listId = freshSession()
 })
 
-afterEach(async () => {
+afterEach(() => {
   clearTaskListIdOverride()
-  setConfigDirOverride(null)
-  await rm(configDir, { recursive: true, force: true })
+  config.restore()
 })
 
 describe('rebuildTaskListFromTranscript', () => {

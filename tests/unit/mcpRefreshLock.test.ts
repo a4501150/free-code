@@ -11,13 +11,8 @@
  * loads); the lock itself is real, taken under a temp config dir.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
-import { mkdtempSync } from 'fs'
-import { tmpdir } from 'os'
 import { join } from 'path'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 type StoredEntry = {
   accessToken?: string
@@ -47,27 +42,26 @@ mock.module('../../src/utils/secureStorage/index.js', () => ({
 const { ClaudeAuthProvider, getServerKey } =
   await import('../../src/services/mcp/auth.js')
 
-// Restored after each test so the env change does not leak into other files
+// Restored after each test so the override does not leak into other files
 // (unit tests share one process).
-const tmpConfigDir = mkdtempSync(join(tmpdir(), 'mcp-refresh-'))
-const savedConfigDir = getConfigDirOverride() ?? undefined
-
-const config = {
+const serverConfig = {
   type: 'http' as const,
   url: 'https://mcp.example.com/mcp',
 }
-const serverKey = getServerKey('test-server', config)
+const serverKey = getServerKey('test-server', serverConfig)
+
+let config: TestConfig
 
 function makeProvider(): ClaudeAuthProvider {
-  return new ClaudeAuthProvider('test-server', config, undefined, true)
+  return new ClaudeAuthProvider('test-server', serverConfig, undefined, true)
 }
 
 describe('withRefreshLock', () => {
   beforeEach(() => {
-    setConfigDirOverride(tmpConfigDir)
+    config = setupTestConfig()
   })
   afterEach(() => {
-    setConfigDirOverride(savedConfigDir ?? null)
+    config.restore()
   })
 
   test("returns a peer process's fresh tokens without running the refresh", async () => {
@@ -131,7 +125,7 @@ describe('withRefreshLock', () => {
     const lockfile = await import('../../src/utils/lockfile.js')
     const release = await lockfile.lock(
       join(
-        getConfigDirOverride()!,
+        config.dir,
         `mcp-refresh-${serverKey.replace(/[^a-zA-Z0-9]/g, '_')}.lock`,
       ),
       { realpath: false },

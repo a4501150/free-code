@@ -1,24 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { readFileSync } from 'fs'
 import { join } from 'path'
 import { createDumpPromptsFetch } from '../../src/services/api/dumpPrompts.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig } from '../helpers/testConfig.js'
 
 // Chat-completions providers carry the system prompt as a role:'system' entry
 // inside messages, so the append-only user-message slice never captures it.
 // The dumper must write it and re-write it when its content changes.
 
-const originalConfigDir = getConfigDirOverride() ?? undefined
 const originalFetch = globalThis.fetch
-const configDir = mkdtempSync(join(tmpdir(), 'dump-prompts-test-'))
-setConfigDirOverride(configDir)
+const config = setupTestConfig()
 
 const AGENT_ID = 'dump-system-msg-test'
-const DUMP_PATH = join(configDir, 'dump-prompts', `${AGENT_ID}.jsonl`)
+const DUMP_PATH = join(config.dir, 'dump-prompts', `${AGENT_ID}.jsonl`)
 
 function readEntries(): Array<{ type: string; data?: { role?: string } }> {
   try {
@@ -69,7 +63,7 @@ beforeAll(() => {
 
 afterAll(() => {
   globalThis.fetch = originalFetch
-  setConfigDirOverride(originalConfigDir ?? null)
+  config.restore()
 })
 
 describe('dumpPrompts in-messages system prompt', () => {

@@ -20,44 +20,33 @@ import {
   getManageRipgreprc,
   RIPGREPRC_CONTENT,
 } from '../../src/utils/ripgreprc.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-let configDir: string
+let config: TestConfig
 let targetDir: string
 let targetPath: string
-let prevConfigDir: string | undefined
 let prevRipgrepEnv: string | undefined
 
 beforeEach(() => {
-  configDir = mkdtempSync(join(tmpdir(), 'ripgreprc-cfg-'))
+  config = setupTestConfig()
   targetDir = mkdtempSync(join(tmpdir(), 'ripgreprc-home-'))
   targetPath = join(targetDir, '.ripgreprc')
-  prevConfigDir = getConfigDirOverride() ?? undefined
-  setConfigDirOverride(configDir)
   prevRipgrepEnv = process.env.RIPGREP_CONFIG_PATH
   delete process.env.RIPGREP_CONFIG_PATH
-  resetSettingsCache()
 })
 
 afterEach(() => {
-  setConfigDirOverride(prevConfigDir ?? null)
   if (prevRipgrepEnv === undefined) {
     delete process.env.RIPGREP_CONFIG_PATH
   } else {
     process.env.RIPGREP_CONFIG_PATH = prevRipgrepEnv
   }
-  rmSync(configDir, { recursive: true, force: true })
+  config.restore()
   rmSync(targetDir, { recursive: true, force: true })
-  resetSettingsCache()
 })
 
-function writeUserSettings(json: unknown): void {
-  writeFileSync(join(configDir, 'freecode.json'), JSON.stringify(json, null, 2))
-  resetSettingsCache()
+function writeUserSettings(json: Record<string, unknown>): void {
+  config.set(json)
 }
 
 describe('~/.ripgreprc release', () => {
@@ -82,7 +71,7 @@ describe('~/.ripgreprc release', () => {
   })
 
   test('RIPGREP_CONFIG_PATH takes over: no file is released', () => {
-    process.env.RIPGREP_CONFIG_PATH = join(configDir, 'custom-ripgreprc')
+    process.env.RIPGREP_CONFIG_PATH = join(config.dir, 'custom-ripgreprc')
     expect(ensureRipgreprcRelease(targetPath)).toBe(false)
     expect(existsSync(targetPath)).toBe(false)
   })

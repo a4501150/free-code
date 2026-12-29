@@ -5,16 +5,7 @@
  * context, which is per-project anyway.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
-
-const { resetSettingsCache } =
-  await import('../../src/utils/settings/settingsCache.js')
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const {
   buildMemoryLines,
@@ -25,23 +16,18 @@ const {
 } = await import('../../src/memdir/memdir.js')
 const { getAutoMemPath } = await import('../../src/memdir/paths.js')
 
-let configDir: string
+let config: TestConfig
 
-async function setTestSettings(settings: Record<string, unknown>) {
-  await writeFile(join(configDir, 'freecode.json'), JSON.stringify(settings))
-  resetSettingsCache()
+function setTestSettings(settings: Record<string, unknown>) {
+  config.set(settings)
 }
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'memory-prompt-paths-'))
-  setConfigDirOverride(configDir)
-  await setTestSettings({})
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
-afterEach(async () => {
-  setConfigDirOverride(null)
-  await rm(configDir, { recursive: true, force: true })
-  resetSettingsCache()
+afterEach(() => {
+  config.restore()
 })
 
 describe('the main thread memory prompt', () => {

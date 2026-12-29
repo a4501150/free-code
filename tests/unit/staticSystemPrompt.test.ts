@@ -9,21 +9,14 @@
  * or a session path into a prompt section without noticing.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import { getSystemPrompt } from '../../src/constants/prompts.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
 import {
   initProviderRegistry,
   resetProviderRegistry,
 } from '../../src/utils/model/providerRegistry.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import type { Tools } from '../../src/Tool.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 ;(globalThis as typeof globalThis & { MACRO?: unknown }).MACRO ??= {
   VERSION: 'test',
   BUILD_TIME: '',
@@ -35,12 +28,10 @@ import {
 const originalAnthropicApiKey = process.env.ANTHROPIC_API_KEY
 // The developer's own ~/.freecode settings would put their bytes in the
 // prompt under test, so point the config home at an empty directory.
-let configDir: string
+let config: TestConfig
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'static-system-prompt-'))
-  setConfigDirOverride(configDir)
-  resetSettingsCache()
+beforeEach(() => {
+  config = setupTestConfig()
   resetProviderRegistry()
   process.env.ANTHROPIC_API_KEY = 'test-key'
   const providers: Record<string, ProviderConfig> = {
@@ -54,11 +45,9 @@ beforeEach(async () => {
   initProviderRegistry(providers)
 })
 
-afterEach(async () => {
+afterEach(() => {
   resetProviderRegistry()
-  setConfigDirOverride(null)
-  resetSettingsCache()
-  await rm(configDir, { recursive: true, force: true })
+  config.restore()
   if (originalAnthropicApiKey === undefined) {
     delete process.env.ANTHROPIC_API_KEY
   } else {
@@ -101,7 +90,7 @@ describe('system prompt is free of session-scoped bytes', () => {
     // The rules live inside "# Communicating with the user" as a bullet,
     // not a dedicated section; guard on the rule's text.
     expect(prompt).toContain('principles outlined in ASD-STE100')
-    expect(prompt).not.toContain(configDir)
+    expect(prompt).not.toContain(config.dir)
     expect(prompt).not.toContain('output-styles')
   })
 

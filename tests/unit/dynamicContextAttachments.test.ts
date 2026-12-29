@@ -123,13 +123,13 @@ describe('user context snapshot domains', () => {
     type: 'user_context_snapshot',
     domain: 'memories',
     renderedContent: '<system-reminder>memories</system-reminder>',
-    entries: [{ key: '/p/CLAUDE.md', value: 'rules' }],
+    entries: [{ key: '/p/AGENTS.md', value: 'rules' }],
   }
   const legacySnapshot: Attachment = {
     type: 'user_context_snapshot',
     renderedContent: '<system-reminder>merged</system-reminder>',
     entries: [
-      { key: '/p/CLAUDE.md', value: 'rules' },
+      { key: '/p/AGENTS.md', value: 'rules' },
       { key: 'gitStatus', value: 'clean' },
       { key: 'env', value: 'darwin' },
     ],

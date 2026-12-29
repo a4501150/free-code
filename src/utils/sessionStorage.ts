@@ -55,7 +55,7 @@ import { getCwd } from './cwd.js'
 import type { ConversationIdentity } from './conversationIdentity.js'
 import { logForDebugging } from './debug.js'
 import { getEntrypoint } from './entrypoint.js'
-import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
+import { getClaudeConfigHomeDir } from './envUtils.js'
 import { isFsInaccessible } from './errors.js'
 import type { FileHistorySnapshot } from './fileHistory.js'
 import { formatFileSize } from './format.js'
@@ -400,10 +400,6 @@ export function sessionIdExists(sessionId: string): boolean {
   } catch {
     return false
   }
-}
-
-export function getNodeEnv(): string {
-  return process.env.NODE_ENV || 'development'
 }
 
 export function getUserType(): string {
@@ -1013,16 +1009,12 @@ class Project {
   }
 
   /**
-   * True when test env / cleanupPeriodDays=0 / --no-session-persistence
-   * should suppress all transcript writes. Shared guard for appendEntry and
+   * True when cleanupPeriodDays=0 / --no-session-persistence should suppress
+   * all transcript writes. Shared guard for appendEntry and
    * materializeSessionFile so both skip consistently.
    */
   private shouldSkipPersistence(): boolean {
-    const allowTestPersistence = isEnvTruthy(
-      process.env.TEST_ENABLE_SESSION_PERSISTENCE,
-    )
     return (
-      (getNodeEnv() === 'test' && !allowTestPersistence) ||
       getSettings_DEPRECATED()?.cleanupPeriodDays === 0 ||
       isSessionPersistenceDisabled()
     )

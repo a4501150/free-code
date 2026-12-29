@@ -50,7 +50,7 @@ export type EntrypointTruncation = {
  * that names which cap fired. Line-truncates first (natural boundary), then
  * byte-truncates at the last newline before the cap so we don't cut mid-line.
  *
- * Shared by buildMemoryPrompt and claudemd getMemoryFiles.
+ * Shared by buildMemoryPrompt and agentMd getMemoryFiles.
  */
 export function truncateEntrypointContent(raw: string): EntrypointTruncation {
   const trimmed = raw.trim()
@@ -266,7 +266,7 @@ export function buildMemoryLines(
 
 /**
  * Build the typed-memory prompt with MEMORY.md content included.
- * Used by agent memory (which has no getClaudeMdEntries() equivalent).
+ * Used by agent memory (which has no getAgentMdEntries() equivalent).
  */
 export function buildMemoryPrompt(params: {
   displayName: string
@@ -318,7 +318,7 @@ export function buildMemoryPrompt(params: {
  * Assistant sessions are effectively perpetual, so the agent writes memories
  * append-only to a date-named log file rather than maintaining MEMORY.md as
  * a live index. A separate nightly /dream skill distills logs into topic
- * files + MEMORY.md. MEMORY.md is still loaded into context (via claudemd.ts)
+ * files + MEMORY.md. MEMORY.md is still loaded into context (via agentMd.ts)
  * as the distilled index — this block only changes where NEW memories go, and
  * rides in the `assistant_mode` attachment (the standard typed-memory system
  * prompt section stays mode-identical).

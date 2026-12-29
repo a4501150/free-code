@@ -87,7 +87,7 @@ const TIP_MATCHERS: TipMatcher[] = [
       ctx.code === 'invalid_type' && ctx.expected === 'boolean',
     tip: {
       suggestion:
-        'Use true or false without quotes. Example: "claudeMdEnabled": true',
+        'Use true or false without quotes. Example: "agentMdEnabled": true',
     },
   },
   {

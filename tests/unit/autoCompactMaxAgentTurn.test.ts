@@ -1,21 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import type { AssistantMessage } from '../../src/types/message.js'
 import {
   createAssistantAPIErrorMessage,
   createAssistantMessage,
   countAssistantTurns,
 } from '../../src/utils/messages.js'
-import {
-  getConfigDirOverride,
-  setConfigDirOverride,
-} from '../../src/utils/envUtils.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
 import { resetProviderRegistry } from '../../src/utils/model/providerRegistry.js'
 import { getModelMaxAgentTurn } from '../../src/utils/context.js'
 import { shouldAutoCompact } from '../../src/services/compact/autoCompact.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 function assistantMessage(
   id: string,
@@ -33,7 +26,7 @@ function assistantMessage(
   }
 }
 
-const MODEL_SETTINGS = JSON.stringify({
+const MODEL_SETTINGS = {
   model: 'test:limited',
   providers: {
     test: {
@@ -47,30 +40,18 @@ const MODEL_SETTINGS = JSON.stringify({
       ],
     },
   },
-})
-
-let configDir: string
-let previousConfigDir: string | null = null
-
-function setupConfig(): void {
-  previousConfigDir = getConfigDirOverride()
-  configDir = mkdtempSync(join(tmpdir(), 'max-agent-turn-'))
-  setConfigDirOverride(configDir)
-  writeConfig(JSON.stringify({ autoCompactEnabled: true }))
-  writeFileSync(join(configDir, 'modelSettings.json'), MODEL_SETTINGS)
-  resetSettingsCache()
-  resetProviderRegistry()
 }
 
-function writeConfig(content: string): void {
-  writeFileSync(join(configDir, 'freecode.json'), content)
+let config: TestConfig
+
+function setupConfig(): void {
+  config = setupTestConfig({ ...MODEL_SETTINGS, autoCompactEnabled: true })
+  resetProviderRegistry()
 }
 
 function cleanupConfig(): void {
   resetProviderRegistry()
-  setConfigDirOverride(previousConfigDir)
-  resetSettingsCache()
-  rmSync(configDir, { recursive: true, force: true })
+  config.restore()
 }
 
 describe('countAssistantTurns', () => {
@@ -145,8 +126,7 @@ describe('shouldAutoCompact with maxAgentTurn', () => {
   })
 
   test('respects autoCompactEnabled=false', async () => {
-    writeConfig(JSON.stringify({ autoCompactEnabled: false }))
-    resetSettingsCache()
+    config.set({ ...MODEL_SETTINGS, autoCompactEnabled: false })
     const messages = Array.from({ length: 99 }, (_, i) =>
       assistantMessage(`msg_${i}`),
     )

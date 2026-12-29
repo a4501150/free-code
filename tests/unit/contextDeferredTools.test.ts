@@ -1,34 +1,27 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
-import { mkdtemp, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { Tool } from '../../src/Tool.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const { countDeferredToolTokens } =
   await import('../../src/utils/analyzeContext.js')
-const { resetSettingsCache } =
-  await import('../../src/utils/settings/settingsCache.js')
 
-const previousConfigDir = getConfigDirOverride() ?? undefined
 const origNodeEnv = process.env.NODE_ENV
 process.env.NODE_ENV = 'development'
 
-async function useSettings(settings: Record<string, unknown>) {
-  const dir = await mkdtemp(join(tmpdir(), 'deferred-tools-test-'))
-  await writeFile(join(dir, 'freecode.json'), JSON.stringify(settings))
-  setConfigDirOverride(dir)
-  resetSettingsCache()
-}
+let config: TestConfig
+
+beforeEach(() => {
+  config = setupTestConfig()
+})
 
 afterEach(() => {
   process.env.NODE_ENV = origNodeEnv
-  setConfigDirOverride(previousConfigDir ?? null)
-  resetSettingsCache()
+  config.restore()
 })
+
+function useSettings(settings: Record<string, unknown>) {
+  config.set(settings)
+}
 
 function mcpTool(name: string, pad: string): Tool {
   return {

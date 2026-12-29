@@ -20,8 +20,6 @@ import { asAgentId } from '../../src/types/ids.js'
  * main-session set, which fork-inherited messages legitimately share.
  */
 
-process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
-
 const agentId = asAgentId('a0123456789abcdef')
 const dirs = new Set<string>()
 
@@ -43,7 +41,6 @@ function messageEntries(lines: Array<Record<string, unknown>>) {
 }
 
 afterAll(async () => {
-  delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
   for (const dir of dirs) rmSync(dir, { force: true, recursive: true })
   // Unit tests share one process — hand the Project a clean pointer and
   // sidechain cache so later sessionStorage test files materialize their

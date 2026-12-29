@@ -28,7 +28,7 @@ import {
   getGitInstructionsAttachment,
 } from '../../utils/attachments.js'
 import { snapshotPlanModeRenderContext } from '../../utils/planMode.js'
-import { isMemoryFilePath } from '../../utils/claudemd.js'
+import { isMemoryFilePath } from '../../utils/agentMd.js'
 import {
   COMPACT_MAX_OUTPUT_TOKENS,
   getModelMaxOutputTokens,
@@ -794,7 +794,7 @@ function shouldExcludeFromPostCompactRestore(
     }
   } catch {}
 
-  // Exclude all types of claude.md files, including child directory memory
+  // Exclude all types of AGENTS.md files, including child directory memory
   // files (.freecode/rules/*.md, etc.)
   if (isMemoryFilePath(normalizedFilename)) {
     return true

@@ -1730,7 +1730,7 @@ function generateHtmlReport(
       <h3>Suggested AGENTS.md Additions</h3>
       <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;">Just copy this into Free Code to add it to your AGENTS.md.</p>
       <div class="claude-md-actions">
-        <button class="copy-all-btn" onclick="copyAllCheckedClaudeMd()">Copy All Checked</button>
+        <button class="copy-all-btn" onclick="copyAllCheckedAgentMd()">Copy All Checked</button>
       </div>
       ${suggestions.claude_md_additions
         .map(
@@ -1993,7 +1993,7 @@ function generateHtmlReport(
         });
       }
     }
-    function copyAllCheckedClaudeMd() {
+    function copyAllCheckedAgentMd() {
       const checkboxes = document.querySelectorAll('.cmd-checkbox:checked');
       const texts = [];
       checkboxes.forEach(cb => {

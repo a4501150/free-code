@@ -71,7 +71,7 @@ import {
 import { relative, resolve } from 'path'
 import {
   getOriginalCwd,
-  setAdditionalDirectoriesForClaudeMd,
+  setAdditionalDirectoriesForAgentMd,
   setMainLoopModelOverride,
   setMainThreadAgentType,
 } from './bootstrap/state.js'
@@ -842,7 +842,7 @@ async function run(): Promise<CommanderCommand> {
     )
     .option(
       '--dangerously-skip-permissions',
-      'Bypass all permission checks. Recommended only for sandboxes with no internet access.',
+      'Bypass all permission checks and skip workspace-trust, MCP-approval, and permission dialogs. Recommended only for sandboxes with no internet access.',
       () => true,
     )
     .option(
@@ -1447,7 +1447,7 @@ async function run(): Promise<CommanderCommand> {
 
       const strictMcpConfig = options.strictMcpConfig || false
 
-      setAdditionalDirectoriesForClaudeMd(addDir)
+      setAdditionalDirectoriesForAgentMd(addDir)
 
       // Channel server allowlist from --channels flag — servers whose
       // inbound push notifications should register this session. The option
@@ -1978,6 +1978,7 @@ async function run(): Promise<CommanderCommand> {
           allowDangerouslySkipPermissions,
           commands,
           devChannels,
+          dangerouslySkipPermissions ?? false,
         )
         logForDebugging(
           `[STARTUP] showSetupScreens() completed in ${Date.now() - setupScreensStart}ms`,

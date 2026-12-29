@@ -1,0 +1,19 @@
+{
+  "providers": {
+    "test-anthropic": {
+      "type": "anthropic",
+      "baseUrl": "http://127.0.0.1:0",
+      "auth": {
+        "active": "apiKey",
+        "apiKey": { "key": "test-key-e2e-integration-99" }
+      },
+      "models": [
+        {
+          "id": "claude-sonnet-4-20250514",
+          "supportsFastMode": true
+        }
+      ]
+    }
+  },
+  "model": "test-anthropic:claude-sonnet-4-20250514"
+}

@@ -119,7 +119,7 @@ describe('Injected context visibility', () => {
         // what those would send, so both have to be on for this test.
         NODE_ENV: 'development',
       },
-      settings: { claudeMdEnabled: true },
+      settings: { agentMdEnabled: true },
     })
     await session.submitAndWaitForResponse('hello')
 

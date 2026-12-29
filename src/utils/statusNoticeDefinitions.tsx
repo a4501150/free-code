@@ -5,7 +5,7 @@ import {
   getLargeMemoryFiles,
   MAX_MEMORY_CHARACTER_COUNT,
   type MemoryFileInfo,
-} from './claudemd.js'
+} from './agentMd.js'
 import figures from 'figures'
 import { getCwd } from './cwd.js'
 import { relative } from 'path'

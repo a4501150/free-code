@@ -11,7 +11,7 @@ import {
   type AgentMemoryScope,
 } from '../../../tools/AgentTool/agentMemory.js'
 import { openPath } from '../../../utils/browser.js'
-import { getMemoryFiles, type MemoryFileInfo } from '../../../utils/claudemd.js'
+import { getMemoryFiles, type MemoryFileInfo } from '../../../utils/agentMd.js'
 import {
   getClaudeConfigHomeDir,
   globalConfigDir,

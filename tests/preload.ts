@@ -1,3 +1,8 @@
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { setConfigDirOverride } from '../src/utils/envUtils.js'
+
 /**
  * `MACRO.*` is a build-time define (scripts/build.ts), so source-level tests
  * that reach code reading it would throw ReferenceError. Supply the same shape
@@ -13,3 +18,11 @@ globals.MACRO ??= {
   VERSION_CHANGELOG: '',
   GITHUB_REPO: '',
 }
+
+// Keep every unit test isolated from the developer's real ~/.freecode config
+// and transcripts, including tests that exercise session persistence.
+const testConfigDir = mkdtempSync(join(tmpdir(), 'freecode-test-config-'))
+setConfigDirOverride(testConfigDir)
+process.on('exit', () => {
+  rmSync(testConfigDir, { recursive: true, force: true })
+})

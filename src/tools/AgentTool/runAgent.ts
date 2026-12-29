@@ -88,7 +88,7 @@ import {
   getMcpToolsDeltaAttachment,
   getSkillListingAttachments,
 } from '../../utils/attachments.js'
-import { isMemoryFilePath } from '../../utils/claudemd.js'
+import { isMemoryFilePath } from '../../utils/agentMd.js'
 import {
   createAbortController,
   createChildAbortController,
@@ -423,9 +423,9 @@ export async function* runAgent({
   // AGENTS.md — the main agent has full context and interprets their output.
   // Dropping the AGENTS.md section here saves ~5-15 Gtok/week across 34M+ Explore spawns.
   // Explicit override.userContext from callers is preserved untouched.
-  const shouldOmitClaudeMd =
-    agentDefinition.omitClaudeMd && !override?.userContext
-  const resolvedUserContext = shouldOmitClaudeMd
+  const shouldOmitAgentMd =
+    agentDefinition.omitAgentMd && !override?.userContext
+  const resolvedUserContext = shouldOmitAgentMd
     ? Object.fromEntries(
         Object.entries(baseUserContext).filter(
           ([key]) => !isMemoryFilePath(key),

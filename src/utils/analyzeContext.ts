@@ -47,7 +47,7 @@ import {
   isToolExposedToModel,
   mcpToolCatalogDisabled,
 } from '../services/toolCatalog/exposure.js'
-import { filterInjectedMemoryFiles, getMemoryFiles } from './claudemd.js'
+import { filterInjectedMemoryFiles, getMemoryFiles } from './agentMd.js'
 import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
 import { isBareMode } from './envUtils.js'
@@ -380,16 +380,16 @@ async function countSystemTokens(
 
 async function countMemoryFileTokens(): Promise<{
   memoryFileDetails: MemoryFile[]
-  claudeMdTokens: number
+  agentMdTokens: number
 }> {
   // Simple mode disables AGENTS.md loading, so don't report tokens for them
   if (isBareMode()) {
-    return { memoryFileDetails: [], claudeMdTokens: 0 }
+    return { memoryFileDetails: [], agentMdTokens: 0 }
   }
 
   const memoryFilesData = filterInjectedMemoryFiles(await getMemoryFiles())
   if (memoryFilesData.length < 1) {
-    return { memoryFileDetails: [], claudeMdTokens: 0 }
+    return { memoryFileDetails: [], agentMdTokens: 0 }
   }
 
   // One count call for all files instead of one per file (each call pays the
@@ -421,10 +421,10 @@ async function countMemoryFileTokens(): Promise<{
   }
 
   const memoryFileDetails: MemoryFile[] = []
-  let claudeMdTokens = 0
+  let agentMdTokens = 0
   memoryFilesData.forEach((file, i) => {
     const tokens = fileTokens[i] || 0
-    claudeMdTokens += tokens
+    agentMdTokens += tokens
     memoryFileDetails.push({
       path: file.path,
       type: file.type,
@@ -432,7 +432,7 @@ async function countMemoryFileTokens(): Promise<{
     })
   })
 
-  return { claudeMdTokens, memoryFileDetails }
+  return { agentMdTokens, memoryFileDetails }
 }
 
 async function countBuiltInToolTokens(
@@ -929,7 +929,7 @@ export async function analyzeContextUsage(
   // Critical operations that should not fail due to skills
   const [
     { systemPromptTokens, systemPromptSections },
-    { claudeMdTokens, memoryFileDetails },
+    { agentMdTokens, memoryFileDetails },
     { builtInToolTokens, systemToolDetails },
     { mcpToolTokens, mcpToolDetails },
     { deferredToolTokens, deferredToolDetails },
@@ -1023,10 +1023,10 @@ export async function analyzeContextUsage(
     })
   }
 
-  if (claudeMdTokens > 0) {
+  if (agentMdTokens > 0) {
     cats.push({
       name: 'Memory files',
-      tokens: claudeMdTokens,
+      tokens: agentMdTokens,
       color: 'claude',
     })
   }

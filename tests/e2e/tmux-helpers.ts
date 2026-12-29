@@ -22,7 +22,7 @@ import { mkdtemp, writeFile, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, setDefaultTimeout } from 'bun:test'
-import { MODEL_SETTINGS_KEYS } from '../../src/utils/settings/modelSettingsKeys'
+import { buildE2ESeedConfig } from '../helpers/e2eConfig'
 import { MockAnthropicServer } from '../helpers/mock-server'
 import {
   registerTimeoutDiagnostics,
@@ -42,8 +42,6 @@ const CLI_BINARY = join(PROJECT_ROOT, 'cli-dev')
 
 // API key used in all E2E tests
 const API_KEY = 'test-key-e2e-integration-99'
-// Last 20 chars of the API key (normalizeApiKeyForConfig takes .slice(-20))
-const TRUNCATED_KEY = 'y-e2e-integration-99'
 
 export interface TmuxSessionOptions {
   serverUrl: string
@@ -114,18 +112,7 @@ export class TmuxSession {
     this._additionalArgs = options.additionalArgs ?? []
     // Without an explicit statusLine, the embedded default script runs, which
     // suppresses the `? for shortcuts` hint that readyText matches by default.
-    // Default-seeded settings; caller options.settings wins (spread after).
-    this._settings = {
-      statusLine: { type: 'off' },
-      backgroundTasksEnabled: false,
-      autoMemoryEnabled: false,
-      claudeMdEnabled: false,
-      promptSuggestionEnabled: false,
-      fileCheckpointingEnabled: false,
-      thinkingEnabled: false,
-      terminalTitleEnabled: false,
-      ...options.settings,
-    }
+    this._settings = options.settings ?? {}
     this._reuseConfigDir = options.reuseConfigDir
     this._reuseHomeDir = options.reuseHomeDir
     this._readyText = options.readyText ?? 'for shortcuts'
@@ -188,71 +175,21 @@ export class TmuxSession {
       projects[resolvedCwd] = trustEntry
     }
 
-    const state = {
-      customApiKeyResponses: {
-        approved: [TRUNCATED_KEY],
-        rejected: [],
-      },
+    const { freecode, modelSettings, state } = buildE2ESeedConfig({
+      serverUrl: this._serverUrl,
+      apiKey: API_KEY,
       projects,
-    }
-
-    // Config is split across three files:
-    //   freecode.json      — general settings (permissions, hooks, etc.)
-    //   modelSettings.json  — provider/model configuration
-    //   state.json          — runtime state (trust, API key approvals, etc.)
-    // Write freecode.json so the migration prompt dialog does not fire at
-    // startup; the state-machine key is "freecode.json exists".
-    //
-    // If the test didn't provide explicit providers, auto-generate one from
-    // the mock server URL so the CLI has a working provider config.
-    const effectiveSettings = { ...this._settings }
-    if (!effectiveSettings.providers) {
-      effectiveSettings.providers = {
-        'test-anthropic': {
-          type: 'anthropic',
-          baseUrl: this._serverUrl,
-          auth: { active: 'apiKey', apiKey: { key: API_KEY } },
-          models: [
-            {
-              id: 'claude-sonnet-4-20250514',
-              supportsFastMode: true,
-            },
-          ],
-        },
-      }
-      if (!effectiveSettings.model) {
-        effectiveSettings.model = 'test-anthropic:claude-sonnet-4-20250514'
-      }
-    }
-
-    // The assistant is default-on for the gateway; e2e homes opt out unless
-    // a test enables it explicitly — an unrequested assistant child adds a
-    // session row and writes its resume pointer into the temp config home.
-    if (effectiveSettings.assistant === undefined) {
-      effectiveSettings.assistant = { enabled: false }
-    }
-
-    // Split model keys into modelSettings.json, keep the rest in freecode.json.
-    const modelSettings: Record<string, unknown> = {}
-    const generalSettings: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(effectiveSettings)) {
-      if (MODEL_SETTINGS_KEYS.has(key)) {
-        modelSettings[key] = value
-      } else {
-        generalSettings[key] = value
-      }
-    }
+      settings: this._settings,
+    })
 
     await writeFile(
       join(this.configDir, 'freecode.json'),
-      JSON.stringify(generalSettings, null, 2),
+      JSON.stringify(freecode, null, 2),
     )
-    if (Object.keys(modelSettings).length > 0) {
-      await writeFile(
-        join(this.configDir, 'modelSettings.json'),
-        JSON.stringify(modelSettings, null, 2),
-      )
-    }
+    await writeFile(
+      join(this.configDir, 'modelSettings.json'),
+      JSON.stringify(modelSettings, null, 2),
+    )
     await writeFile(
       join(this.configDir, 'state.json'),
       JSON.stringify(state, null, 2),
@@ -270,9 +207,6 @@ export class TmuxSession {
       NO_COLOR: '1',
       DO_NOT_TRACK: '1',
       NODE_ENV: 'test',
-      // Enables the cross-session transcript persistence path that
-      // resume-context.test.ts drives via `--continue`.
-      TEST_ENABLE_SESSION_PERSISTENCE: '1',
       // Stabilizes cursor-positioning escape sequences under tmux so pane
       // captures are deterministic across hosts with different TERMs.
       TERM: process.env.TERM ?? 'screen-256color',

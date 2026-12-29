@@ -10,6 +10,7 @@ this file's budget, CDN pins, panel isolation) is enforced by
 - `test:unit` is the fast loop; `bun run verify` runs all checks.
 - Unit files run isolated in parallel; `mock.module` and module-level `memoize` leak within one file. Unbalanced-paren regex literals pass `bun build` yet throw at module-eval under `bun test`.
 - tmux e2e `waitFor` budgets scale up to 3x under load; rerun failed e2e files in isolation before bisecting — cross-run state moves between runs. Overdrawn mock queue answers 400 (5xx retry backoff hangs).
+- Test config homes are isolated (`tests/preload.ts`, `tests/helpers/testConfig.ts`, `tests/fixtures/e2e/`), so transcript persistence runs under `NODE_ENV=test`; do not re-add an env guard.
 - The binary is not self-contained: `vendor/` sidecars must move with it.
 
 ## Prompt cache

@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import {
   isAgenticQuerySource,
   type QuerySource,
@@ -20,18 +17,12 @@ import {
 } from '../../src/utils/model/providerRegistry.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import { asSystemPrompt } from '../../src/utils/systemPromptType.js'
-
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const originalAnthropicApiKey = process.env.ANTHROPIC_API_KEY
 // Isolated config dir so the user's real freecode.json (e.g.
 // experimentalBetasEnabled) can't perturb the prompt invariants.
-const originalConfigDir = getConfigDirOverride() ?? undefined
-let configDir: string
+let config: TestConfig
 
 function countInvariant(text: string): number {
   return text.split(AGENTIC_SYSTEM_PROMPT_INVARIANTS).length - 1
@@ -39,10 +30,7 @@ function countInvariant(text: string): number {
 
 beforeEach(() => {
   resetProviderRegistry()
-  configDir = mkdtempSync(join(tmpdir(), 'agentic-prompt-'))
-  writeFileSync(join(configDir, 'freecode.json'), '{}')
-  setConfigDirOverride(configDir)
-  resetSettingsCache()
+  config = setupTestConfig()
   process.env.ANTHROPIC_API_KEY = 'test-key'
   const providers: Record<string, ProviderConfig> = {
     anthropic: {
@@ -57,9 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetProviderRegistry()
-  setConfigDirOverride(originalConfigDir ?? null)
-  rmSync(configDir, { recursive: true, force: true })
-  resetSettingsCache()
+  config.restore()
   if (originalAnthropicApiKey === undefined) {
     delete process.env.ANTHROPIC_API_KEY
   } else {

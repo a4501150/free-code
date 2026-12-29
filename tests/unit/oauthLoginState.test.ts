@@ -3,9 +3,6 @@
  * when the user counts as logged in, and where codex tokens get installed.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
 
 import { getActiveLoginState } from '../../src/services/oauth/logins/active.js'
 import { installCodexLoginTokens } from '../../src/services/oauth/logins/codex.js'
@@ -18,10 +15,7 @@ import {
   writeModelSettingsFile,
 } from '../../src/utils/settings/modelSettings.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 function setActive(providers: Record<string, ProviderConfig>): void {
   resetProviderRegistry()
@@ -144,19 +138,15 @@ describe('getActiveLoginState', () => {
 })
 
 describe('installCodexLoginTokens', () => {
-  let tmpDir: string
-  let prevConfigDir: string | undefined
+  let config: TestConfig
 
   beforeEach(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'login-codex-'))
-    prevConfigDir = getConfigDirOverride() ?? undefined
-    setConfigDirOverride(tmpDir)
+    config = setupTestConfig()
     resetProviderRegistry()
   })
 
   afterEach(() => {
-    setConfigDirOverride(prevConfigDir ?? null)
-    rmSync(tmpDir, { recursive: true, force: true })
+    config.restore()
     resetProviderRegistry()
   })
 

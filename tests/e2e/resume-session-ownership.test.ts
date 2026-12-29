@@ -9,8 +9,8 @@
  * test runner itself. The runner stays alive for the whole test and is not the
  * CLI's own PID, so it is a valid holder from the child's point of view.
  *
- * These tests require `TEST_ENABLE_SESSION_PERSISTENCE=1` in the child env —
- * `tmux-helpers.ts` passes it through.
+ * Transcripts persist under the per-test `--config-dir`; no special env flag
+ * is required.
  */
 
 import {
@@ -443,7 +443,6 @@ describe('Resume session ownership', () => {
       ANTHROPIC_API_KEY: apiKey,
       ANTHROPIC_BASE_URL: server.url,
       HOME: headlessHome,
-      TEST_ENABLE_SESSION_PERSISTENCE: '1',
       NODE_ENV: 'test',
       NO_COLOR: '1',
       DO_NOT_TRACK: '1',

@@ -7,18 +7,14 @@
  * lives in modelSettings.json (see modelSettings.jsonc.test.ts).
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 import {
   readFreecodeSettingsFile,
   writeFreecodeSettingsFile,
 } from '../../src/utils/settings/freecodeSettings.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const SEEDED = `{
   // user-authored top comment
@@ -37,18 +33,16 @@ const SEEDED = `{
 }
 `
 
+let config: TestConfig
 let tmpDir: string
-let prevConfigDir: string | undefined
 
 beforeEach(() => {
-  tmpDir = mkdtempSync(join(tmpdir(), 'freecode-jsonc-'))
-  prevConfigDir = getConfigDirOverride() ?? undefined
-  setConfigDirOverride(tmpDir)
+  config = setupTestConfig()
+  tmpDir = config.dir
 })
 
 afterEach(() => {
-  setConfigDirOverride(prevConfigDir ?? null)
-  rmSync(tmpDir, { recursive: true, force: true })
+  config.restore()
 })
 
 describe('freecode.json JSONC round-trip', () => {

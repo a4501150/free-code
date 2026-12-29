@@ -1,6 +1,6 @@
 import chokidar, { type FSWatcher } from 'chokidar'
 import * as platformPath from 'path'
-import { getAdditionalDirectoriesForClaudeMd } from '../../bootstrap/state.js'
+import { getAdditionalDirectoriesForAgentMd } from '../../bootstrap/state.js'
 import {
   clearCommandMemoizationCaches,
   clearCommandsCache,
@@ -187,7 +187,7 @@ async function getWatchablePaths(): Promise<string[]> {
     } catch {}
   }
 
-  for (const dir of getAdditionalDirectoriesForClaudeMd()) {
+  for (const dir of getAdditionalDirectoriesForAgentMd()) {
     for (const additionalSkillsPath of getSkillConfigPaths(dir, 'skills')) {
       try {
         await fs.stat(additionalSkillsPath)

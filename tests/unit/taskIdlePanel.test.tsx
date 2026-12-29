@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import * as React from 'react'
-import { mkdtemp } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import { PassThrough } from 'stream'
 import { TaskIdlePanel } from '../../src/components/TaskLivePanel.js'
 import { render } from '../../src/ink.js'
@@ -12,10 +9,7 @@ import { useTasksV2WithCollapseEffect } from '../../src/hooks/useTasksV2.js'
 import type { Task } from '../../src/utils/tasks.js'
 import { createTask, getMainTaskListId } from '../../src/utils/tasks.js'
 import { renderToAnsiString } from '../../src/utils/staticRender.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 ;(globalThis as typeof globalThis & { MACRO?: unknown }).MACRO ??= {
   VERSION: 'test',
   BUILD_TIME: '',
@@ -24,17 +18,14 @@ import {
   FEEDBACK_CHANNEL: '',
 }
 
-let configDir: string
-let previousConfigDir: string | undefined
+let config: TestConfig
 
-beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'idle-panel-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
+  config.restore()
 })
 
 function taskData(

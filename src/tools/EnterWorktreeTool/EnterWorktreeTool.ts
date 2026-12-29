@@ -4,7 +4,7 @@ import { clearSystemPromptSections } from '../../constants/systemPromptSections.
 
 import type { Tool } from '../../Tool.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
-import { clearMemoryFileCaches } from '../../utils/claudemd.js'
+import { clearMemoryFileCaches } from '../../utils/agentMd.js'
 import { getCwd } from '../../utils/cwd.js'
 import { findCanonicalGitRoot } from '../../utils/git.js'
 import { getPlanSlug, getPlansDirectory } from '../../utils/plans.js'

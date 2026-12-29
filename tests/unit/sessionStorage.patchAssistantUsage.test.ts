@@ -16,10 +16,8 @@ import { asAgentId } from '../../src/types/ids.js'
 import type { AssistantMessage } from '../../src/types/message.js'
 
 const created: string[] = []
-process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
 
 afterAll(() => {
-  delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
   for (const file of created) rmSync(file, { force: true })
 })
 

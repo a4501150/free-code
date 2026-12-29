@@ -40,7 +40,7 @@ import {
 import picomatch from 'picomatch'
 
 import {
-  getAdditionalDirectoriesForClaudeMd,
+  getAdditionalDirectoriesForAgentMd,
   getOriginalCwd,
 } from '../bootstrap/state.js'
 import { truncateEntrypointContent } from '../memdir/memdir.js'
@@ -503,19 +503,19 @@ function extractIncludePathsFromTokens(
 const MAX_INCLUDE_DEPTH = 5
 
 /**
- * Checks whether an AGENTS.md file path is excluded by the claudeMdExcludes setting.
+ * Checks whether an AGENTS.md file path is excluded by the agentMdExcludes setting.
  * Only applies to User, Project, and Local memory types.
  * AutoMem and TeamMem types are never excluded.
  *
  * Matches both the original path and the realpath-resolved path to handle symlinks
  * (e.g., /tmp -> /private/tmp on macOS).
  */
-function isClaudeMdExcluded(filePath: string, type: MemoryType): boolean {
+function isAgentMdExcluded(filePath: string, type: MemoryType): boolean {
   if (type !== 'User' && type !== 'Project' && type !== 'Local') {
     return false
   }
 
-  const patterns = getInitialSettings().claudeMdExcludes
+  const patterns = getInitialSettings().agentMdExcludes
   if (!patterns || patterns.length === 0) {
     return false
   }
@@ -562,7 +562,7 @@ function resolveExcludePatterns(patterns: string[]): string[] {
     const dirToResolve = dirname(staticPrefix)
 
     try {
-      // sync IO: called from sync context (isClaudeMdExcluded -> processMemoryFile -> getMemoryFiles)
+      // sync IO: called from sync context (isAgentMdExcluded -> processMemoryFile -> getMemoryFiles)
       const resolvedDir = fs.realpathSync(dirToResolve).replaceAll('\\', '/')
       if (resolvedDir !== dirToResolve) {
         const resolvedPattern =
@@ -597,8 +597,8 @@ export async function processMemoryFile(
     return []
   }
 
-  // Skip if path is excluded by claudeMdExcludes setting
-  if (isClaudeMdExcluded(filePath, type)) {
+  // Skip if path is excluded by agentMdExcludes setting
+  if (isAgentMdExcluded(filePath, type)) {
     return []
   }
 
@@ -748,17 +748,16 @@ export const getMemoryFiles = memoize(
     const result: MemoryFileInfo[] = []
     const processedPaths = new Set<string>()
     const config = getCurrentProjectConfig()
-    const includeExternal =
-      forceIncludeExternal ||
-      config.hasClaudeMdExternalIncludesApproved ||
-      false
+    const includeExternal = Boolean(
+      forceIncludeExternal || config.hasAgentMdExternalIncludesApproved,
+    )
 
     // Process User file (only if userSettings is enabled)
     if (isSettingSourceEnabled('userSettings')) {
-      const userClaudeMd = getMemoryPath('User')
+      const userAgentMd = getMemoryPath('User')
       result.push(
         ...(await processMemoryFile(
-          userClaudeMd,
+          userAgentMd,
           'User',
           processedPaths,
           true, // User memory can always include external files
@@ -855,11 +854,11 @@ export const getMemoryFiles = memoize(
     }
 
     // Process AGENTS.md from additional directories (--add-dir) if the
-    // additionalDirectoriesClaudeMd setting is enabled (defaults to off).
+    // additionalDirectoriesAgentMd setting is enabled (defaults to off).
     // Note: we don't check isSettingSourceEnabled('projectSettings') here because --add-dir
     // is an explicit user action and the SDK defaults settingSources to [] when not specified
-    if (getInitialSettings().additionalDirectoriesClaudeMd === true) {
-      const additionalDirs = getAdditionalDirectoriesForClaudeMd()
+    if (getInitialSettings().additionalDirectoriesAgentMd === true) {
+      const additionalDirs = getAdditionalDirectoriesForAgentMd()
       for (const dir of additionalDirs) {
         // Try reading AGENTS.md from the additional directory
         const projectPath = join(dir, 'AGENTS.md')
@@ -942,7 +941,7 @@ export const getMemoryFiles = memoize(
     // AutoMem/TeamMem are intentionally excluded — they're a separate
     // memory system, not "instructions" in the AGENTS.md/rules sense.
     // Gated on !forceIncludeExternal: the forceIncludeExternal=true variant
-    // is only used by getExternalClaudeMdIncludes() for approval checks, not
+    // is only used by getExternalAgentMdIncludes() for approval checks, not
     // for building context — firing the hook there would double-fire on startup.
     // The one-shot flag is consumed on every !forceIncludeExternal cache miss
     // (NOT gated on hasInstructionsLoadedHook) so the flag is released even
@@ -1040,7 +1039,7 @@ export function filterInjectedMemoryFiles(
   return files.filter(f => f.type !== 'AutoMem' && f.type !== 'TeamMem')
 }
 
-export type ClaudeMdEntry = { key: string; value: string }
+export type AgentMdEntry = { key: string; value: string }
 
 /**
  * Renders each memory file as its own section. The key is the real file
@@ -1048,11 +1047,11 @@ export type ClaudeMdEntry = { key: string; value: string }
  * changed file re-announces only its own section in the context delta.
  * The instruction preamble rides on the first entry.
  */
-export const getClaudeMdEntries = (
+export const getAgentMdEntries = (
   memoryFiles: MemoryFileInfo[],
   filter?: (type: MemoryType) => boolean,
-): ClaudeMdEntry[] => {
-  const entries: ClaudeMdEntry[] = []
+): AgentMdEntry[] => {
+  const entries: AgentMdEntry[] = []
 
   for (const file of memoryFiles) {
     if (filter && !filter(file.type)) continue
@@ -1249,15 +1248,15 @@ export async function processConditionedMdRules(
   })
 }
 
-export type ExternalClaudeMdInclude = {
+export type ExternalAgentMdInclude = {
   path: string
   parent: string
 }
 
-export function getExternalClaudeMdIncludes(
+export function getExternalAgentMdIncludes(
   files: MemoryFileInfo[],
-): ExternalClaudeMdInclude[] {
-  const externals: ExternalClaudeMdInclude[] = []
+): ExternalAgentMdInclude[] {
+  const externals: ExternalAgentMdInclude[] = []
   for (const file of files) {
     if (file.type !== 'User' && file.parent && !pathInOriginalCwd(file.path)) {
       externals.push({ path: file.path, parent: file.parent })
@@ -1266,20 +1265,20 @@ export function getExternalClaudeMdIncludes(
   return externals
 }
 
-export function hasExternalClaudeMdIncludes(files: MemoryFileInfo[]): boolean {
-  return getExternalClaudeMdIncludes(files).length > 0
+export function hasExternalAgentMdIncludes(files: MemoryFileInfo[]): boolean {
+  return getExternalAgentMdIncludes(files).length > 0
 }
 
-export async function shouldShowClaudeMdExternalIncludesWarning(): Promise<boolean> {
+export async function shouldShowAgentMdExternalIncludesWarning(): Promise<boolean> {
   const config = getCurrentProjectConfig()
   if (
-    config.hasClaudeMdExternalIncludesApproved ||
-    config.hasClaudeMdExternalIncludesWarningShown
+    config.hasAgentMdExternalIncludesApproved ||
+    config.hasAgentMdExternalIncludesWarningShown
   ) {
     return false
   }
 
-  return hasExternalClaudeMdIncludes(await getMemoryFiles(true))
+  return hasExternalAgentMdIncludes(await getMemoryFiles(true))
 }
 
 /**

@@ -6,7 +6,7 @@ import { join } from 'path'
 import {
   getMemoryFilesForNestedDirectory,
   isMemoryFilePath,
-} from '../../src/utils/claudemd.js'
+} from '../../src/utils/agentMd.js'
 import { getProjectDirsUpToHome } from '../../src/utils/markdownConfigLoader.js'
 
 let tmpDir: string | undefined

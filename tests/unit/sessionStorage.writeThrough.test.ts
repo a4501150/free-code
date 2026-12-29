@@ -16,10 +16,8 @@ import { regenerateSessionId } from '../../src/bootstrap/state.js'
  */
 
 const created: string[] = []
-process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
 
 afterAll(() => {
-  delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
   for (const file of created) rmSync(file, { force: true })
 })
 

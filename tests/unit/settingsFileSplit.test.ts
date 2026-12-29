@@ -8,47 +8,30 @@
  * freecode.json.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
 
 import { getSettingsForSource } from '../../src/utils/settings/settings.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-let tmpDir: string
-let prevConfigDir: string | undefined
+let config: TestConfig
 
 function writeFreecode(json: unknown): void {
-  writeFileSync(join(tmpDir, 'freecode.json'), JSON.stringify(json, null, 2))
+  config.writeRaw('freecode.json', JSON.stringify(json, null, 2))
 }
 
 function writeModelSettings(json: unknown): void {
-  writeFileSync(
-    join(tmpDir, 'modelSettings.json'),
-    JSON.stringify(json, null, 2),
-  )
+  config.writeRaw('modelSettings.json', JSON.stringify(json, null, 2))
 }
 
 function readUserSettings() {
-  resetSettingsCache()
   return getSettingsForSource('userSettings')
 }
 
 beforeEach(() => {
-  tmpDir = mkdtempSync(join(tmpdir(), 'settings-split-'))
-  prevConfigDir = getConfigDirOverride() ?? undefined
-  setConfigDirOverride(tmpDir)
-  resetSettingsCache()
+  config = setupTestConfig()
 })
 
 afterEach(() => {
-  setConfigDirOverride(prevConfigDir ?? null)
-  rmSync(tmpDir, { recursive: true, force: true })
-  resetSettingsCache()
+  config.restore()
 })
 
 describe('freecode.json / modelSettings.json read split', () => {

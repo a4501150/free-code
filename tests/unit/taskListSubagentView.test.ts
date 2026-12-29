@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtemp } from 'fs/promises'
-import { join } from 'path'
-import { tmpdir } from 'os'
 import { TaskGetTool } from '../../src/tools/TaskGetTool/TaskGetTool.js'
 import { TaskListTool } from '../../src/tools/TaskListTool/TaskListTool.js'
 import { runWithAgentContext } from '../../src/utils/agentContext.js'
@@ -10,10 +7,7 @@ import {
   createTask,
   getMainTaskListId,
 } from '../../src/utils/tasks.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 ;(globalThis as typeof globalThis & { MACRO?: unknown }).MACRO ??= {
   VERSION: 'test',
   BUILD_TIME: '',
@@ -22,8 +16,7 @@ import {
   FEEDBACK_CHANNEL: '',
 }
 
-let configDir: string
-let previousConfigDir: string | undefined
+let config: TestConfig
 
 const subagentCtx = { agentType: 'subagent' as const, agentId: 'agent-1' }
 
@@ -57,15 +50,13 @@ function renderList(data: Awaited<ReturnType<typeof callList>>) {
   return typeof block.content === 'string' ? block.content : ''
 }
 
-beforeEach(async () => {
-  previousConfigDir = getConfigDirOverride() ?? undefined
-  configDir = await mkdtemp(join(tmpdir(), 'tasklist-view-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
   clearTaskListIdOverride()
 })
 
 afterEach(() => {
-  setConfigDirOverride(previousConfigDir ?? null)
+  config.restore()
 })
 
 test('main session TaskList shows only its own list', async () => {

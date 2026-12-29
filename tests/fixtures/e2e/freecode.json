@@ -1,0 +1,11 @@
+{
+  "statusLine": { "type": "off" },
+  "backgroundTasksEnabled": false,
+  "autoMemoryEnabled": false,
+  "agentMdEnabled": false,
+  "promptSuggestionEnabled": false,
+  "fileCheckpointingEnabled": false,
+  "thinkingEnabled": false,
+  "terminalTitleEnabled": false,
+  "assistant": { "enabled": false }
+}

@@ -5,7 +5,7 @@ import { diagnosticTracker } from '../services/diagnosticTracking.js'
 import type { AppState } from '../state/AppStateStore.js'
 import type { DomainUserImageBlock } from '../types/domain.js'
 import type { Message as MessageType, UserMessage } from '../types/message.js'
-import { getMemoryFiles } from '../utils/claudemd.js'
+import { getMemoryFiles } from '../utils/agentMd.js'
 import type { PastedContent } from '../utils/config.js'
 import { logForDebugging } from '../utils/debug.js'
 import {

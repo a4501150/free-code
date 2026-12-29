@@ -118,7 +118,7 @@ export type BaseAgentDefinition = {
    * (Explore, Plan) don't need commit/PR/lint guidelines — the main agent has
    * full AGENTS.md and interprets their output. Saves ~5-15 Gtok/week across
    * 34M+ Explore spawns. */
-  omitClaudeMd?: boolean
+  omitAgentMd?: boolean
 }
 
 // Built-in agents - dynamic prompts only, no static systemPrompt field

@@ -9,10 +9,10 @@ import {
   saveGlobalConfig,
 } from '../../../utils/config.js'
 import {
-  getExternalClaudeMdIncludes,
+  getExternalAgentMdIncludes,
   type MemoryFileInfo,
-  hasExternalClaudeMdIncludes,
-} from 'src/utils/claudemd.js'
+  hasExternalAgentMdIncludes,
+} from 'src/utils/agentMd.js'
 import {
   isFastModeAvailable,
   isFastModeSupportedByModel,
@@ -66,16 +66,16 @@ export type ConfigSettingCallbacks = {
 // ---- Domain reads / snapshots ----
 
 export function hasApprovedExternalIncludes(): boolean {
-  return !!getCurrentProjectConfig().hasClaudeMdExternalIncludesApproved
+  return !!getCurrentProjectConfig().hasAgentMdExternalIncludesApproved
 }
 
 export function getExternalIncludesView(memoryFiles: MemoryFileInfo[]): {
   shouldShowExternalIncludesToggle: boolean
-  externalIncludes: ReturnType<typeof getExternalClaudeMdIncludes>
+  externalIncludes: ReturnType<typeof getExternalAgentMdIncludes>
 } {
   return {
-    shouldShowExternalIncludesToggle: hasExternalClaudeMdIncludes(memoryFiles),
-    externalIncludes: getExternalClaudeMdIncludes(memoryFiles),
+    shouldShowExternalIncludesToggle: hasExternalAgentMdIncludes(memoryFiles),
+    externalIncludes: getExternalAgentMdIncludes(memoryFiles),
   }
 }
 

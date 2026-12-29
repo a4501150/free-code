@@ -1,7 +1,7 @@
 import chalk from 'chalk'
 import {
-  getAdditionalDirectoriesForClaudeMd,
-  setAdditionalDirectoriesForClaudeMd,
+  getAdditionalDirectoriesForAgentMd,
+  setAdditionalDirectoriesForAgentMd,
 } from '../../bootstrap/state.js'
 import type { AppState } from '../../state/AppStateStore.js'
 import {
@@ -44,9 +44,9 @@ export function addDirectoryToWorkspace({
   // Bootstrap state is the source of truth for session-only dirs; persisted
   // dirs are picked up via the settings subscription, but we set eagerly
   // here to avoid a race when the user acts immediately.
-  const currentDirs = getAdditionalDirectoriesForClaudeMd()
+  const currentDirs = getAdditionalDirectoriesForAgentMd()
   if (!currentDirs.includes(path)) {
-    setAdditionalDirectoriesForClaudeMd([...currentDirs, path])
+    setAdditionalDirectoriesForAgentMd([...currentDirs, path])
   }
 
   let message: string

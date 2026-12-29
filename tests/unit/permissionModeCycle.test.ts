@@ -9,19 +9,11 @@
  * unit-test process.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import type { PermissionMode } from '../../src/utils/permissions/PermissionMode.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const { getNextPermissionMode, cyclePermissionMode } =
   await import('../../src/utils/permissions/getNextPermissionMode.js')
-const { resetSettingsCache } =
-  await import('../../src/utils/settings/settingsCache.js')
 const { transitionPermissionMode } =
   await import('../../src/utils/permissions/permissionSetup.js')
 
@@ -36,18 +28,14 @@ function ctx(
   } as Parameters<typeof getNextPermissionMode>[0]
 }
 
-let configDir: string
+let config: TestConfig
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'permission-mode-cycle-'))
-  setConfigDirOverride(configDir)
-  resetSettingsCache()
+beforeEach(() => {
+  config = setupTestConfig()
 })
 
-afterEach(async () => {
-  setConfigDirOverride(null)
-  await rm(configDir, { recursive: true, force: true })
-  resetSettingsCache()
+afterEach(() => {
+  config.restore()
 })
 
 describe('getNextPermissionMode cycle', () => {
@@ -61,15 +49,10 @@ describe('getNextPermissionMode cycle', () => {
     expect(getNextPermissionMode(ctx('bypassPermissions'))).toBe('default')
   })
 
-  test('settings kill-switch skips bypass in the cycle', async () => {
-    await mkdir(configDir, { recursive: true })
-    await writeFile(
-      join(configDir, 'freecode.json'),
-      JSON.stringify({
-        permissions: { disableBypassPermissionsMode: 'disable' },
-      }),
-    )
-    resetSettingsCache()
+  test('settings kill-switch skips bypass in the cycle', () => {
+    config.set({
+      permissions: { disableBypassPermissionsMode: 'disable' },
+    })
     expect(getNextPermissionMode(ctx('plan'))).toBe('default')
   })
 

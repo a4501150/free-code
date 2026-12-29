@@ -1,5 +1,5 @@
 import type { AgentDefinitionsResult } from '../tools/AgentTool/loadAgentsDir.js'
-import { getMemoryFiles } from '../utils/claudemd.js'
+import { getMemoryFiles } from '../utils/agentMd.js'
 import {
   getActiveNotices,
   type StatusNoticeContext,

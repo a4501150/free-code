@@ -1,5 +1,5 @@
 import memoize from 'lodash-es/memoize.js'
-import { getAdditionalDirectoriesForClaudeMd } from './bootstrap/state.js'
+import { getAdditionalDirectoriesForAgentMd } from './bootstrap/state.js'
 import { getLocalISODate } from './constants/common.js'
 import {
   computeSimpleEnvInfo,
@@ -7,9 +7,9 @@ import {
 } from './constants/prompts.js'
 import {
   filterInjectedMemoryFiles,
-  getClaudeMdEntries,
+  getAgentMdEntries,
   getMemoryFiles,
-} from './utils/claudemd.js'
+} from './utils/agentMd.js'
 import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
 import { isBareMode } from './utils/envUtils.js'
 import { getInitialSettings } from './utils/settings/settings.js'
@@ -169,25 +169,25 @@ export const getUserContext = memoize(
     const startTime = Date.now()
     logForDiagnosticsNoPII('info', 'user_context_started')
 
-    // claudeMdEnabled: false in settings — hard off, always.
+    // agentMdEnabled: false in settings — hard off, always.
     // --bare: skip auto-discovery (cwd walk), BUT honor explicit --add-dir.
     // --bare means "skip what I didn't ask for", not "ignore what I asked for".
-    const shouldDisableClaudeMd =
-      getInitialSettings().claudeMdEnabled === false ||
-      (isBareMode() && getAdditionalDirectoriesForClaudeMd().length === 0)
+    const shouldDisableAgentMd =
+      getInitialSettings().agentMdEnabled === false ||
+      (isBareMode() && getAdditionalDirectoriesForAgentMd().length === 0)
     // Await the async I/O (readFile/readdir directory walk) so the event
     // loop yields naturally at the first fs.readFile.
-    const memoryEntries = shouldDisableClaudeMd
+    const memoryEntries = shouldDisableAgentMd
       ? []
-      : getClaudeMdEntries(filterInjectedMemoryFiles(await getMemoryFiles()))
-    const claudeMd =
+      : getAgentMdEntries(filterInjectedMemoryFiles(await getMemoryFiles()))
+    const agentMd =
       memoryEntries.length > 0
         ? memoryEntries.map(e => e.value).join('\n\n')
         : null
     logForDiagnosticsNoPII('info', 'user_context_completed', {
       duration_ms: Date.now() - startTime,
-      claudemd_length: claudeMd?.length ?? 0,
-      claudemd_disabled: Boolean(shouldDisableClaudeMd),
+      agentmd_length: agentMd?.length ?? 0,
+      agentmd_disabled: Boolean(shouldDisableAgentMd),
     })
 
     return {

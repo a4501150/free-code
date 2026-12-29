@@ -1,7 +1,4 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import { z } from 'zod/v4'
 import {
   buildTool,
@@ -17,14 +14,10 @@ import {
 import { DomainTransportError } from '../../src/services/api/domain-errors.js'
 import { enableConfigs } from '../../src/utils/config.js'
 import {
-  getConfigDirOverride,
-  setConfigDirOverride,
-} from '../../src/utils/envUtils.js'
-import { resetSettingsCache } from '../../src/utils/settings/settingsCache.js'
-import {
   initProviderRegistry,
   resetProviderRegistry,
 } from '../../src/utils/model/providerRegistry.js'
+import { setupTestConfig } from '../helpers/testConfig.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
 import { asSystemPrompt } from '../../src/utils/systemPromptType.js'
 import {
@@ -40,19 +33,8 @@ import {
 }
 
 function useStreamTimeoutSettings(timeoutMs: number): () => void {
-  const previousConfigDir = getConfigDirOverride()
-  const dir = mkdtempSync(join(tmpdir(), 'codex-stream-settings-'))
-  writeFileSync(
-    join(dir, 'freecode.json'),
-    JSON.stringify({ streamIdleTimeoutMs: timeoutMs }),
-  )
-  setConfigDirOverride(dir)
-  resetSettingsCache()
-  return () => {
-    setConfigDirOverride(previousConfigDir)
-    resetSettingsCache()
-    rmSync(dir, { recursive: true, force: true })
-  }
+  const config = setupTestConfig({ streamIdleTimeoutMs: timeoutMs })
+  return () => config.restore()
 }
 
 function setupCodexProvider(): void {

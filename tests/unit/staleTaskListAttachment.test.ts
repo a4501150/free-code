@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm } from 'fs/promises'
-import { tmpdir } from 'os'
-import { join } from 'path'
 import type { Tool, ToolUseContext } from '../../src/Tool.js'
 import type { Message } from '../../src/types/message.js'
 import {
@@ -17,25 +14,20 @@ import {
 } from '../../src/utils/tasks.js'
 import type { Task } from '../../src/utils/taskSchemas.js'
 import { TASK_UPDATE_TOOL_NAME } from '../../src/tools/TaskUpdateTool/constants.js'
-import {
-  setConfigDirOverride,
-  getConfigDirOverride,
-} from '../../src/utils/envUtils.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 const TASK_LIST_ID = 'stale-task-list-test'
 
-let configDir: string
+let config: TestConfig
 
-beforeEach(async () => {
-  configDir = await mkdtemp(join(tmpdir(), 'stale-task-list-'))
-  setConfigDirOverride(configDir)
+beforeEach(() => {
+  config = setupTestConfig()
   setTaskListIdOverride(TASK_LIST_ID)
 })
 
-afterEach(async () => {
-  setConfigDirOverride(null)
+afterEach(() => {
   clearTaskListIdOverride()
-  await rm(configDir, { recursive: true, force: true })
+  config.restore()
 })
 
 async function addTask(overrides: Partial<Omit<Task, 'id'>> = {}) {

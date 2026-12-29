@@ -24,10 +24,10 @@ import { handleMcpjsonServerApprovals } from './services/mcpServerApproval.js'
 import { AppStateProvider } from './state/AppState.js'
 import { onChangeAppState } from './state/onChangeAppState.js'
 import {
-  getExternalClaudeMdIncludes,
+  getExternalAgentMdIncludes,
   getMemoryFiles,
-  shouldShowClaudeMdExternalIncludesWarning,
-} from './utils/claudemd.js'
+  shouldShowAgentMdExternalIncludesWarning,
+} from './utils/agentMd.js'
 import { checkHasTrustDialogAccepted } from './utils/config.js'
 import { type FpsMetrics, FpsTracker } from './utils/fpsTracker.js'
 import { applyConfigEnvironmentVariables } from './utils/managedEnv.js'
@@ -43,7 +43,7 @@ import { freecodeSettingsFileExists } from './utils/settings/freecodeSettings.js
 import { Text } from './ink.js'
 import { Onboarding } from './components/Onboarding.js'
 import { TrustDialog } from './components/TrustDialog/TrustDialog.js'
-import { ClaudeMdExternalIncludesDialog } from './components/ClaudeMdExternalIncludesDialog.js'
+import { AgentMdExternalIncludesDialog } from './components/AgentMdExternalIncludesDialog.js'
 import { BypassPermissionsModeDialog } from './components/BypassPermissionsModeDialog.js'
 import { DevChannelsDialog } from './components/DevChannelsDialog.js'
 import { getClaudeAIOAuthTokens } from './utils/auth.js'
@@ -141,6 +141,7 @@ export async function showSetupScreens(
   allowDangerouslySkipPermissions: boolean,
   commands?: Command[],
   devChannels?: ChannelEntry[],
+  dangerouslySkipPermissions = false,
 ): Promise<boolean> {
   if (process.env.IS_DEMO) {
     // Skip onboarding in demo mode
@@ -171,39 +172,44 @@ export async function showSetupScreens(
 
   // Always show the trust dialog in interactive sessions, regardless of permission mode.
   // The trust dialog is the workspace trust boundary — it warns about untrusted repos
-  // and checks AGENTS.md external includes. bypassPermissions mode
-  // only affects tool execution permissions, not workspace trust.
+  // and checks AGENTS.md external includes. --dangerously-skip-permissions is the
+  // explicit automation opt-in that skips these dialogs.
   // Note: non-interactive sessions (CI/CD with -p) never reach showSetupScreens at all.
-  // Fast-path: skip TrustDialog import+render when CWD is already trusted.
-  // If it returns true, the TrustDialog would auto-resolve regardless of
-  // security features, so we can skip the dynamic import and render cycle.
-  if (!checkHasTrustDialogAccepted()) {
-    await showSetupDialog(root, done => (
-      <TrustDialog commands={commands} onDone={done} />
-    ))
-  }
+  if (dangerouslySkipPermissions) {
+    setSessionTrustAccepted(true)
+    void getSystemContext()
+  } else {
+    // Fast-path: skip TrustDialog import+render when CWD is already trusted.
+    // If it returns true, the TrustDialog would auto-resolve regardless of
+    // security features, so we can skip the dynamic import and render cycle.
+    if (!checkHasTrustDialogAccepted()) {
+      await showSetupDialog(root, done => (
+        <TrustDialog commands={commands} onDone={done} />
+      ))
+    }
 
-  setSessionTrustAccepted(true)
+    setSessionTrustAccepted(true)
 
-  // Now that trust is established, prefetch system context if it wasn't already
-  void getSystemContext()
+    // Now that trust is established, prefetch system context if it wasn't already
+    void getSystemContext()
 
-  const { errors: allErrors } = getSettingsWithAllErrors()
-  if (allErrors.length === 0) {
-    await handleMcpjsonServerApprovals(root)
-  }
+    const { errors: allErrors } = getSettingsWithAllErrors()
+    if (allErrors.length === 0) {
+      await handleMcpjsonServerApprovals(root)
+    }
 
-  if (await shouldShowClaudeMdExternalIncludesWarning()) {
-    const externalIncludes = getExternalClaudeMdIncludes(
-      await getMemoryFiles(true),
-    )
-    await showSetupDialog(root, done => (
-      <ClaudeMdExternalIncludesDialog
-        onDone={done}
-        isStandaloneDialog
-        externalIncludes={externalIncludes}
-      />
-    ))
+    if (await shouldShowAgentMdExternalIncludesWarning()) {
+      const externalIncludes = getExternalAgentMdIncludes(
+        await getMemoryFiles(true),
+      )
+      await showSetupDialog(root, done => (
+        <AgentMdExternalIncludesDialog
+          onDone={done}
+          isStandaloneDialog
+          externalIncludes={externalIncludes}
+        />
+      ))
+    }
   }
 
   // Apply full environment variables after trust dialog is accepted OR in bypass mode
@@ -213,6 +219,7 @@ export async function showSetupScreens(
   applyConfigEnvironmentVariables()
 
   if (
+    !dangerouslySkipPermissions &&
     (permissionMode === 'bypassPermissions' ||
       allowDangerouslySkipPermissions) &&
     !hasSkipDangerousModePermissionPrompt()

@@ -6,8 +6,8 @@
  * stale cumulative cache counters from the previous session don't bleed into
  * the resumed one.
  *
- * These tests require `TEST_ENABLE_SESSION_PERSISTENCE=1` in the child env —
- * `tmux-helpers.ts` passes it through.
+ * Transcripts persist under the per-test `--config-dir`; no special env flag
+ * is required.
  */
 
 import {
@@ -45,8 +45,7 @@ describe('Resume / context continuity', () => {
   test('--continue preserves transcript across restart', async () => {
     // Two-phase test:
     //   Phase 1 — one turn with non-zero cache_creation/cache_read usage.
-    //             The transcript is written to disk via the session
-    //             persistence path gated by TEST_ENABLE_SESSION_PERSISTENCE.
+    //             The transcript is written under the per-test config dir.
     //   Phase 2 — a fresh session with --continue loads that transcript.
     //             We send a second turn and verify the resumed assistant
     //             response rendered correctly and the outbound request

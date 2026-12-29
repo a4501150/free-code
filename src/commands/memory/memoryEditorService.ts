@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'fs/promises'
-import { clearMemoryFileCaches, getMemoryFiles } from '../../utils/claudemd.js'
+import { clearMemoryFileCaches, getMemoryFiles } from '../../utils/agentMd.js'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 import { getErrnoCode } from '../../utils/errors.js'
 import { logError } from '../../utils/log.js'

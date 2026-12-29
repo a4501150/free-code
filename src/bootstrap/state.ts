@@ -171,7 +171,7 @@ type State = {
   // Last date emitted to the model (for detecting midnight date changes)
   lastEmittedDate: string | null
   // Additional directories from --add-dir flag (for AGENTS.md loading)
-  additionalDirectoriesForClaudeMd: string[]
+  additionalDirectoriesForAgentMd: string[]
   // Channel server allowlist from --channels flag (servers whose channel
   // notifications should register this session). Parsed once in main.tsx —
   // the tag decides trust model: 'plugin' → marketplace verification +
@@ -298,7 +298,7 @@ function getInitialState(): State {
     mainThreadAgentType: undefined,
     systemPromptSectionCache: new Map(),
     lastEmittedDate: null,
-    additionalDirectoriesForClaudeMd: [],
+    additionalDirectoriesForAgentMd: [],
     allowedChannels: [],
     hasDevChannels: false,
     sessionProjectDir: null,
@@ -1308,14 +1308,14 @@ export function setLastEmittedDate(date: string | null): void {
   S().lastEmittedDate = date
 }
 
-export function getAdditionalDirectoriesForClaudeMd(): string[] {
-  return S().additionalDirectoriesForClaudeMd
+export function getAdditionalDirectoriesForAgentMd(): string[] {
+  return S().additionalDirectoriesForAgentMd
 }
 
-export function setAdditionalDirectoriesForClaudeMd(
+export function setAdditionalDirectoriesForAgentMd(
   directories: string[],
 ): void {
-  S().additionalDirectoriesForClaudeMd = directories
+  S().additionalDirectoriesForAgentMd = directories
 }
 
 export function getAllowedChannels(): ChannelEntry[] {
