@@ -3,7 +3,6 @@ import { getUserMsgOptIn } from '../../bootstrap/state.js'
 
 import type { ValidationResult } from '../../Tool.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
-import { isEnvTruthy } from '../../utils/envUtils.js'
 import { semanticBoolean } from '../../utils/semanticBoolean.js'
 import { plural } from '../../utils/stringUtils.js'
 import { resolveAttachments, validateAttachmentPaths } from './attachments.js'

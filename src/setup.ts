@@ -20,7 +20,7 @@ import { clearMemoryFileCaches } from './utils/claudemd.js'
 import { getCurrentProjectConfig } from './utils/config.js'
 import { logForDiagnosticsNoPII } from './utils/diagLogs.js'
 import { env } from './utils/env.js'
-import { isBareMode, isEnvTruthy } from './utils/envUtils.js'
+import { isBareMode } from './utils/envUtils.js'
 import { errorMessage } from './utils/errors.js'
 import {
   loadPluginHooks,

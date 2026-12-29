@@ -29,7 +29,6 @@ import {
   shouldShowClaudeMdExternalIncludesWarning,
 } from './utils/claudemd.js'
 import { checkHasTrustDialogAccepted } from './utils/config.js'
-import { isEnvTruthy } from './utils/envUtils.js'
 import { type FpsMetrics, FpsTracker } from './utils/fpsTracker.js'
 import { applyConfigEnvironmentVariables } from './utils/managedEnv.js'
 import type { PermissionMode } from './utils/permissions/PermissionMode.js'
@@ -175,38 +174,36 @@ export async function showSetupScreens(
   // and checks AGENTS.md external includes. bypassPermissions mode
   // only affects tool execution permissions, not workspace trust.
   // Note: non-interactive sessions (CI/CD with -p) never reach showSetupScreens at all.
-  if (!isEnvTruthy(process.env.CLAUBBIT)) {
-    // Fast-path: skip TrustDialog import+render when CWD is already trusted.
-    // If it returns true, the TrustDialog would auto-resolve regardless of
-    // security features, so we can skip the dynamic import and render cycle.
-    if (!checkHasTrustDialogAccepted()) {
-      await showSetupDialog(root, done => (
-        <TrustDialog commands={commands} onDone={done} />
-      ))
-    }
+  // Fast-path: skip TrustDialog import+render when CWD is already trusted.
+  // If it returns true, the TrustDialog would auto-resolve regardless of
+  // security features, so we can skip the dynamic import and render cycle.
+  if (!checkHasTrustDialogAccepted()) {
+    await showSetupDialog(root, done => (
+      <TrustDialog commands={commands} onDone={done} />
+    ))
+  }
 
-    setSessionTrustAccepted(true)
+  setSessionTrustAccepted(true)
 
-    // Now that trust is established, prefetch system context if it wasn't already
-    void getSystemContext()
+  // Now that trust is established, prefetch system context if it wasn't already
+  void getSystemContext()
 
-    const { errors: allErrors } = getSettingsWithAllErrors()
-    if (allErrors.length === 0) {
-      await handleMcpjsonServerApprovals(root)
-    }
+  const { errors: allErrors } = getSettingsWithAllErrors()
+  if (allErrors.length === 0) {
+    await handleMcpjsonServerApprovals(root)
+  }
 
-    if (await shouldShowClaudeMdExternalIncludesWarning()) {
-      const externalIncludes = getExternalClaudeMdIncludes(
-        await getMemoryFiles(true),
-      )
-      await showSetupDialog(root, done => (
-        <ClaudeMdExternalIncludesDialog
-          onDone={done}
-          isStandaloneDialog
-          externalIncludes={externalIncludes}
-        />
-      ))
-    }
+  if (await shouldShowClaudeMdExternalIncludesWarning()) {
+    const externalIncludes = getExternalClaudeMdIncludes(
+      await getMemoryFiles(true),
+    )
+    await showSetupDialog(root, done => (
+      <ClaudeMdExternalIncludesDialog
+        onDone={done}
+        isStandaloneDialog
+        externalIncludes={externalIncludes}
+      />
+    ))
   }
 
   // Apply full environment variables after trust dialog is accepted OR in bypass mode

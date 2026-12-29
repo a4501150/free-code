@@ -1,6 +1,5 @@
 import { getSessionId } from '../bootstrap/state.js'
 import type { SessionId } from '../types/ids.js'
-import { isEnvTruthy } from '../utils/envUtils.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
 
 // Immutable values snapshotted once at query() entry. Separating these from

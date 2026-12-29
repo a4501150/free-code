@@ -9,7 +9,6 @@ import {
 } from '../constants/betas.js'
 import { OAUTH_BETA_HEADER } from '../constants/oauth.js'
 import { isClaudeAISubscriber } from './auth.js'
-import { isEnvTruthy } from './envUtils.js'
 
 import { getProviderRegistry } from './model/providerRegistry.js'
 import { getInitialSettings } from './settings/settings.js'
@@ -71,11 +70,7 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   const usesManualThinking =
     !modelSupportsAdaptiveThinking(model) ||
     getInitialSettings().adaptiveThinkingEnabled === false
-  if (
-    !isEnvTruthy(process.env.DISABLE_INTERLEAVED_THINKING) &&
-    modelSupportsISP(model) &&
-    usesManualThinking
-  ) {
+  if (modelSupportsISP(model) && usesManualThinking) {
     betaHeaders.push(INTERLEAVED_THINKING_BETA_HEADER)
   }
 

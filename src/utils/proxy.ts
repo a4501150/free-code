@@ -8,7 +8,6 @@ import memoize from 'lodash-es/memoize.js'
 import * as undici from 'undici'
 import { getCACertificates } from './caCerts.js'
 import { logForDebugging } from './debug.js'
-import { isEnvTruthy } from './envUtils.js'
 import { getMTLSAgent, getTLSFetchOptions, type TLSConfig } from './mtls.js'
 
 // Disable fetch keep-alive after a stale-pool ECONNRESET so retries open a

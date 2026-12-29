@@ -1,6 +1,5 @@
 import { feature } from 'bun:bundle'
 import type { LocalCommandCall } from '../../types/command.js'
-import { isEnvTruthy } from '../../utils/envUtils.js'
 import { refreshActivePlugins } from '../../utils/plugins/refresh.js'
 import { settingsChangeDetector } from '../../utils/settings/changeDetector.js'
 import { plural } from '../../utils/stringUtils.js'

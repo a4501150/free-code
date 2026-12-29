@@ -26,7 +26,6 @@ import type {
   PluginManifest,
 } from '../../types/plugin.js'
 import { logForDebugging } from '../debug.js'
-import { isEnvTruthy } from '../envUtils.js'
 import {
   errorMessage,
   getErrnoPath,

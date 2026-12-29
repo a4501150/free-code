@@ -8,7 +8,6 @@ import type {
   ToolPermissionRulesBySource,
 } from '../../Tool.js'
 import { getCwd } from '../cwd.js'
-import { isEnvTruthy } from '../envUtils.js'
 import { getSettings_DEPRECATED } from '../settings/settings.js'
 import {
   type PermissionMode,
