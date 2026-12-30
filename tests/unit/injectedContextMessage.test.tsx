@@ -113,7 +113,6 @@ describe('getSystemReminderRowLabel', () => {
         type: 'session_handover',
         fromSessionId: 'abc',
         summary: 's',
-        references: [],
       } as unknown as Attachment),
     ).toBe('System reminder · compacted from session abc')
     expect(
@@ -145,7 +144,6 @@ describe('AttachmentMessage reminder-only rows', () => {
       trigger: 'auto',
       preTokens: 42,
       summary: 'Compacted summary.',
-      references: [],
     } as unknown as Attachment
     const rendered = await renderToAnsiString(
       <AttachmentMessage
@@ -177,5 +175,28 @@ describe('AttachmentMessage reminder-only rows', () => {
     )
     expect(rendered).toContain('System reminder · plan_file_reference')
     expect(rendered).not.toContain('Plan file referenced')
+  })
+
+  test('invoked_skills drops the duplicate summary line', async () => {
+    const attachment = {
+      type: 'invoked_skills',
+      skills: [
+        {
+          name: 'simplify',
+          path: '/skills/simplify/SKILL.md',
+          content: '# simplify',
+        },
+      ],
+    } as unknown as Attachment
+    const rendered = await renderToAnsiString(
+      <AttachmentMessage
+        addMargin={false}
+        attachment={attachment}
+        verbose={false}
+        showInjectedContext={true}
+      />,
+    )
+    expect(rendered).toContain('System reminder · invoked_skills')
+    expect(rendered).not.toContain('Skills restored')
   })
 })

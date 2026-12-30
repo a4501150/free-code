@@ -21,10 +21,6 @@ function handoverAttachment(
     trigger: 'auto',
     preTokens: 42_000,
     summary: 'Summary of the previous session.',
-    references: [
-      { kind: 'file', label: 'src/app.ts', path: '/repo/src/app.ts' },
-      { kind: 'plan', label: 'plan.md' },
-    ],
     ...overrides,
   }
 }
@@ -38,16 +34,10 @@ function handoverMessage(
 }
 
 describe('session_handover attachment', () => {
-  test('formats the summary with referenced items', () => {
+  test('formats the summary', () => {
     const attachment = handoverAttachment()
     expect(formatSessionHandoverBody(attachment)).toBe(
-      [
-        'Summary of the previous session.',
-        '',
-        'Referenced items:',
-        '- file: src/app.ts (/repo/src/app.ts)',
-        '- plan: plan.md',
-      ].join('\n'),
+      'Summary of the previous session.',
     )
   })
 

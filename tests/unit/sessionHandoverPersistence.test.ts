@@ -47,7 +47,6 @@ function handoverAttachment(
     trigger: 'auto',
     preTokens: 1000,
     summary,
-    references: [{ kind: 'file', label: 'a.ts', path: '/repo/a.ts' }],
   }
 }
 

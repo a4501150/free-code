@@ -408,28 +408,12 @@ export type HookNonBlockingErrorAttachment = {
   durationMs?: number
 }
 
-export type SessionHandoverReferenceKind =
-  | 'file'
-  | 'task'
-  | 'plan'
-  | 'skill'
-  | 'context'
-  | 'hook'
-  | 'reannounce'
-
-export type SessionHandoverReference = {
-  kind: SessionHandoverReferenceKind
-  label: string
-  path?: string
-}
-
 export type SessionHandoverAttachment = {
   type: 'session_handover'
   fromSessionId: UUID
   trigger: 'auto' | 'manual'
   preTokens: number
   summary: string
-  references: SessionHandoverReference[]
   /** Pre/PostCompact hook text for the user (display only, not sent to the model). */
   userDisplayMessage?: string
 }
@@ -3215,20 +3199,7 @@ export async function generateFileAttachment(
       limit,
     }
 
-    async function readTruncatedFile(): Promise<
-      | FileAttachment
-      | CompactFileReferenceAttachment
-      | AlreadyReadFileAttachment
-      | null
-    > {
-      if (mode === 'compact') {
-        return {
-          type: 'compact_file_reference',
-          filename,
-          displayPath: relative(getCwd(), filename),
-        }
-      }
-
+    async function readTruncatedFile(): Promise<FileAttachment | null> {
       const appState = toolUseContext.getAppState()
       if (isFileReadDenied(filename, appState.toolPermissionContext)) {
         return null
@@ -3257,6 +3228,14 @@ export async function generateFileAttachment(
     const isValid = await FileReadTool.validateInput(fileInput, toolUseContext)
     if (!isValid.result) {
       return null
+    }
+
+    if (mode === 'compact') {
+      return {
+        type: 'compact_file_reference',
+        filename,
+        displayPath: relative(getCwd(), filename),
+      }
     }
 
     try {

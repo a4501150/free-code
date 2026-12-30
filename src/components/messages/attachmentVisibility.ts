@@ -160,6 +160,7 @@ const REMINDER_ONLY_ATTACHMENT_LABELS: Partial<
   plan_file_reference: attachment =>
     `System reminder · plan_file_reference ${getDisplayPath((attachment as PlanReferenceAttachment).planFilePath)}`,
   skill_listing: () => 'System reminder · skill_listing',
+  invoked_skills: () => 'System reminder · invoked_skills',
 }
 
 export function isReminderOnlyAttachment(attachment: Attachment): boolean {

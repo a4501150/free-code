@@ -18,7 +18,6 @@ import { basename, sep } from 'path'
 import { UserTextMessage } from './UserTextMessage.js'
 import { DiagnosticsDisplay } from '../DiagnosticsDisplay.js'
 import {
-  formatSessionHandoverReference,
   formatSessionHandoverTitle,
   getAttachmentSystemReminderBodies,
   getContentText,
@@ -152,16 +151,6 @@ function AttachmentMessageContent({
                 <Text>{attachment.summary}</Text>
                 {attachment.userDisplayMessage && (
                   <Text dimColor>{attachment.userDisplayMessage}</Text>
-                )}
-                {attachment.references.length > 0 && (
-                  <Box flexDirection="column" marginTop={1}>
-                    <Text dimColor>Referenced items:</Text>
-                    {attachment.references.map((ref, index) => (
-                      <Text key={`${ref.kind}:${ref.label}:${index}`} dimColor>
-                        {formatSessionHandoverReference(ref)}
-                      </Text>
-                    ))}
-                  </Box>
                 )}
               </Box>
             </MessageResponse>

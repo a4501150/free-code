@@ -69,8 +69,6 @@ import {
 import { groupMessagesByApiRound } from './grouping.js'
 
 export const POST_COMPACT_MAX_FILES_TO_RESTORE = 5
-export const POST_COMPACT_TOKEN_BUDGET = 50_000
-export const POST_COMPACT_MAX_TOKENS_PER_FILE = 5_000
 // Skills can be large (e.g. verify=18.7KB). Re-injected
 // unbounded on every compact → 5-10K tok/compact. Per-skill truncation beats
 // dropping — instructions at the top of a skill file are usually the critical
@@ -541,11 +539,9 @@ export async function streamCompactSummary({
 }
 
 /**
- * Creates attachment messages for recently accessed files to restore them after compaction.
- * This prevents the model from having to re-read files that were recently accessed.
- * Re-reads files using FileReadTool to get fresh content with proper validation.
- * Files are selected based on recency, but constrained by both file count and token budget limits.
- *
+ * Creates compact file reference attachments for recently accessed files so
+ * the model knows which files were read before compaction without re-sending
+ * their contents. Files are selected by recency up to maxFiles.
  */
 export async function createPostCompactFileAttachments(
   readFileState: Record<string, { content: string; timestamp: number }>,
@@ -568,12 +564,7 @@ export async function createPostCompactFileAttachments(
     recentFiles.map(async file => {
       const attachment = await generateFileAttachment(
         file.filename,
-        {
-          ...toolUseContext,
-          fileReadingLimits: {
-            maxTokens: POST_COMPACT_MAX_TOKENS_PER_FILE,
-          },
-        },
+        toolUseContext,
         'tengu_post_compact_file_restore_success',
         'tengu_post_compact_file_restore_error',
         'compact',
@@ -582,18 +573,9 @@ export async function createPostCompactFileAttachments(
     }),
   )
 
-  let usedTokens = 0
-  return results.filter((result): result is AttachmentMessage => {
-    if (result === null) {
-      return false
-    }
-    const attachmentTokens = roughTokenCountEstimation(jsonStringify(result))
-    if (usedTokens + attachmentTokens <= POST_COMPACT_TOKEN_BUDGET) {
-      usedTokens += attachmentTokens
-      return true
-    }
-    return false
-  })
+  return results.filter(
+    (result): result is AttachmentMessage => result !== null,
+  )
 }
 
 export function createPlanAttachmentIfNeeded(

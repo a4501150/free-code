@@ -27,7 +27,6 @@ import {
   createAttachmentMessage,
   getPostCompactSkillListingAttachment,
   type SessionHandoverAttachment,
-  type SessionHandoverReference,
 } from '../../utils/attachments.js'
 import { createUserContextSnapshotAttachments } from '../../utils/contextSnapshots.js'
 import { logForDebugging } from '../../utils/debug.js'
@@ -111,109 +110,6 @@ export type PerformSessionHandoverOptions = {
 export type HandoverResult = {
   event: SystemSessionHandoverMessage
   seed: Message[]
-}
-
-function fileReference(
-  message: AttachmentMessage,
-): SessionHandoverReference | null {
-  const att = message.attachment
-  if (
-    att.type !== 'file' &&
-    att.type !== 'already_read_file' &&
-    att.type !== 'compact_file_reference' &&
-    att.type !== 'pdf_reference'
-  ) {
-    return null
-  }
-  return {
-    kind: 'file',
-    label: att.displayPath ?? att.filename,
-    path: att.filename,
-  }
-}
-
-function taskReference(
-  message: AttachmentMessage,
-): SessionHandoverReference | null {
-  if (message.attachment.type !== 'task_status') return null
-  const att = message.attachment
-  return {
-    kind: 'task',
-    label: att.description || att.taskId,
-    ...(att.outputFilePath ? { path: att.outputFilePath } : {}),
-  }
-}
-
-function planReference(
-  message: AttachmentMessage,
-): SessionHandoverReference | null {
-  const att = message.attachment
-  if (att.type === 'plan_file_reference') {
-    return { kind: 'plan', label: att.planFilePath, path: att.planFilePath }
-  }
-  if (att.type === 'plan_mode') {
-    return { kind: 'plan', label: 'plan mode', path: att.planFilePath }
-  }
-  return null
-}
-
-function skillReferences(
-  message: AttachmentMessage,
-): SessionHandoverReference[] {
-  const att = message.attachment
-  if (att.type === 'invoked_skills') {
-    return att.skills.map(skill => ({
-      kind: 'skill' as const,
-      label: skill.name,
-      path: skill.path,
-    }))
-  }
-  if (att.type === 'skill_listing') {
-    return [
-      {
-        kind: 'skill',
-        label: `${att.skillCount} skill${att.skillCount === 1 ? '' : 's'} available`,
-      },
-    ]
-  }
-  return []
-}
-
-function reannounceReference(
-  message: AttachmentMessage,
-): SessionHandoverReference {
-  return { kind: 'reannounce', label: message.attachment.type }
-}
-
-function contextReferences(
-  messages: AttachmentMessage[],
-): SessionHandoverReference[] {
-  return messages.map(message => {
-    const att = message.attachment
-    if (att.type === 'user_context_snapshot') {
-      return {
-        kind: 'context',
-        label: att.domain
-          ? `session context (${att.domain})`
-          : 'session context',
-      }
-    }
-    return { kind: 'context', label: att.type }
-  })
-}
-
-function hookReferences(messages: Message[]): SessionHandoverReference[] {
-  const refs: SessionHandoverReference[] = []
-  for (const message of messages) {
-    if (message.type === 'attachment') {
-      refs.push({ kind: 'hook', label: message.attachment.type })
-    } else if (message.type === 'system') {
-      refs.push({ kind: 'hook', label: message.subtype ?? 'system' })
-    } else if (message.type === 'user' || message.type === 'assistant') {
-      refs.push({ kind: 'hook', label: message.type })
-    }
-  }
-  return refs
 }
 
 async function copyDirectoryContents(
@@ -439,31 +335,6 @@ export async function performSessionHandover({
       ...reannounceAttachments,
     ]
 
-    const references: SessionHandoverReference[] = []
-    for (const message of fileAttachments) {
-      const ref = fileReference(message)
-      if (ref) references.push(ref)
-    }
-    for (const message of asyncAgentAttachments) {
-      const ref = taskReference(message)
-      if (ref) references.push(ref)
-    }
-    if (planAttachment) {
-      const ref = planReference(planAttachment)
-      if (ref) references.push(ref)
-    }
-    if (planModeAttachment) {
-      const ref = planReference(planModeAttachment)
-      if (ref) references.push(ref)
-    }
-    if (skillAttachment) references.push(...skillReferences(skillAttachment))
-    if (skillListingMessage) {
-      references.push(...skillReferences(skillListingMessage))
-    }
-    for (const message of reannounceAttachments) {
-      references.push(reannounceReference(message))
-    }
-
     context.onCompactProgress?.({
       type: 'hooks_start',
       hookType: 'post_compact',
@@ -488,7 +359,6 @@ export async function performSessionHandover({
       trigger,
       preTokens: preCompactTokenCount,
       summary,
-      references,
       ...(combinedUserDisplayMessage
         ? { userDisplayMessage: combinedUserDisplayMessage }
         : {}),
@@ -591,9 +461,6 @@ export async function performSessionHandover({
       systemContext,
       env: envValue,
     })
-
-    references.push(...contextReferences(snapshotMessages))
-    references.push(...hookReferences(hookMessages))
 
     const seed: Message[] = [
       handoverMessage,

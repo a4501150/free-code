@@ -2565,27 +2565,12 @@ export function formatSessionHandoverTitle(fromSessionId: string): string {
   return `compacted from session ${fromSessionId}`
 }
 
-export function formatSessionHandoverReference(reference: {
-  kind: string
-  label: string
-  path?: string
-}): string {
-  const location = reference.path ? ` (${reference.path})` : ''
-  return `- ${reference.kind}: ${reference.label}${location}`
-}
-
 export function formatSessionHandoverBody(
   attachment: Extract<Attachment, { type: 'session_handover' }>,
 ): string {
   const parts = [attachment.summary]
   if (attachment.userDisplayMessage) {
     parts.push(attachment.userDisplayMessage)
-  }
-  if (attachment.references.length > 0) {
-    const references = attachment.references
-      .map(formatSessionHandoverReference)
-      .join('\n')
-    parts.push(`Referenced items:\n${references}`)
   }
   return parts.join('\n\n')
 }
@@ -2974,7 +2959,7 @@ function normalizeAttachmentRows(attachment: Attachment): UserMessage[] {
     case 'compact_file_reference': {
       return wrapMessagesInSystemReminder([
         createUserMessage({
-          content: `Note: ${attachment.filename} was read before the last conversation was summarized, but the contents are too large to include. Use ${FileReadTool.name} tool if you need to access it.`,
+          content: `Note: ${attachment.filename} was read before the last conversation was summarized. Use ${FileReadTool.name} tool if you need to access it.`,
           isMeta: true,
         }),
       ])

@@ -291,7 +291,6 @@ function attachmentFieldsFor(att: Record<string, any>): WireAttachmentPayload {
           fromSessionId: att.fromSessionId,
           trigger: att.trigger,
           preTokens: att.preTokens,
-          references: att.references,
         },
       }
     case 'task_status':

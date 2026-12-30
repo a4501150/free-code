@@ -107,7 +107,6 @@ const VISIBLE_FIXTURES: Array<[Attachment, string]> = [
       trigger: 'auto',
       preTokens: 100,
       summary: 'handover summary probe',
-      references: [],
     },
     'handover summary probe',
   ],
