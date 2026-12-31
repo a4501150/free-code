@@ -102,18 +102,3 @@ export function getModelMaxOutputTokens(model: string): number {
 export function getMaxThinkingTokensForModel(model: string): number {
   return getModelMaxOutputTokens(model) - 1
 }
-
-/**
- * Provider conversation turn cap from
- * `providers.<name>.models[].maxAgentTurn` in modelSettings.json.
- * Undefined when unset or unusable — a cap below 2 leaves no room for the
- * compaction request that must run before the limit.
- */
-export function getModelMaxAgentTurn(model: string): number | undefined {
-  const resolved = getProviderRegistry().getProviderForModel(model)
-  const value = resolved?.model.maxAgentTurn
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 2) {
-    return undefined
-  }
-  return value
-}

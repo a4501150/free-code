@@ -8,6 +8,7 @@ import { type FsOperations, getFsImplementation } from './fsOperations.js'
 import { cleanupOldImageCaches } from './imageStore.js'
 import { logError } from './log.js'
 import { cleanupOldPastes } from './pasteStore.js'
+import { cleanupProviderCallBudget } from '../services/compact/providerCallBudget/index.js'
 import { getProjectsDir } from './sessionStorage.js'
 import { getSettingsWithAllErrors } from './settings/allErrors.js'
 import {
@@ -395,5 +396,6 @@ export async function cleanupOldMessageFilesInBackground(): Promise<void> {
   await cleanupOldDebugLogs()
   await cleanupOldImageCaches()
   await cleanupOldPastes(getCutoffDate())
+  await cleanupProviderCallBudget(getCutoffDate())
   const removedWorktrees = await cleanupStaleAgentWorktrees(getCutoffDate())
 }

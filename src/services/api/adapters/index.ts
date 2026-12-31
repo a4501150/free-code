@@ -12,6 +12,7 @@
  */
 import type { ProviderAdapter } from '../adapter.js'
 import type { ProviderType } from '../../../utils/settings/types.js'
+import { wrapAdapterForCallBudget } from '../../compact/providerCallBudget/index.js'
 import { resolveProviderForModel } from './resolve.js'
 import { anthropicAdapter } from './anthropic-adapter-impl.js'
 import { vertexAnthropicAdapter } from './vertex-adapter-impl.js'
@@ -58,5 +59,5 @@ export function getAdapterForModel(model: string): ProviderAdapter {
   if (!adapter) {
     throw new Error(`No adapter registered for provider type "${config.type}"`)
   }
-  return adapter
+  return wrapAdapterForCallBudget(adapter)
 }

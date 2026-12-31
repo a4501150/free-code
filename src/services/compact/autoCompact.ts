@@ -6,6 +6,10 @@ import { hasExactErrorMessage } from '../../utils/errors.js'
 import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import { logError } from '../../utils/log.js'
 import { tokenCountWithEstimation } from '../../utils/tokens.js'
+import {
+  type ConversationIdentity,
+  getConversationIdentity,
+} from '../../utils/conversationIdentity.js'
 import { ERROR_MESSAGE_USER_ABORT, type RecompactionInfo } from './compact.js'
 import { type HandoverResult, performSessionHandover } from './handover.js'
 import {
@@ -14,8 +18,7 @@ import {
 } from './autoCompactConfig.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
 import { getConfiguredContextWindowSize } from './contextWindowSize.js'
-import { getModelMaxAgentTurn } from '../../utils/context.js'
-import { countAssistantTurns } from '../../utils/messages.js'
+import { shouldCompactForProviderTurnBudget } from './providerCallBudget/index.js'
 
 export { isAutoCompactEnabled } from './autoCompactConfig.js'
 export { getConfiguredContextWindowSize }
@@ -100,6 +103,7 @@ export async function shouldAutoCompact(
   messages: Message[],
   model: string,
   querySource?: QuerySource,
+  identity?: ConversationIdentity,
 ): Promise<boolean> {
   // Recursion guard. compact is a forked agent that would deadlock.
   if (querySource === 'compact') {
@@ -109,18 +113,17 @@ export async function shouldAutoCompact(
     return false
   }
 
-  // Provider turn caps count assistant replies in the request payload (tool
-  // calls included). Compact one turn early so the compaction request itself
-  // still fits under the cap.
-  const maxAgentTurn = getModelMaxAgentTurn(model)
-  if (maxAgentTurn !== undefined) {
-    const assistantTurns = countAssistantTurns(messages)
-    if (assistantTurns >= maxAgentTurn - 1) {
-      logForDebugging(
-        `autocompact: turns=${assistantTurns} maxAgentTurn=${maxAgentTurn} — compacting before provider turn limit`,
-      )
-      return true
-    }
+  // Provider caps were configured per model (assistant turns and/or API
+  // calls). Both budgets live in providerCallBudget; whichever is reached
+  // first wins.
+  if (
+    shouldCompactForProviderTurnBudget({
+      messages,
+      model,
+      identity: identity ?? getConversationIdentity({}),
+    })
+  ) {
+    return true
   }
 
   const tokenCount = tokenCountWithEstimation(messages)
@@ -161,7 +164,12 @@ export async function autoCompactIfNeeded(
   }
 
   const model = toolUseContext.options.mainLoopModel
-  const shouldCompact = await shouldAutoCompact(messages, model, querySource)
+  const shouldCompact = await shouldAutoCompact(
+    messages,
+    model,
+    querySource,
+    getConversationIdentity(toolUseContext),
+  )
 
   if (!shouldCompact) {
     return { wasCompacted: false }

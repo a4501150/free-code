@@ -3,10 +3,12 @@ import type { AssistantMessage } from '../../src/types/message.js'
 import {
   createAssistantAPIErrorMessage,
   createAssistantMessage,
-  countAssistantTurns,
 } from '../../src/utils/messages.js'
 import { resetProviderRegistry } from '../../src/utils/model/providerRegistry.js'
-import { getModelMaxAgentTurn } from '../../src/utils/context.js'
+import {
+  countAssistantTurns,
+  getModelMaxAgentTurn,
+} from '../../src/services/compact/providerCallBudget/index.js'
 import { shouldAutoCompact } from '../../src/services/compact/autoCompact.js'
 import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
