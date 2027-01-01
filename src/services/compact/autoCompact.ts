@@ -2,7 +2,6 @@ import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext } from '../../Tool.js'
 import type { Message } from '../../types/message.js'
 import { logForDebugging } from '../../utils/debug.js'
-import { hasExactErrorMessage } from '../../utils/errors.js'
 import type { CacheSafeParams } from '../../utils/forkedAgent.js'
 import { logError } from '../../utils/log.js'
 import { tokenCountWithEstimation } from '../../utils/tokens.js'
@@ -10,7 +9,7 @@ import {
   type ConversationIdentity,
   getConversationIdentity,
 } from '../../utils/conversationIdentity.js'
-import { ERROR_MESSAGE_USER_ABORT, type RecompactionInfo } from './compact.js'
+import { isUserAbortError, type RecompactionInfo } from './compact.js'
 import { type HandoverResult, performSessionHandover } from './handover.js'
 import {
   getAutoCompactThresholdForContextWindow,
@@ -199,9 +198,12 @@ export async function autoCompactIfNeeded(
       consecutiveFailures: 0,
     }
   } catch (error) {
-    if (!hasExactErrorMessage(error, ERROR_MESSAGE_USER_ABORT)) {
-      logError(error)
+    // A user-interrupted compaction is a cancellation, not a failure —
+    // don't log it or trip the circuit breaker.
+    if (isUserAbortError(error)) {
+      return { wasCompacted: false }
     }
+    logError(error)
     // Increment consecutive failure count for circuit breaker.
     // The caller threads this through autoCompactTracking so the
     // next query loop iteration can skip futile retry attempts.

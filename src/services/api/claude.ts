@@ -91,6 +91,7 @@ import {
   DomainConnectionError,
   DomainConnectionTimeoutError,
   DomainUserAbortError,
+  throwIfUserAborted,
 } from './domain-errors.js'
 import {
   createTimeoutError,
@@ -597,9 +598,7 @@ export async function queryModelWithoutStreaming({
   if (!assistantMessage) {
     // If the signal was aborted, throw the provider-neutral abort error instead
     // of a generic error so callers can handle cancellation gracefully.
-    if (signal.aborted) {
-      throw new DomainUserAbortError()
-    }
+    throwIfUserAborted(signal)
     throw new Error('No assistant message found')
   }
   return assistantMessage
@@ -1383,6 +1382,10 @@ async function* queryModel(
           streamingResponse.stream,
           () => streamIdlePromise,
         )) {
+          // User abort is terminal: adapters synthesize content_block_stop in
+          // their error path, so letting any event through after abort would
+          // mint a "complete" assistant message from partial decoded text.
+          throwIfUserAborted(signal)
           clearStreamIdleTimers()
           hasReceivedStreamEvent = true
           const now = Date.now()
@@ -1659,9 +1662,7 @@ async function* queryModel(
         // User abort ended the stream early (the Anthropic SDK exits the
         // iterator cleanly on abort instead of throwing) — bail before the
         // empty-stream check turns an intentional interrupt into an API error.
-        if (signal.aborted) {
-          throw new DomainUserAbortError()
-        }
+        throwIfUserAborted(signal)
 
         if (!partialMessage || (newMessages.length === 0 && !stopReason)) {
           logForDebugging(

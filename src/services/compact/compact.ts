@@ -1,4 +1,7 @@
-import { DomainUserAbortError } from '../api/domain-errors.js'
+import {
+  DomainUserAbortError,
+  throwIfUserAborted,
+} from '../api/domain-errors.js'
 import { getInvokedSkillsForAgent } from '../../bootstrap/state.js'
 import type { QuerySource } from '../../constants/querySource.js'
 import type { ToolUseContext, CanUseToolFn } from '../../Tool.js'
@@ -220,6 +223,13 @@ export const ERROR_MESSAGE_USER_ABORT = 'API Error: Request was aborted.'
 export const ERROR_MESSAGE_INCOMPLETE_RESPONSE =
   'Compaction interrupted · This may be due to network issues — please try again.'
 
+export function isUserAbortError(error: unknown): boolean {
+  return (
+    error instanceof DomainUserAbortError ||
+    hasExactErrorMessage(error, ERROR_MESSAGE_USER_ABORT)
+  )
+}
+
 /**
  * Diagnosis context passed from autoCompactIfNeeded into the handover.
  * Lets the tengu_compact event disambiguate same-chain loops (H2) from
@@ -312,7 +322,7 @@ export function addErrorNotificationIfNeeded(
   context: Pick<ToolUseContext, 'addNotification'>,
 ) {
   if (
-    !hasExactErrorMessage(error, ERROR_MESSAGE_USER_ABORT) &&
+    !isUserAbortError(error) &&
     !hasExactErrorMessage(error, ERROR_MESSAGE_NOT_ENOUGH_MESSAGES)
   ) {
     context.addNotification?.({
@@ -366,6 +376,8 @@ export async function streamCompactSummary({
   context: ToolUseContext
   cacheSafeParams: CacheSafeParams
 }): Promise<AssistantMessage> {
+  throwIfUserAborted(context.abortController.signal)
+
   // Send keep-alive signals during compaction to prevent remote session
   // WebSocket idle timeouts from dropping bridge connections. Compaction
   // API calls can take 5-10+ seconds, during which no other messages
@@ -416,6 +428,9 @@ export async function streamCompactSummary({
         onStreamEvent: event =>
           countStreamedTextCharacters(event.event, context.setResponseLength),
       })
+      // A user abort may land after a content block already closed; the
+      // partial summary must not be accepted just because a message arrived.
+      throwIfUserAborted(context.abortController.signal)
       const assistantMsg = getLastAssistantMessage(result.messages)
       const assistantText = assistantMsg
         ? getAssistantMessageText(assistantMsg)
@@ -435,6 +450,9 @@ export async function streamCompactSummary({
         { level: 'warn' },
       )
     } catch (error) {
+      if (isUserAbortError(error)) {
+        throw error
+      }
       logError(error)
     }
 
@@ -446,6 +464,7 @@ export async function streamCompactSummary({
 
     const identity = getConversationIdentity(context)
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      throwIfUserAborted(context.abortController.signal)
       let hasStartedStreaming = false
       let response: AssistantMessage | undefined
       context.setResponseLength?.(() => 0)
@@ -513,6 +532,7 @@ export async function streamCompactSummary({
         next = await streamIter.next()
       }
 
+      throwIfUserAborted(context.abortController.signal)
       if (response) {
         return response
       }

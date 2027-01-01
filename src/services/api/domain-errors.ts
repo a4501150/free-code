@@ -77,3 +77,9 @@ export class DomainUserAbortError extends Error {
     super(message)
   }
 }
+
+export function throwIfUserAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new DomainUserAbortError()
+  }
+}
