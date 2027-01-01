@@ -1465,12 +1465,20 @@ function GroupedAgentToolUseView({
           showTree={!isSingleAgent}
         />
       )
+      // Errored tool results carry the failure text in the tool_result
+      // content; surface it when the row is expanded instead of showing an
+      // empty body (AgentTool errors before spawn, e.g. unknown agent type).
+      const errorContent =
+        toolUse.isError && toolUse.result?.param.is_error
+          ? toolUse.result.param.content
+          : undefined
       return (
         <AgentRowWithExpand
           key={stat.id}
           toolUseId={stat.id}
           prompt={rowPrompt}
           content={rowContent}
+          errorContent={errorContent}
           progressMessages={toolUse.progressMessages}
           tools={tools}
           isBackgrounded={stat.isAsync && stat.isResolved}
@@ -1535,6 +1543,7 @@ function AgentRowWithExpand({
   toolUseId,
   prompt,
   content,
+  errorContent,
   progressMessages,
   tools,
   isBackgrounded,
@@ -1543,6 +1552,7 @@ function AgentRowWithExpand({
   toolUseId: string
   prompt: string | undefined
   content: { type: string; text: string }[] | undefined
+  errorContent?: DomainToolResultBlockParam['content']
   progressMessages: ProgressMessage<Progress>[]
   tools: Tools
   isBackgrounded: boolean
@@ -1582,6 +1592,14 @@ function AgentRowWithExpand({
     <Box flexDirection="column" onClick={toggle}>
       {children}
       <Box paddingLeft={6} flexDirection="column">
+        {errorContent !== undefined && (
+          <Box marginBottom={1}>
+            <FallbackToolUseErrorMessage
+              result={errorContent}
+              verbose={false}
+            />
+          </Box>
+        )}
         {prompt && (
           <Box marginBottom={1}>
             <AgentPromptDisplay prompt={prompt} />

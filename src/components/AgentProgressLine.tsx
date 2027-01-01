@@ -90,7 +90,8 @@ export function AgentProgressLine({
     if (durationMs !== null) {
       parts.push(formatDuration(durationMs))
     }
-    return `Done (${parts.join(' · ')})`
+    const label = isError ? 'Failed' : 'Done'
+    return `${label} (${parts.join(' · ')})`
   }
 
   return (
