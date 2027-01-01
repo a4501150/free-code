@@ -3,62 +3,16 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { GENERAL_PURPOSE_AGENT } from '../../src/tools/AgentTool/built-in/generalPurposeAgent.js'
 import { getPrompt } from '../../src/tools/AgentTool/prompt.js'
-import { resolveOmittedSubagentType } from '../../src/tools/AgentTool/resolveOmittedSubagentType.js'
-import type { AgentDefinition } from '../../src/tools/AgentTool/loadAgentsDir.js'
 
-function fakeAgent(agentType: string): AgentDefinition {
-  return {
-    agentType,
-    whenToUse: `${agentType} test agent`,
-    tools: ['*'],
-    source: 'built-in',
-    baseDir: 'built-in',
-    getSystemPrompt: () => 'test prompt',
-  }
-}
-
-describe('resolveOmittedSubagentType', () => {
-  test('single non-general-purpose agent is the fallback', () => {
-    expect(resolveOmittedSubagentType([fakeAgent('scout')])).toBe('scout')
-  })
-
-  test('general-purpose stays the default when registered', () => {
-    expect(
-      resolveOmittedSubagentType([
-        GENERAL_PURPOSE_AGENT,
-        fakeAgent('plan'),
-        fakeAgent('fork'),
-      ]),
-    ).toBe(GENERAL_PURPOSE_AGENT.agentType)
-    // Even alone it resolves to itself, not through the single-agent rule.
-    expect(resolveOmittedSubagentType([GENERAL_PURPOSE_AGENT])).toBe(
-      GENERAL_PURPOSE_AGENT.agentType,
-    )
-  })
-
-  test('multiple agents without general-purpose resolve to a not-found type so the caller errors', () => {
-    const agents = [fakeAgent('plan'), fakeAgent('fork')]
-    const resolved = resolveOmittedSubagentType(agents)
-    // No principled guess: the result is deliberately not among the agents,
-    // so AgentTool.call's lookup fails with the "Available agents:" error.
-    expect(agents.some(a => a.agentType === resolved)).toBe(false)
-    expect(resolved).toBe(GENERAL_PURPOSE_AGENT.agentType)
-  })
-
-  test('empty registry resolves to a not-found type', () => {
-    expect(resolveOmittedSubagentType([])).toBe(GENERAL_PURPOSE_AGENT.agentType)
-  })
-
-  test('the call site uses the mode-aware fallback, not a bare general-purpose default', () => {
-    // Guards against regressing to `subagent_type ?? GENERAL_PURPOSE_AGENT`.
+describe('Agent tool omitted subagent_type', () => {
+  test('call site defaults omitted subagent_type to general-purpose', () => {
     const source = readFileSync(
       join(process.cwd(), 'src/tools/AgentTool/AgentTool.tsx'),
       'utf8',
     )
-    expect(source).toContain('resolveOmittedSubagentType(agents)')
-    expect(source).not.toContain(
-      'subagent_type ?? GENERAL_PURPOSE_AGENT.agentType',
-    )
+    expect(source).toContain('subagent_type ?? GENERAL_PURPOSE_AGENT.agentType')
+    // If general-purpose is filtered out (deny rule, allowedAgentTypes),
+    // the lookup fails with the available-agents error.
     expect(source).toContain('not found. Available agents:')
   })
 })

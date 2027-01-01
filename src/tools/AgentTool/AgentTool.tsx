@@ -90,12 +90,12 @@ import {
   runAsyncAgentLifecycle,
 } from './agentToolUtils.js'
 import { withAgentStoppedStatus } from './agentToolResult.js'
-import { resolveOmittedSubagentType } from './resolveOmittedSubagentType.js'
 import {
   buildForkDirective,
   buildForkWorktreeNotice,
   FORK_AGENT,
 } from './built-in/forkAgent.js'
+import { GENERAL_PURPOSE_AGENT } from './built-in/generalPurposeAgent.js'
 import { getCwd } from '../../utils/cwd.js'
 import {
   AGENT_TOOL_NAME,
@@ -332,11 +332,10 @@ export const AgentTool = buildTool({
       AGENT_TOOL_NAME,
     )
 
-    // When subagent_type is omitted, fall back to general-purpose if it is
-    // available, else to the single registered agent; with several agents
-    // and no general-purpose the lookup below fails with the
-    // available-agents error.
-    const effectiveType = subagent_type ?? resolveOmittedSubagentType(agents)
+    // Omitted subagent_type always means general-purpose; if it is missing
+    // from the filtered pool (deny rule, allowedAgentTypes restriction) the
+    // lookup below fails with the available-agents error.
+    const effectiveType = subagent_type ?? GENERAL_PURPOSE_AGENT.agentType
 
     const found = agents.find(agent => agent.agentType === effectiveType)
     if (!found) {
