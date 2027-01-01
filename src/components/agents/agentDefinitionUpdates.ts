@@ -15,7 +15,6 @@ export type AgentUpdateChanges = {
   agentType: string
   tools?: string[]
   color?: AgentColorName
-  model?: string
 }
 
 function withAgentDefinitions(
@@ -46,7 +45,7 @@ export function withAgentDeleted(
 
 export function withAgentUpdated(
   state: AppState,
-  { agentType, tools, color, model }: AgentUpdateChanges,
+  { agentType, tools, color }: AgentUpdateChanges,
 ): AppState {
   return withAgentDefinitions(
     state,
@@ -56,7 +55,6 @@ export function withAgentUpdated(
             ...a,
             tools: tools ?? a.tools,
             color,
-            model: model ?? a.model,
           }
         : a,
     ),

@@ -11,7 +11,7 @@ import { getClaudeConfigHomeDir } from '../utils/envUtils.js'
 import { toError } from '../utils/errors.js'
 import { logError } from '../utils/log.js'
 import { extractTextContent } from '../utils/messages.js'
-import { getDefaultMainLoopModel } from '../utils/model/model.js'
+import { getModel } from '../utils/model/model.js'
 import {
   getProjectsDir,
   getSessionFilesWithMtime,
@@ -636,7 +636,7 @@ async function summarizeTranscriptChunk(chunk: string): Promise<string> {
       userPrompt: SUMMARIZE_CHUNK_PROMPT + chunk,
       signal: new AbortController().signal,
       options: {
-        model: getDefaultMainLoopModel(),
+        model: getModel('model'),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,
@@ -764,7 +764,7 @@ RESPOND WITH ONLY A VALID JSON OBJECT matching this schema:
       userPrompt: jsonPrompt,
       signal: new AbortController().signal,
       options: {
-        model: getDefaultMainLoopModel(),
+        model: getModel('model'),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,
@@ -1257,7 +1257,7 @@ async function generateSectionInsight(
       userPrompt: section.prompt + '\n\nDATA:\n' + dataContext,
       signal: new AbortController().signal,
       options: {
-        model: getDefaultMainLoopModel(),
+        model: getModel('model'),
         querySource: 'insights',
         agents: [],
         isNonInteractiveSession: true,

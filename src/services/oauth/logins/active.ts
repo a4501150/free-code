@@ -7,6 +7,7 @@
  * configured with apiKey/bearer/aws/gcp/azure carry their credentials in
  * modelSettings.json and can never be in a "not logged in" state.
  */
+import { getModelOrNull } from '../../../utils/model/modelResolution.js'
 import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
 import type {
   ProviderAuthMethod,
@@ -44,7 +45,7 @@ export type ActiveLoginState =
 /** The provider config serving the configured default model. */
 export function getActiveProviderConfig(): ProviderConfig | null {
   const registry = getProviderRegistry()
-  const configuredModel = registry.getConfiguredModel()
+  const configuredModel = getModelOrNull('model')
   if (configuredModel) {
     const resolved = registry.getProviderForModel(configuredModel)
     if (resolved) return resolved.config

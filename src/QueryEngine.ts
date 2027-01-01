@@ -369,7 +369,6 @@ export class QueryEngine {
       messages: messagesFromUserInput,
       shouldQuery,
       allowedTools,
-      model: modelFromUserInput,
       resultText,
     } = await processUserInput({
       input: prompt,
@@ -456,7 +455,7 @@ export class QueryEngine {
       },
     }))
 
-    const mainLoopModel = modelFromUserInput ?? initialMainLoopModel
+    const mainLoopModel = initialMainLoopModel
 
     // Recreate after processing the prompt to pick up updated messages and
     // model (from slash commands).

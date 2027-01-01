@@ -74,13 +74,6 @@ function buildHookSchemas() {
       .positive()
       .optional()
       .describe('Timeout in seconds for this specific prompt evaluation'),
-    // @[MODEL LAUNCH]: Update the example model ID in the .describe() strings below (prompt + agent hooks).
-    model: z
-      .string()
-      .optional()
-      .describe(
-        'Model to use for this prompt hook (e.g., "claude-sonnet-4-6"). If not specified, uses the default small fast model.',
-      ),
     statusMessage: z
       .string()
       .optional()
@@ -143,12 +136,6 @@ function buildHookSchemas() {
       .positive()
       .optional()
       .describe('Timeout in seconds for agent execution (default 60)'),
-    model: z
-      .string()
-      .optional()
-      .describe(
-        'Model to use for this agent hook (e.g., "claude-sonnet-4-6"). If not specified, uses the configured small/fast model.',
-      ),
     statusMessage: z
       .string()
       .optional()

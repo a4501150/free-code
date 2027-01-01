@@ -25,9 +25,6 @@ export function ColorStep(): ReactNode {
         whenToUse: wizardData.whenToUse!,
         getSystemPrompt: () => wizardData.systemPrompt!,
         tools: wizardData.selectedTools,
-        ...(wizardData.selectedModel
-          ? { model: wizardData.selectedModel }
-          : {}),
         ...(color ? { color: color as AgentColorName } : {}),
         source: wizardData.location!,
       },

@@ -196,7 +196,6 @@ async function executeForkedSlashCommand(
         canUseTool,
         isAsync: true,
         querySource: 'agent:custom',
-        model: command.model as string | undefined,
         availableTools: freshTools,
         override: { agentId },
       })) {
@@ -273,7 +272,6 @@ async function executeForkedSlashCommand(
       canUseTool,
       isAsync: false,
       querySource: 'agent:custom',
-      model: command.model as string | undefined,
       availableTools: context.options.tools,
     })) {
       if (message.type === 'stream_event') {
@@ -433,7 +431,6 @@ export async function processSlashCommand(
     messages: newMessages,
     shouldQuery: messageShouldQuery,
     allowedTools,
-    model,
     effort,
     command: returnedCommand,
     resultText,
@@ -482,7 +479,6 @@ export async function processSlashCommand(
       messages: [],
       shouldQuery: false,
 
-      model,
       nextInput,
       submitNextInput,
     }
@@ -503,8 +499,6 @@ export async function processSlashCommand(
       messages: [createSyntheticUserCaveatMessage(), ...newMessages],
       shouldQuery: messageShouldQuery,
       allowedTools,
-
-      model,
     }
   }
 
@@ -546,7 +540,6 @@ export async function processSlashCommand(
         : [createSyntheticUserCaveatMessage(), ...newMessages],
     shouldQuery: messageShouldQuery,
     allowedTools,
-    model,
     effort,
     resultText,
     nextInput,
@@ -972,7 +965,6 @@ async function getMessagesForPromptSlashCommand(
         createUserMessage({ content: summaryContent, isMeta: true }),
       ],
       shouldQuery: true,
-      model: command.model,
       effort: command.effort,
       command,
     }
@@ -1054,7 +1046,6 @@ async function getMessagesForPromptSlashCommand(
     createAttachmentMessage({
       type: 'command_permissions',
       allowedTools: additionalAllowedTools,
-      model: command.model,
     }),
   ]
 
@@ -1062,7 +1053,6 @@ async function getMessagesForPromptSlashCommand(
     messages,
     shouldQuery: true,
     allowedTools: additionalAllowedTools,
-    model: command.model,
     effort: command.effort,
     command,
   }

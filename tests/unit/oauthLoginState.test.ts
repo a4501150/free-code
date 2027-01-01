@@ -19,10 +19,7 @@ import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 function setActive(providers: Record<string, ProviderConfig>): void {
   resetProviderRegistry()
-  const [name, config] = Object.entries(providers)[0]!
-  initProviderRegistry(providers, {
-    model: config.models[0] ? `${name}:${config.models[0].id}` : undefined,
-  })
+  initProviderRegistry(providers)
 }
 
 const HOUR = 60 * 60 * 1000

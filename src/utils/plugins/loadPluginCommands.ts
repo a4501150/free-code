@@ -17,13 +17,13 @@ import {
   parseBooleanFrontmatter,
   parseFrontmatter,
   parseShellFrontmatter,
+  warnIgnoredModelField,
 } from '../frontmatterParser.js'
 import { getFsImplementation, isDuplicatePath } from '../fsOperations.js'
 import {
   extractDescriptionFromMarkdown,
   parseSlashCommandToolsFromFrontmatter,
 } from '../markdownConfigLoader.js'
-import { parseUserSpecifiedModel } from '../model/model.js'
 import { executeShellCommandsInPrompt } from '../promptShellExecution.js'
 import { loadAllPluginsCacheOnly } from './pluginLoader.js'
 import {
@@ -242,13 +242,9 @@ function createPluginCommand(
     const version = frontmatter.version as string | undefined
     const displayName = frontmatter.name as string | undefined
 
-    // Bare model IDs are qualified with the default provider
-    const model =
-      frontmatter.model === 'inherit'
-        ? undefined
-        : frontmatter.model
-          ? parseUserSpecifiedModel(frontmatter.model as string)
-          : undefined
+    if (frontmatter.model !== undefined) {
+      warnIgnoredModelField(`Plugin command ${commandName}`)
+    }
 
     const effortRaw = frontmatter['effort']
     const effort =
@@ -281,7 +277,6 @@ function createPluginCommand(
       argNames: argumentNames.length > 0 ? argumentNames : undefined,
       whenToUse,
       version,
-      model,
       effort,
       disableModelInvocation,
       userInvocable,
@@ -510,9 +505,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
                       ...(metadataOverride.argumentHint && {
                         'argument-hint': metadataOverride.argumentHint,
                       }),
-                      ...(metadataOverride.model && {
-                        model: metadataOverride.model,
-                      }),
                       ...(metadataOverride.allowedTools && {
                         'allowed-tools':
                           metadataOverride.allowedTools.join(','),
@@ -578,9 +570,6 @@ export const getPluginCommands = memoize(async (): Promise<Command[]> => {
                 }),
                 ...(metadata.argumentHint && {
                   'argument-hint': metadata.argumentHint,
-                }),
-                ...(metadata.model && {
-                  model: metadata.model,
                 }),
                 ...(metadata.allowedTools && {
                   'allowed-tools': metadata.allowedTools.join(','),

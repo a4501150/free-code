@@ -354,7 +354,7 @@ function attachmentFieldsFor(att: Record<string, any>): WireAttachmentPayload {
       return {
         type,
         display: `permissions: ${(att.allowedTools ?? []).join(', ')}`,
-        data: { allowedTools: att.allowedTools, model: att.model },
+        data: { allowedTools: att.allowedTools },
       }
     case 'structured_output':
       return { type, display: 'structured output', data: att.data }

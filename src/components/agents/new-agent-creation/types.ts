@@ -22,8 +22,6 @@ export type AgentWizardData = {
   whenToUse?: string
   systemPrompt?: string
   selectedTools?: string[]
-  /** Model identifier override (when the user picks something specific). */
-  selectedModel?: string
   selectedColor?: string
   /** Human-readable description (rendered in confirmation, etc.). */
   description?: string

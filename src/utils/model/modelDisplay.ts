@@ -1,8 +1,5 @@
 import { getProviderRegistry } from './providerRegistry.js'
-import {
-  getDefaultMainLoopModel,
-  parseUserSpecifiedModel,
-} from './modelResolution.js'
+import { getModelOrNull, parseUserSpecifiedModel } from './modelResolution.js'
 import type { ModelName, ModelSetting } from './modelTypes.js'
 
 export function getPublicModelDisplayName(model: ModelName): string | null {
@@ -40,7 +37,8 @@ export function renderDefaultModelSetting(setting: string): string {
 export function modelDisplayString(model: ModelSetting): string {
   if (model === null) {
     if (!getProviderRegistry().hasModels()) return 'No models configured'
-    return renderModelName(getDefaultMainLoopModel())
+    const resolved = getModelOrNull('model')
+    return resolved ? renderModelName(resolved) : 'No model configured'
   }
   const resolvedModel = parseUserSpecifiedModel(model)
   return model === resolvedModel ? resolvedModel : `${model} (${resolvedModel})`

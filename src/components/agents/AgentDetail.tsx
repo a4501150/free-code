@@ -11,7 +11,6 @@ import {
   type AgentDefinition,
   isBuiltInAgent,
 } from '../../tools/AgentTool/loadAgentsDir.js'
-import { getAgentModelDisplay } from '../../utils/model/agent.js'
 import { Markdown } from '../Markdown.js'
 import { getActualRelativeAgentFilePath } from './agentFileUtils.js'
 
@@ -86,10 +85,6 @@ export function AgentDetail({ agent, tools, onBack }: Props): React.ReactNode {
         </Text>
         {renderToolsList()}
       </Box>
-
-      <Text>
-        <Text bold>Model</Text>: {getAgentModelDisplay(agent.model)}
-      </Text>
 
       {agent.permissionMode && (
         <Text>

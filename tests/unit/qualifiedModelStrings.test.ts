@@ -12,7 +12,9 @@ import {
   resetProviderRegistry,
 } from '../../src/utils/model/providerRegistry.js'
 import { parseUserSpecifiedModel } from '../../src/utils/model/modelResolution.js'
+import type { ModelRole } from '../../src/utils/model/modelTypes.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
+import { setupTestConfig } from '../helpers/testConfig.js'
 
 const providers: Record<string, ProviderConfig> = {
   anthropic: {
@@ -35,32 +37,61 @@ function init(): void {
   initProviderRegistry(providers)
 }
 
+function expectSettingsThrow(
+  role: ModelRole,
+  value: string,
+  pattern: RegExp,
+): void {
+  const cfg = setupTestConfig({ providers, [role]: value })
+  try {
+    resetProviderRegistry()
+    expect(() => getProviderRegistry()).toThrow(pattern)
+  } finally {
+    cfg.restore()
+    resetProviderRegistry()
+  }
+}
+
 describe('provider-qualified model strings', () => {
   test('registry rejects bare model references in settings at construction', () => {
-    expect(() =>
-      initProviderRegistry(providers, { model: 'claude-opus-5-5' }),
-    ).toThrow(/must be provider-qualified/)
-    expect(() =>
-      initProviderRegistry(providers, { subagentModel: 'glm-5-3' }),
-    ).toThrow(/must be provider-qualified/)
-    expect(() =>
-      initProviderRegistry(providers, { utilityModel: 'nope:glm-5-3' }),
-    ).toThrow(/unknown provider "nope"/)
-    expect(() =>
-      initProviderRegistry(providers, {
-        model: 'taskforce:claude-opus-5-5',
-      }),
-    ).toThrow(/does not declare that model/)
+    expectSettingsThrow(
+      'model',
+      'claude-opus-5-5',
+      /must be provider-qualified/,
+    )
+    expectSettingsThrow(
+      'subagentModel',
+      'glm-5-3',
+      /must be provider-qualified/,
+    )
+    expectSettingsThrow(
+      'utilityModel',
+      'nope:glm-5-3',
+      /unknown provider "nope"/,
+    )
+    expectSettingsThrow('advisorModel', 'glm-5-3', /must be provider-qualified/)
+    expectSettingsThrow(
+      'model',
+      'taskforce:claude-opus-5-5',
+      /does not declare that model/,
+    )
   })
 
   test('registry accepts valid qualified settings references', () => {
-    expect(() =>
-      initProviderRegistry(providers, {
-        model: 'anthropic:claude-opus-5-5',
-        subagentModel: 'taskforce:glm-5-3',
-        utilityModel: 'anthropic:claude-opus-5-5',
-      }),
-    ).not.toThrow()
+    const cfg = setupTestConfig({
+      providers,
+      model: 'anthropic:claude-opus-5-5',
+      subagentModel: 'taskforce:glm-5-3',
+      utilityModel: 'anthropic:claude-opus-5-5',
+      advisorModel: 'anthropic:claude-opus-5-5',
+    })
+    try {
+      resetProviderRegistry()
+      expect(() => getProviderRegistry()).not.toThrow()
+    } finally {
+      cfg.restore()
+      resetProviderRegistry()
+    }
   })
 
   test('getProviderForModel is strict: bare ids and cross-provider typos never resolve', () => {

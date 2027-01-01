@@ -22,7 +22,6 @@ export async function saveWizardAgentToFile(
     (finalAgent as LoadAgentsDirTypes.CustomAgentDefinition).getSystemPrompt(),
     true,
     finalAgent.color,
-    finalAgent.model,
     finalAgent.memory,
   )
 

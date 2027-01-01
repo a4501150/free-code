@@ -133,8 +133,8 @@ describe('Codex reasoning continuity E2E', () => {
         { type: 'summary_text', text: 'Turn one summary.' },
         { type: 'summary_text', text: 'Second summary part.' },
       ],
-      content: [{ type: 'reasoning_text', text: 'Turn one raw reasoning.' }],
     })
+    expect(reasoningItems[0]!.content).toBeUndefined()
     expect(reasoningItems[1]).toMatchObject({
       id: 'rs_turn1_OPAQUE',
       encrypted_content: 'ENC_BLOB_OPAQUE',

@@ -43,8 +43,11 @@ import {
   createAssistantMessage,
   EMPTY_LOOKUPS,
 } from '../../utils/messages.js'
-import { getAgentModel } from '../../utils/model/agent.js'
-import { getMainLoopModel } from '../../utils/model/model.js'
+import { resolveAgentModel } from '../../utils/model/agent.js'
+import {
+  getMainLoopModel,
+  type AgentModelRole,
+} from '../../utils/model/model.js'
 import type { Theme, ThemeName } from '../../utils/theme.js'
 import {
   isFinishRunReminderText,
@@ -576,17 +579,14 @@ export function renderToolUseMessage({
 }
 
 /**
- * Model tag for Agent tool calls, resolved from the agent definition's model
- * field. Called from AssistantToolUseMessage when the tool is AgentTool.
+ * Model tag for Agent tool calls, resolved from the agent's model role.
+ * Called from AssistantToolUseMessage when the tool is AgentTool.
  */
 export function renderAgentToolUseTag(
-  agentDefinitionModel: string | undefined,
-  roleConfiguredModel?: boolean,
+  agentRole?: AgentModelRole,
 ): React.ReactNode {
   const mainModel = getMainLoopModel()
-  const effectiveModel = getAgentModel(agentDefinitionModel, mainModel, {
-    roleConfiguredModel,
-  })
+  const effectiveModel = resolveAgentModel(agentRole, mainModel)
 
   if (effectiveModel !== mainModel) {
     return (
@@ -1392,9 +1392,10 @@ function GroupedAgentToolUseView({
       const agentDefinition = subagentType
         ? activeAgents?.find(a => a.agentType === subagentType)
         : undefined
-      const resolvedModel = getAgentModel(agentDefinition?.model, mainModel, {
-        roleConfiguredModel: agentDefinition?.roleConfiguredModel,
-      })
+      const resolvedModel = resolveAgentModel(
+        agentDefinition?.modelRole,
+        mainModel,
+      )
       const effectiveModel = resolvedModel !== mainModel ? resolvedModel : null
 
       return {

@@ -347,7 +347,6 @@ export const CommandMetadataSchema = z
       .string()
       .optional()
       .describe('Hint for command arguments (e.g., "[file]")'),
-    model: z.string().optional().describe('Default model for this command'),
     allowedTools: z
       .array(z.string())
       .optional()

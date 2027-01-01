@@ -228,8 +228,8 @@ import {
   type ClaudeAILimits,
 } from 'src/services/claudeAiLimits.js'
 import {
-  getDefaultMainLoopModel,
   getMainLoopModel,
+  getModel,
   modelDisplayString,
   parseUserSpecifiedModel,
 } from 'src/utils/model/model.js'
@@ -1046,10 +1046,15 @@ function runHeadlessStreaming(
     }
   }
 
-  /** Applies a mid-session model switch. `default` resolves to the default. */
+  /** Applies a mid-session model switch. `default` clears the override back to the configured model. */
   function applyModelSwitch(requestedModel: string): void {
-    const model =
-      requestedModel === 'default' ? getDefaultMainLoopModel() : requestedModel
+    let model: string
+    if (requestedModel === 'default') {
+      setMainLoopModelOverride(undefined)
+      model = getModel('model')
+    } else {
+      model = requestedModel
+    }
     activeUserSpecifiedModel = model
     setMainLoopModelOverride(model)
     notifySessionMetadataChanged({ model })
@@ -1078,9 +1083,9 @@ function runHeadlessStreaming(
       getModel: () => {
         if (activeUserSpecifiedModel) return activeUserSpecifiedModel
         try {
-          return getDefaultMainLoopModel()
+          return getModel('model')
         } catch {
-          // No models configured. Attaching must still work.
+          // No model configured. Attaching must still work.
           return undefined
         }
       },
@@ -2577,7 +2582,6 @@ function runHeadlessStreaming(
               agents: currentAgents.map(a => ({
                 name: a.agentType,
                 description: a.whenToUse,
-                model: a.model === 'inherit' ? undefined : a.model,
               })),
               plugins,
               mcpServers: buildMcpServerStatuses(),
@@ -3035,10 +3039,9 @@ function runHeadlessStreaming(
 
           // If the incoming settings include a model change, update the
           // override so getMainLoopModel() reflects it. The override has
-          // higher priority than the settings cascade in
-          // getUserSpecifiedModelSetting(), so without this update,
-          // getMainLoopModel() returns the stale override and the model
-          // change is silently ignored.
+          // higher priority than the `model` setting in getModelSetting(),
+          // so without this update, getMainLoopModel() returns the stale
+          // override and the model change is silently ignored.
           if ('model' in incoming) {
             if (incoming.model != null) {
               setMainLoopModelOverride(String(incoming.model))
@@ -3544,15 +3547,6 @@ async function handleInitializeRequest(
         }
       }
 
-      if (
-        !options.userSpecifiedModel &&
-        mainThreadAgent.model &&
-        mainThreadAgent.model !== 'inherit'
-      ) {
-        const agentModel = parseUserSpecifiedModel(mainThreadAgent.model)
-        setMainLoopModelOverride(agentModel)
-      }
-
       // SDK-defined agents arrive via init, so main.tsx's lookup missed them.
       if (mainThreadAgent.initialPrompt) {
         structuredIO.prependUserMessage(mainThreadAgent.initialPrompt)
@@ -3596,8 +3590,6 @@ async function handleInitializeRequest(
     agents: agents.map(agent => ({
       name: agent.agentType,
       description: agent.whenToUse,
-      // 'inherit' is an internal sentinel; normalize to undefined for the public API
-      model: agent.model === 'inherit' ? undefined : agent.model,
     })),
     models: modelInfos,
     account: {

@@ -3,8 +3,8 @@ import { getInitialMainLoopModel } from '../../bootstrap/state.js'
 import { formatModelPricing } from '../modelCost.js'
 import { getProviderRegistry } from './providerRegistry.js'
 import {
+  getModelSetting,
   getPublicModelDisplayName,
-  getUserSpecifiedModelSetting,
   type ModelSetting,
 } from './model.js'
 import type { ProviderModelConfig } from '../settings/types.js'
@@ -113,9 +113,9 @@ export function getGroupedModelOptions(_fastMode = false): ModelOptionGroup[] {
   }
 
   let customModel: ModelSetting = null
-  const currentMainLoopModel = getUserSpecifiedModelSetting()
+  const currentMainLoopModel = getModelSetting('model')
   const initialMainLoopModel = getInitialMainLoopModel()
-  if (currentMainLoopModel !== undefined && currentMainLoopModel !== null) {
+  if (currentMainLoopModel !== undefined) {
     customModel = currentMainLoopModel
   } else if (initialMainLoopModel !== null) {
     customModel = initialMainLoopModel

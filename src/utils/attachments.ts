@@ -547,7 +547,6 @@ export type Attachment =
   | {
       type: 'command_permissions'
       allowedTools: string[]
-      model?: string
     }
   | AgentMentionAttachment
   | {

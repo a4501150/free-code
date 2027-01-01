@@ -36,6 +36,7 @@ import {
   parseFrontmatter,
   parseShellFrontmatter,
   splitPathInFrontmatter,
+  warnIgnoredModelField,
 } from '../utils/frontmatterParser.js'
 import { getFsImplementation } from '../utils/fsOperations.js'
 import { isPathGitignored } from '../utils/git/gitignore.js'
@@ -47,7 +48,6 @@ import {
   type MarkdownFile,
   parseSlashCommandToolsFromFrontmatter,
 } from '../utils/markdownConfigLoader.js'
-import { parseUserSpecifiedModel } from '../utils/model/model.js'
 import {
   getPreferredProjectConfigRelativePath,
   getSkillConfigPaths,
@@ -175,7 +175,6 @@ export function parseSkillFrontmatterFields(
   argumentNames: string[]
   whenToUse: string | undefined
   version: string | undefined
-  model: ReturnType<typeof parseUserSpecifiedModel> | undefined
   disableModelInvocation: boolean
   userInvocable: boolean
   hooks: HooksSettings | undefined
@@ -197,12 +196,9 @@ export function parseSkillFrontmatterFields(
       ? true
       : parseBooleanFrontmatter(frontmatter['user-invocable'])
 
-  const model =
-    frontmatter.model === 'inherit'
-      ? undefined
-      : frontmatter.model
-        ? parseUserSpecifiedModel(frontmatter.model as string)
-        : undefined
+  if (frontmatter.model !== undefined) {
+    warnIgnoredModelField(`Skill ${resolvedName}`)
+  }
 
   const effortRaw = frontmatter['effort']
   const effort =
@@ -230,7 +226,6 @@ export function parseSkillFrontmatterFields(
     ),
     whenToUse: frontmatter.when_to_use as string | undefined,
     version: frontmatter.version as string | undefined,
-    model,
     disableModelInvocation: parseBooleanFrontmatter(
       frontmatter['disable-model-invocation'],
     ),
@@ -254,7 +249,6 @@ export function createSkillCommand({
   argumentNames,
   whenToUse,
   version,
-  model,
   disableModelInvocation,
   userInvocable,
   source,
@@ -277,7 +271,6 @@ export function createSkillCommand({
   argumentNames: string[]
   whenToUse: string | undefined
   version: string | undefined
-  model: string | undefined
   disableModelInvocation: boolean
   userInvocable: boolean
   source: PromptCommand['source']
@@ -300,7 +293,6 @@ export function createSkillCommand({
     argNames: argumentNames.length > 0 ? argumentNames : undefined,
     whenToUse,
     version,
-    model,
     disableModelInvocation,
     userInvocable,
     context: executionContext,

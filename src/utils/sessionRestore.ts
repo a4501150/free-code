@@ -1,8 +1,6 @@
 import type { UUID } from 'crypto'
 import { dirname } from 'path'
 import {
-  getMainLoopModelOverride,
-  setMainLoopModelOverride,
   setMainThreadAgentType,
   setOriginalCwd,
   switchSession,
@@ -30,7 +28,6 @@ import type { FileHistorySnapshot } from './fileHistory.js'
 import { fileHistoryRestoreStateFromLog } from './fileHistory.js'
 import { restoreQueue } from './messageQueueManager.js'
 import { createSystemMessage } from './messages.js'
-import { parseUserSpecifiedModel } from './model/model.js'
 import { getPlansDirectory } from './plans.js'
 import { setCwd } from './Shell.js'
 import { maybeRebuildTaskListForResume } from './taskListRebuild.js'
@@ -139,7 +136,7 @@ export function computeStandaloneAgentContext(
  * Restore agent setting from a resumed session.
  *
  * When resuming a conversation that used a custom agent, this re-applies the
- * agent type and model override (unless the user specified --agent on the CLI).
+ * agent type (unless the user specified --agent on the CLI).
  * Mutates bootstrap state via setMainThreadAgentType / setMainLoopModelOverride.
  *
  * Returns the restored agent definition and its agentType string, or undefined
@@ -174,14 +171,6 @@ export function restoreAgentFromSession(
   }
 
   setMainThreadAgentType(resumedAgent.agentType)
-
-  if (
-    !getMainLoopModelOverride() &&
-    resumedAgent.model &&
-    resumedAgent.model !== 'inherit'
-  ) {
-    setMainLoopModelOverride(parseUserSpecifiedModel(resumedAgent.model))
-  }
 
   return { agentDefinition: resumedAgent, agentType: resumedAgent.agentType }
 }

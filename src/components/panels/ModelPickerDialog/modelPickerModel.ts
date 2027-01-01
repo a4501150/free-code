@@ -13,7 +13,7 @@ import {
   toPersistableEffort,
 } from '../../../utils/effort.js'
 import {
-  getDefaultMainLoopModel,
+  getModelOrNull,
   type ModelSetting,
   modelDisplayString,
   parseUserSpecifiedModel,
@@ -45,7 +45,9 @@ export function resolveOptionModel(value?: string): string | undefined {
 export function getInitialModelValue(initial: string | null): string {
   const resolved = resolveOptionModel(initial ?? undefined)
   if (resolved) return resolved
-  return getProviderRegistry().hasModels() ? getDefaultMainLoopModel() : ''
+  return getProviderRegistry().hasModels()
+    ? (getModelOrNull('model') ?? '')
+    : ''
 }
 
 export function cycleEffortLevel(
@@ -74,7 +76,7 @@ export function getFastModePrefForOption(value?: string): boolean {
 export function getDefaultEffortLevelForOption(value?: string): EffortLevel {
   const resolved =
     resolveOptionModel(value) ??
-    (getProviderRegistry().hasModels() ? getDefaultMainLoopModel() : undefined)
+    (getProviderRegistry().hasModels() ? getModelOrNull('model') : undefined)
   if (!resolved) return 'high'
   // Check selectedEffort from provider config first (user's persisted preference)
   const selectedEffort = getProviderRegistry().getModelSelectedEffort(resolved)

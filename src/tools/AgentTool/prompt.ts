@@ -1,10 +1,4 @@
 import { isBackgroundTasksEnabled } from '../../utils/backgroundTasks.js'
-import {
-  getAgentModel,
-  getAgentModelDisplay as getAgentModelDisplayName,
-  isModelInheritKeyword,
-} from '../../utils/model/agent.js'
-import { getMainLoopModel } from '../../utils/model/model.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
 import { AGENT_PARALLELISM_GUIDANCE, AGENT_TOOL_NAME } from './constants.js'
 import {
@@ -34,26 +28,9 @@ function getToolsDescription(agent: AgentDefinition): string {
   return 'All tools'
 }
 
-function getModelDisplayForPrompt(agent: AgentDefinition): string {
-  const model = agent.model
-  if (!model || isModelInheritKeyword(model)) return ''
-  try {
-    // Advertise what the agent will actually run: resolve through
-    // getAgentModel so a subagentModel override is reflected
-    // (role-configured models — advisor — are exempt via their flag).
-    const effective = getAgentModel(model, getMainLoopModel(), {
-      roleConfiguredModel: agent.roleConfiguredModel,
-    })
-    return ` (Default model: ${getAgentModelDisplayName(effective)})`
-  } catch {
-    return ` (Default model: ${model})`
-  }
-}
-
 export function formatAgentLine(agent: AgentDefinition): string {
   const toolsDescription = getToolsDescription(agent)
-  const modelDisplay = getModelDisplayForPrompt(agent)
-  return `- ${agent.agentType}: ${agent.whenToUse}${modelDisplay} (Tools: ${toolsDescription})`
+  return `- ${agent.agentType}: ${agent.whenToUse} (Tools: ${toolsDescription})`
 }
 
 /**

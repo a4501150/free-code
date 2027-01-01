@@ -4,7 +4,6 @@ import { ADVISOR_AGENT } from './built-in/advisorAgent.js'
 import { FORK_AGENT, isForkAgentEnabled } from './built-in/forkAgent.js'
 import { getAdvisorModel } from '../../utils/advisor.js'
 import { VERIFICATION_AGENT } from './built-in/verificationAgent.js'
-import { parseUserSpecifiedModel } from '../../utils/model/modelResolution.js'
 import type { AgentDefinition } from './loadAgentsDir.js'
 
 export function getBuiltInAgents(): AgentDefinition[] {
@@ -20,12 +19,10 @@ export function getBuiltInAgents(): AgentDefinition[] {
     agents.push(VERIFICATION_AGENT)
   }
 
-  const advisorModel = getAdvisorModel()
-  if (advisorModel) {
+  if (getAdvisorModel() !== undefined) {
     agents.push({
       ...ADVISOR_AGENT,
-      model: parseUserSpecifiedModel(advisorModel),
-      roleConfiguredModel: true,
+      modelRole: 'advisorModel',
     })
   }
 

@@ -232,10 +232,7 @@ export function AssistantToolUseMessage({
           </Text>
           {input.success &&
             (param.name === AGENT_TOOL_NAME
-              ? renderAgentToolUseTag(
-                  agentDefinition?.model,
-                  agentDefinition?.roleConfiguredModel,
-                )
+              ? renderAgentToolUseTag(agentDefinition?.modelRole)
               : tool.renderToolUseTag?.(input.data))}
         </Box>
         {!isResolved &&

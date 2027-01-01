@@ -2,6 +2,13 @@ import { logForDebugging } from './debug.js'
 import type { HooksSettings } from './settings/types.js'
 import { parseYaml } from './yaml.js'
 
+export function warnIgnoredModelField(subject: string): void {
+  logForDebugging(
+    `${subject} sets model; models are configured per role in modelSettings.json. Ignoring model.`,
+    { level: 'warn' },
+  )
+}
+
 export type FrontmatterData = {
   // YAML can return null for keys with no value (e.g., "key:" with nothing after)
   'allowed-tools'?: string | string[] | null
@@ -15,10 +22,6 @@ export type FrontmatterData = {
   // Only applicable to slash commands -- a string similar to a boolean env var
   // to determine whether to make them visible to the SlashCommand tool.
   'hide-from-slash-command-tool'?: string | null
-  // Full model ID or provider-qualified model ID (e.g., 'claude-sonnet-4-6'
-  // or 'anthropic:claude-sonnet-4-6'). Use 'inherit' for commands to use the
-  // parent model
-  model?: string | null
   // Comma-separated list of skill names to preload (only applicable to agents)
   skills?: string | null
   // Whether users can invoke this skill by typing /skill-name

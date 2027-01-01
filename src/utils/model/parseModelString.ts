@@ -49,3 +49,11 @@ export function qualifyModel(provider: string, modelId: string): string {
 export function stripContextSuffix(model: string): string {
   return model.replace(/\[\d+m\]$/i, '')
 }
+
+export function normalizeModelSettingString(
+  value: unknown,
+): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const normalized = stripContextSuffix(value).trim()
+  return normalized.length > 0 ? normalized : undefined
+}

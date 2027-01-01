@@ -8,7 +8,7 @@ import {
 } from './auth.js'
 import { logForDebugging } from './debug.js'
 import {
-  getDefaultMainLoopModelSetting,
+  getModelSetting,
   type ModelSetting,
   parseUserSpecifiedModel,
 } from './model/model.js'
@@ -102,7 +102,8 @@ function isFastModeModelFlag(
   modelSetting: ModelSetting,
   flag: 'supportsFastMode' | 'fastModeEnabled',
 ): boolean {
-  const model = modelSetting ?? getDefaultMainLoopModelSetting()
+  const model = modelSetting ?? getModelSetting('model')
+  if (!model) return false
   return (
     getProviderRegistry().getModelFlag(parseUserSpecifiedModel(model), flag) ??
     false
@@ -117,8 +118,10 @@ export function setUserFastModeSetting(
   modelSetting: ModelSetting,
   enabled: boolean,
 ): void {
+  const model = modelSetting ?? getModelSetting('model')
+  if (!model) return
   const resolved = getProviderRegistry().getProviderForModel(
-    parseUserSpecifiedModel(modelSetting ?? getDefaultMainLoopModelSetting()),
+    parseUserSpecifiedModel(model),
   )
   if (!resolved) return
   updateProviderModelConfig(resolved.providerName, resolved.model.id, {

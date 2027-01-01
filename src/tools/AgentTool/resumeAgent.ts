@@ -21,7 +21,7 @@ import {
   filterUnresolvedToolUses,
   filterWhitespaceOnlyAssistantMessages,
 } from '../../utils/messages.js'
-import { getAgentModel } from '../../utils/model/agent.js'
+import { resolveAgentModel } from '../../utils/model/agent.js'
 import { getQuerySourceForAgent } from '../../utils/promptCategory.js'
 import {
   getAgentTranscript,
@@ -119,12 +119,9 @@ export async function resumeAgentBackground({
     (isLocalAgentTask(prevTask) ? prevTask.parentAgentId : undefined)
 
   // Resolve model for analytics metadata (runAgent resolves its own internally)
-  const resolvedAgentModel = getAgentModel(
-    selectedAgent.model,
+  const resolvedAgentModel = resolveAgentModel(
+    selectedAgent.modelRole,
     toolUseContext.options.mainLoopModel,
-    {
-      roleConfiguredModel: selectedAgent.roleConfiguredModel,
-    },
   )
 
   const workerPermissionContext = {
@@ -149,7 +146,6 @@ export async function resumeAgentBackground({
       selectedAgent.agentType,
       isBuiltInAgent(selectedAgent),
     ),
-    model: undefined,
     override: undefined,
     availableTools: workerTools,
     // Re-persist so metadata survives runAgent's writeAgentMetadata overwrite

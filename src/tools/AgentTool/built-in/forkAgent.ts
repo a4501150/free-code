@@ -51,7 +51,6 @@ export const FORK_AGENT: BuiltInAgentDefinition = {
   source: 'built-in',
   baseDir: 'built-in',
   maxTurns: 200,
-  model: 'inherit',
   permissionMode: 'default',
   showPermissionPrompts: true,
   getSystemPrompt: () => '',

@@ -1,4 +1,4 @@
-import { getInitialSettings } from './settings/settings.js'
+import { getModelSetting } from './model/modelResolution.js'
 
 // Legacy server-side advisor block types — kept for backward compat with
 // old conversations that contain server-side advisor blocks.
@@ -41,7 +41,7 @@ export function isAdvisorBlock(param: {
 
 /** Configured advisor model; undefined means the advisor is disabled. */
 export function getAdvisorModel(): string | undefined {
-  return getInitialSettings()?.advisorModel
+  return getModelSetting('advisorModel')
 }
 
 export function isAdvisorEnabled(): boolean {

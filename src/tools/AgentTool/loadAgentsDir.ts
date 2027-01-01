@@ -16,7 +16,11 @@ import {
 } from '../../utils/effort.js'
 import { isBackgroundTasksEnabled } from '../../utils/backgroundTasks.js'
 import { isBareMode } from '../../utils/envUtils.js'
-import { parsePositiveIntFromFrontmatter } from '../../utils/frontmatterParser.js'
+import type { AgentModelRole } from '../../utils/model/modelTypes.js'
+import {
+  parsePositiveIntFromFrontmatter,
+  warnIgnoredModelField,
+} from '../../utils/frontmatterParser.js'
 import { logError } from '../../utils/log.js'
 import {
   loadMarkdownFilesForSubdir,
@@ -65,12 +69,6 @@ const AgentJsonSchema = z.object({
   tools: z.array(z.string()).optional(),
   disallowedTools: z.array(z.string()).optional(),
   prompt: z.string().min(1, 'Prompt cannot be empty'),
-  model: z
-    .string()
-    .trim()
-    .min(1, 'Model cannot be empty')
-    .transform(m => (m.toLowerCase() === 'inherit' ? 'inherit' : m))
-    .optional(),
   effort: z.union([z.enum(EFFORT_LEVELS), z.number().int()]).optional(),
   permissionMode: z.enum(PERMISSION_MODES).optional(),
   mcpServers: z.array(AgentMcpServerSpecSchema).optional(),
@@ -94,7 +92,6 @@ export type BaseAgentDefinition = {
   mcpServers?: AgentMcpServerSpec[] // MCP servers specific to this agent
   hooks?: HooksSettings // Session-scoped hooks registered when agent starts
   color?: AgentColorName
-  model?: string
   effort?: EffortValue
   permissionMode?: PermissionMode
   /** Show permission prompts to the parent terminal (bubbles up) instead of
@@ -109,10 +106,9 @@ export type BaseAgentDefinition = {
   initialPrompt?: string // Prepended to the first user turn (slash commands work)
   memory?: AgentMemoryScope // Persistent memory scope
   isolation?: 'worktree' // Run in an isolated git worktree
-  /** Role-configured built-ins only (advisor): the model comes from a
-   * dedicated settings key, so it outranks subagentModel — the blanket
-   * override must not silently mask an explicitly configured role model. */
-  roleConfiguredModel?: boolean
+  /** Internal role for built-in agents whose model comes from a dedicated
+   * settings key (advisor). Not settable from frontmatter or JSON. */
+  modelRole?: AgentModelRole
   pendingSnapshotUpdate?: { snapshotTimestamp: string }
   /** Omit AGENTS.md hierarchy from the agent's userContext. Read-only agents
    * (Explore, Plan) don't need commit/PR/lint guidelines — the main agent has
@@ -405,6 +401,9 @@ export function parseAgentFromJson(
   source: SettingSource = 'flagSettings',
 ): CustomAgentDefinition | null {
   try {
+    if (definition && typeof definition === 'object' && 'model' in definition) {
+      warnIgnoredModelField(`Agent '${name}' (JSON)`)
+    }
     const parsed = AgentJsonSchema.parse(definition)
 
     // Strip frontmatter fields whose backing feature is disabled at runtime.
@@ -472,7 +471,6 @@ export function parseAgentFromJson(
         return systemPrompt
       },
       source,
-      ...(parsed.model ? { model: parsed.model } : {}),
       ...(parsed.effort !== undefined ? { effort: parsed.effort } : {}),
       ...(parsed.permissionMode
         ? { permissionMode: parsed.permissionMode }
@@ -544,11 +542,8 @@ export function parseAgentFromMarkdown(
     whenToUse = whenToUse.replace(/\\n/g, '\n')
 
     const color = frontmatter['color'] as AgentColorName | undefined
-    const modelRaw = frontmatter['model']
-    let model: string | undefined
-    if (typeof modelRaw === 'string' && modelRaw.trim().length > 0) {
-      const trimmed = modelRaw.trim()
-      model = trimmed.toLowerCase() === 'inherit' ? 'inherit' : trimmed
+    if (frontmatter['model'] !== undefined) {
+      warnIgnoredModelField(`Agent file ${filePath}`)
     }
 
     const backgroundRaw = frontmatter['background']
@@ -728,7 +723,6 @@ export function parseAgentFromMarkdown(
       ...(color && typeof color === 'string' && AGENT_COLORS.includes(color)
         ? { color }
         : {}),
-      ...(model !== undefined ? { model } : {}),
       ...(parsedEffort !== undefined ? { effort: parsedEffort } : {}),
       ...(isValidPermissionMode
         ? { permissionMode: permissionModeRaw as PermissionMode }

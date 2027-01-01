@@ -42,10 +42,6 @@ export function renderToolResultMessage(output: Output): React.ReactNode {
     parts.push(`${count} ${plural(count, 'tool')} allowed`)
   }
 
-  if ('model' in output && output.model) {
-    parts.push(output.model)
-  }
-
   return (
     <MessageResponse height={1}>
       <Text>

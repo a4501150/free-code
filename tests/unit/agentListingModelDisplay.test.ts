@@ -1,95 +1,76 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import type { AgentDefinition } from '../../src/tools/AgentTool/loadAgentsDir.js'
+import { resolveAgentModelDisplay } from '../../src/tools/AgentTool/agentDisplay.js'
 import { formatAgentLine } from '../../src/tools/AgentTool/prompt.js'
-import {
-  initProviderRegistry,
-  resetProviderRegistry,
-} from '../../src/utils/model/providerRegistry.js'
+import { resetProviderRegistry } from '../../src/utils/model/providerRegistry.js'
 import type { ProviderConfig } from '../../src/utils/settings/types.js'
+import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
-// Settings model references are validated at registry construction, so the
-// referenced models must be declared by a registered provider.
 const providers: Record<string, ProviderConfig> = {
   anthropic: {
     type: 'anthropic',
     auth: { active: 'apiKey', apiKey: { key: 'k' } },
-    models: [{ id: 'claude-sonnet-4-5' }, { id: 'claude-haiku-4-5' }],
+    models: [
+      { id: 'claude-sonnet-4-5' },
+      { id: 'claude-haiku-4-5' },
+      { id: 'claude-opus-4-1' },
+    ],
   },
 }
 
-// Minimal built-in definition — formatAgentLine reads agentType, whenToUse,
-// model, roleConfiguredModel, tools and disallowedTools only.
-function testAgent(
-  model: string | undefined,
-  roleConfiguredModel?: boolean,
-): AgentDefinition {
+let cfg: TestConfig | undefined
+
+function useSettings(settings: Record<string, unknown> = {}): void {
+  cfg?.restore()
+  resetProviderRegistry()
+  cfg = setupTestConfig({ providers, ...settings })
+}
+
+afterEach(() => {
+  resetProviderRegistry()
+  cfg?.restore()
+  cfg = undefined
+})
+
+function testAgent(extra: Record<string, unknown> = {}): AgentDefinition {
   return {
     agentType: 'TestAgent',
     whenToUse: 'Does test things',
-    model,
-    ...(roleConfiguredModel ? { roleConfiguredModel } : {}),
     source: 'built-in',
     baseDir: 'built-in',
     getSystemPrompt: () => '',
+    ...extra,
   } as AgentDefinition
 }
 
-describe('formatAgentLine effective model display', () => {
-  afterEach(() => resetProviderRegistry())
-
-  describe('with subagentModel set', () => {
-    beforeEach(() =>
-      initProviderRegistry(providers, {
-        model: 'anthropic:claude-sonnet-4-5',
-        subagentModel: 'anthropic:claude-haiku-4-5',
-      }),
+describe('agent model display', () => {
+  test('agent listing lines carry no per-agent model tag', () => {
+    useSettings({ model: 'anthropic:claude-sonnet-4-5' })
+    const line = formatAgentLine(
+      testAgent({ model: 'anthropic:claude-opus-4-1' }),
     )
-
-    test('agents-dir frontmatter model is replaced by the override', () => {
-      const line = formatAgentLine(testAgent('anthropic:claude-opus-4-1'))
-      expect(line).toContain('Default model:')
-      expect(line).not.toContain('opus')
-      expect(line).not.toContain('Opus')
-    })
-
-    test('role-configured agents (advisor) advertise their own model', () => {
-      const line = formatAgentLine(testAgent('anthropic:claude-opus-4-1', true))
-      expect(line).toContain('Default model:')
-      expect(line).not.toContain('haiku')
-    })
-
-    test('utility sentinel agent advertises the override', () => {
-      const line = formatAgentLine(testAgent('utility'))
-      expect(line).toContain('Default model:')
-      expect(line).not.toContain('gpt')
-    })
-
-    test('inherit agents show no model tag', () => {
-      expect(formatAgentLine(testAgent(undefined))).not.toContain(
-        'Default model:',
-      )
-    })
+    expect(line).toBe('- TestAgent: Does test things (Tools: All tools)')
+    expect(line).not.toContain('Default model')
   })
 
-  describe('without subagentModel', () => {
-    beforeEach(() =>
-      initProviderRegistry(providers, {
-        model: 'anthropic:claude-sonnet-4-5',
-      }),
+  test('resolveAgentModelDisplay reflects the role settings', () => {
+    useSettings({
+      model: 'anthropic:claude-sonnet-4-5',
+      subagentModel: 'anthropic:claude-haiku-4-5',
+      advisorModel: 'anthropic:claude-opus-4-1',
+    })
+    expect(resolveAgentModelDisplay(testAgent())).toBe(
+      'anthropic:claude-haiku-4-5',
     )
+    expect(
+      resolveAgentModelDisplay(testAgent({ modelRole: 'advisorModel' })),
+    ).toBe('anthropic:claude-opus-4-1')
+  })
 
-    test('frontmatter model is advertised as-is', () => {
-      const line = formatAgentLine(testAgent('anthropic:claude-opus-4-1'))
-      expect(line).toContain('Default model:')
-      expect(line).not.toContain('haiku')
-    })
-
-    test('inherit keyword frontmatter shows no model tag', () => {
-      for (const keyword of ['inherit', 'default', 'parent']) {
-        expect(formatAgentLine(testAgent(keyword))).not.toContain(
-          'Default model:',
-        )
-      }
-    })
+  test('resolveAgentModelDisplay falls back to model when subagentModel is unset', () => {
+    useSettings({ model: 'anthropic:claude-sonnet-4-5' })
+    expect(resolveAgentModelDisplay(testAgent())).toBe(
+      'anthropic:claude-sonnet-4-5',
+    )
   })
 })

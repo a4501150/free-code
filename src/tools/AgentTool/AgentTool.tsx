@@ -57,7 +57,7 @@ import {
   isSyntheticMessage,
   normalizeMessages,
 } from '../../utils/messages.js'
-import { getAgentModel } from '../../utils/model/agent.js'
+import { resolveAgentModel } from '../../utils/model/agent.js'
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
 import {
   filterDeniedAgents,
@@ -431,12 +431,9 @@ export const AgentTool = buildTool({
       setAgentColor(selectedAgent.agentType, selectedAgent.color)
     }
 
-    const resolvedAgentModel = getAgentModel(
-      selectedAgent.model,
+    const resolvedAgentModel = resolveAgentModel(
+      selectedAgent.modelRole,
       toolUseContext.options.mainLoopModel,
-      {
-        roleConfiguredModel: selectedAgent.roleConfiguredModel,
-      },
     )
 
     // Resolve effective isolation mode (explicit param overrides agent def;

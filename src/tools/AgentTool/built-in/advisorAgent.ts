@@ -33,6 +33,5 @@ export const ADVISOR_AGENT: BuiltInAgentDefinition = {
   ],
   source: 'built-in',
   baseDir: 'built-in',
-  model: 'inherit',
   getSystemPrompt: () => getAdvisorSystemPrompt(),
 }

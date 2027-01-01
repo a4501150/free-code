@@ -18,7 +18,7 @@ import {
   isFastModeSupportedByModel,
 } from '../../utils/fastMode.js'
 import {
-  getDefaultMainLoopModelSetting,
+  getModelSetting,
   parseUserSpecifiedModel,
   renderDefaultModelSetting,
 } from '../../utils/model/model.js'
@@ -112,9 +112,10 @@ function SetModelAndClose({
 
   React.useEffect(() => {
     async function handleModelChange(): Promise<void> {
-      // Skip validation for default model
       if (!model) {
-        setModel(null)
+        onDone('No default model. Run /model to pick a configured model.', {
+          display: 'system',
+        })
         return
       }
 
@@ -183,12 +184,11 @@ function ShowModelAndClose({
   const mainLoopModel = useAppState(s => s.mainLoopModel)
   const mainLoopModelForSession = useAppState(s => s.mainLoopModelForSession)
   const displayModel = renderModelLabel(mainLoopModel)
-  const resolvedModel = parseUserSpecifiedModel(
-    mainLoopModelForSession ??
-      mainLoopModel ??
-      getDefaultMainLoopModelSetting(),
-  )
+  const rawModel =
+    mainLoopModelForSession ?? mainLoopModel ?? getModelSetting('model')
+  const resolvedModel = rawModel ? parseUserSpecifiedModel(rawModel) : null
   const effortInfo = (() => {
+    if (!resolvedModel) return ''
     const resolved = resolveAppliedEffort(resolvedModel, undefined)
     if (resolved === undefined) return ''
     return ` (effort: ${convertEffortValueToLevel(resolved)})`
@@ -226,5 +226,6 @@ export const call: LocalJSXCommandCall = async (onDone, _context, args) => {
 }
 
 function renderModelLabel(model: string | null): string {
-  return renderDefaultModelSetting(model ?? getDefaultMainLoopModelSetting())
+  const raw = model ?? getModelSetting('model')
+  return raw ? renderDefaultModelSetting(raw) : 'No model configured'
 }

@@ -24,13 +24,11 @@ export type AgentEditorChanges = {
   agentType: string
   tools?: string[]
   color?: AgentColorName
-  model?: string
 }
 
 export type SaveAgentChanges = {
   tools?: string[]
   color?: AgentColorName
-  model?: string
 }
 
 export function getAgentEditorSourceLabel(agent: AgentDefinition): string {
@@ -65,13 +63,12 @@ export async function saveAgentChanges({
   | { changed: false; error: string }
   | { changed: true; changes: AgentEditorChanges }
 > {
-  const { tools: newTools, color: newColor, model: newModel } = changes
+  const { tools: newTools, color: newColor } = changes
   const finalColor = newColor ?? selectedColor
   const hasToolsChanged = newTools !== undefined
-  const hasModelChanged = newModel !== undefined
   const hasColorChanged = finalColor !== agent.color
 
-  if (!hasToolsChanged && !hasModelChanged && !hasColorChanged) {
+  if (!hasToolsChanged && !hasColorChanged) {
     return { changed: false }
   }
 
@@ -88,7 +85,6 @@ export async function saveAgentChanges({
       newTools ?? agent.tools,
       agent.getSystemPrompt(),
       finalColor,
-      newModel ?? agent.model,
     )
 
     if (hasColorChanged && finalColor) {
@@ -101,7 +97,6 @@ export async function saveAgentChanges({
         agentType: agent.agentType,
         tools: newTools,
         color: finalColor,
-        model: newModel,
       },
     }
   } catch (err) {

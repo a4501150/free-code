@@ -1,13 +1,19 @@
 // Any model codenames introduced here must also be added to
 // scripts/excluded-strings.txt to avoid leaking them.
 
-export type { ModelName, ModelSetting } from './modelTypes.js'
+export type {
+  AgentModelRole,
+  ModelName,
+  ModelRole,
+  ModelSetting,
+  RequiredModelRole,
+} from './modelTypes.js'
 export {
+  getModel,
+  getModelOrNull,
+  getModelSetting,
   getUtilityModel,
-  getUserSpecifiedModelSetting,
   getMainLoopModel,
-  getDefaultMainLoopModelSetting,
-  getDefaultMainLoopModel,
   parseUserSpecifiedModel,
   normalizeModelStringForAPI,
 } from './modelResolution.js'

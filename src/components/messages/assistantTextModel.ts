@@ -18,10 +18,7 @@ import {
   isEmptyMessageText,
   NO_RESPONSE_REQUESTED,
 } from 'src/utils/messages.js'
-import {
-  getDefaultMainLoopModel,
-  renderModelName,
-} from 'src/utils/model/model.js'
+import { getModelOrNull, renderModelName } from 'src/utils/model/model.js'
 
 const MAX_API_ERROR_CHARS = 1000
 
@@ -95,11 +92,15 @@ export function classifyAssistantText(
         height: 1,
       }
 
-    case CUSTOM_OFF_SWITCH_MESSAGE:
+    case CUSTOM_OFF_SWITCH_MESSAGE: {
+      const defaultModel = getModelOrNull('model')
       return {
         kind: 'custom-off-switch',
-        defaultModelName: renderModelName(getDefaultMainLoopModel()),
+        defaultModelName: defaultModel
+          ? renderModelName(defaultModel)
+          : 'the configured model',
       }
+    }
 
     // Surfaced by getAssistantMessageFromError's generic branch when the
     // provider SDK itself aborts (its abort error message composes to this

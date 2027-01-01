@@ -19,7 +19,6 @@ export type BundledSkillDefinition = {
   whenToUse?: string
   argumentHint?: string
   allowedTools?: string[]
-  model?: string
   disableModelInvocation?: boolean
   userInvocable?: boolean
   isEnabled?: () => boolean
@@ -80,7 +79,6 @@ export function registerBundledSkill(definition: BundledSkillDefinition): void {
     allowedTools: definition.allowedTools ?? [],
     argumentHint: definition.argumentHint,
     whenToUse: definition.whenToUse,
-    model: definition.model,
     disableModelInvocation: definition.disableModelInvocation ?? false,
     userInvocable: definition.userInvocable ?? true,
     contentLength: 0, // Not applicable for bundled skills

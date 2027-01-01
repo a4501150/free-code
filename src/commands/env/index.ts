@@ -4,9 +4,9 @@ import { getAuthTokenSource } from '../../utils/auth.js'
 import { getFreecodeSettingsFilePath } from '../../utils/settings/freecodeSettings.js'
 import { ALLOWED_ENV_VARS } from '../../utils/envAllowlist.js'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
-import { getAgentModel } from '../../utils/model/agent.js'
 import {
   getMainLoopModel,
+  getModel,
   getUtilityModel,
 } from '../../utils/model/modelResolution.js'
 import { getProviderRegistry } from '../../utils/model/providerRegistry.js'
@@ -38,7 +38,7 @@ export const call: LocalCommandCall = async () => {
   const { source: authSource } = getAuthTokenSource()
 
   const primaryModel = getMainLoopModel()
-  const subagentModel = getAgentModel('inherit', primaryModel)
+  const subagentModel = getModel('subagentModel')
   const utilityModel = getUtilityModel()
 
   const runtime =

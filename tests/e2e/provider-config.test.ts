@@ -252,6 +252,7 @@ describe('Provider Config E2E', () => {
 
       session = await startSession({
         settings: {
+          model: 'test-anthropic:claude-sonnet-4-20250514',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -474,20 +475,16 @@ describe('Provider Config E2E', () => {
     })
   })
 
-  // ─── Subagent Utility Model Routing ────────────────────────
+  // ─── Subagent Model Routing ────────────────────────
   //
-  // Exercises the utility sentinel in src/utils/model/agent.ts:
-  //   1. Subagent with model: utility uses utilityModel when
-  //      configured.
-  //   2. subagentModel is a blunt override that beats the sentinel.
-  //   3. Falls back to model when utilityModel is unset
-  //      (getUtilityModel's fallback — same as the main model here since
-  //      no /model override is in play).
+  // Models are settings-driven:
+  //   1. Subagent uses subagentModel when configured.
+  //   2. With subagentModel unset, it falls back to model — even when
+  //      utilityModel is set (utilityModel is for background calls only).
   //
-  // Uses a user-defined markdown agent to exercise getAgentModel()'s
-  // resolution path for commandModel/roleConfiguredModel handling.
+  // The TierTest agent's legacy `model: utility` frontmatter is ignored.
 
-  describe('Subagent Utility Model Routing', () => {
+  describe('Subagent Model Routing', () => {
     let session: TmuxSession
     let tierCwd: string | null = null
 
@@ -504,7 +501,7 @@ describe('Provider Config E2E', () => {
         [
           '---',
           'name: TierTest',
-          'description: Test subagent for utility model routing',
+          'description: Test subagent for model routing',
           'model: utility',
           '---',
           '',
@@ -576,11 +573,9 @@ describe('Provider Config E2E', () => {
       )
     }
 
-    test('subagent with model:utility uses utilityModel when configured', async () => {
+    test('subagent uses subagentModel when configured', async () => {
       tierCwd = await setupTierAgentCwd()
 
-      // Main agent spawns TierTest subagent; subagent returns a short reply;
-      // main agent wraps up. Verify the subagent request hits powerful-model.
       anthropicServer.reset([
         toolUseResponse([
           {
@@ -602,7 +597,7 @@ describe('Provider Config E2E', () => {
         cwd: tierCwd,
         settings: {
           model: 'test-anthropic:main-model',
-          utilityModel: 'test-anthropic:powerful-model',
+          subagentModel: 'test-anthropic:powerful-model',
           providers: {
             'test-anthropic': {
               type: 'anthropic',
@@ -625,11 +620,9 @@ describe('Provider Config E2E', () => {
       expect(requests.some(r => r.body.model === 'main-model')).toBe(true)
     })
 
-    test('subagentModel overrides utility sentinel (clause a)', async () => {
+    test('subagent with subagentModel unset falls back to model even when utilityModel is set', async () => {
       tierCwd = await setupTierAgentCwd()
 
-      // With subagentModel set, the tier sentinel is short-circuited —
-      // sub-model wins regardless of utilityModel.
       anthropicServer.reset([
         toolUseResponse([
           {
@@ -652,62 +645,13 @@ describe('Provider Config E2E', () => {
         settings: {
           model: 'test-anthropic:main-model',
           utilityModel: 'test-anthropic:powerful-model',
-          subagentModel: 'test-anthropic:sub-model',
+          // no subagentModel
           providers: {
             'test-anthropic': {
               type: 'anthropic',
               baseUrl: anthropicServer.url,
               auth: { active: 'apiKey', apiKey: { key: 'test-key' } },
-              models: [
-                { id: 'main-model' },
-                { id: 'powerful-model' },
-                { id: 'sub-model' },
-              ],
-            },
-          },
-        },
-      })
-
-      await session.submitAndApprove('Run tier test', 30_000)
-      await session.waitForText('Main done', 30_000)
-
-      const requests = anthropicServer.getRequestLog()
-      assertTierSubagentModel(requests, 'sub-model')
-    })
-
-    test('utility falls back to model when utilityModel is unset', async () => {
-      tierCwd = await setupTierAgentCwd()
-
-      // With only model configured, getUtilityModel() falls back to
-      // it — the subagent uses main-model.
-      anthropicServer.reset([
-        toolUseResponse([
-          {
-            name: 'Agent',
-            input: {
-              description: 'Tier test',
-              prompt: 'Run the tier test',
-              subagent_type: 'TierTest',
-            },
-          },
-        ]),
-        // Subagent reports and ends via explicit FinishRun in one turn;
-        // the queue must cover it or the agent loop runs dry.
-        toolUseResponse([{ name: 'FinishRun', input: {} }], 'Tier done'),
-        textResponse('Main done'),
-      ])
-
-      session = await startSession({
-        cwd: tierCwd,
-        settings: {
-          model: 'test-anthropic:main-model',
-          // no utilityModel, no subagentModel
-          providers: {
-            'test-anthropic': {
-              type: 'anthropic',
-              baseUrl: anthropicServer.url,
-              auth: { active: 'apiKey', apiKey: { key: 'test-key' } },
-              models: [{ id: 'main-model' }],
+              models: [{ id: 'main-model' }, { id: 'powerful-model' }],
             },
           },
         },

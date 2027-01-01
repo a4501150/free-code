@@ -684,12 +684,6 @@ export const AgentInfoSchema = z
       .string()
       .describe('Agent type identifier (e.g., "general-purpose")'),
     description: z.string().describe('Description of when to use this agent'),
-    model: z
-      .string()
-      .optional()
-      .describe(
-        "Model ID this agent uses. If omitted, inherits the parent's model",
-      ),
   })
   .describe(
     'Information about an available subagent that can be invoked via the Task tool.',
@@ -758,12 +752,6 @@ export const AgentDefinitionSchema = z
       .optional()
       .describe('Array of tool names to explicitly disallow for this agent'),
     prompt: z.string().describe("The agent's system prompt"),
-    model: z
-      .string()
-      .optional()
-      .describe(
-        "Full model ID (e.g. 'claude-sonnet-4-6') or provider-qualified model ID (e.g. 'anthropic:claude-sonnet-4-6'). If omitted or 'inherit', uses the main model",
-      ),
     mcpServers: z.array(AgentMcpServerSpecSchema).optional(),
     criticalSystemReminder_EXPERIMENTAL: z
       .string()

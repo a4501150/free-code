@@ -22,7 +22,7 @@ import {
 } from '../../../utils/permissions/PermissionMode.js'
 import type { AutoUpdaterDisabledReason } from '../../../utils/config.js'
 import {
-  getDefaultMainLoopModelSetting,
+  getModelSetting,
   type ModelSetting,
 } from '../../../utils/model/model.js'
 import { getProviderRegistry } from '../../../utils/model/providerRegistry.js'
@@ -1065,7 +1065,7 @@ export function buildConfigSettingsItems({
       value:
         mainLoopModel ??
         (getProviderRegistry().hasModels()
-          ? getDefaultMainLoopModelSetting()
+          ? (getModelSetting('model') ?? 'No model configured')
           : 'No models configured'),
       type: 'managedEnum',
       onChange(next: string) {

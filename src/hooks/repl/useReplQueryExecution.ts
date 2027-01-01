@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { randomUUID } from 'crypto'
 import { getActiveAgentForInput } from '../../state/selectors.js'
+import { getModel } from '../../utils/model/model.js'
 import { fireCompanionObserver } from '../../buddy/observer.js'
 import { count } from '../../utils/array.js'
 import { logForDebugging } from '../../utils/debug.js'
@@ -625,12 +626,15 @@ export function useReplQueryExecution({
         isMeta: options?.isMeta ? true : undefined,
       })
 
+      const currentState = store.getState()
       void onQuery(
         [userMessage],
         newAbortController,
         true,
         [],
-        store.getState().mainLoopModelForSession ?? 'claude-sonnet-4-20250514',
+        currentState.mainLoopModelForSession ??
+          currentState.mainLoopModel ??
+          getModel('model'),
       )
       return true
     },

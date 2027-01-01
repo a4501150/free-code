@@ -12,7 +12,8 @@ import {
   applyBedrockRegionPrefix,
   getBedrockRegionPrefix,
 } from './bedrockInferenceProfiles.js'
-import { stripContextSuffix } from './parseModelString.js'
+import { MODEL_ROLES, type ModelRole } from './modelTypes.js'
+import { normalizeModelSettingString } from './parseModelString.js'
 
 const ALL_FALSE_CAPABILITIES: Required<ProviderCapabilities> = {
   eagerInputStreaming: false,
@@ -225,21 +226,7 @@ export class ProviderRegistry {
   >
   private readonly providerNames: Set<string>
 
-  /** Provider-qualified model from modelSettings.json (e.g. "anthropic:claude-opus-4-6") */
-  private readonly _model: string | undefined
-  /** Provider-qualified subagent model from modelSettings.json */
-  private readonly _subagentModel: string | undefined
-  /** Provider-qualified utility model for background calls from modelSettings.json */
-  private readonly _utilityModel: string | undefined
-
-  constructor(
-    providers: Record<string, ProviderConfig>,
-    opts?: {
-      model?: string
-      subagentModel?: string
-      utilityModel?: string
-    },
-  ) {
+  constructor(providers: Record<string, ProviderConfig>) {
     this.providers = new Map(Object.entries(providers))
     this.qualifiedIndex = new Map()
     this.capabilitiesCache = new Map()
@@ -247,41 +234,6 @@ export class ProviderRegistry {
       [...this.providers.keys()].map(n => n.toLowerCase()),
     )
     this.buildIndex()
-
-    // Model references in settings are part of the qualified-only contract:
-    // fail at startup rather than silently resolving a bare id to whichever
-    // provider registered it first.
-    const requireQualified = (
-      field: string,
-      value: string | undefined,
-    ): void => {
-      if (!value) return
-      const trimmed = value.trim()
-      const colonIdx = trimmed.indexOf(':')
-      const prefix =
-        colonIdx > 0 ? trimmed.slice(0, colonIdx).toLowerCase() : null
-      if (prefix === null || !this.providerNames.has(prefix)) {
-        throw new Error(
-          `modelSettings.json "${field}" must be provider-qualified ("provider:modelId"), got "${value}"` +
-            (colonIdx > 0
-              ? ` — unknown provider "${trimmed.slice(0, colonIdx)}"`
-              : ''),
-        )
-      }
-      const key = `${prefix}:${trimmed.slice(colonIdx + 1).toLowerCase()}`
-      if (!this.qualifiedIndex.has(key)) {
-        throw new Error(
-          `modelSettings.json "${field}" references "${value}", but provider "${prefix}" does not declare that model`,
-        )
-      }
-    }
-    requireQualified('model', opts?.model)
-    requireQualified('subagentModel', opts?.subagentModel)
-    requireQualified('utilityModel', opts?.utilityModel)
-
-    this._model = opts?.model
-    this._subagentModel = opts?.subagentModel
-    this._utilityModel = opts?.utilityModel
   }
 
   private buildIndex(): void {
@@ -353,14 +305,6 @@ export class ProviderRegistry {
 
   hasModels(): boolean {
     return this.qualifiedIndex.size > 0
-  }
-
-  getFirstModel(): ConfiguredModel | null {
-    for (const [providerName, config] of this.providers) {
-      const model = config.models[0]
-      if (model) return { providerName, config, model }
-    }
-    return null
   }
 
   hasProviders(): boolean {
@@ -537,18 +481,6 @@ export class ProviderRegistry {
     return { name: first.value[0], config: first.value[1] }
   }
 
-  getConfiguredModel(): string | undefined {
-    return this._model
-  }
-
-  getConfiguredSubagentModel(): string | undefined {
-    return this._subagentModel
-  }
-
-  getConfiguredUtilityModel(): string | undefined {
-    return this._utilityModel
-  }
-
   /** Applies a Bedrock parent's region prefix to child models lacking one; other providers unchanged. */
   propagateModelPrefix(parentModel: string, childModel: string): string {
     if (!this.getCapability(parentModel, 'regionPrefixPropagation')) {
@@ -561,39 +493,57 @@ export class ProviderRegistry {
   }
 }
 
+// Model role references in settings are part of the qualified-only contract:
+// fail at startup rather than silently resolving a bare id to whichever
+// provider registered it first.
+function validateModelRoleSettings(
+  registry: ProviderRegistry,
+  settingsObj: Record<string, unknown>,
+): void {
+  const requireQualified = (field: ModelRole, raw: unknown): void => {
+    const value = normalizeModelSettingString(raw)
+    if (value === undefined) return
+    const colonIdx = value.indexOf(':')
+    const prefix = colonIdx > 0 ? value.slice(0, colonIdx).toLowerCase() : null
+    if (prefix === null || !registry.getProviderNames().has(prefix)) {
+      throw new Error(
+        `modelSettings.json "${field}" must be provider-qualified ("provider:modelId"), got "${raw}"` +
+          (colonIdx > 0
+            ? ` — unknown provider "${value.slice(0, colonIdx)}"`
+            : ''),
+      )
+    }
+    if (!registry.getProviderForModel(value)) {
+      throw new Error(
+        `modelSettings.json "${field}" references "${raw}", but provider "${prefix}" does not declare that model`,
+      )
+    }
+  }
+  for (const role of MODEL_ROLES) {
+    requireQualified(role, settingsObj[role])
+  }
+}
+
 // Built only from `settings.providers` (freecode.json); no providers
-// configured means an empty registry, not a fallback.
+// configured means an empty registry, not a fallback. Model role values are
+// read fresh from settings by the resolver, not snapshotted here.
 export function getProviderRegistry(): ProviderRegistry {
   if (!_instance) {
     const settings = getInitialSettings()
     const settingsObj = settings as Record<string, unknown>
-
-    const readStr = (key: string): string | undefined =>
-      typeof settingsObj[key] === 'string'
-        ? stripContextSuffix(settingsObj[key] as string)
-        : undefined
-
-    _instance = new ProviderRegistry(
+    const registry = new ProviderRegistry(
       (settings.providers ?? {}) as Record<string, ProviderConfig>,
-      {
-        model: readStr('model'),
-        subagentModel: readStr('subagentModel'),
-        utilityModel: readStr('utilityModel'),
-      },
     )
+    validateModelRoleSettings(registry, settingsObj)
+    _instance = registry
   }
   return _instance
 }
 
 export function initProviderRegistry(
   providers: Record<string, ProviderConfig>,
-  opts?: {
-    model?: string
-    subagentModel?: string
-    utilityModel?: string
-  },
 ): ProviderRegistry {
-  _instance = new ProviderRegistry(providers, opts)
+  _instance = new ProviderRegistry(providers)
   return _instance
 }
 

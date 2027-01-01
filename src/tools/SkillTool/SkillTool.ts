@@ -40,7 +40,6 @@ import {
   prepareForkedCommandContext,
 } from '../../utils/forkedAgent.js'
 import { createUserMessage, normalizeMessages } from '../../utils/messages.js'
-import { parseUserSpecifiedModel } from '../../utils/model/model.js'
 import { processPromptSlashCommand } from '../../utils/processUserInput/processSlashCommand.js'
 import { createAgentId } from '../../utils/uuid.js'
 import { runAgent } from '../AgentTool/runAgent.js'
@@ -114,7 +113,6 @@ async function executeForkedSkill(
       canUseTool,
       isAsync: false,
       querySource: 'agent:custom',
-      model: command.model as string | undefined,
       availableTools: context.options.tools,
       override: { agentId },
     })) {
@@ -190,7 +188,6 @@ export const outputSchema = (() => {
       .array(z.string())
       .optional()
       .describe('Tools allowed by this skill'),
-    model: z.string().optional().describe('Model override if specified'),
   })
 
   const forkedOutputSchema = z.object({
@@ -442,7 +439,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
     }
 
     const allowedTools = processedCommand.allowedTools || []
-    const model = processedCommand.model
     const effort = command?.type === 'prompt' ? command.effort : undefined
 
     // Get the tool use ID from the parent message for linking newMessages
@@ -488,7 +484,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
         success: true,
         commandName,
         allowedTools: allowedTools.length > 0 ? allowedTools : undefined,
-        model,
       },
       newMessages,
       contextModifier(ctx) {
@@ -518,16 +513,6 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
                   },
                 },
               }
-            },
-          }
-        }
-
-        if (model) {
-          modifiedContext = {
-            ...modifiedContext,
-            options: {
-              ...modifiedContext.options,
-              mainLoopModel: parseUserSpecifiedModel(model),
             },
           }
         }
@@ -580,7 +565,6 @@ const SAFE_SKILL_PROPERTIES = new Set([
   'progressMessage',
   'contentLength',
   'argNames',
-  'model',
   'effort',
   'source',
   'pluginInfo',

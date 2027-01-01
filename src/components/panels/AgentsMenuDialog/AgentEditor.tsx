@@ -16,7 +16,6 @@ import type { Tools } from '../../../Tool.js'
 import type { AgentColorName } from '../../../tools/AgentTool/agentColorManager.js'
 import type { AgentDefinition } from '../../../tools/AgentTool/loadAgentsDir.js'
 import { ColorPicker } from '../../agents/ColorPicker.js'
-import { ModelSelector } from '../../agents/ModelSelector.js'
 import { ToolSelector } from '../../agents/ToolSelector.js'
 import {
   getAgentEditorSourceLabel,
@@ -40,7 +39,7 @@ export type AgentEditorDialogProps = {
   onAgentUpdated: (changes: AgentEditorChanges) => void
 }
 
-type EditMode = 'menu' | 'edit-tools' | 'edit-color' | 'edit-model'
+type EditMode = 'menu' | 'edit-tools' | 'edit-color'
 
 export function AgentEditor({
   agent,
@@ -89,7 +88,6 @@ export function AgentEditor({
     () => [
       { label: 'Open in editor', action: handleOpenInEditor },
       { label: 'Edit tools', action: () => setEditMode('edit-tools') },
-      { label: 'Edit model', action: () => setEditMode('edit-model') },
       { label: 'Edit color', action: () => setEditMode('edit-color') },
     ],
     [handleOpenInEditor],
@@ -181,17 +179,6 @@ export function AgentEditor({
             setSelectedColor(color)
             setEditMode('menu')
             await handleSave({ color })
-          }}
-        />
-      )
-
-    case 'edit-model':
-      return (
-        <ModelSelector
-          initialModel={agent.model}
-          onComplete={async model => {
-            setEditMode('menu')
-            await handleSave({ model })
           }}
         />
       )

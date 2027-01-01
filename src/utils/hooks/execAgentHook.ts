@@ -101,7 +101,7 @@ When done, return your result using the ${SYNTHETIC_OUTPUT_TOOL_NAME} tool with:
 - ok: false with reason if the condition is not met`,
       ])
 
-      const model = hook.model ?? getUtilityModel()
+      const model = getUtilityModel()
       const MAX_AGENT_TURNS = 50
 
       const hookAgentId = asAgentId(`hook-agent-${randomUUID()}`)

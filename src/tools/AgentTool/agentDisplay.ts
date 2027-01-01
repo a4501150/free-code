@@ -3,7 +3,8 @@
  * Used by both the CLI `claude agents` handler and the interactive `/agents` command.
  */
 
-import { getDefaultSubagentModel } from '../../utils/model/agent.js'
+import { getModelOrNull } from '../../utils/model/modelResolution.js'
+import { renderModelName } from '../../utils/model/modelDisplay.js'
 import {
   getSourceDisplayName,
   type SettingSource,
@@ -71,9 +72,8 @@ export function resolveAgentOverrides(
 export function resolveAgentModelDisplay(
   agent: AgentDefinition,
 ): string | undefined {
-  const model = agent.model || getDefaultSubagentModel()
-  if (!model) return undefined
-  return model === 'inherit' ? 'inherit' : model
+  const resolved = getModelOrNull(agent.modelRole ?? 'subagentModel')
+  return resolved ? renderModelName(resolved) : undefined
 }
 
 /**

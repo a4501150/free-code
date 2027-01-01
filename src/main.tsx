@@ -132,8 +132,9 @@ import { safeParseJSON } from './utils/json.js'
 import { logError } from './utils/log.js'
 import { getModelDeprecationWarning } from './utils/model/deprecation.js'
 import {
-  getDefaultMainLoopModel,
-  getUserSpecifiedModelSetting,
+  getModel,
+  getModelOrNull,
+  getModelSetting,
   normalizeModelStringForAPI,
   parseUserSpecifiedModel,
 } from './utils/model/model.js'
@@ -362,10 +363,13 @@ function logSessionTelemetry(): void {
   // Telemetry must never break boot; this runs fire-and-forget, so an
   // unresolvable model here would otherwise be a swallowed rejection.
   try {
-    const model = parseUserSpecifiedModel(
-      getInitialMainLoopModel() ?? getDefaultMainLoopModel(),
-    )
-    void logSkillsLoaded(getCwd(), getContextWindowForModel(model))
+    const initialModel = getInitialMainLoopModel()
+    const model = initialModel
+      ? parseUserSpecifiedModel(initialModel)
+      : getModelOrNull('model')
+    if (model) {
+      void logSkillsLoaded(getCwd(), getContextWindowForModel(model))
+    }
   } catch (err) {
     logError(err)
   }
@@ -1790,7 +1794,7 @@ async function run(): Promise<CommanderCommand> {
       // Special case the default model with the null keyword
       // NOTE: Model resolution happens after setup() to ensure trust is established before AWS auth
       const userSpecifiedModel =
-        options.model === 'default' ? getDefaultMainLoopModel() : options.model
+        options.model === 'default' ? getModel('model') : options.model
 
       // Validate --model here, before MCP/plugin boot: an unresolvable
       // model must exit with a clear message, not die inside a
@@ -1895,26 +1899,14 @@ async function run(): Promise<CommanderCommand> {
         }
       }
 
-      // Compute effective model early so hooks can run in parallel with MCP
-      // If user didn't specify a model but agent has one, use the agent's model
-      let effectiveModel = userSpecifiedModel
-      if (
-        !effectiveModel &&
-        mainThreadAgentDefinition?.model &&
-        mainThreadAgentDefinition.model !== 'inherit'
-      ) {
-        effectiveModel = parseUserSpecifiedModel(
-          mainThreadAgentDefinition.model,
-        )
-      }
-
-      setMainLoopModelOverride(effectiveModel)
+      // Set the launch model override so hooks can run in parallel with MCP
+      setMainLoopModelOverride(userSpecifiedModel)
       // Compute resolved model for hooks (use user-specified model at launch)
-      setInitialMainLoopModel(getUserSpecifiedModelSetting() || null)
+      setInitialMainLoopModel(getModelSetting('model') || null)
       const initialMainLoopModel = getInitialMainLoopModel()
-      const resolvedInitialModel = parseUserSpecifiedModel(
-        initialMainLoopModel ?? getDefaultMainLoopModel(),
-      )
+      const resolvedInitialModel = initialMainLoopModel
+        ? parseUserSpecifiedModel(initialMainLoopModel)
+        : getModel('model')
 
       const advisorOption = (options as { advisor?: string }).advisor
       if (advisorOption) {
@@ -2362,7 +2354,7 @@ async function run(): Promise<CommanderCommand> {
             tools: mcpTools,
           },
           toolPermissionContext,
-          fastMode: getInitialFastModeSetting(effectiveModel ?? null),
+          fastMode: getInitialFastModeSetting(userSpecifiedModel ?? null),
           // assistantEnabled gates the async fire-and-forget path in
           // executeForkedSlashCommand (processSlashCommand.tsx) and
           // AgentTool's shouldRunAsync. REPL initialState sets this;
@@ -2566,7 +2558,7 @@ async function run(): Promise<CommanderCommand> {
               : undefined,
             systemPrompt,
             appendSystemPrompt,
-            userSpecifiedModel: effectiveModel,
+            userSpecifiedModel,
             replayUserMessages: effectiveReplayUserMessages,
             includePartialMessages: effectiveIncludePartialMessages,
             forkSession: options.forkSession || false,

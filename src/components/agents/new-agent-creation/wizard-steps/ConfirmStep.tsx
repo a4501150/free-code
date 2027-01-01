@@ -5,7 +5,6 @@ import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import type { Tools } from '../../../../Tool.js'
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
 import { truncateToWidth } from '../../../../utils/format.js'
-import { getAgentModelDisplay } from '../../../../utils/model/agent.js'
 import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
 import { Byline } from '../../../design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
@@ -93,9 +92,6 @@ export function ConfirmStep({
         </Text>
         <Text>
           <Text bold>Tools</Text>: {getAgentToolsDisplay(agent.tools)}
-        </Text>
-        <Text>
-          <Text bold>Model</Text>: {getAgentModelDisplay(agent.model)}
         </Text>
         {memoryDisplayElement}
 

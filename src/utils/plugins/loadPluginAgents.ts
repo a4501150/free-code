@@ -18,6 +18,7 @@ import {
   coerceDescriptionToString,
   parseFrontmatter,
   parsePositiveIntFromFrontmatter,
+  warnIgnoredModelField,
 } from '../frontmatterParser.js'
 import { getFsImplementation, isDuplicatePath } from '../fsOperations.js'
 import {
@@ -98,11 +99,8 @@ async function loadAgentFromFile(
     let tools = parseAgentToolsFromFrontmatter(frontmatter.tools)
     const skills = parseSlashCommandToolsFromFrontmatter(frontmatter.skills)
     const color = frontmatter.color as AgentColorName | undefined
-    const modelRaw = frontmatter.model
-    let model: string | undefined
-    if (typeof modelRaw === 'string' && modelRaw.trim().length > 0) {
-      const trimmed = modelRaw.trim()
-      model = trimmed.toLowerCase() === 'inherit' ? 'inherit' : trimmed
+    if (frontmatter.model !== undefined) {
+      warnIgnoredModelField(`Plugin agent file ${filePath}`)
     }
     const backgroundRaw = frontmatter.background
     let background: true | undefined =
@@ -226,7 +224,6 @@ async function loadAgentFromFile(
       },
       source: 'plugin' as const,
       color,
-      model,
       filename: baseAgentName,
       plugin: sourceName,
       ...(background ? { background } : {}),

@@ -30,6 +30,6 @@ export const GENERAL_PURPOSE_AGENT: BuiltInAgentDefinition = {
   tools: ['*'],
   source: 'built-in',
   baseDir: 'built-in',
-  // model is intentionally omitted - uses getDefaultSubagentModel().
+  // Agent definitions carry no model; subagent models come from settings roles.
   getSystemPrompt: getGeneralPurposeSystemPrompt,
 }

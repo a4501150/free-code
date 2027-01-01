@@ -113,7 +113,7 @@ import {
   pruneMessagesToLastCompactBoundary,
   type StreamingThinking,
 } from '../../utils/messages.js'
-import { getAgentModel } from '../../utils/model/agent.js'
+import { resolveAgentModel } from '../../utils/model/agent.js'
 import { runWithMainLoopModelScope } from '../../utils/model/modelResolution.js'
 import { formatSkillLoadingMetadata } from '../../utils/processUserInput/processSlashCommand.js'
 import {
@@ -293,7 +293,6 @@ export async function* runAgent({
   forkContextMessages,
   querySource,
   override,
-  model,
   maxTurns,
   availableTools,
   allowedTools,
@@ -324,10 +323,6 @@ export async function* runAgent({
     abortController?: AbortController
     agentId?: AgentId
   }
-  /** Model override from skill/slash-command frontmatter, set by the caller.
-   * The Agent tool never passes this — subagent models are decided by the
-   * agent definition, not by the main model. */
-  model?: string
   maxTurns?: number
   /** Precomputed tool pool for the worker agent. Computed by the caller
    * (AgentTool.tsx) to avoid a circular dependency between runAgent and tools.ts.
@@ -382,13 +377,9 @@ export async function* runAgent({
   const rootSetAppState =
     toolUseContext.setAppStateForTasks ?? toolUseContext.setAppState
 
-  const resolvedAgentModel = getAgentModel(
-    agentDefinition.model,
+  const resolvedAgentModel = resolveAgentModel(
+    agentDefinition.modelRole,
     toolUseContext.options.mainLoopModel,
-    {
-      commandModel: model,
-      roleConfiguredModel: agentDefinition.roleConfiguredModel,
-    },
   )
 
   const agentId = override?.agentId ? override.agentId : createAgentId()

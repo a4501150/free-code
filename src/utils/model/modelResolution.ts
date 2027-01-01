@@ -1,33 +1,99 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
+import { getInitialSettings } from '../settings/settings.js'
 import { getProviderRegistry } from './providerRegistry.js'
-import type { ModelName, ModelSetting } from './modelTypes.js'
-import { qualifyModel } from './parseModelString.js'
+import type {
+  ModelName,
+  ModelRole,
+  ModelSetting,
+  RequiredModelRole,
+} from './modelTypes.js'
+import {
+  normalizeModelSettingString,
+  qualifyModel,
+} from './parseModelString.js'
 import { parseModelStringFromRegistry } from './parseModelStringWithRegistry.js'
 
-export type { ModelName, ModelSetting } from './modelTypes.js'
+export type {
+  ModelName,
+  ModelRole,
+  ModelSetting,
+  RequiredModelRole,
+} from './modelTypes.js'
 
-export function getUtilityModel(): ModelName {
-  const configured = getProviderRegistry().getConfiguredUtilityModel()
-  if (configured) {
-    return configured as ModelName
-  }
-  return getDefaultMainLoopModel()
+const ROLE_FALLBACKS: Record<ModelRole, ModelRole | null> = {
+  model: null,
+  utilityModel: 'model',
+  subagentModel: 'model',
+  advisorModel: null,
 }
 
-/** Model from /model (incl. /config), the --model flag, or saved settings; undefined if the user configured none. */
-export function getUserSpecifiedModelSetting(): ModelSetting | undefined {
-  let specifiedModel: ModelSetting | undefined
+function readRoleSetting(
+  role: ModelRole,
+  settings = getInitialSettings() as Record<string, unknown>,
+): string | undefined {
+  const override = getMainLoopModelOverride()
+  const raw =
+    role === 'model'
+      ? override !== undefined && override !== null
+        ? override
+        : settings.model
+      : settings[role]
+  return normalizeModelSettingString(raw)
+}
 
-  const modelOverride = getMainLoopModelOverride()
-  if (modelOverride !== undefined) {
-    specifiedModel = modelOverride
-  } else {
-    const registry = getProviderRegistry()
-    specifiedModel = registry.getConfiguredModel() || undefined
+function resolveRoleSetting(role: ModelRole): string | undefined {
+  const settings = getInitialSettings() as Record<string, unknown>
+  let current: ModelRole | null = role
+  while (current) {
+    const value = readRoleSetting(current, settings)
+    if (value !== undefined) return value
+    current = ROLE_FALLBACKS[current]
   }
+  return undefined
+}
 
-  return specifiedModel
+function resolveParsedModel(role: ModelRole): ModelName | undefined {
+  const raw = resolveRoleSetting(role)
+  if (raw === undefined) {
+    if (role === 'advisorModel') return undefined
+    const fallback = ROLE_FALLBACKS[role]
+    throw new Error(
+      `No model configured: set "${role}" in modelSettings.json` +
+        (fallback ? ` (fallback "${fallback}" is also unset)` : '') +
+        '. Use a provider-qualified model such as "anthropic:claude-sonnet-4-6".',
+    )
+  }
+  return parseUserSpecifiedModel(raw)
+}
+
+/** Raw current setting for a model role (override-aware for "model"). */
+export function getModelSetting(role: ModelRole): string | undefined {
+  return readRoleSetting(role)
+}
+
+/**
+ * Resolve a model role from modelSettings.json.
+ *
+ * Required roles throw when neither the role nor its fallback is configured;
+ * the advisor role returns undefined when unconfigured (disabled).
+ */
+export function getModel(role: RequiredModelRole): ModelName
+export function getModel(role: 'advisorModel'): ModelName | undefined
+export function getModel(role: ModelRole): ModelName | undefined
+export function getModel(role: ModelRole): ModelName | undefined {
+  return resolveParsedModel(role)
+}
+
+/** Non-throwing variant for display/optional paths; unset role returns undefined. */
+export function getModelOrNull(role: ModelRole): ModelName | undefined {
+  const raw = resolveRoleSetting(role)
+  if (raw === undefined) return undefined
+  return parseUserSpecifiedModel(raw)
+}
+
+export function getUtilityModel(): ModelName {
+  return getModel('utilityModel')
 }
 
 // Subagent capability scope: tools whose isEnabled() consults
@@ -49,31 +115,7 @@ export function getMainLoopModel(): ModelName {
   if (scoped !== undefined && scoped !== null) {
     return parseUserSpecifiedModel(scoped)
   }
-  const model = getUserSpecifiedModelSetting()
-  if (model !== undefined && model !== null) {
-    return parseUserSpecifiedModel(model)
-  }
-  return getDefaultMainLoopModel()
-}
-
-export function getDefaultMainLoopModelSetting(): ModelName | string {
-  const registry = getProviderRegistry()
-  const configured = registry.getConfiguredModel()
-  if (configured) {
-    return configured
-  }
-  const first = registry.getFirstModel()
-  if (first) {
-    return qualifyModel(first.providerName, first.model.id)
-  }
-  throw new Error(
-    'No models are configured in the provider registry. Configure at least one provider model or set a default model.',
-  )
-}
-
-// The default main loop model, bypassing any user-specified values.
-export function getDefaultMainLoopModel(): ModelName {
-  return parseUserSpecifiedModel(getDefaultMainLoopModelSetting())
+  return getModel('model')
 }
 
 /**

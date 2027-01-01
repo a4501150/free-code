@@ -122,7 +122,6 @@ function skillDefinitionToCommand(definition: BundledSkillDefinition): Command {
     allowedTools: definition.allowedTools ?? [],
     argumentHint: definition.argumentHint,
     whenToUse: definition.whenToUse,
-    model: definition.model,
     disableModelInvocation: definition.disableModelInvocation ?? false,
     userInvocable: definition.userInvocable ?? true,
     contentLength: 0,

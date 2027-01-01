@@ -25,7 +25,6 @@ import type { FileHistoryState } from './fileHistory.js'
 import { fileHistoryEnabled, fileHistoryMakeSnapshot } from './fileHistory.js'
 import { gracefulShutdownSync } from './gracefulShutdown.js'
 import { enqueue } from './messageQueueManager.js'
-import { parseUserSpecifiedModel } from './model/model.js'
 import type { ProcessUserInputContext } from './processUserInput/processUserInput.js'
 import { processUserInput } from './processUserInput/processUserInput.js'
 import type { QueryGuard } from './QueryGuard.js'
@@ -431,7 +430,6 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
     const newMessages: Message[] = []
     let shouldQuery = false
     let allowedTools: string[] | undefined
-    let model: string | undefined
     let effort: EffortValue | undefined
     let nextInput: string | undefined
     let submitNextInput: boolean | undefined
@@ -504,7 +502,6 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
         if (isFirst) {
           shouldQuery = result.shouldQuery
           allowedTools = result.allowedTools
-          model = result.model
           effort = result.effort
           nextInput = result.nextInput
           submitNextInput = result.submitNextInput
@@ -552,7 +549,7 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
           abortController,
           shouldQuery,
           allowedTools ?? [],
-          model ? parseUserSpecifiedModel(model) : mainLoopModel,
+          mainLoopModel,
           shouldCallBeforeQuery ? onBeforeQuery : undefined,
           primaryInput,
           effort,
