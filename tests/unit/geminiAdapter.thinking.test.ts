@@ -63,6 +63,7 @@ function sseResponse(chunks: unknown[]): Response {
 
 async function capturedBody(
   request: DomainMessageRequest,
+  effortLevels?: string[],
 ): Promise<Record<string, unknown>> {
   let captured: Record<string, unknown> = {}
   const fetchOverride = (async (_url: string, init: RequestInit) => {
@@ -71,7 +72,11 @@ async function capturedBody(
   }) as unknown as typeof globalThis.fetch
 
   const streaming = await geminiAdapter.createStream(
-    { providerName: 'test', config: testConfig },
+    {
+      providerName: 'test',
+      config: testConfig,
+      model: { id: request.model, ...(effortLevels && { effortLevels }) },
+    },
     request,
     new AbortController().signal,
     fetchOverride,
@@ -136,6 +141,56 @@ describe('gemini request: thinkingConfig', () => {
     ).toEqual({ includeThoughts: true, thinkingLevel: 'low' })
   })
 
+  test('a declared effort level wins over the default max thinking budget', async () => {
+    const body = await capturedBody(
+      makeRequest({
+        model: 'gemini-4-neon-high',
+        thinking: { type: 'enabled', budgetTokens: 1000 },
+        outputConfig: { effort: 'high' },
+      }),
+      ['low', 'medium', 'high'],
+    )
+    expect(
+      (body.generationConfig as Record<string, unknown>).thinkingConfig,
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'high' })
+  })
+
+  test('a budget-derived level is clamped to the model declared effort levels', async () => {
+    const body = await capturedBody(
+      makeRequest({
+        model: 'gemini-4-neon-high',
+        thinking: { type: 'enabled', budgetTokens: 65535 },
+      }),
+      ['low', 'medium', 'high'],
+    )
+    expect(
+      (body.generationConfig as Record<string, unknown>).thinkingConfig,
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'high' })
+  })
+
+  test('xhigh is preserved only for models that support it', async () => {
+    const neon = await capturedBody(
+      makeRequest({
+        model: 'gemini-4-neon',
+        thinking: { type: 'adaptive' },
+        outputConfig: { effort: 'xhigh' },
+      }),
+    )
+    expect(
+      (neon.generationConfig as Record<string, unknown>).thinkingConfig,
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'xhigh' })
+
+    const carbon = await capturedBody(
+      makeRequest({
+        model: 'gemini-4-carbon',
+        thinking: { type: 'enabled', budgetTokens: 65535 },
+      }),
+    )
+    expect(
+      (carbon.generationConfig as Record<string, unknown>).thinkingConfig,
+    ).toEqual({ includeThoughts: true, thinkingLevel: 'high' })
+  })
+
   // Sending thinkingLevel and thinkingBudget together is an error.
   test('never sends both a level and a budget', async () => {
     const adaptive = await capturedBody(
@@ -163,6 +218,21 @@ describe('gemini request: thinkingConfig', () => {
     expect(
       (body.generationConfig as Record<string, unknown>).thinkingConfig,
     ).toEqual({ thinkingBudget: 0, includeThoughts: false })
+  })
+
+  test('disabled thinking omits thinkingConfig on Gemini 4 models', async () => {
+    for (const model of [
+      'gemini-4-neon-high',
+      'gemini-4-carbon',
+      'gemini-helium',
+    ]) {
+      const body = await capturedBody(
+        makeRequest({ model, thinking: { type: 'disabled' } }),
+      )
+      expect(
+        (body.generationConfig as Record<string, unknown>)?.thinkingConfig,
+      ).toBeUndefined()
+    }
   })
 
   test('no thinkingConfig when thinking was not requested', async () => {
@@ -342,6 +412,62 @@ describe('gemini stream: thought parts', () => {
     })
   })
 
+  test('counts thinking tokens as output and tool-use prompt tokens as input', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [{ content: { parts: [{ text: 'visible' }] } }],
+        usageMetadata: {
+          promptTokenCount: 10000,
+          toolUsePromptTokenCount: 250,
+          cachedContentTokenCount: 8000,
+          candidatesTokenCount: 40,
+          thoughtsTokenCount: 360,
+        },
+      },
+      { candidates: [{ finishReason: 'STOP' }] },
+    ])
+    const delta = events.find(e => e.type === 'message_delta') as {
+      usage?: {
+        input_tokens?: number
+        output_tokens?: number
+        cache_read_input_tokens?: number
+      }
+    }
+    expect(delta.usage).toMatchObject({
+      input_tokens: 2250,
+      output_tokens: 400,
+      cache_read_input_tokens: 8000,
+    })
+  })
+
+  test('keeps thoughtsTokenCount when a later chunk omits it', async () => {
+    const events = await collectEvents([
+      {
+        candidates: [{ content: { parts: [{ text: 'thinking' }] } }],
+        usageMetadata: {
+          promptTokenCount: 100,
+          toolUsePromptTokenCount: 50,
+          candidatesTokenCount: 10,
+          thoughtsTokenCount: 300,
+        },
+      },
+      {
+        candidates: [{ finishReason: 'STOP' }],
+        usageMetadata: {
+          promptTokenCount: 100,
+          candidatesTokenCount: 25,
+        },
+      },
+    ])
+    const delta = events.find(e => e.type === 'message_delta') as {
+      usage?: { input_tokens?: number; output_tokens?: number }
+    }
+    expect(delta.usage).toMatchObject({
+      input_tokens: 150,
+      output_tokens: 325,
+    })
+  })
+
   test('preserves MAX_TOKENS finishReason as max_tokens stop_reason', async () => {
     const events = await collectEvents([
       textPart('partial output'),
@@ -512,6 +638,37 @@ describe('gemini non-streaming: thought parts', () => {
     expect(content[0]).toMatchObject({
       type: 'text',
       providerState: { gemini: { thoughtSignature: 'sig-e' } },
+    })
+  })
+
+  test('usage includes thinking output and tool-use prompt tokens', async () => {
+    const fetchOverride = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: 'hi' }] }, finishReason: 'STOP' },
+          ],
+          usageMetadata: {
+            promptTokenCount: 1000,
+            toolUsePromptTokenCount: 50,
+            cachedContentTokenCount: 200,
+            candidatesTokenCount: 10,
+            thoughtsTokenCount: 90,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as unknown as typeof globalThis.fetch
+
+    const result = await geminiAdapter.createMessage(
+      { providerName: 'test', config: testConfig },
+      makeRequest(),
+      new AbortController().signal,
+      fetchOverride,
+    )
+    expect(result.message.usage).toMatchObject({
+      input_tokens: 850,
+      output_tokens: 100,
+      cache_read_input_tokens: 200,
     })
   })
 })

@@ -377,64 +377,122 @@ const GEMINI_THINKING_LEVELS: Record<string, string> = {
   low: 'low',
   medium: 'medium',
   high: 'high',
-  xhigh: 'high',
+  xhigh: 'xhigh',
   max: 'high',
+}
+
+const GEMINI_THINKING_LEVEL_RANK: Record<string, number> = {
+  minimal: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+  xhigh: 4,
+}
+
+const GEMINI_XHIGH_MODEL_RE = /neon|hydrogen|helium/i
+const GEMINI_V4_MODEL_RE = /gemini-(?:4|helium)/i
+
+// Only Gemini 4 Neon, Hydrogen, and Helium accept `xhigh`; Carbon and older
+// families cap at `high`.
+function geminiSupportsXhigh(model: string): boolean {
+  return GEMINI_XHIGH_MODEL_RE.test(model)
+}
+
+// Gemini 4 models cannot disable thinking, and `thinkingBudget` is deprecated
+// there (it maps to a level with a warning).
+function geminiIsV4(model: string): boolean {
+  return GEMINI_V4_MODEL_RE.test(model)
+}
+
+/**
+ * Clamp a wire level to the model's declared effort levels. Model entries such
+ * as fixed `-high` endpoints reject any other `thinkingLevel`, so a budget
+ * heuristic must never send a level the config says is unavailable.
+ */
+function clampToDeclaredEffortLevels(
+  level: string,
+  effortLevels: readonly string[] | undefined,
+): string {
+  if (!effortLevels || effortLevels.length === 0) return level
+  const target = GEMINI_THINKING_LEVEL_RANK[level]
+  if (target === undefined) return level
+  let best = level
+  let bestRank = -1
+  let bestDist = Infinity
+  for (const effort of effortLevels) {
+    const mapped = GEMINI_THINKING_LEVELS[effort] ?? effort
+    const rank = GEMINI_THINKING_LEVEL_RANK[mapped]
+    if (rank === undefined) continue
+    if (rank === target) return mapped
+    const dist = Math.abs(rank - target)
+    // Ties favor the higher level: overshooting is safer than downgrading a
+    // model that only accepts `high`.
+    if (dist < bestDist || (dist === bestDist && rank > bestRank)) {
+      best = mapped
+      bestRank = rank
+      bestDist = dist
+    }
+  }
+  return bestRank >= 0 ? best : level
 }
 
 /**
  * Build `generationConfig.thinkingConfig`.
  *
- * Adaptive thinking maps the effort dial onto a coarse `thinkingLevel`; an
- * explicit budget maps onto the nearest level, because Gemini 4 rejects
- * `thinkingBudget` outright and level + budget together is an error. The
- * disabled path keeps the zero budget — Flash families still honor it.
+ * Gemini 4 models take a coarse `thinkingLevel` instead of `thinkingBudget`
+ * (sending both is an error). When the model exposes an effort dial, honor it
+ * for both adaptive and budget-based thinking: a default max budget must not
+ * override the selected level (fixed-level endpoints only accept e.g. `high`).
+ * Budgets remain the fallback for models without an effort dial.
  *
  * `includeThoughts` is independent of whether the model thinks: without it the
  * model still reasons and still bills for it, we just never see the summary.
  */
 function domainThinkingToGemini(
   request: DomainMessageRequest,
+  effortLevels?: readonly string[],
 ): Record<string, unknown> | undefined {
   const thinking = request.thinking
   if (!thinking) return undefined
 
   if (thinking.type === 'disabled') {
+    // Omit thinkingConfig on Gemini 4 so the server keeps its default level
+    // instead of receiving a deprecated zero budget.
+    if (geminiIsV4(request.model)) return undefined
     // 0 disables on the Flash families; Pro ignores it and keeps thinking,
     // which the API accepts rather than rejects.
     return { thinkingBudget: 0, includeThoughts: false }
   }
 
-  if (thinking.type === 'adaptive') {
-    const effort = (request.outputConfig as { effort?: string } | undefined)
-      ?.effort
-    const level = effort ? GEMINI_THINKING_LEVELS[effort] : undefined
-    return {
-      includeThoughts: true,
-      ...(level && { thinkingLevel: level }),
-    }
+  const effort = (request.outputConfig as { effort?: string } | undefined)
+    ?.effort
+  const effortLevel = effort ? GEMINI_THINKING_LEVELS[effort] : undefined
+
+  let level: string | undefined
+  if (thinking.type === 'adaptive' || effortLevel) {
+    level = effortLevel
+  } else {
+    const budget = thinking.budgetTokens
+    if (budget <= 4096) level = 'low'
+    else if (budget <= 16384) level = 'medium'
+    else if (budget <= 32768) level = 'high'
+    else level = 'xhigh'
   }
 
-  // Gemini 4 models reject thinkingBudget entirely and take a coarse
-  // thinkingLevel instead, so map the explicit budget onto it.
-  const budget = thinking.budgetTokens
-  let level: string
-  if (budget <= 4096) level = 'low'
-  else if (budget <= 16384) level = 'medium'
-  else if (budget <= 32768) level = 'high'
-  else level = 'xhigh'
-  if (level === 'xhigh' && /carbon|argon/.test(request.model)) {
-    level = 'high' // carbon/argon have no xhigh level
-  }
+  if (level === 'xhigh' && !geminiSupportsXhigh(request.model)) level = 'high'
+  if (level) level = clampToDeclaredEffortLevels(level, effortLevels)
+
   return {
     includeThoughts: true,
-    thinkingLevel: level,
+    ...(level && { thinkingLevel: level }),
   }
 }
 
 function domainRequestToGeminiBody(
   request: DomainMessageRequest,
-  sessionId?: string,
+  options: { sessionId?: string; effortLevels?: readonly string[] } = {},
 ): Record<string, unknown> {
+  const { sessionId, effortLevels } = options
   const body: Record<string, unknown> = {}
   // Top-level session_id pins a conversation to one serving replica so the
   // implicit prefix cache stays warm (Gemini ignores session HTTP headers).
@@ -468,7 +526,7 @@ function domainRequestToGeminiBody(
   if (request.stopSequences)
     generationConfig.stopSequences = request.stopSequences
 
-  const thinkingConfig = domainThinkingToGemini(request)
+  const thinkingConfig = domainThinkingToGemini(request, effortLevels)
   if (thinkingConfig) {
     generationConfig.thinkingConfig = thinkingConfig
   }
@@ -489,6 +547,28 @@ function geminiFinishReasonToStopReason(
   if (reason === 'SAFETY' || reason === 'RECITATION') return null
   if (reason === 'MAX_TOKENS') return 'max_tokens'
   return 'end_turn'
+}
+
+// Gemini reports `candidatesTokenCount` exclusive of `thoughtsTokenCount`, and
+// `toolUsePromptTokenCount` as additional billed input; the domain contract
+// expects inclusive counts.
+function geminiUsageTotals(counts: {
+  promptTokens?: number
+  toolUsePromptTokens?: number
+  cachedTokens?: number
+  visibleOutputTokens?: number
+  thoughtTokens?: number
+}): { inputTokens: number; outputTokens: number } {
+  return {
+    inputTokens: Math.max(
+      0,
+      (counts.promptTokens ?? 0) +
+        (counts.toolUsePromptTokens ?? 0) -
+        (counts.cachedTokens ?? 0),
+    ),
+    outputTokens:
+      (counts.visibleOutputTokens ?? 0) + (counts.thoughtTokens ?? 0),
+  }
 }
 
 async function* parseGeminiStream(
@@ -514,8 +594,10 @@ async function* parseGeminiStream(
   }
 
   let contentBlockIndex = 0
-  let inputTokens = 0
-  let outputTokens = 0
+  let promptTokens = 0
+  let visibleOutputTokens = 0
+  let thoughtTokens = 0
+  let toolUsePromptTokens = 0
   let cacheReadInputTokens = 0
   // Gemini streams thought summaries and answer text as sibling text parts
   // distinguished only by a `thought` flag, so the open block's kind has to be
@@ -595,16 +677,19 @@ async function* parseGeminiStream(
           | undefined
         if (usageMetadata) {
           if (usageMetadata.candidatesTokenCount !== undefined) {
-            outputTokens = usageMetadata.candidatesTokenCount
+            visibleOutputTokens = usageMetadata.candidatesTokenCount
+          }
+          if (usageMetadata.thoughtsTokenCount !== undefined) {
+            thoughtTokens = usageMetadata.thoughtsTokenCount
+          }
+          if (usageMetadata.toolUsePromptTokenCount !== undefined) {
+            toolUsePromptTokens = usageMetadata.toolUsePromptTokenCount
+          }
+          if (usageMetadata.cachedContentTokenCount !== undefined) {
+            cacheReadInputTokens = usageMetadata.cachedContentTokenCount
           }
           if (usageMetadata.promptTokenCount !== undefined) {
-            if (usageMetadata.cachedContentTokenCount !== undefined) {
-              cacheReadInputTokens = usageMetadata.cachedContentTokenCount
-            }
-            inputTokens = Math.max(
-              0,
-              usageMetadata.promptTokenCount - cacheReadInputTokens,
-            )
+            promptTokens = usageMetadata.promptTokenCount
           }
         }
 
@@ -751,6 +836,14 @@ async function* parseGeminiStream(
   const closeEvent = closeCurrentTextBlock()
   if (closeEvent) yield closeEvent
 
+  const usage = geminiUsageTotals({
+    promptTokens,
+    toolUsePromptTokens,
+    cachedTokens: cacheReadInputTokens,
+    visibleOutputTokens,
+    thoughtTokens,
+  })
+
   yield {
     type: 'message_delta',
     delta: {
@@ -761,8 +854,8 @@ async function* parseGeminiStream(
       stop_sequence: null,
     },
     usage: {
-      input_tokens: inputTokens,
-      output_tokens: outputTokens,
+      input_tokens: usage.inputTokens,
+      output_tokens: usage.outputTokens,
       cache_read_input_tokens: cacheReadInputTokens,
       cache_creation_input_tokens: null,
     },
@@ -841,6 +934,13 @@ function parseGeminiNonStreamingResponse(
   }
 
   const stopReason: DomainStopReason = hadToolCalls ? 'tool_use' : 'end_turn'
+  const usage = geminiUsageTotals({
+    promptTokens: usageMetadata?.promptTokenCount,
+    toolUsePromptTokens: usageMetadata?.toolUsePromptTokenCount,
+    cachedTokens: usageMetadata?.cachedContentTokenCount,
+    visibleOutputTokens: usageMetadata?.candidatesTokenCount,
+    thoughtTokens: usageMetadata?.thoughtsTokenCount,
+  })
 
   return {
     id: `msg_gemini_${Date.now()}`,
@@ -851,12 +951,8 @@ function parseGeminiNonStreamingResponse(
     stop_reason: stopReason,
     stop_sequence: null,
     usage: {
-      input_tokens: Math.max(
-        0,
-        (usageMetadata?.promptTokenCount ?? 0) -
-          (usageMetadata?.cachedContentTokenCount ?? 0),
-      ),
-      output_tokens: usageMetadata?.candidatesTokenCount ?? 0,
+      input_tokens: usage.inputTokens,
+      output_tokens: usage.outputTokens,
       cache_read_input_tokens: usageMetadata?.cachedContentTokenCount ?? 0,
       cache_creation_input_tokens: null,
     },
@@ -923,10 +1019,10 @@ async function geminiGenerationRequest(
     access,
     cacheKey,
   )
-  const body = domainRequestToGeminiBody(
-    request,
-    studioModel ? undefined : cacheKey,
-  )
+  const body = domainRequestToGeminiBody(request, {
+    sessionId: studioModel ? undefined : cacheKey,
+    effortLevels: provider.model?.effortLevels,
+  })
   return { modelUrl, headers, body }
 }
 
