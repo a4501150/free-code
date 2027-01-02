@@ -45,9 +45,15 @@ export function wrapAdapterForCallBudget(
 ): ProviderAdapter {
   return {
     ...adapter,
-    createStream(provider, request, signal, fetchOverride) {
+    createStream(provider, request, signal, fetchOverride, onActivity) {
       noteProviderAdapterCall(provider, request)
-      return adapter.createStream(provider, request, signal, fetchOverride)
+      return adapter.createStream(
+        provider,
+        request,
+        signal,
+        fetchOverride,
+        onActivity,
+      )
     },
     createMessage(provider, request, signal, fetchOverride) {
       noteProviderAdapterCall(provider, request)

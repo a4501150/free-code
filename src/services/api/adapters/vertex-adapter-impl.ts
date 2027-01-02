@@ -54,6 +54,7 @@ import {
   assertResponseBody,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 
 async function getVertexAccessToken(
@@ -115,6 +116,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
@@ -161,7 +163,8 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
 
     await assertOkResponse(response, 'vertex', this.normalizeError)
 
-    const responseBody = assertResponseBody(response, 'vertex')
+    const activeResponse = tapResponseActivity(response, onActivity)
+    const responseBody = assertResponseBody(activeResponse, 'vertex')
     const stream = parseAnthropicSSEStream(
       responseBody,
       'vertex',
@@ -169,7 +172,7 @@ export const vertexAnthropicAdapter: ProviderAdapter = {
     )
 
     return makeStreamingResponse({
-      response,
+      response: activeResponse,
       stream,
       requestIdHeader: 'x-request-id',
     })

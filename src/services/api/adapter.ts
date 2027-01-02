@@ -173,6 +173,13 @@ export interface ProviderAdapter {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    /**
+     * Called for every raw response chunk received from the provider, even
+     * when it produces no domain stream event (opaque `reasoning_details`,
+     * usage-only chunks, keepalives). Lets the caller's idle watchdog treat
+     * wire activity as liveness.
+     */
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse>
 
   /**

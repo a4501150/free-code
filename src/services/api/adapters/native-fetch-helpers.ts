@@ -78,6 +78,32 @@ export function assertResponseBody(
   return response.body
 }
 
+/**
+ * Wrap a Response so every non-empty body chunk calls `onActivity` as the
+ * reader pulls it. Streaming paths use this to report wire liveness for
+ * chunks that yield no domain event (opaque reasoning_details, usage-only,
+ * keepalives) to the caller's idle watchdog.
+ */
+export function tapResponseActivity(
+  response: Response,
+  onActivity?: () => void,
+): Response {
+  if (!onActivity || !response.body) return response
+  const body = response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        if (chunk.length > 0) onActivity()
+        controller.enqueue(chunk)
+      },
+    }),
+  )
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  })
+}
+
 export function makeStreamingResponse(opts: {
   response: Response
   stream: AsyncGenerator<DomainStreamEvent>

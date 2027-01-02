@@ -76,6 +76,7 @@ import {
   assertResponseBody,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 
 // ── AWS credentials ────────────────────────────────────────────────
@@ -993,6 +994,7 @@ export const bedrockAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
@@ -1040,7 +1042,8 @@ export const bedrockAdapter: ProviderAdapter = {
 
     await assertOkResponse(response, 'bedrock-converse', this.normalizeError)
 
-    const responseBody = assertResponseBody(response, 'bedrock-converse')
+    const activeResponse = tapResponseActivity(response, onActivity)
+    const responseBody = assertResponseBody(activeResponse, 'bedrock-converse')
 
     const stream = parseBedrockEventStream(
       responseBody,
@@ -1050,7 +1053,7 @@ export const bedrockAdapter: ProviderAdapter = {
     )
 
     return makeStreamingResponse({
-      response,
+      response: activeResponse,
       stream,
       requestIdHeader: 'x-amzn-requestid',
     })

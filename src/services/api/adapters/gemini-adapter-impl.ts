@@ -63,6 +63,7 @@ import {
   assertOkResponse,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 
 /**
@@ -1040,6 +1041,7 @@ export const geminiAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const fetch = fetchOverride ?? globalThis.fetch
     const { modelUrl, headers, body } = await geminiGenerationRequest(
@@ -1061,15 +1063,16 @@ export const geminiAdapter: ProviderAdapter = {
 
     await assertOkResponse(response, 'gemini', this.normalizeError)
 
+    const activeResponse = tapResponseActivity(response, onActivity)
     const stream = parseGeminiStream(
-      response,
+      activeResponse,
       request.model,
       'gemini',
       this.normalizeError,
     )
 
     return makeStreamingResponse({
-      response,
+      response: activeResponse,
       stream,
       requestIdHeader: 'x-request-id',
     })

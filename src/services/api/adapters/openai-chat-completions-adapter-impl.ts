@@ -51,6 +51,7 @@ import {
   assertOkResponse,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 import { ensureCodexLoginFresh } from '../../oauth/logins/codex.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
@@ -780,6 +781,7 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
@@ -819,15 +821,16 @@ export const openaiChatCompletionsAdapter: ProviderAdapter = {
       this.normalizeError,
     )
 
+    const activeResponse = tapResponseActivity(response, onActivity)
     const stream = parseOpenAIStream(
-      response,
+      activeResponse,
       request.model,
       'openai-chat-completions',
       this.normalizeError,
     )
 
     return makeStreamingResponse({
-      response,
+      response: activeResponse,
       stream,
       requestIdHeader: 'x-request-id',
     })

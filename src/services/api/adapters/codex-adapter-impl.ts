@@ -57,6 +57,7 @@ import {
   assertOkResponse,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
 
@@ -1329,6 +1330,7 @@ export const codexAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
@@ -1392,15 +1394,16 @@ export const codexAdapter: ProviderAdapter = {
       this.normalizeError,
     )
 
+    const activeResponse = tapResponseActivity(codexResponse, onActivity)
     const stream = parseCodexStream(
-      codexResponse,
+      activeResponse,
       request.model,
       'openai-responses',
       this.normalizeError,
     )
 
     return makeStreamingResponse({
-      response: codexResponse,
+      response: activeResponse,
       stream,
       requestIdHeader: 'x-request-id',
     })

@@ -1181,6 +1181,7 @@ async function* queryModel(
   startSessionActivity('api_call')
   try {
     for (let midstreamRetryAttempt = 0; ; midstreamRetryAttempt++) {
+      let streamActivity: (() => void) | undefined = undefined
       const generator = withRetry(
         async (attempt, context) => {
           attemptNumber = attempt
@@ -1225,6 +1226,7 @@ async function* queryModel(
                   domainRequest,
                   requestSignal,
                   options.fetchOverride,
+                  () => streamActivity?.(),
                 ),
             })
           } catch (error) {
@@ -1280,6 +1282,7 @@ async function* queryModel(
       let streamWatchdogFiredAt: number | null = null
       let streamIdleWarningTimer: ReturnType<typeof setTimeout> | null = null
       let streamIdleTimer: ReturnType<typeof setTimeout> | null = null
+      let lastActivityAt = 0
       function clearStreamIdleTimers(): void {
         if (streamIdleWarningTimer !== null) {
           clearTimeout(streamIdleWarningTimer)
@@ -1290,14 +1293,10 @@ async function* queryModel(
           streamIdleTimer = null
         }
       }
-      function resetStreamIdleTimer(): void {
+      function armStreamIdleTimer(): void {
+        if (streamIdleAborted) return
         clearStreamIdleTimers()
-        streamIdlePromise = new Promise<never>((_, reject) => {
-          rejectStreamIdle = reject
-        })
-        // Avoid an unhandled rejection if the watchdog fires while the loop
-        // is paused at a yield rather than awaiting iterator.next().
-        streamIdlePromise.catch(() => {})
+        lastActivityAt = Date.now()
         const warningMs = hasReceivedStreamEvent
           ? STREAM_BETWEEN_EVENTS_WARNING_MS
           : STREAM_FIRST_EVENT_WARNING_MS
@@ -1308,39 +1307,71 @@ async function* queryModel(
           ? 'between stream events'
           : 'before first stream event'
         if (warningMs < timeoutMs) {
-          streamIdleWarningTimer = setTimeout(
-            warnMs => {
+          const armWarning = (delayMs: number): void => {
+            streamIdleWarningTimer = setTimeout(() => {
+              streamIdleWarningTimer = null
+              const remaining = warningMs - (Date.now() - lastActivityAt)
+              if (remaining > 0) {
+                armWarning(remaining)
+                return
+              }
               logForDebugging(
-                `Streaming idle warning: no chunks received for ${warnMs / 1000}s ${phase}`,
+                `Streaming idle warning: no chunks received for ${warningMs / 1000}s ${phase}`,
                 { level: 'warn' },
               )
               logForDiagnosticsNoPII('warn', 'cli_streaming_idle_warning')
-            },
-            warningMs,
-            warningMs,
-          )
+            }, delayMs)
+          }
+          armWarning(warningMs)
         }
-        streamIdleTimer = setTimeout(() => {
-          streamIdleAborted = true
-          streamWatchdogFiredAt = performance.now()
-          streamIdleTimeoutError = createTimeoutError({
-            providerType:
-              registry.getProviderType(options.model) ?? 'anthropic',
-            phase,
-            timeoutMs,
-            streamTruncated: true,
-          })
-          logForDebugging(
-            `Streaming timeout: ${streamIdleTimeoutError.message}, aborting stream`,
-            { level: 'error' },
-          )
-          logForDiagnosticsNoPII('error', 'cli_streaming_idle_timeout')
-          rejectStreamIdle?.(streamIdleTimeoutError)
-          currentStreamAttempt?.abort()
-          releaseStreamResources()
-        }, timeoutMs)
+        const armTimeout = (delayMs: number): void => {
+          streamIdleTimer = setTimeout(() => {
+            streamIdleTimer = null
+            // Raw chunk activity only moves lastActivityAt; check elapsed
+            // here so fast streams don't pay a timer reset per chunk.
+            const remaining = timeoutMs - (Date.now() - lastActivityAt)
+            if (remaining > 0) {
+              armTimeout(remaining)
+              return
+            }
+            clearStreamIdleTimers()
+            streamIdleAborted = true
+            streamWatchdogFiredAt = performance.now()
+            streamIdleTimeoutError = createTimeoutError({
+              providerType:
+                registry.getProviderType(options.model) ?? 'anthropic',
+              phase,
+              timeoutMs,
+              streamTruncated: true,
+            })
+            logForDebugging(
+              `Streaming timeout: ${streamIdleTimeoutError.message}, aborting stream`,
+              { level: 'error' },
+            )
+            logForDiagnosticsNoPII('error', 'cli_streaming_idle_timeout')
+            rejectStreamIdle?.(streamIdleTimeoutError)
+            currentStreamAttempt?.abort()
+            releaseStreamResources()
+          }, delayMs)
+        }
+        armTimeout(timeoutMs)
+      }
+      function resetStreamIdleTimer(): void {
+        streamIdlePromise = new Promise<never>((_, reject) => {
+          rejectStreamIdle = reject
+        })
+        // Avoid an unhandled rejection if the watchdog fires while the loop
+        // is paused at a yield rather than awaiting iterator.next().
+        streamIdlePromise.catch(() => {})
+        armStreamIdleTimer()
       }
       resetStreamIdleTimer()
+      // Raw chunk activity (e.g. opaque reasoning_details) extends the
+      // deadline of the promise the in-flight race is awaiting; only the
+      // timestamp moves so per-chunk callbacks stay allocation-free.
+      streamActivity = () => {
+        lastActivityAt = Date.now()
+      }
 
       // Tear down the active stream immediately when the user aborts (Esc /
       // subagent drill-down interrupt), even if the underlying adapter does
@@ -1794,6 +1825,7 @@ async function* queryModel(
         throw streamingError
       } finally {
         clearStreamIdleTimers()
+        streamActivity = undefined
         signal.removeEventListener('abort', onUserStreamAbort)
         clearCurrentStreamAttempt()
       }

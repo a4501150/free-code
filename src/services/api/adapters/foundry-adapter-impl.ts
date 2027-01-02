@@ -56,6 +56,7 @@ import {
   assertResponseBody,
   handleFetchError,
   makeStreamingResponse,
+  tapResponseActivity,
 } from './native-fetch-helpers.js'
 
 // One credential instance per process: it caches MSAL tokens internally,
@@ -132,6 +133,7 @@ export const foundryAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const fetch = fetchOverride ?? globalThis.fetch
@@ -168,7 +170,8 @@ export const foundryAdapter: ProviderAdapter = {
 
     await assertOkResponse(response, 'foundry', this.normalizeError)
 
-    const responseBody = assertResponseBody(response, 'foundry')
+    const activeResponse = tapResponseActivity(response, onActivity)
+    const responseBody = assertResponseBody(activeResponse, 'foundry')
     const stream = parseAnthropicSSEStream(
       responseBody,
       'foundry',
@@ -176,7 +179,7 @@ export const foundryAdapter: ProviderAdapter = {
     )
 
     return makeStreamingResponse({
-      response,
+      response: activeResponse,
       stream,
       requestIdHeader: 'request-id',
     })

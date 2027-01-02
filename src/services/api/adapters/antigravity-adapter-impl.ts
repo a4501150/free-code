@@ -76,7 +76,10 @@ import {
   DomainConnectionError,
   DomainUserAbortError,
 } from '../domain-errors.js'
-import { assertOkResponse } from './native-fetch-helpers.js'
+import {
+  assertOkResponse,
+  tapResponseActivity,
+} from './native-fetch-helpers.js'
 import { randomUUID } from 'crypto'
 
 // ── Wire types ───────────────────────────────────────────────────────────────
@@ -1032,6 +1035,7 @@ async function* parseAntigravityStream(
   fetchImpl: typeof globalThis.fetch,
   normalizeError: (raw: unknown, pt: ProviderType) => NormalizedApiError,
   providerType: ProviderType = 'antigravity',
+  onActivity?: () => void,
 ): AsyncGenerator<DomainStreamEvent> {
   const messageId = `msg_antigravity_${Date.now()}`
 
@@ -1136,10 +1140,13 @@ async function* parseAntigravityStream(
         })
       }
       await assertOkResponse(legResponse, providerType, normalizeError)
+      const activeLegResponse = tapResponseActivity(legResponse, onActivity)
 
       let legContinuation: string | null = null
 
-      for await (const frame of assembleAntigravitySseFrames(legResponse)) {
+      for await (const frame of assembleAntigravitySseFrames(
+        activeLegResponse,
+      )) {
         const unwrapped = unwrapAntigravityFrame(
           frame,
           normalizeError,
@@ -1403,6 +1410,7 @@ export const antigravityAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const { config } = provider
     const endpoints = resolveEndpoints(config)
@@ -1422,6 +1430,8 @@ export const antigravityAdapter: ProviderAdapter = {
       signal,
       fetchImpl,
       this.normalizeError,
+      this.providerType,
+      onActivity,
     )
 
     // The generator owns its per-leg responses; there is no single upstream

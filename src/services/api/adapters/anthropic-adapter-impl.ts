@@ -43,6 +43,7 @@ import {
 } from '../../../utils/auth.js'
 import { isDebugToStdErr, logForDebugging } from '../../../utils/debug.js'
 import { getClaudeTlsFetch } from './antigravityTlsShim.js'
+import { tapResponseActivity } from './native-fetch-helpers.js'
 import { getUserAgent } from '../../../utils/http.js'
 import { resolveApiKey, resolveBearerToken } from './authResolution.js'
 import {
@@ -175,6 +176,7 @@ function buildFetch(
   fetchOverride: ClientOptions['fetch'],
   source: string | undefined,
   model?: string,
+  onActivity?: () => void,
 ): ClientOptions['fetch'] {
   const inner = fetchOverride ?? globalThis.fetch
   const injectClientRequestId = model
@@ -205,13 +207,19 @@ function buildFetch(
       try {
         const tlsFetch = await getClaudeTlsFetch()
         if (tlsFetch) {
-          return tlsFetch(input, { ...init, headers, body })
+          return tapResponseActivity(
+            await tlsFetch(input, { ...init, headers, body }),
+            onActivity,
+          )
         }
       } catch {
         // relay failure is non-fatal — use the native fetch below
       }
     }
-    return inner(input, { ...init, headers, body })
+    return tapResponseActivity(
+      await inner(input, { ...init, headers, body }),
+      onActivity,
+    )
   }
 }
 
@@ -262,6 +270,7 @@ async function getAnthropicClient({
   fetchOverride,
   source,
   cacheKey,
+  onActivity,
 }: {
   apiKey?: string
   maxRetries: number
@@ -276,6 +285,7 @@ async function getAnthropicClient({
   fetchOverride?: ClientOptions['fetch']
   source?: string
   cacheKey?: string
+  onActivity?: () => void
 }): Promise<Anthropic> {
   const resolved = provider ?? resolveProviderForModel(model)
   const attributionEnabled = deriveCapabilities(
@@ -310,7 +320,7 @@ async function getAnthropicClient({
     await configureApiKeyHeaders(defaultHeaders, getIsNonInteractiveSession())
   }
 
-  const resolvedFetch = buildFetch(fetchOverride, source, model)
+  const resolvedFetch = buildFetch(fetchOverride, source, model, onActivity)
 
   const ARGS = {
     defaultHeaders,
@@ -582,6 +592,7 @@ export const anthropicAdapter: ProviderAdapter = {
     request: DomainMessageRequest,
     signal: AbortSignal,
     fetchOverride?: typeof globalThis.fetch,
+    onActivity?: () => void,
   ): Promise<DomainStreamingResponse> {
     const client = await getAnthropicClient({
       maxRetries: 0,
@@ -590,6 +601,7 @@ export const anthropicAdapter: ProviderAdapter = {
       source: 'adapter',
       fetchOverride,
       cacheKey: request.cacheKey,
+      onActivity,
     })
     const params = buildAnthropicWireBody(
       request,
