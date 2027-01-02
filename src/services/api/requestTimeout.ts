@@ -42,6 +42,8 @@ export function getRequestTimeoutMs(): number {
   )
 }
 
+export const STREAM_IDLE_TIMEOUT_PHASE = 'between stream events'
+
 /** Layer 2 timeout: max silent gap between stream events after the first. */
 export function getStreamIdleTimeoutMs(): number {
   return (
@@ -83,8 +85,16 @@ export function createTimeoutError(opts: {
   })
 }
 
-export function formatTimeoutSettingsHint(): string {
-  return `requestTimeoutMs=${getRequestTimeoutMs()}ms in freecode.json, try increasing it`
+export function formatTimeoutSettingsHint(
+  errorMessage?: string | null,
+): string {
+  const isStreamIdle =
+    errorMessage?.includes(`(${STREAM_IDLE_TIMEOUT_PHASE})`) ?? false
+  const setting = isStreamIdle ? 'streamIdleTimeoutMs' : 'requestTimeoutMs'
+  const timeoutMs = isStreamIdle
+    ? getStreamIdleTimeoutMs()
+    : getRequestTimeoutMs()
+  return `${setting}=${timeoutMs}ms in freecode.json, try increasing it`
 }
 
 /** One attempt's AbortController linked to the user's abort signal. */

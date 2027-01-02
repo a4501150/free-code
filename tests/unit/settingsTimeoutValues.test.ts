@@ -20,7 +20,7 @@ describe('timeout numeric settings', () => {
 
   test('display defaults and overrides in seconds', () => {
     expect(getNumericSettingValues(undefined).RequestTimeout).toBe(300)
-    expect(getNumericSettingValues(undefined).StreamIdleTimeout).toBe(30)
+    expect(getNumericSettingValues(undefined).StreamIdleTimeout).toBe(180)
     expect(
       getNumericSettingValues({
         requestTimeoutMs: 60_000,

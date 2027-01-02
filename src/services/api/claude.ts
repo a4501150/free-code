@@ -99,6 +99,7 @@ import {
   getStreamIdleTimeoutMs,
   RequestAttempt,
   runWithRequestTimeout,
+  STREAM_IDLE_TIMEOUT_PHASE,
   withRequestTimeout,
 } from './requestTimeout.js'
 import {
@@ -1304,7 +1305,7 @@ async function* queryModel(
           ? streamBetweenEventsTimeoutMs
           : streamFirstEventTimeoutMs
         const phase = hasReceivedStreamEvent
-          ? 'between stream events'
+          ? STREAM_IDLE_TIMEOUT_PHASE
           : 'before first stream event'
         if (warningMs < timeoutMs) {
           const armWarning = (delayMs: number): void => {

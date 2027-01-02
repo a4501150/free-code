@@ -3,11 +3,18 @@ import {
   createTimeoutError,
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
+  formatTimeoutSettingsHint,
   getRequestTimeoutMs,
   getStreamIdleTimeoutMs,
   RequestAttempt,
+  STREAM_IDLE_TIMEOUT_PHASE,
   withRequestTimeout,
 } from '../../src/services/api/requestTimeout.js'
+import {
+  API_TIMEOUT_ERROR_MESSAGE,
+  getAssistantMessageFromError,
+} from '../../src/services/api/errors.js'
+import { classifyAssistantText } from '../../src/components/messages/assistantTextModel.js'
 import {
   DomainConnectionTimeoutError,
   DomainUserAbortError,
@@ -25,7 +32,7 @@ afterEach(() => {
 })
 
 describe('timeout settings', () => {
-  test('defaults to 300s request timeout and 30s stream idle timeout', () => {
+  test('defaults to 300s request timeout and 180s stream idle timeout', () => {
     config = setupTestConfig()
     delete process.env.API_TIMEOUT_MS
     expect(getRequestTimeoutMs()).toBe(DEFAULT_REQUEST_TIMEOUT_MS)
@@ -51,6 +58,48 @@ describe('timeout settings', () => {
     config = setupTestConfig({ requestTimeoutMs: 90_000 })
     process.env.API_TIMEOUT_MS = '12345'
     expect(getRequestTimeoutMs()).toBe(90_000)
+  })
+
+  test('hint names the setting layer that timed out', () => {
+    config = setupTestConfig()
+    expect(formatTimeoutSettingsHint()).toBe(
+      'requestTimeoutMs=300000ms in freecode.json, try increasing it',
+    )
+    expect(
+      formatTimeoutSettingsHint(
+        `Request timed out after 180s (${STREAM_IDLE_TIMEOUT_PHASE})`,
+      ),
+    ).toBe('streamIdleTimeoutMs=180000ms in freecode.json, try increasing it')
+    expect(
+      formatTimeoutSettingsHint(
+        'Request timed out after 300s (before first stream event)',
+      ),
+    ).toBe('requestTimeoutMs=300000ms in freecode.json, try increasing it')
+  })
+
+  test('final timeout message retains the phase detail for the hint', () => {
+    config = setupTestConfig()
+    const error = createTimeoutError({
+      providerType: 'anthropic',
+      phase: STREAM_IDLE_TIMEOUT_PHASE,
+      timeoutMs: 180_000,
+      streamTruncated: true,
+    })
+    const message = getAssistantMessageFromError(error, 'test-model')
+    expect(message.errorDetails).toBe(
+      'Request timed out after 180s (between stream events)',
+    )
+    expect(
+      classifyAssistantText(
+        API_TIMEOUT_ERROR_MESSAGE,
+        false,
+        message.errorDetails,
+      ),
+    ).toEqual({
+      kind: 'error-text',
+      text: 'Request timed out (streamIdleTimeoutMs=180000ms in freecode.json, try increasing it)',
+      height: 1,
+    })
   })
 })
 

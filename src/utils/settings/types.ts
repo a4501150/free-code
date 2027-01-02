@@ -9,7 +9,7 @@ const CLAUDE_CODE_SETTINGS_SCHEMA_URL =
 import { PermissionRuleSchema } from './permissionValidation.js'
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 300_000
-export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 30_000
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180_000
 // Largest delay Node's setTimeout accepts without overflowing to 1ms.
 export const MAX_TIMEOUT_MS = 2_147_483_647
 
@@ -1776,7 +1776,7 @@ const _settingsSchemaValue = z
       .max(MAX_TIMEOUT_MS)
       .optional()
       .describe(
-        'Idle timeout in milliseconds between stream events after the first event. Default 30000.',
+        'Idle timeout in milliseconds between stream events after the first event. Default 180000.',
       ),
     crossProjectResume: z
       .boolean()

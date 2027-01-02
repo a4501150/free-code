@@ -60,6 +60,7 @@ export function useReplStreaming({
         typeof value === 'function'
           ? value(streamingToolUsesRef.current)
           : value
+      if (next === streamingToolUsesRef.current) return
       streamingToolUsesRef.current = next
       setStreamingToolUsesState(next)
       webuiAttachModule.publishAttachStream({
@@ -81,6 +82,7 @@ export function useReplStreaming({
         typeof value === 'function'
           ? value(streamingThinkingRef.current)
           : value
+      if (next === streamingThinkingRef.current) return
       streamingThinkingRef.current = next
       setStreamingThinkingState(next)
       webuiAttachModule.publishAttachStream({
@@ -135,6 +137,7 @@ export function useReplStreaming({
       flushTimerRef.current = null
     }
     pendingTextRef.current = undefined
+    if (text === streamingTextRef.current) return
     streamingTextRef.current = text
     setStreamingTextState(text)
   }, [])

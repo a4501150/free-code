@@ -318,6 +318,7 @@ export function getAssistantMessageFromError(
     return createAssistantAPIErrorMessage({
       content: API_TIMEOUT_ERROR_MESSAGE,
       error: 'unknown',
+      errorDetails: error.message,
     })
   }
 

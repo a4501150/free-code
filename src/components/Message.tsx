@@ -145,6 +145,7 @@ function MessageImpl({
                   ? (message.thinkingDurationMs as number)
                   : undefined
               }
+              errorDetails={message.errorDetails}
             />
           ))}
           {showTruncationIndicator && (
@@ -380,6 +381,7 @@ function AssistantMessageBlock({
   lookups,
   onOpenRateLimitOptions,
   thinkingDurationMs,
+  errorDetails,
 }: {
   param:
     | DomainContentBlock
@@ -403,6 +405,7 @@ function AssistantMessageBlock({
   lookups: ReturnType<typeof buildMessageLookups>
   onOpenRateLimitOptions?: () => void
   thinkingDurationMs?: number
+  errorDetails?: string
 }): React.ReactNode {
   if (isConnectorTextBlock(param)) {
     return (
@@ -442,6 +445,7 @@ function AssistantMessageBlock({
           verbose={verbose}
           width={width}
           onOpenRateLimitOptions={onOpenRateLimitOptions}
+          errorDetails={errorDetails}
         />
       )
     case 'redacted_reasoning':

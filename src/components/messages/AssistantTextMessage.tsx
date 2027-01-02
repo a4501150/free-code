@@ -17,6 +17,7 @@ type Props = {
   verbose: boolean
   width?: number | string
   onOpenRateLimitOptions?: () => void
+  errorDetails?: string
 }
 
 export function AssistantTextMessage({
@@ -25,9 +26,10 @@ export function AssistantTextMessage({
   shouldShowDot,
   verbose,
   onOpenRateLimitOptions,
+  errorDetails,
 }: Props): React.ReactNode {
   const isSelected = useContext(MessageActionsSelectedContext)
-  const model = classifyAssistantText(text, verbose)
+  const model = classifyAssistantText(text, verbose, errorDetails)
 
   switch (model.kind) {
     case 'empty':

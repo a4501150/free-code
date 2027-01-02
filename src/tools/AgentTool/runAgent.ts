@@ -1108,6 +1108,19 @@ export async function* runAgent({
         onQueryProgress?.()
         // Track thinking state from stream events. content_block carries the
         // DOMAIN block type ('reasoning'), not the wire type ('thinking').
+        if (
+          (message.type === 'system' && message.subtype === 'api_error') ||
+          (message.type === 'stream_event' &&
+            message.event.type === 'message_start')
+        ) {
+          // A mid-stream retry abandons the previous attempt; the retried
+          // message restarts block indices and must not inherit its reasoning
+          // overlay or timing (mirrors handleMessageFromStream).
+          thinkingStartedAt = null
+          thinkingBlockIndex = null
+          thinkingDurationMs = undefined
+          onStreamingThinking?.(() => null)
+        }
         if (message.type === 'stream_request_start') {
           // Drop the previous request's completed thinking readout (mirrors the
           // leader path in handleMessageFromStream). A still-streaming block

@@ -2209,6 +2209,14 @@ export function handleMessageFromStream(
         })
       }
     }
+    if (message.type === 'system' && message.subtype === 'api_error') {
+      // A mid-stream retry notice means the in-flight attempt was abandoned:
+      // drop its partial preview. Otherwise its pending tool_use blocks linger
+      // as ghost rows and collide by content-block index with the retried
+      // attempt's blocks (its deltas would patch the stale entry).
+      onStreamingToolUses(current => (current.length === 0 ? current : []))
+      onStreamingThinking?.(current => (current === null ? current : null))
+    }
     // Clear streaming text NOW so the render can switch displayedMessages
     // from deferredMessages to messages in the same batch, making the
     // transition from streaming text → final message atomic (no gap, no duplication).
@@ -2230,6 +2238,12 @@ export function handleMessageFromStream(
 
   if (message.event.type === 'message_start') {
     onApiMetrics?.({ phase: 'request_start' })
+    // A new message starts at content-block index 0. Clear preview state from
+    // any abandoned attempt (mid-stream retry) so its pending tool_use rows
+    // and reasoning overlay cannot leak into this attempt.
+    onStreamingToolUses(current => (current.length === 0 ? current : []))
+    onStreamingThinking?.(current => (current === null ? current : null))
+    onStreamingText?.(current => (current === null ? current : null))
   }
 
   if (message.event.type === 'message_stop') {

@@ -13,7 +13,7 @@ export function isEarlyRetryHidden(retryAttempt: number): boolean {
 
 export function getApiTimeoutHint(errorMessage?: string): string | null {
   if (!errorMessage || !/timed out/i.test(errorMessage)) return null
-  return ` · ${formatTimeoutSettingsHint()}`
+  return ` · ${formatTimeoutSettingsHint(errorMessage)}`
 }
 
 export function formatApiErrorMessageForDisplay(
