@@ -463,6 +463,11 @@ function shouldRetryDomainError(error: DomainTransportError): boolean {
   }
   if (shouldRetryHeader === 'false') return false
 
+  // SDK parity: the Anthropic SDK retried 408 (request timeout) and 409
+  // (lock timeout) before the fork routed retries through this predicate.
+  // fromHttpStatus classifies both as 'unknown', which is not retryable below.
+  if (error.status === 408 || error.status === 409) return true
+
   switch (error.normalized.kind) {
     case 'rate_limit':
       return !isClaudeAISubscriber() || isEnterpriseSubscriber()
