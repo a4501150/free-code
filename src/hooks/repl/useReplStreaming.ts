@@ -159,11 +159,25 @@ export function useReplStreaming({
     }
   }, [])
 
+  // Synchronous read of the latest streamed text, including deltas queued in
+  // pendingTextRef but not yet flushed to React state. Cancel snapshots use
+  // this so the last flush window of tokens is not dropped.
+  const getLatestStreamingText = useCallback(
+    () => pendingTextRef.current ?? streamingTextRef.current,
+    [],
+  )
+
   const onStreamingText = useCallback(
     (f: (current: string | null) => string | null) => {
-      if (!showStreamingText) return
-      const current = pendingTextRef.current ?? streamingTextRef.current
+      const current = getLatestStreamingText()
       const next = f(current)
+      if (!showStreamingText) {
+        // Painting is suppressed (reduced motion / cursor-up bug), but refs
+        // still track the latest text so cancel snapshots keep the partial.
+        pendingTextRef.current = undefined
+        streamingTextRef.current = next
+        return
+      }
       if (
         current !== null &&
         typeof next === 'string' &&
@@ -182,7 +196,12 @@ export function useReplStreaming({
       // the streaming text and the finalized message swap in one render.
       setStreamingText(next)
     },
-    [showStreamingText, flushStreamingText, setStreamingText],
+    [
+      getLatestStreamingText,
+      showStreamingText,
+      flushStreamingText,
+      setStreamingText,
+    ],
   )
 
   const visibleStreamingText = useMemo(
@@ -342,6 +361,7 @@ export function useReplStreaming({
     streamingText,
     setStreamingText,
     onStreamingText,
+    getLatestStreamingText,
     visibleStreamingText,
     showStreamingText,
     responseLengthRef,

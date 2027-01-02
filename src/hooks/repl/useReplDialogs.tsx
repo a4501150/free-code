@@ -37,7 +37,7 @@ export function useReplDialogs({
   repinScroll,
   setMessages,
   messagesRef,
-  streamingText,
+  getLatestStreamingText,
   streamMode,
   queryGuard,
   resetLoadingState,
@@ -75,7 +75,7 @@ export function useReplDialogs({
   repinScroll: () => void
   setMessages: (action: React.SetStateAction<MessageType[]>) => void
   messagesRef: React.RefObject<MessageType[]>
-  streamingText: string | null
+  getLatestStreamingText: () => string | null
   streamMode: SpinnerMode
   queryGuard: any
   resetLoadingState: () => void
@@ -227,10 +227,14 @@ export function useReplDialogs({
 
     queryGuard.forceEnd()
 
-    if (streamingText?.trim()) {
+    const partialText = getLatestStreamingText()
+    if (partialText?.trim()) {
       setMessages(prev => [
         ...prev,
-        createAssistantMessage({ content: streamingText }),
+        // Display-only transcript snapshot: isVirtual keeps the interrupted
+        // partial out of the API payload (normalizeMessagesForAPI strips it),
+        // so the model never sees text it did not finish emitting.
+        createAssistantMessage({ content: partialText, isVirtual: true }),
       ])
     }
 
