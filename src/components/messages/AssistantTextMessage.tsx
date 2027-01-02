@@ -21,6 +21,7 @@ type Props = {
   width?: number | string
   onOpenRateLimitOptions?: () => void
   timeout?: DomainTimeoutInfo
+  errorDetails?: string
 }
 
 export function AssistantTextMessage({
@@ -30,9 +31,10 @@ export function AssistantTextMessage({
   verbose,
   onOpenRateLimitOptions,
   timeout,
+  errorDetails,
 }: Props): React.ReactNode {
   const isSelected = useContext(MessageActionsSelectedContext)
-  const model = classifyAssistantText(text, verbose, timeout)
+  const model = classifyAssistantText(text, verbose, timeout, errorDetails)
 
   switch (model.kind) {
     case 'empty':

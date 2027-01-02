@@ -36,6 +36,7 @@ export function classifyAssistantText(
   text: string,
   verbose: boolean,
   timeout?: DomainTimeoutInfo,
+  errorDetails?: string,
 ): AssistantTextModel {
   if (isEmptyMessageText(text)) {
     return { kind: 'empty' }
@@ -90,7 +91,7 @@ export function classifyAssistantText(
     case API_TIMEOUT_ERROR_MESSAGE:
       return {
         kind: 'error-text',
-        text: `${API_TIMEOUT_ERROR_MESSAGE} (${formatTimeoutSettingsHint(timeout)})`,
+        text: `${API_TIMEOUT_ERROR_MESSAGE} (${formatTimeoutSettingsHint(timeout, errorDetails)})`,
         height: 1,
       }
 

@@ -23,6 +23,7 @@ export class DomainTransportError extends Error {
   readonly requestID?: string
   readonly headers?: Record<string, string>
   readonly retryAfterMs?: number
+  readonly timeout?: DomainTimeoutInfo
   readonly raw?: unknown
 
   constructor(opts: {
@@ -41,11 +42,8 @@ export class DomainTransportError extends Error {
     this.requestID = opts.requestID
     this.headers = opts.headers
     this.retryAfterMs = opts.retryAfterMs ?? opts.normalized.retryAfterMs
+    this.timeout = opts.normalized.timeout
     this.raw = opts.raw
-  }
-
-  get timeout(): DomainTimeoutInfo | undefined {
-    return this.normalized.timeout
   }
 }
 

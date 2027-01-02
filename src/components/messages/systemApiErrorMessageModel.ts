@@ -15,7 +15,10 @@ export function isEarlyRetryHidden(retryAttempt: number): boolean {
 export function getApiTimeoutHint(
   error?: Pick<DomainApiError, 'message' | 'timeout'>,
 ): string | null {
-  if (!error?.message || !/timed out/i.test(error.message)) return null
+  if (!error) return null
+  if (error.timeout === undefined && !/timed out/i.test(error.message)) {
+    return null
+  }
   return ` · ${formatTimeoutSettingsHint(error.timeout, error.message)}`
 }
 

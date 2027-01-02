@@ -13,8 +13,6 @@ export {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
-  type DomainTimeoutInfo,
-  type TimeoutLayer,
 }
 
 function positiveNumber(value: unknown): number | undefined {
@@ -62,16 +60,19 @@ export function formatTimeoutDuration(timeoutMs: number): string {
   return `${timeoutMs}ms`
 }
 
+function timeoutLayerForPhase(phase: string): TimeoutLayer {
+  return phase === STREAM_IDLE_TIMEOUT_PHASE ? 'streamIdle' : 'request'
+}
+
 export function createTimeoutError(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs: number
-  layer: TimeoutLayer
   cause?: unknown
   streamTruncated?: boolean
 }): DomainConnectionTimeoutError {
   const timeout: DomainTimeoutInfo = {
-    layer: opts.layer,
+    layer: timeoutLayerForPhase(opts.phase),
     phase: opts.phase,
     timeoutMs: opts.timeoutMs,
     ...(opts.streamTruncated && { streamTruncated: true }),
@@ -169,18 +170,15 @@ export async function withRequestTimeout<T>(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs?: number
-  layer?: TimeoutLayer
   run: (signal: AbortSignal) => Promise<T>
 }): Promise<T> {
   const timeoutMs = opts.timeoutMs ?? getRequestTimeoutMs()
-  const layer = opts.layer ?? 'request'
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutError = (cause?: unknown) =>
     createTimeoutError({
       providerType: opts.providerType,
       phase: opts.phase,
       timeoutMs,
-      layer,
       cause,
     })
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -209,7 +207,6 @@ export async function runWithRequestTimeout<T>(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs?: number
-  layer?: TimeoutLayer
   run: (signal: AbortSignal) => Promise<T>
 }): Promise<T> {
   const attempt = new RequestAttempt(opts.signal)
@@ -219,7 +216,6 @@ export async function runWithRequestTimeout<T>(opts: {
       providerType: opts.providerType,
       phase: opts.phase,
       timeoutMs: opts.timeoutMs,
-      layer: opts.layer,
       run: opts.run,
     })
   } finally {

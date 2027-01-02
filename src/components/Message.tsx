@@ -147,6 +147,7 @@ function MessageImpl({
                   : undefined
               }
               timeout={message.timeout}
+              errorDetails={message.errorDetails}
             />
           ))}
           {showTruncationIndicator && (
@@ -383,6 +384,7 @@ function AssistantMessageBlock({
   onOpenRateLimitOptions,
   thinkingDurationMs,
   timeout,
+  errorDetails,
 }: {
   param:
     | DomainContentBlock
@@ -407,6 +409,7 @@ function AssistantMessageBlock({
   onOpenRateLimitOptions?: () => void
   thinkingDurationMs?: number
   timeout?: DomainTimeoutInfo
+  errorDetails?: string
 }): React.ReactNode {
   if (isConnectorTextBlock(param)) {
     return (
@@ -447,6 +450,7 @@ function AssistantMessageBlock({
           width={width}
           onOpenRateLimitOptions={onOpenRateLimitOptions}
           timeout={timeout}
+          errorDetails={errorDetails}
         />
       )
     case 'redacted_reasoning':

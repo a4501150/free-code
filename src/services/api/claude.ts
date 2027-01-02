@@ -652,10 +652,11 @@ export function isStreamTruncationError(
   return (
     error instanceof DomainTransportError &&
     error.normalized.kind === 'transport' &&
-    typeof error.normalized.raw === 'object' &&
-    error.normalized.raw !== null &&
-    (error.normalized.raw as { stream_truncated?: boolean })
-      .stream_truncated === true
+    (error.timeout?.streamTruncated === true ||
+      (typeof error.normalized.raw === 'object' &&
+        error.normalized.raw !== null &&
+        (error.normalized.raw as { stream_truncated?: boolean })
+          .stream_truncated === true))
   )
 }
 
@@ -1347,7 +1348,6 @@ async function* queryModel(
                 registry.getProviderType(options.model) ?? 'anthropic',
               phase,
               timeoutMs,
-              layer: hasReceivedStreamEvent ? 'streamIdle' : 'request',
               streamTruncated: true,
             })
             logForDebugging(
