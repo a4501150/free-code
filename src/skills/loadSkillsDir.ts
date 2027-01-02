@@ -182,6 +182,7 @@ export function parseSkillFrontmatterFields(
   agent: string | undefined
   effort: EffortValue | undefined
   shell: FrontmatterShell | undefined
+  paths: string[] | undefined
 } {
   const validatedDescription = coerceDescriptionToString(
     frontmatter.description,
@@ -235,6 +236,7 @@ export function parseSkillFrontmatterFields(
     agent: frontmatter.agent as string | undefined,
     effort,
     shell: parseShellFrontmatter(frontmatter.shell, resolvedName),
+    paths: parseSkillPaths(frontmatter),
   }
 }
 
@@ -260,6 +262,7 @@ export function createSkillCommand({
   paths,
   effort,
   shell,
+  appendArguments = true,
 }: {
   skillName: string
   displayName: string | undefined
@@ -274,7 +277,7 @@ export function createSkillCommand({
   disableModelInvocation: boolean
   userInvocable: boolean
   source: PromptCommand['source']
-  baseDir: string | undefined
+  baseDir: string | (() => string) | undefined
   loadedFrom: LoadedFrom
   hooks: HooksSettings | undefined
   executionContext: 'inline' | 'fork' | undefined
@@ -282,7 +285,9 @@ export function createSkillCommand({
   paths: string[] | undefined
   effort: EffortValue | undefined
   shell: FrontmatterShell | undefined
-}): Command {
+  /** Append `ARGUMENTS: …` when the prompt has no $ARGUMENTS placeholder. */
+  appendArguments?: boolean
+}): Extract<Command, { type: 'prompt' }> {
   return {
     type: 'prompt',
     name: skillName,
@@ -308,25 +313,29 @@ export function createSkillCommand({
     source,
     loadedFrom,
     hooks,
-    skillRoot: baseDir,
+    skillRoot: typeof baseDir === 'string' ? baseDir : undefined,
     async getPromptForCommand(args, toolUseContext) {
-      let finalContent = baseDir
-        ? `Base directory for this skill: ${baseDir}\n\n${markdownContent}`
+      const resolvedBaseDir =
+        typeof baseDir === 'function' ? baseDir() : baseDir
+      let finalContent = resolvedBaseDir
+        ? `Base directory for this skill: ${resolvedBaseDir}\n\n${markdownContent}`
         : markdownContent
 
       finalContent = substituteArguments(
         finalContent,
         args,
-        true,
+        appendArguments,
         argumentNames,
       )
 
       // Replace ${CLAUDE_SKILL_DIR} with the skill's own directory so bash
       // injection (!`...`) can reference bundled scripts. Normalize backslashes
       // to forward slashes on Windows so shell commands don't treat them as escapes.
-      if (baseDir) {
+      if (resolvedBaseDir) {
         const skillDir =
-          process.platform === 'win32' ? baseDir.replace(/\\/g, '/') : baseDir
+          process.platform === 'win32'
+            ? resolvedBaseDir.replace(/\\/g, '/')
+            : resolvedBaseDir
         finalContent = finalContent.replace(/\$\{CLAUDE_SKILL_DIR\}/g, skillDir)
       }
 
@@ -420,7 +429,6 @@ async function loadSkillsFromSkillsDir(
           markdownContent,
           skillName,
         )
-        const paths = parseSkillPaths(frontmatter)
 
         return {
           skill: createSkillCommand({
@@ -430,7 +438,6 @@ async function loadSkillsFromSkillsDir(
             source,
             baseDir: skillDirPath,
             loadedFrom: 'skills',
-            paths,
           }),
           filePath: skillFilePath,
         }

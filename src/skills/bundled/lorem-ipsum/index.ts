@@ -1,4 +1,5 @@
-import { registerBundledSkill } from '../bundledSkills.js'
+import { registerBundledSkillDir } from '../../bundledSkills.js'
+import skillMd from './SKILL.md' with { type: 'text' }
 
 // Verified 1-token words (tested via API token counting)
 // All common English words confirmed to tokenize as single tokens
@@ -232,22 +233,18 @@ function generateLoremIpsum(targetTokens: number): string {
 }
 
 export function registerLoremIpsumSkill(): void {
-  registerBundledSkill({
+  registerBundledSkillDir({
     name: 'lorem-ipsum',
-    description:
-      'Generate filler text for long context testing. Specify token count as argument (e.g., /lorem-ipsum 50000). Outputs approximately the requested number of tokens.',
-    argumentHint: '[token_count]',
-    userInvocable: true,
-    async getPromptForCommand(args) {
+    skillMd,
+    appendArguments: false,
+    prepare(args) {
       const parsed = parseInt(args)
 
       if (args && (isNaN(parsed) || parsed <= 0)) {
-        return [
-          {
-            type: 'text',
-            text: 'Invalid token count. Please provide a positive number (e.g., /lorem-ipsum 10000).',
-          },
-        ]
+        return {
+          context:
+            'Invalid token count. Please provide a positive number (e.g., /lorem-ipsum 10000).',
+        }
       }
 
       const targetTokens = parsed || 10000
@@ -256,22 +253,12 @@ export function registerLoremIpsumSkill(): void {
       const cappedTokens = Math.min(targetTokens, 500_000)
 
       if (cappedTokens < targetTokens) {
-        return [
-          {
-            type: 'text',
-            text: `Requested ${targetTokens} tokens, but capped at 500,000 for safety.\n\n${generateLoremIpsum(cappedTokens)}`,
-          },
-        ]
+        return {
+          context: `Requested ${targetTokens} tokens, but capped at 500,000 for safety.\n\n${generateLoremIpsum(cappedTokens)}`,
+        }
       }
 
-      const loremText = generateLoremIpsum(cappedTokens)
-
-      return [
-        {
-          type: 'text',
-          text: loremText,
-        },
-      ]
+      return { context: generateLoremIpsum(cappedTokens) }
     },
   })
 }

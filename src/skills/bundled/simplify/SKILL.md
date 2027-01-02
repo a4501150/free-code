@@ -1,17 +1,19 @@
-import { AGENT_TOOL_NAME } from '../../tools/AgentTool/constants.js'
-import { registerBundledSkill } from '../bundledSkills.js'
+---
+name: simplify
+description: Review changed code for reuse, quality, and efficiency, then fix any issues found.
+---
 
-const SIMPLIFY_PROMPT = `# Simplify: Code Review and Cleanup
+# Simplify: Code Review and Cleanup
 
 Review all changed files for reuse, quality, and efficiency. Fix any issues found.
 
 ## Phase 1: Identify Changes
 
-Run \`git diff\` (or \`git diff HEAD\` if there are staged changes) to see what changed. If there are no git changes, review the most recently modified files that the user mentioned or that you edited earlier in this conversation.
+Run `git diff` (or `git diff HEAD` if there are staged changes) to see what changed. If there are no git changes, review the most recently modified files that the user mentioned or that you edited earlier in this conversation.
 
 ## Phase 2: Launch Three Review Agents in Parallel
 
-Use the ${AGENT_TOOL_NAME} tool to launch all three agents concurrently in a single message. Pass each agent the full diff so it has the complete context.
+Use the {{agentTool}} tool to launch all three agents concurrently in a single message. Pass each agent the full diff so it has the complete context.
 
 ### Agent 1: Code Reuse Review
 
@@ -50,20 +52,3 @@ Review the same changes for efficiency:
 Wait for all three agents to complete. Aggregate their findings and fix each issue directly. If a finding is a false positive or not worth addressing, note it and move on — do not argue with the finding, just skip it.
 
 When done, briefly summarize what was fixed (or confirm the code was already clean).
-`
-
-export function registerSimplifySkill(): void {
-  registerBundledSkill({
-    name: 'simplify',
-    description:
-      'Review changed code for reuse, quality, and efficiency, then fix any issues found.',
-    userInvocable: true,
-    async getPromptForCommand(args) {
-      let prompt = SIMPLIFY_PROMPT
-      if (args) {
-        prompt += `\n\n## Additional Focus\n\n${args}`
-      }
-      return [{ type: 'text', text: prompt }]
-    },
-  })
-}

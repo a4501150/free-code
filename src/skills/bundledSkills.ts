@@ -1,16 +1,25 @@
 import type { DomainUserContentBlock } from '../types/domain.js'
 import { constants as fsConstants } from 'fs'
-import { mkdir, open } from 'fs/promises'
-import { dirname, isAbsolute, join, normalize, sep as pathSep } from 'path'
+import { mkdir, open, rm } from 'fs/promises'
+import { dirname, isAbsolute, join, normalize } from 'path'
 import type { ToolUseContext } from '../Tool.js'
 import type { Command } from '../types/command.js'
+import { registerCleanup } from '../utils/cleanupRegistry.js'
 import { logForDebugging } from '../utils/debug.js'
+import { parseFrontmatter } from '../utils/frontmatterParser.js'
+import { containsPathTraversal } from '../utils/path.js'
 import { getBundledSkillsRoot } from '../utils/permissions/filesystem.js'
 import type { HooksSettings } from '../utils/settings/types.js'
+import { substitutePlaceholders } from '../utils/templatePlaceholders.js'
+import {
+  createSkillCommand,
+  parseSkillFrontmatterFields,
+} from './loadSkillsDir.js'
 
 /**
- * Definition for a bundled skill that ships with the CLI.
- * These are registered programmatically at startup.
+ * Legacy programmatic skill definition used by the built-in plugin API
+ * (`BuiltinPluginDefinition.skills`). Bundled skills in `src/skills/bundled/`
+ * are directory-based and use `registerBundledSkillDir` instead.
  */
 export type BundledSkillDefinition = {
   name: string
@@ -25,75 +34,179 @@ export type BundledSkillDefinition = {
   hooks?: HooksSettings
   context?: 'inline' | 'fork'
   agent?: string
-  /**
-   * Additional reference files to extract to disk on first invocation.
-   * Keys are relative paths (forward slashes, no `..`), values are content.
-   * When set, the skill prompt is prefixed with a "Base directory for this
-   * skill: <dir>" line so the model can Read/Grep these files on demand —
-   * same contract as disk-based skills.
-   */
-  files?: Record<string, string>
   getPromptForCommand: (
     args: string,
     context: ToolUseContext,
   ) => Promise<DomainUserContentBlock[]>
 }
 
+/**
+ * Definition for a bundled skill directory that ships with the CLI.
+ *
+ * A bundled skill is a directory of files — `SKILL.md` (markdown + frontmatter,
+ * same schema as disk skills) plus any reference files — that is compiled into
+ * the binary and lazily extracted to a per-process temp dir on first
+ * invocation. It goes through the same `parseSkillFrontmatterFields` +
+ * `createSkillCommand` pipeline as disk/plugin skills, so argument
+ * substitution, `${CLAUDE_SKILL_DIR}`, inline shell (`!`cmd``), hooks, and
+ * prompt execution all behave identically.
+ */
+export type BundledSkillDirDefinition = {
+  /** Skill name (matches the folder name). */
+  name: string
+  /** Contents of the skill's SKILL.md (markdown + frontmatter). */
+  skillMd: string
+  /** Additional directory files keyed by relative path. */
+  files?: Record<string, string>
+  /** Overrides the frontmatter description when it must be computed at runtime. */
+  description?: string
+  /** Availability gate; frontmatter has no equivalent. */
+  isEnabled?: () => boolean
+  /** Side effect run once per invocation before prompt assembly. */
+  onInvoke?: () => void
+  /**
+   * Return alternate prompt text to short-circuit assembly (usage/errors), or
+   * null to continue with the normal pipeline.
+   */
+  shortCircuit?: (
+    args: string,
+    context: ToolUseContext,
+  ) => Promise<string | null> | string | null
+  /**
+   * Dynamic values for `{{placeholder}}` tokens, applied after the shared
+   * pipeline (arg substitution, CLAUDE_SKILL_DIR, inline shell) so prepared
+   * content is never re-interpreted as shell or arguments.
+   */
+  prepare?: (
+    args: string,
+    context: ToolUseContext,
+  ) => Promise<Record<string, string>> | Record<string, string>
+  /**
+   * Append `ARGUMENTS: …` when the prompt has no $ARGUMENTS placeholder.
+   * Defaults to true, matching disk skills. Set false when a prepare hook
+   * consumes args itself.
+   */
+  appendArguments?: boolean
+}
+
 const bundledSkills: Command[] = []
+let cleanupRegistered = false
 
 /**
- * Register a bundled skill that will be available to the model.
- * Call this at module initialization or in an init function.
- *
- * Bundled skills are compiled into the CLI binary and available to all users.
- * They follow the same pattern as registerPostSamplingHook() for internal features.
+ * Register a bundled skill directory. Call from `initBundledSkills()`.
  */
-export function registerBundledSkill(definition: BundledSkillDefinition): void {
-  const { files } = definition
-
-  let skillRoot: string | undefined
-  let getPromptForCommand = definition.getPromptForCommand
-
-  if (files && Object.keys(files).length > 0) {
-    skillRoot = getBundledSkillExtractDir(definition.name)
-    // Closure-local memoization: extract once per process.
-    // Memoize the promise (not the result) so concurrent callers await
-    // the same extraction instead of racing into separate writes.
-    let extractionPromise: Promise<string | null> | undefined
-    const inner = definition.getPromptForCommand
-    getPromptForCommand = async (args, ctx) => {
-      extractionPromise ??= extractBundledSkillFiles(definition.name, files)
-      const extractedDir = await extractionPromise
-      const blocks = await inner(args, ctx)
-      if (extractedDir === null) return blocks
-      return prependBaseDir(blocks, extractedDir)
-    }
+export function registerBundledSkillDir(
+  definition: BundledSkillDirDefinition,
+): void {
+  if (bundledSkills.some(skill => skill.name === definition.name)) {
+    return
   }
+
+  const { frontmatter, content } = parseFrontmatter(
+    definition.skillMd,
+    `bundled:${definition.name}/SKILL.md`,
+  )
+  const parsed = parseSkillFrontmatterFields(
+    definition.description !== undefined
+      ? { ...frontmatter, description: definition.description }
+      : frontmatter,
+    content,
+    definition.name,
+  )
+  const files: Record<string, string> = {
+    ...definition.files,
+    'SKILL.md': definition.skillMd,
+  }
+
+  // Resolve the temp dir lazily: getBundledSkillsRoot() generates a nonce and
+  // stats the temp dir, and registration runs on the startup hot path.
+  const getExtractDir = () => getBundledSkillExtractDir(definition.name)
+
+  // Closure-local memoization: extract once per process. Memoize the promise
+  // (not the result) so concurrent callers await the same extraction instead
+  // of racing into separate writes. Clear on failure so a transient error can
+  // be retried.
+  let extractionPromise: Promise<string | null> | undefined
+  const ensureExtracted = async (): Promise<string | null> => {
+    extractionPromise ??= extractBundledSkillFiles(definition.name, files)
+    const dir = await extractionPromise
+    if (dir === null) {
+      extractionPromise = undefined
+      return null
+    }
+    if (!cleanupRegistered) {
+      cleanupRegistered = true
+      registerCleanup(async () => {
+        await rm(getBundledSkillsRoot(), {
+          recursive: true,
+          force: true,
+        }).catch(() => {})
+      })
+    }
+    return dir
+  }
+
+  const base = createSkillCommand({
+    ...parsed,
+    skillName: definition.name,
+    markdownContent: content,
+    source: 'bundled',
+    baseDir: getExtractDir,
+    loadedFrom: 'bundled',
+    appendArguments: definition.appendArguments,
+  })
+
+  const baseGetPrompt = base.getPromptForCommand.bind(base)
 
   const command: Command = {
-    type: 'prompt',
-    name: definition.name,
-    description: definition.description,
-    aliases: definition.aliases,
-    hasUserSpecifiedDescription: true,
-    allowedTools: definition.allowedTools ?? [],
-    argumentHint: definition.argumentHint,
-    whenToUse: definition.whenToUse,
-    disableModelInvocation: definition.disableModelInvocation ?? false,
-    userInvocable: definition.userInvocable ?? true,
-    contentLength: 0, // Not applicable for bundled skills
-    source: 'bundled',
-    loadedFrom: 'bundled',
-    hooks: definition.hooks,
-    skillRoot,
-    context: definition.context,
-    agent: definition.agent,
-    isEnabled: definition.isEnabled,
-    isHidden: !(definition.userInvocable ?? true),
-    progressMessage: 'running',
-    getPromptForCommand,
+    ...base,
+    ...(definition.isEnabled ? { isEnabled: definition.isEnabled } : {}),
+    async getPromptForCommand(args, context) {
+      definition.onInvoke?.()
+
+      const shortCircuit = await definition.shortCircuit?.(args, context)
+      if (shortCircuit !== null && shortCircuit !== undefined) {
+        return [{ type: 'text', text: shortCircuit }]
+      }
+
+      const extractedDir = await ensureExtracted()
+      const blocks = await baseGetPrompt(args, context)
+      const usableBlocks = extractedDir
+        ? blocks
+        : stripBaseDirPrefix(blocks, getExtractDir())
+      if (!definition.prepare) {
+        return usableBlocks
+      }
+
+      const prepared = await definition.prepare(args, context)
+      return applyPreparedValues(usableBlocks, prepared)
+    },
   }
+
   bundledSkills.push(command)
+}
+
+function stripBaseDirPrefix(
+  blocks: DomainUserContentBlock[],
+  baseDir: string,
+): DomainUserContentBlock[] {
+  const prefix = `Base directory for this skill: ${baseDir}\n\n`
+  return blocks.map(block =>
+    block.type === 'text' && block.text.startsWith(prefix)
+      ? { ...block, text: block.text.slice(prefix.length) }
+      : block,
+  )
+}
+
+function applyPreparedValues(
+  blocks: DomainUserContentBlock[],
+  prepared: Record<string, string>,
+): DomainUserContentBlock[] {
+  return blocks.map(block => {
+    if (block.type !== 'text') return block
+    const text = substitutePlaceholders(block.text, prepared)
+    return text === block.text ? block : { ...block, text }
+  })
 }
 
 /**
@@ -109,11 +222,12 @@ export function getBundledSkillExtractDir(skillName: string): string {
 }
 
 /**
- * Extract a bundled skill's reference files to disk so the model can
- * Read/Grep them on demand. Called lazily on first skill invocation.
+ * Extract a bundled skill's files to disk so the model can Read/Grep them,
+ * reference `${CLAUDE_SKILL_DIR}`, and run scripts. Called lazily on first
+ * invocation.
  *
  * Returns the directory written to, or null if write failed (skill
- * continues to work, just without the base-directory prefix).
+ * continues to work, just without the base-directory files).
  */
 async function extractBundledSkillFiles(
   skillName: string,
@@ -182,26 +296,8 @@ async function safeWriteFile(p: string, content: string): Promise<void> {
 /** Normalize and validate a skill-relative path; throws on traversal. */
 function resolveSkillFilePath(baseDir: string, relPath: string): string {
   const normalized = normalize(relPath)
-  if (
-    isAbsolute(normalized) ||
-    normalized.split(pathSep).includes('..') ||
-    normalized.split('/').includes('..')
-  ) {
+  if (isAbsolute(normalized) || containsPathTraversal(normalized)) {
     throw new Error(`bundled skill file path escapes skill dir: ${relPath}`)
   }
   return join(baseDir, normalized)
-}
-
-function prependBaseDir(
-  blocks: DomainUserContentBlock[],
-  baseDir: string,
-): DomainUserContentBlock[] {
-  const prefix = `Base directory for this skill: ${baseDir}\n\n`
-  if (blocks.length > 0 && blocks[0]!.type === 'text') {
-    return [
-      { type: 'text', text: prefix + blocks[0]!.text },
-      ...blocks.slice(1),
-    ]
-  }
-  return [{ type: 'text', text: prefix }, ...blocks]
 }
