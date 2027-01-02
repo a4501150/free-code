@@ -3,7 +3,7 @@ import type { Tools } from '../../src/Tool.js'
 import { TaskCreateTool } from '../../src/tools/TaskCreateTool/TaskCreateTool.js'
 import { collapseReadSearchGroups } from '../../src/utils/collapseReadSearch.js'
 import { applyGrouping, firstToolUseId } from '../../src/utils/groupToolUses.js'
-import { deriveUUID } from '../../src/utils/messages.js'
+import { stableUUIDFromString } from '../../src/utils/uuid.js'
 
 const COLLAPSE_TOOLS = [TaskCreateTool] as unknown as Tools
 
@@ -30,14 +30,14 @@ function groupUuidOf(
   return (out.find(pick) as { uuid?: string } | undefined)?.uuid
 }
 
-// A streaming tool_use renders via a synthetic message whose uuid is
-// deriveUUID(blockId, 0); at content_block_stop the committed message lands
+// A streaming tool_use renders via a synthetic message whose uuid comes from
+// the block id; at content_block_stop the committed message lands
 // with a fresh random uuid. The wrapper row must keep one React key across
 // that swap or it unmounts and remounts (flicker, lost expand state).
 describe('wrapper row identity across synthetic → committed swap', () => {
   test('collapsed group uuid does not change when the first call commits', () => {
     const blockId = 'toolu_01AAAA00000000000000000001'
-    const synth = deriveUUID(blockId as any, 0)
+    const synth = stableUUIDFromString(blockId)
 
     const during = groupUuidOf(
       [toolUseMessage(synth, blockId, 'TaskCreate')],
@@ -61,7 +61,7 @@ describe('wrapper row identity across synthetic → committed swap', () => {
 
   test('grouped tool use uuid does not change when the first call commits', () => {
     const blockId = 'toolu_01AAAA00000000000000000001'
-    const synth = deriveUUID(blockId as any, 0)
+    const synth = stableUUIDFromString(blockId)
     const groupingTools = [
       { name: 'Task', renderGroupedToolUse: () => null },
     ] as unknown as Tools

@@ -17,7 +17,6 @@ import {
   attachmentHasSystemReminder,
   buildMessageLookups,
   createAssistantMessage,
-  deriveUUID,
   getToolUseID,
   getToolUseIDs,
   hasUnresolvedHooksFromLookup,
@@ -29,6 +28,7 @@ import {
   type StreamingToolUse,
 } from '../utils/messages.js'
 import { getInitialSettings } from '../utils/settings/settings.js'
+import { stableUUIDFromString } from '../utils/uuid.js'
 import { renderableSearchText } from '../utils/transcriptSearch.js'
 import { every } from 'src/utils/set.js'
 import type { Screen } from '../types/repl.js'
@@ -202,12 +202,11 @@ export function getStreamingToolUseMessages({
       const msg = createAssistantMessage({
         content: [streamingToolUse.contentBlock],
       })
-      // Override randomUUID with deterministic value derived from content
-      // block ID to prevent React key changes on every memo recomputation.
-      // Same class of bug fixed in normalizeMessages:
-      // fresh randomUUID → unstable React keys → component remounts →
-      // Ink rendering corruption (overlapping text from stale DOM nodes).
-      msg.uuid = deriveUUID(streamingToolUse.contentBlock.id as UUID, 0)
+      // Deterministic key from the full content-block id: randomUUID would
+      // change on every memo recomputation (remounts → Ink corruption), and
+      // prefix-derived uuids collide for parallel calls whose provider ids
+      // share a timestamp prefix (duplicate React keys → stale ghost row).
+      msg.uuid = stableUUIDFromString(streamingToolUse.contentBlock.id)
       return normalizeMessages([msg])
     })
 }

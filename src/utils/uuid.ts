@@ -1,4 +1,4 @@
-import { randomBytes, type UUID } from 'crypto'
+import { createHash, randomBytes, type UUID } from 'crypto'
 import type { AgentId } from 'src/types/ids.js'
 
 const uuidRegex =
@@ -9,6 +9,15 @@ export function validateUuid(maybeUuid: unknown): UUID | null {
   if (typeof maybeUuid !== 'string') return null
 
   return uuidRegex.test(maybeUuid) ? (maybeUuid as UUID) : null
+}
+
+/**
+ * Stable UUID-shaped key from an arbitrary string. Hashes the whole input so
+ * ids sharing a long prefix still get distinct keys.
+ */
+export function stableUUIDFromString(value: string): UUID {
+  const hex = createHash('sha256').update(value).digest('hex').slice(0, 32)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}` as UUID
 }
 
 /**
