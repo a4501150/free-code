@@ -41,7 +41,7 @@ export function SystemAPIErrorMessage({
   )
 
   const formatted = formatApiErrorMessageForDisplay(error, verbose)
-  const timeoutHint = getApiTimeoutHint(error.message)
+  const timeoutHint = getApiTimeoutHint(error)
 
   return (
     <MessageResponse>

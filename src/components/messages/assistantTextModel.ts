@@ -13,6 +13,7 @@ import {
   TOKEN_REVOKED_ERROR_MESSAGE,
 } from 'src/services/api/errors.js'
 import { formatTimeoutSettingsHint } from 'src/services/api/requestTimeout.js'
+import type { DomainTimeoutInfo } from '../../types/domain.js'
 import { isRateLimitErrorMessage } from 'src/services/rateLimits/messages.js'
 import {
   isEmptyMessageText,
@@ -34,7 +35,7 @@ export type AssistantTextModel =
 export function classifyAssistantText(
   text: string,
   verbose: boolean,
-  errorDetails?: string,
+  timeout?: DomainTimeoutInfo,
 ): AssistantTextModel {
   if (isEmptyMessageText(text)) {
     return { kind: 'empty' }
@@ -89,7 +90,7 @@ export function classifyAssistantText(
     case API_TIMEOUT_ERROR_MESSAGE:
       return {
         kind: 'error-text',
-        text: `${API_TIMEOUT_ERROR_MESSAGE} (${formatTimeoutSettingsHint(errorDetails)})`,
+        text: `${API_TIMEOUT_ERROR_MESSAGE} (${formatTimeoutSettingsHint(timeout)})`,
         height: 1,
       }
 

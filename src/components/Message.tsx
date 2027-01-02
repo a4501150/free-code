@@ -1,6 +1,7 @@
 import type {
   DomainContentBlock,
   DomainReasoningBlock,
+  DomainTimeoutInfo,
   DomainToolResultBlockParam,
   DomainToolUseBlock,
   DomainUserImageBlock,
@@ -145,7 +146,7 @@ function MessageImpl({
                   ? (message.thinkingDurationMs as number)
                   : undefined
               }
-              errorDetails={message.errorDetails}
+              timeout={message.timeout}
             />
           ))}
           {showTruncationIndicator && (
@@ -381,7 +382,7 @@ function AssistantMessageBlock({
   lookups,
   onOpenRateLimitOptions,
   thinkingDurationMs,
-  errorDetails,
+  timeout,
 }: {
   param:
     | DomainContentBlock
@@ -405,7 +406,7 @@ function AssistantMessageBlock({
   lookups: ReturnType<typeof buildMessageLookups>
   onOpenRateLimitOptions?: () => void
   thinkingDurationMs?: number
-  errorDetails?: string
+  timeout?: DomainTimeoutInfo
 }): React.ReactNode {
   if (isConnectorTextBlock(param)) {
     return (
@@ -445,7 +446,7 @@ function AssistantMessageBlock({
           verbose={verbose}
           width={width}
           onOpenRateLimitOptions={onOpenRateLimitOptions}
-          errorDetails={errorDetails}
+          timeout={timeout}
         />
       )
     case 'redacted_reasoning':

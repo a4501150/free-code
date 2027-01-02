@@ -4,6 +4,7 @@ import {
   MAX_TIMEOUT_MS,
   type ProviderType,
 } from '../../utils/settings/types.js'
+import type { DomainTimeoutInfo, TimeoutLayer } from '../../types/domain.js'
 import { getInitialSettings } from '../../utils/settings/settings.js'
 import { createAbortController } from '../../utils/abortController.js'
 import { DomainConnectionTimeoutError } from './domain-errors.js'
@@ -12,6 +13,8 @@ export {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_STREAM_IDLE_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
+  type DomainTimeoutInfo,
+  type TimeoutLayer,
 }
 
 function positiveNumber(value: unknown): number | undefined {
@@ -43,6 +46,7 @@ export function getRequestTimeoutMs(): number {
 }
 
 export const STREAM_IDLE_TIMEOUT_PHASE = 'between stream events'
+export const FIRST_STREAM_EVENT_TIMEOUT_PHASE = 'before first stream event'
 
 /** Layer 2 timeout: max silent gap between stream events after the first. */
 export function getStreamIdleTimeoutMs(): number {
@@ -62,9 +66,16 @@ export function createTimeoutError(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs: number
+  layer: TimeoutLayer
   cause?: unknown
   streamTruncated?: boolean
 }): DomainConnectionTimeoutError {
+  const timeout: DomainTimeoutInfo = {
+    layer: opts.layer,
+    phase: opts.phase,
+    timeoutMs: opts.timeoutMs,
+    ...(opts.streamTruncated && { streamTruncated: true }),
+  }
   const raw = opts.streamTruncated
     ? {
         stream_truncated: true,
@@ -78,6 +89,7 @@ export function createTimeoutError(opts: {
       kind: 'transport',
       message: `Request timed out after ${formatTimeoutDuration(opts.timeoutMs)} (${opts.phase})`,
       providerType: opts.providerType,
+      timeout,
       raw,
     },
     ...(opts.cause !== undefined && { cause: opts.cause }),
@@ -85,15 +97,24 @@ export function createTimeoutError(opts: {
   })
 }
 
+// Transcripts written before structured timeout metadata only carry the
+// phase in the formatted error message.
+function timeoutLayerFromLegacyMessage(message?: string | null): TimeoutLayer {
+  return message?.includes(`(${STREAM_IDLE_TIMEOUT_PHASE})`)
+    ? 'streamIdle'
+    : 'request'
+}
+
 export function formatTimeoutSettingsHint(
-  errorMessage?: string | null,
+  timeout?: DomainTimeoutInfo | null,
+  legacyErrorMessage?: string | null,
 ): string {
-  const isStreamIdle =
-    errorMessage?.includes(`(${STREAM_IDLE_TIMEOUT_PHASE})`) ?? false
-  const setting = isStreamIdle ? 'streamIdleTimeoutMs' : 'requestTimeoutMs'
-  const timeoutMs = isStreamIdle
-    ? getStreamIdleTimeoutMs()
-    : getRequestTimeoutMs()
+  const layer =
+    timeout?.layer ?? timeoutLayerFromLegacyMessage(legacyErrorMessage)
+  const setting =
+    layer === 'streamIdle' ? 'streamIdleTimeoutMs' : 'requestTimeoutMs'
+  const timeoutMs =
+    layer === 'streamIdle' ? getStreamIdleTimeoutMs() : getRequestTimeoutMs()
   return `${setting}=${timeoutMs}ms in freecode.json, try increasing it`
 }
 
@@ -148,15 +169,18 @@ export async function withRequestTimeout<T>(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs?: number
+  layer?: TimeoutLayer
   run: (signal: AbortSignal) => Promise<T>
 }): Promise<T> {
   const timeoutMs = opts.timeoutMs ?? getRequestTimeoutMs()
+  const layer = opts.layer ?? 'request'
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutError = (cause?: unknown) =>
     createTimeoutError({
       providerType: opts.providerType,
       phase: opts.phase,
       timeoutMs,
+      layer,
       cause,
     })
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -185,6 +209,7 @@ export async function runWithRequestTimeout<T>(opts: {
   providerType: ProviderType
   phase: string
   timeoutMs?: number
+  layer?: TimeoutLayer
   run: (signal: AbortSignal) => Promise<T>
 }): Promise<T> {
   const attempt = new RequestAttempt(opts.signal)
@@ -194,6 +219,7 @@ export async function runWithRequestTimeout<T>(opts: {
       providerType: opts.providerType,
       phase: opts.phase,
       timeoutMs: opts.timeoutMs,
+      layer: opts.layer,
       run: opts.run,
     })
   } finally {

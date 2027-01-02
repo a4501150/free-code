@@ -274,6 +274,7 @@ function baseCreateAssistantMessage({
   apiError,
   error,
   errorDetails,
+  timeout,
   isVirtual,
   usage = {
     input_tokens: 0,
@@ -296,6 +297,7 @@ function baseCreateAssistantMessage({
   apiError?: AssistantMessage['apiError']
   error?: SDKAssistantErrorReason
   errorDetails?: string
+  timeout?: AssistantMessage['timeout']
   isVirtual?: true
   usage?: DomainUsage
 }): AssistantMessage {
@@ -317,6 +319,7 @@ function baseCreateAssistantMessage({
     apiError,
     error,
     errorDetails,
+    ...(timeout !== undefined && { timeout }),
     isApiErrorMessage,
     isVirtual,
   }
@@ -351,11 +354,13 @@ export function createAssistantAPIErrorMessage({
   apiError,
   error,
   errorDetails,
+  timeout,
 }: {
   content: string
   apiError?: AssistantMessage['apiError']
   error?: SDKAssistantErrorReason
   errorDetails?: string
+  timeout?: AssistantMessage['timeout']
 }): AssistantMessage {
   return baseCreateAssistantMessage({
     content: [
@@ -368,6 +373,7 @@ export function createAssistantAPIErrorMessage({
     apiError,
     error,
     errorDetails,
+    timeout,
   })
 }
 
@@ -3918,6 +3924,7 @@ function toDomainApiError(error: ApiErrorLike): DomainApiError {
     message: error.message,
     ...(error.requestID && { requestID: error.requestID }),
     ...(headers && { headers }),
+    ...(error.timeout !== undefined && { timeout: error.timeout }),
     raw: error.raw ?? error,
   }
 }

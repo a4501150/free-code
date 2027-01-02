@@ -1,4 +1,7 @@
-import type { DomainUserTextBlock } from '../../types/domain.js'
+import type {
+  DomainTimeoutInfo,
+  DomainUserTextBlock,
+} from '../../types/domain.js'
 import React, { useContext } from 'react'
 import { BLACK_CIRCLE } from '../../constants/figures.js'
 import { Box, NoSelect, Text } from '../../ink.js'
@@ -17,7 +20,7 @@ type Props = {
   verbose: boolean
   width?: number | string
   onOpenRateLimitOptions?: () => void
-  errorDetails?: string
+  timeout?: DomainTimeoutInfo
 }
 
 export function AssistantTextMessage({
@@ -26,10 +29,10 @@ export function AssistantTextMessage({
   shouldShowDot,
   verbose,
   onOpenRateLimitOptions,
-  errorDetails,
+  timeout,
 }: Props): React.ReactNode {
   const isSelected = useContext(MessageActionsSelectedContext)
-  const model = classifyAssistantText(text, verbose, errorDetails)
+  const model = classifyAssistantText(text, verbose, timeout)
 
   switch (model.kind) {
     case 'empty':

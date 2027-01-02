@@ -313,6 +313,7 @@ export async function* withRetry<T>(
               requestID: error.requestID,
               headers: error.headers,
               cause: error.cause,
+              ...(error.timeout !== undefined && { timeout: error.timeout }),
             }
           : null
 

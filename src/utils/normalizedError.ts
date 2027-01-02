@@ -12,6 +12,7 @@
  * kind → Anthropic's error `type` field so synthetic Anthropic-shape error
  * bodies stay wire-compatible.
  */
+import type { DomainTimeoutInfo } from '../types/domain.js'
 import type { ProviderType } from './settings/types.js'
 
 export type NormalizedApiErrorKind =
@@ -49,6 +50,8 @@ export type NormalizedApiError = {
    */
   retryAfterMs?: number
   providerType: ProviderType
+  /** Structured timeout metadata when this error came from a timeout layer. */
+  timeout?: DomainTimeoutInfo
   /** Opaque original payload for diagnostic logging. */
   raw: unknown
 }

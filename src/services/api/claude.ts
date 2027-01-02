@@ -95,6 +95,8 @@ import {
 } from './domain-errors.js'
 import {
   createTimeoutError,
+  FIRST_STREAM_EVENT_TIMEOUT_PHASE,
+  formatTimeoutDuration,
   getRequestTimeoutMs,
   getStreamIdleTimeoutMs,
   RequestAttempt,
@@ -636,8 +638,9 @@ export async function* queryModelWithStreaming({
 }
 
 const MIDSTREAM_MAX_RETRIES = 5
-const STREAM_FIRST_EVENT_WARNING_MS = 60_000
-const STREAM_BETWEEN_EVENTS_WARNING_MS = 15_000
+// Warn at half the active timeout so the warning scales with the configured
+// request/stream-idle layer instead of lagging behind a raised timeout.
+const STREAM_IDLE_WARNING_RATIO = 0.5
 
 // Provider-agnostic: a stream that ended mid-response is flagged by the adapter
 // via `stream_truncated` on the normalized error's raw payload. Recovery is
@@ -1298,15 +1301,16 @@ async function* queryModel(
         if (streamIdleAborted) return
         clearStreamIdleTimers()
         lastActivityAt = Date.now()
-        const warningMs = hasReceivedStreamEvent
-          ? STREAM_BETWEEN_EVENTS_WARNING_MS
-          : STREAM_FIRST_EVENT_WARNING_MS
         const timeoutMs = hasReceivedStreamEvent
           ? streamBetweenEventsTimeoutMs
           : streamFirstEventTimeoutMs
+        const warningMs = Math.max(
+          1,
+          Math.floor(timeoutMs * STREAM_IDLE_WARNING_RATIO),
+        )
         const phase = hasReceivedStreamEvent
           ? STREAM_IDLE_TIMEOUT_PHASE
-          : 'before first stream event'
+          : FIRST_STREAM_EVENT_TIMEOUT_PHASE
         if (warningMs < timeoutMs) {
           const armWarning = (delayMs: number): void => {
             streamIdleWarningTimer = setTimeout(() => {
@@ -1317,7 +1321,7 @@ async function* queryModel(
                 return
               }
               logForDebugging(
-                `Streaming idle warning: no chunks received for ${warningMs / 1000}s ${phase}`,
+                `Streaming idle warning: no chunks received for ${formatTimeoutDuration(warningMs)} ${phase}`,
                 { level: 'warn' },
               )
               logForDiagnosticsNoPII('warn', 'cli_streaming_idle_warning')
@@ -1343,6 +1347,7 @@ async function* queryModel(
                 registry.getProviderType(options.model) ?? 'anthropic',
               phase,
               timeoutMs,
+              layer: hasReceivedStreamEvent ? 'streamIdle' : 'request',
               streamTruncated: true,
             })
             logForDebugging(

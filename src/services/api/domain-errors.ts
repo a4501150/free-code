@@ -10,6 +10,7 @@
  * Adapters throw these directly; the main loop never sees SDK error types.
  */
 import type { NormalizedApiError } from '../../utils/normalizedError.js'
+import type { DomainTimeoutInfo } from '../../types/domain.js'
 
 /**
  * Base class for all provider transport errors (HTTP errors, stream errors,
@@ -41,6 +42,10 @@ export class DomainTransportError extends Error {
     this.headers = opts.headers
     this.retryAfterMs = opts.retryAfterMs ?? opts.normalized.retryAfterMs
     this.raw = opts.raw
+  }
+
+  get timeout(): DomainTimeoutInfo | undefined {
+    return this.normalized.timeout
   }
 }
 

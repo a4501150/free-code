@@ -15,6 +15,7 @@ import type {
   DomainAssistantContent,
   DomainContentBlock,
   DomainStreamEvent,
+  DomainTimeoutInfo,
   DomainUserContentBlock,
 } from './domain.js'
 import type { SDKAssistantErrorReason } from 'src/structuredProtocol/index.js'
@@ -91,6 +92,8 @@ export type AssistantMessage = {
   }
   error?: SDKAssistantErrorReason
   errorDetails?: string
+  /** Structured timeout metadata for synthetic timeout error messages. */
+  timeout?: DomainTimeoutInfo
   isSidechain?: boolean
   agentId?: string
   caller?: string

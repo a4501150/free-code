@@ -15,10 +15,13 @@ import {
   getAssistantMessageFromError,
 } from '../../src/services/api/errors.js'
 import { classifyAssistantText } from '../../src/components/messages/assistantTextModel.js'
+import { getApiTimeoutHint } from '../../src/components/messages/systemApiErrorMessageModel.js'
 import {
   DomainConnectionTimeoutError,
   DomainUserAbortError,
 } from '../../src/services/api/domain-errors.js'
+import { withRetry } from '../../src/services/api/withRetry.js'
+import type { Message } from '../../src/types/message.js'
 import { setupTestConfig, type TestConfig } from '../helpers/testConfig.js'
 
 let config: TestConfig | undefined
@@ -66,40 +69,102 @@ describe('timeout settings', () => {
       'requestTimeoutMs=300000ms in freecode.json, try increasing it',
     )
     expect(
-      formatTimeoutSettingsHint(
-        `Request timed out after 180s (${STREAM_IDLE_TIMEOUT_PHASE})`,
-      ),
+      formatTimeoutSettingsHint({
+        layer: 'streamIdle',
+        phase: STREAM_IDLE_TIMEOUT_PHASE,
+        timeoutMs: 180_000,
+      }),
     ).toBe('streamIdleTimeoutMs=180000ms in freecode.json, try increasing it')
     expect(
-      formatTimeoutSettingsHint(
-        'Request timed out after 300s (before first stream event)',
-      ),
+      formatTimeoutSettingsHint({
+        layer: 'request',
+        phase: 'before first stream event',
+        timeoutMs: 300_000,
+      }),
     ).toBe('requestTimeoutMs=300000ms in freecode.json, try increasing it')
+    // Sessions persisted before structured timeout metadata carry the phase
+    // only in the formatted error message.
+    expect(
+      formatTimeoutSettingsHint(
+        undefined,
+        `Request timed out after 30s (${STREAM_IDLE_TIMEOUT_PHASE})`,
+      ),
+    ).toBe('streamIdleTimeoutMs=180000ms in freecode.json, try increasing it')
   })
 
-  test('final timeout message retains the phase detail for the hint', () => {
+  test('final timeout message carries structured timeout metadata', () => {
     config = setupTestConfig()
     const error = createTimeoutError({
       providerType: 'anthropic',
       phase: STREAM_IDLE_TIMEOUT_PHASE,
       timeoutMs: 180_000,
+      layer: 'streamIdle',
       streamTruncated: true,
     })
     const message = getAssistantMessageFromError(error, 'test-model')
-    expect(message.errorDetails).toBe(
-      'Request timed out after 180s (between stream events)',
-    )
+    expect(message.timeout).toEqual({
+      layer: 'streamIdle',
+      phase: STREAM_IDLE_TIMEOUT_PHASE,
+      timeoutMs: 180_000,
+      streamTruncated: true,
+    })
     expect(
-      classifyAssistantText(
-        API_TIMEOUT_ERROR_MESSAGE,
-        false,
-        message.errorDetails,
-      ),
+      classifyAssistantText(API_TIMEOUT_ERROR_MESSAGE, false, message.timeout),
     ).toEqual({
       kind: 'error-text',
       text: 'Request timed out (streamIdleTimeoutMs=180000ms in freecode.json, try increasing it)',
       height: 1,
     })
+  })
+
+  test('retry notices preserve structured timeout metadata', async () => {
+    config = setupTestConfig()
+    const timeout = createTimeoutError({
+      providerType: 'anthropic',
+      phase: STREAM_IDLE_TIMEOUT_PHASE,
+      timeoutMs: 45_000,
+      layer: 'streamIdle',
+      streamTruncated: true,
+    })
+    const retryable = new DomainConnectionTimeoutError({
+      normalized: timeout.normalized,
+      headers: { 'retry-after': '0' },
+      raw: timeout.raw,
+    })
+    const yielded: Message[] = []
+    const gen = withRetry(
+      async () => {
+        throw retryable
+      },
+      {
+        maxRetries: 1,
+        model: 'test:model',
+        thinkingConfig: { type: 'disabled' },
+        querySource: 'sdk',
+      },
+    )
+    try {
+      while (true) {
+        const next = await gen.next()
+        if (next.done) break
+        yielded.push(next.value)
+      }
+    } catch {}
+    const notice = yielded.find(
+      msg => msg.type === 'system' && msg.subtype === 'api_error',
+    )
+    if (notice?.type !== 'system' || notice.subtype !== 'api_error') {
+      throw new Error('expected a retry notice')
+    }
+    expect(notice.error.timeout).toEqual({
+      layer: 'streamIdle',
+      phase: STREAM_IDLE_TIMEOUT_PHASE,
+      timeoutMs: 45_000,
+      streamTruncated: true,
+    })
+    expect(getApiTimeoutHint(notice.error)).toBe(
+      ' · streamIdleTimeoutMs=180000ms in freecode.json, try increasing it',
+    )
   })
 })
 
@@ -109,6 +174,7 @@ describe('createTimeoutError', () => {
       providerType: 'anthropic',
       phase: 'non-streaming request',
       timeoutMs: 300_000,
+      layer: 'request',
     })
     expect(error).toBeInstanceOf(DomainConnectionTimeoutError)
     expect(error.message).toBe(
@@ -121,9 +187,16 @@ describe('createTimeoutError', () => {
       providerType: 'openai-responses',
       phase: 'between stream events',
       timeoutMs: 30_000,
+      layer: 'streamIdle',
       streamTruncated: true,
     })
     expect(error.normalized.kind).toBe('transport')
+    expect(error.normalized.timeout).toEqual({
+      layer: 'streamIdle',
+      phase: 'between stream events',
+      timeoutMs: 30_000,
+      streamTruncated: true,
+    })
     expect(error.raw).toMatchObject({
       stream_truncated: true,
       mid_stream: true,

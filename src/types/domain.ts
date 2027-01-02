@@ -289,6 +289,17 @@ export type DomainStreamEvent =
 
 // ── API Error ─────────────────────────────────────────────────────
 
+/** Which configured timeout setting governs a timeout error. */
+export type TimeoutLayer = 'request' | 'streamIdle'
+
+/** Structured metadata carried by timeout errors through retry and display. */
+export type DomainTimeoutInfo = {
+  layer: TimeoutLayer
+  phase: string
+  timeoutMs: number
+  streamTruncated?: boolean
+}
+
 export type DomainApiError = {
   status?: number
   message: string
@@ -296,5 +307,6 @@ export type DomainApiError = {
   providerType?: string
   retryAfterMs?: number
   headers?: Record<string, string>
+  timeout?: DomainTimeoutInfo
   raw?: unknown
 }
