@@ -258,8 +258,13 @@ export function useReplQueryExecution({
         setStreamMode,
         setStreamingToolUses,
         tombstonedMessage => {
+          // Match by UUID: query.ts may yield a cloned assistant message
+          // (tool_use input backfill) while the tombstone carries the
+          // original, so reference equality misses the state entry. A
+          // surviving state copy would keep chaining the next recorded
+          // record's parentUuid to a message the removal deleted from disk.
           setMessages(oldMessages =>
-            oldMessages.filter(m => m !== tombstonedMessage),
+            oldMessages.filter(m => m.uuid !== tombstonedMessage.uuid),
           )
           void removeTranscriptMessage(tombstonedMessage.uuid)
         },

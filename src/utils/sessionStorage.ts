@@ -802,86 +802,104 @@ class Project {
    * The target is almost always the most recently appended entry, so we
    * read only the tail, locate the line, and splice it out with a
    * positional write + truncate instead of rewriting the whole file.
+   *
+   * Serialized on `drainChain` so no queued append or in-place patch can
+   * interleave its positional write/truncate: a concurrent append after the
+   * tail snapshot is truncated away (leaving the next record chained to a
+   * UUID that no longer exists on disk), and a concurrent patch writes past
+   * the shortened EOF (leaving a NUL-filled hole).
    */
   async removeMessageByUuid(targetUuid: UUID): Promise<void> {
     return this.trackWrite(async () => {
-      if (this.sessionFile === null) return
-      try {
-        let fileSize = 0
-        const fh = await fsOpen(this.sessionFile, 'r+')
+      const targetFile = this.sessionFile
+      if (targetFile === null) return
+      const op = this.drainChain.then(async () => {
         try {
-          const { size } = await fh.stat()
-          fileSize = size
-          if (size === 0) return
-
-          const chunkLen = Math.min(size, LITE_READ_BUF_SIZE)
-          const tailStart = size - chunkLen
-          const buf = Buffer.allocUnsafe(chunkLen)
-          const { bytesRead } = await fh.read(buf, 0, chunkLen, tailStart)
-          const tail = buf.subarray(0, bytesRead)
-
-          // Entries are serialized via JSON.stringify (no key-value
-          // whitespace). Search for the full `"uuid":"..."` pattern, not
-          // just the bare UUID, so we do not match the same value sitting
-          // in `parentUuid` of a child entry. UUIDs are pure ASCII so a
-          // byte-level search is correct.
-          const needle = `"uuid":"${targetUuid}"`
-          const matchIdx = tail.lastIndexOf(needle)
-
-          if (matchIdx >= 0) {
-            // 0x0a never appears inside a UTF-8 multi-byte sequence, so
-            // byte-scanning for line boundaries is safe even if the chunk
-            // starts mid-character.
-            const prevNl = tail.lastIndexOf(0x0a, matchIdx)
-            // If the preceding newline is outside our chunk and we did not
-            // read from the start of the file, the line is longer than the
-            // window - fall through to the slow path.
-            if (prevNl >= 0 || tailStart === 0) {
-              const lineStart = prevNl + 1 // 0 when prevNl === -1
-              const nextNl = tail.indexOf(0x0a, matchIdx + needle.length)
-              const lineEnd = nextNl >= 0 ? nextNl + 1 : bytesRead
-
-              const absLineStart = tailStart + lineStart
-              const afterLen = bytesRead - lineEnd
-              // Truncate first, then re-append the trailing lines. In the
-              // common case (target is the last entry) afterLen is 0 and
-              // this is a single ftruncate.
-              await fh.truncate(absLineStart)
-              if (afterLen > 0) {
-                await fh.write(tail, lineEnd, afterLen, absLineStart)
-              }
-              return
-            }
-          }
-        } finally {
-          await fh.close()
+          await this.removeMessageFromFile(targetFile, targetUuid)
+        } catch {
+          // Silently ignore errors - the file might not exist yet
         }
+      })
+      this.drainChain = op
+      await op
+    })
+  }
 
-        // Slow path: target was not in the last 64KB. Rare - requires many
-        // large entries to have landed between the write and the tombstone.
-        if (fileSize > MAX_TOMBSTONE_REWRITE_BYTES) {
-          logForDebugging(
-            `Skipping tombstone removal: session file too large (${formatFileSize(fileSize)})`,
-            { level: 'warn' },
-          )
+  private async removeMessageFromFile(
+    filePath: string,
+    targetUuid: UUID,
+  ): Promise<void> {
+    let fileSize = 0
+    const fh = await fsOpen(filePath, 'r+')
+    try {
+      const { size } = await fh.stat()
+      fileSize = size
+      if (size === 0) return
+
+      const chunkLen = Math.min(size, LITE_READ_BUF_SIZE)
+      const tailStart = size - chunkLen
+      const buf = Buffer.allocUnsafe(chunkLen)
+      const { bytesRead } = await fh.read(buf, 0, chunkLen, tailStart)
+      const tail = buf.subarray(0, bytesRead)
+
+      // Entries are serialized via JSON.stringify (no key-value
+      // whitespace). Search for the full `"uuid":"..."` pattern, not
+      // just the bare UUID, so we do not match the same value sitting
+      // in `parentUuid` of a child entry. UUIDs are pure ASCII so a
+      // byte-level search is correct.
+      const needle = `"uuid":"${targetUuid}"`
+      const matchIdx = tail.lastIndexOf(needle)
+
+      if (matchIdx >= 0) {
+        // 0x0a never appears inside a UTF-8 multi-byte sequence, so
+        // byte-scanning for line boundaries is safe even if the chunk
+        // starts mid-character.
+        const prevNl = tail.lastIndexOf(0x0a, matchIdx)
+        // If the preceding newline is outside our chunk and we did not
+        // read from the start of the file, the line is longer than the
+        // window - fall through to the slow path.
+        if (prevNl >= 0 || tailStart === 0) {
+          const lineStart = prevNl + 1 // 0 when prevNl === -1
+          const nextNl = tail.indexOf(0x0a, matchIdx + needle.length)
+          const lineEnd = nextNl >= 0 ? nextNl + 1 : bytesRead
+
+          const absLineStart = tailStart + lineStart
+          const afterLen = bytesRead - lineEnd
+          // Truncate first, then re-append the trailing lines. In the
+          // common case (target is the last entry) afterLen is 0 and
+          // this is a single ftruncate.
+          await fh.truncate(absLineStart)
+          if (afterLen > 0) {
+            await fh.write(tail, lineEnd, afterLen, absLineStart)
+          }
           return
         }
-        const content = await readFile(this.sessionFile, { encoding: 'utf-8' })
-        const lines = content.split('\n').filter((line: string) => {
-          if (!line.trim()) return true
-          try {
-            const entry = jsonParse(line)
-            return entry.uuid !== targetUuid
-          } catch {
-            return true
-          }
-        })
-        await writeFile(this.sessionFile, lines.join('\n'), {
-          encoding: 'utf8',
-        })
-      } catch {
-        // Silently ignore errors - the file might not exist yet
       }
+    } finally {
+      await fh.close()
+    }
+
+    // Slow path: target was not in the last 64KB. Rare - requires many
+    // large entries to have landed between the write and the tombstone.
+    if (fileSize > MAX_TOMBSTONE_REWRITE_BYTES) {
+      logForDebugging(
+        `Skipping tombstone removal: session file too large (${formatFileSize(fileSize)})`,
+        { level: 'warn' },
+      )
+      return
+    }
+    const content = await readFile(filePath, { encoding: 'utf-8' })
+    const lines = content.split('\n').filter((line: string) => {
+      if (!line.trim()) return true
+      try {
+        const entry = jsonParse(line)
+        return entry.uuid !== targetUuid
+      } catch {
+        return true
+      }
+    })
+    await writeFile(filePath, lines.join('\n'), {
+      encoding: 'utf8',
     })
   }
 
@@ -3064,10 +3082,24 @@ function walkChainBeforeParse(buf: Buffer): Buffer {
   }
   if (leafSlot < 0) return buf
 
+  const isSidechainSlot = (slot: number): boolean => {
+    const sc = buf.indexOf(SIDECHAIN_TRUE, msgIdx[slot]!)
+    return sc !== -1 && sc < msgIdx[slot + 1]!
+  }
+  // Mirrors bridgeDanglingParentUuids(): a mid-file parent absent from the
+  // file bridges to the previous same-sidechain message in file order. A
+  // root message (no previous) still terminates the walk (fork roots and
+  // post-boundary chains).
+  const previousSameSidechainSlot = (slot: number): number | undefined => {
+    const sidechain = isSidechainSlot(slot)
+    for (let prev = slot - 3; prev >= 0; prev -= 3) {
+      if (isSidechainSlot(prev) === sidechain) return prev
+    }
+    return undefined
+  }
+
   // Walk parentUuid to root. Collect kept-message line starts and sum their
-  // byte lengths so we can decide whether the concat is worth it. A dangling
-  // parent (uuid not in file) is the normal termination for forked sessions
-  // and post-boundary chains -- same semantics as buildConversationChain.
+  // byte lengths so we can decide whether the concat is worth it.
   // Correctness against index poisoning rests on the timestamp suffix check
   // above: a nested `"uuid":"` match without the suffix never becomes uk.
   const seen = new Set<number>()
@@ -3082,7 +3114,7 @@ function walkChainBeforeParse(buf: Buffer): Buffer {
     const parentStart = msgIdx[slot + 2]!
     if (parentStart < 0) break
     const parent = buf.toString('latin1', parentStart, parentStart + UUID_LEN)
-    slot = uuidToSlot.get(parent)
+    slot = uuidToSlot.get(parent) ?? previousSameSidechainSlot(slot)
   }
 
   // parseJSONL cost scales with bytes, not entry count. A session can have
@@ -3117,6 +3149,27 @@ function walkChainBeforeParse(buf: Buffer): Buffer {
     m += 2
   }
   return Buffer.concat(parts)
+}
+
+/**
+ * Rewires transcript entries whose parentUuid names a message absent from the
+ * file (tombstoned partial, dropped append, NUL-corrupted line) to the
+ * previous same-sidechain transcript message in file order. `messages` Map
+ * preserves insertion (file) order. Without this, buildConversationChain stops
+ * at the dangling reference and resume silently loads only the suffix after it.
+ */
+function bridgeDanglingParentUuids(
+  messages: Map<UUID, TranscriptMessage>,
+): void {
+  const lastBySidechain = new Map<boolean, UUID>()
+  for (const message of messages.values()) {
+    const parentUuid = message.parentUuid
+    if (parentUuid && !messages.has(parentUuid)) {
+      const fallback = lastBySidechain.get(!!message.isSidechain)
+      if (fallback) message.parentUuid = fallback
+    }
+    lastBySidechain.set(!!message.isSidechain, message.uuid)
+  }
 }
 
 export async function loadTranscriptFile(
@@ -3351,6 +3404,8 @@ export async function loadTranscriptFile(
   } catch {}
 
   applyPreservedSegmentRelinks(messages)
+
+  bridgeDanglingParentUuids(messages)
 
   // Compute leaf UUIDs once at load time
   // Only user/assistant messages should be considered as leaves for anchoring resume.
